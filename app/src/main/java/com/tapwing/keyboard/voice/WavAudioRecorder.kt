@@ -1,16 +1,26 @@
 package com.tapwing.keyboard.voice
 
 import android.annotation.SuppressLint
+import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioDeviceInfo
+import android.media.AudioFocusRequest
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.NoiseSuppressor
+import android.os.Build
+import android.os.Process
 import android.util.Log
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -28,12 +38,16 @@ data class WavRecordingResult(
 
 /**
  * High-quality 16 kHz Mono 16-bit PCM WAV audio recorder using Android's VOICE_RECOGNITION
- * source, with optional noise suppression and gain control for the fallback microphone source.
- * Reads responsive ~80 ms chunks so VU metering is fluid and stopping returns almost immediately.
+ * source, with audio focus, Bluetooth headset routing, urgent audio thread priority,
+ * non-blocking PCM/chunk dispatch channels, and optional noise suppression / gain control.
  */
-class WavAudioRecorder {
+class WavAudioRecorder(
+    context: Context? = null
+) {
 
+    private val appContext: Context? = context?.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     private class Capture(val file: File) {
         @Volatile var stop = false
         @Volatile var paused = false
@@ -83,14 +97,20 @@ class WavAudioRecorder {
                 }
             } catch (ex: Exception) {
                 Log.w(TAG, "Microphone capture failed", ex)
+                if (current === capture) current = null
+                runCatching { capture.file.delete() }
                 onError("Microphone unavailable")
+            } finally {
+                if (capture.result == null && current === capture) {
+                    current = null
+                }
             }
         }
         return true
     }
 
     @SuppressLint("MissingPermission")
-    private fun record(
+    private suspend fun record(
         capture: Capture,
         onReady: () -> Unit,
         onRmsDb: (Float) -> Unit,
@@ -102,6 +122,7 @@ class WavAudioRecorder {
         chunkSoftMaxSeconds: Int,
         chunkHardMaxSeconds: Int
     ): WavRecordingResult {
+        val audioSession = acquireAudioRoutingAndFocus()
         val minBuffer = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL_CONFIG, AUDIO_FORMAT)
         check(minBuffer > 0)
         val (recorder, sourceName) = checkNotNull(createBestAudioRecord(maxOf(minBuffer * 4, SAMPLE_RATE * 2)))
@@ -116,6 +137,36 @@ class WavAudioRecorder {
                 AutomaticGainControl.create(sessionId)?.apply { enabled = true }
             } else null
         }.getOrNull()
+
+        val pcmChannel = onPcm?.let {
+            Channel<ByteArray>(capacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+        }
+        val pcmWorker = if (pcmChannel != null && onPcm != null) {
+            scope.launch(Dispatchers.IO) {
+                for (frame in pcmChannel) {
+                    runCatching { onPcm(frame, frame.size) }
+                }
+            }
+        } else null
+
+        val chunkChannel = onSpeechChunk?.let {
+            Channel<LongRange>(capacity = 16)
+        }
+        val chunkWorker = if (chunkChannel != null && onSpeechChunk != null) {
+            scope.launch(Dispatchers.IO) {
+                for (range in chunkChannel) {
+                    runCatching {
+                        val part = copySpeechChunkFromFile(capture.file, range)
+                        onSpeechChunk(part)
+                    }.onFailure { err ->
+                        Log.w(TAG, "Chunk dispatch failed", err)
+                    }
+                }
+            }
+        } else null
+
+        val previousPriority = runCatching { Process.getThreadPriority(Process.myTid()) }.getOrNull()
+        runCatching { Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO) }
 
         try {
             return RandomAccessFile(capture.file, "rw").use { wav ->
@@ -163,13 +214,13 @@ class WavAudioRecorder {
                         if (firstActivity < 0) firstActivity = totalBytes
                         lastActivityEnd = totalBytes + byteCount
                     }
-                    onPcm?.invoke(bytes, byteCount)
+                    pcmChannel?.trySend(bytes.copyOf(byteCount))
                     wav.write(bytes, 0, byteCount)
                     totalBytes += byteCount
                     boundaries?.observe(
                         totalBytes, voiced = voiced, decoderReady = canScheduleChunk?.invoke() == true,
                         hasSignal = hasSignal
-                    )?.let { range -> onSpeechChunk?.invoke(copySpeechChunk(wav, capture.file, range)) }
+                    )?.let { range -> chunkChannel?.trySend(range) }
 
                     val db = (20.0 * log10(rms / 32768.0)).toFloat()
                     onRmsDb(((db + 55f) / 4.2f).coerceIn(0f, 12f))
@@ -180,8 +231,13 @@ class WavAudioRecorder {
                     }
                 }
                 boundaries?.tail(totalBytes)?.let { range ->
-                    onSpeechChunk?.invoke(copySpeechChunk(wav, capture.file, range))
+                    chunkChannel?.trySend(range)
                 }
+                pcmChannel?.close()
+                chunkChannel?.close()
+                pcmWorker?.join()
+                chunkWorker?.join()
+
                 val usedBytes = if (!skipFinalTrim && firstActivity >= 0 && totalBytes <= MAX_TRIM_BYTES) {
                     trimQuietEdges(wav, totalBytes, firstActivity, lastActivityEnd)
                 } else totalBytes
@@ -189,35 +245,116 @@ class WavAudioRecorder {
                 WavRecordingResult(capture.file, usedBytes * 1_000 / PCM_BYTES_PER_SECOND, peak)
             }
         } finally {
+            pcmChannel?.close()
+            chunkChannel?.close()
+            if (previousPriority != null) {
+                runCatching { Process.setThreadPriority(previousPriority) }
+            }
             runCatching { recorder.stop() }
             runCatching { gainControl?.release() }
             runCatching { noiseSuppression?.release() }
             recorder.release()
+            releaseAudioRoutingAndFocus(audioSession)
         }
     }
 
-    private fun copySpeechChunk(source: RandomAccessFile, file: File, range: LongRange): File {
+    private class AudioSessionHandle(
+        val audioManager: AudioManager?,
+        val focusRequest: AudioFocusRequest?,
+        val usedCommunicationDevice: Boolean,
+        val usedBluetoothSco: Boolean
+    )
+
+    @SuppressLint("MissingPermission")
+    private fun acquireAudioRoutingAndFocus(): AudioSessionHandle {
+        val am = runCatching {
+            appContext?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+        }.getOrNull() ?: return AudioSessionHandle(null, null, false, false)
+
+        val focusReq = runCatching {
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build()
+            AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                .setAudioAttributes(attrs)
+                .setAcceptsDelayedFocusGain(false)
+                .setWillPauseWhenDucked(false)
+                .build()
+                .also { req -> am.requestAudioFocus(req) }
+        }.getOrNull()
+
+        var usedCommDevice = false
+        var usedSco = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching {
+                val btDevice = am.availableCommunicationDevices.firstOrNull { dev ->
+                    dev.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                        dev.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+                }
+                if (btDevice != null) {
+                    usedCommDevice = am.setCommunicationDevice(btDevice)
+                }
+            }
+        } else {
+            runCatching {
+                @Suppress("DEPRECATION")
+                val hasBtInput = am.isBluetoothScoAvailableOffCall &&
+                    am.getDevices(AudioManager.GET_DEVICES_INPUTS).any {
+                        it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+                    }
+                if (hasBtInput) {
+                    @Suppress("DEPRECATION")
+                    am.startBluetoothSco()
+                    @Suppress("DEPRECATION")
+                    am.isBluetoothScoOn = true
+                    usedSco = true
+                }
+            }
+        }
+
+        return AudioSessionHandle(am, focusReq, usedCommDevice, usedSco)
+    }
+
+    private fun releaseAudioRoutingAndFocus(handle: AudioSessionHandle) {
+        val am = handle.audioManager ?: return
+        if (handle.usedCommunicationDevice && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            runCatching { am.clearCommunicationDevice() }
+        }
+        if (handle.usedBluetoothSco) {
+            runCatching {
+                @Suppress("DEPRECATION")
+                am.isBluetoothScoOn = false
+                @Suppress("DEPRECATION")
+                am.stopBluetoothSco()
+            }
+        }
+        handle.focusRequest?.let { req ->
+            runCatching { am.abandonAudioFocusRequest(req) }
+        }
+    }
+
+    private fun copySpeechChunkFromFile(file: File, range: LongRange): File {
         val part = File.createTempFile("tapwing_voice_chunk_", ".wav", file.parentFile)
-        val resumeAt = source.filePointer
         try {
-            source.seek(WAV_HEADER_BYTES + range.first)
-            RandomAccessFile(part, "rw").use { target ->
-                var remaining = range.last - range.first + 1
-                WavHeaderUtil.writeWavHeader(target, remaining)
-                val buffer = ByteArray(16_384)
-                while (remaining > 0) {
-                    val count = minOf(remaining, buffer.size.toLong()).toInt()
-                    source.readFully(buffer, 0, count)
-                    target.write(buffer, 0, count)
-                    remaining -= count
+            RandomAccessFile(file, "r").use { source ->
+                source.seek(WAV_HEADER_BYTES + range.first)
+                RandomAccessFile(part, "rw").use { target ->
+                    var remaining = range.last - range.first + 1
+                    WavHeaderUtil.writeWavHeader(target, remaining)
+                    val buffer = ByteArray(16_384)
+                    while (remaining > 0) {
+                        val count = minOf(remaining, buffer.size.toLong()).toInt()
+                        source.readFully(buffer, 0, count)
+                        target.write(buffer, 0, count)
+                        remaining -= count
+                    }
                 }
             }
             return part
         } catch (error: Exception) {
             part.delete()
             throw error
-        } finally {
-            source.seek(resumeAt)
         }
     }
 
@@ -259,6 +396,14 @@ class WavAudioRecorder {
             capture.job.join()
             capture.file.delete()
         }
+    }
+
+    fun close() {
+        val capture = current
+        current = null
+        capture?.stop = true
+        scope.cancel()
+        runCatching { capture?.file?.delete() }
     }
 
     @SuppressLint("MissingPermission")
