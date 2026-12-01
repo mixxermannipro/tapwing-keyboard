@@ -1,5 +1,6 @@
 package com.tapwing.keyboard.data
 
+import androidx.compose.runtime.Immutable
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
@@ -55,6 +56,7 @@ enum class SmartFieldType {
  * Supports multiple email addresses and phone numbers, full address components,
  * and dynamic real-time age computation from birthDate (never goes stale on birthdays).
  */
+@Immutable
 data class PersonalProfile(
     val firstName: String = "",
     val lastName: String = "",

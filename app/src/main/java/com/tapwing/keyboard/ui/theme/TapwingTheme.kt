@@ -11,6 +11,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -217,26 +218,30 @@ fun TapwingTheme(
     }
 
     val context = LocalContext.current
-    val colorScheme: ColorScheme = if (appleModeEnabled) {
-        if (useDark) AppleDarkScheme else AppleLightScheme
-    } else {
-        when (themeMode) {
-            ThemeMode.DYNAMIC -> {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    if (useDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-                } else {
-                    if (useDark) SlateDarkScheme else SlateLightScheme
+    val colorScheme: ColorScheme = remember(context, themeMode, useDark, appleModeEnabled) {
+        if (appleModeEnabled) {
+            if (useDark) AppleDarkScheme else AppleLightScheme
+        } else {
+            when (themeMode) {
+                ThemeMode.DYNAMIC -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        if (useDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+                    } else {
+                        if (useDark) SlateDarkScheme else SlateLightScheme
+                    }
                 }
+                ThemeMode.SLATE -> if (useDark) SlateDarkScheme else SlateLightScheme
+                ThemeMode.EXPRESSIVE_LAVENDER -> if (useDark) LavenderDarkScheme else LavenderLightScheme
+                ThemeMode.COBALT -> if (useDark) CobaltDarkScheme else CobaltLightScheme
+                ThemeMode.AMOLED_DARK -> AmoledDarkScheme
             }
-            ThemeMode.SLATE -> if (useDark) SlateDarkScheme else SlateLightScheme
-            ThemeMode.EXPRESSIVE_LAVENDER -> if (useDark) LavenderDarkScheme else LavenderLightScheme
-            ThemeMode.COBALT -> if (useDark) CobaltDarkScheme else CobaltLightScheme
-            ThemeMode.AMOLED_DARK -> AmoledDarkScheme
         }
     }
 
-    val baseKeyboardColors = buildKeyboardColors(themeMode, useDark, appleModeEnabled, colorScheme)
-    val keyboardColors = if (highContrast) applyHighContrast(baseKeyboardColors) else baseKeyboardColors
+    val keyboardColors = remember(themeMode, useDark, appleModeEnabled, colorScheme, highContrast) {
+        val base = buildKeyboardColors(themeMode, useDark, appleModeEnabled, colorScheme)
+        if (highContrast) applyHighContrast(base) else base
+    }
 
     CompositionLocalProvider(LocalTapwingKeyboardColors provides keyboardColors) {
         MaterialTheme(

@@ -96,8 +96,11 @@ fun QuickSearchPanel(
                 }
             }
         }
+        val searchGridPrefs = remember(prefs) {
+            prefs.copy(showNumberRow = false, oneHandedMode = OneHandedMode.OFF, glideTypingEnabled = false)
+        }
         KeyboardGrid(
-            prefs = prefs.copy(showNumberRow = false, oneHandedMode = OneHandedMode.OFF, glideTypingEnabled = false),
+            prefs = searchGridPrefs,
             layoutPage = page,
             shiftState = shift,
             imeActionLabel = KeyActionLabel.SEARCH,

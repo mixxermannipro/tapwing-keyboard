@@ -1,5 +1,6 @@
 package com.tapwing.keyboard.ui.keyboard
 
+import androidx.compose.runtime.Immutable
 import com.tapwing.keyboard.data.KeyboardLocales
 
 enum class KeyboardLayoutPage {
@@ -51,6 +52,7 @@ enum class KeyActionType {
     LANGUAGE_SWITCH
 }
 
+@Immutable
 data class KeySpec(
     val label: String,
     val output: String = label,

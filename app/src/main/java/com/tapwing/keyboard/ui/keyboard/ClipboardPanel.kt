@@ -38,7 +38,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -78,7 +78,7 @@ fun ClipboardPanel(
     val kbColors = LocalTapwingKeyboardColors.current
     val view = LocalView.current
     val de = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
-    var filterMode by remember { mutableStateOf(0) }
+    var filterMode by remember { mutableIntStateOf(0) }
     val thumbnailCache = remember {
         val maxKb = 8 * 1024
         object : LruCache<String, Bitmap>(maxKb) {

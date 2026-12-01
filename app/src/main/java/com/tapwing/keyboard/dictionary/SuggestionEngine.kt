@@ -1,5 +1,6 @@
 package com.tapwing.keyboard.dictionary
 
+import androidx.compose.runtime.Immutable
 import com.tapwing.keyboard.data.KeyboardLocales
 import com.tapwing.keyboard.data.PersonalProfile
 import com.tapwing.keyboard.data.SmartFieldType
@@ -9,6 +10,7 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlin.math.min
 
+@Immutable
 data class SuggestionChip(
     val text: String,
     val isCorrection: Boolean = false,

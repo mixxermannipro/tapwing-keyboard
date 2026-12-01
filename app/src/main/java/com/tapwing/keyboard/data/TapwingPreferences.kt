@@ -3,6 +3,7 @@ package com.tapwing.keyboard.data
 import android.annotation.SuppressLint
 import android.content.Context
 import android.os.UserManager
+import androidx.compose.runtime.Immutable
 import androidx.core.content.ContextCompat
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
@@ -87,6 +88,7 @@ enum class ClipboardRetention(val durationMs: Long) {
     NEVER(-1L)
 }
 
+@Immutable
 data class TapwingPrefs(
     val activeLocale: String = "de",
     val enabledLocales: List<String> = listOf("de", "en"),
