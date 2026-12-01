@@ -141,10 +141,10 @@ class WavAudioRecorder(
         val pcmChannel = onPcm?.let {
             Channel<ByteArray>(capacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
         }
-        val pcmWorker = if (pcmChannel != null && onPcm != null) {
+        val pcmWorker = if (pcmChannel != null) {
             scope.launch(Dispatchers.IO) {
                 for (frame in pcmChannel) {
-                    runCatching { onPcm(frame, frame.size) }
+                    runCatching { onPcm?.invoke(frame, frame.size) }
                 }
             }
         } else null
@@ -152,12 +152,12 @@ class WavAudioRecorder(
         val chunkChannel = onSpeechChunk?.let {
             Channel<LongRange>(capacity = 16)
         }
-        val chunkWorker = if (chunkChannel != null && onSpeechChunk != null) {
+        val chunkWorker = if (chunkChannel != null) {
             scope.launch(Dispatchers.IO) {
                 for (range in chunkChannel) {
                     runCatching {
                         val part = copySpeechChunkFromFile(capture.file, range)
-                        onSpeechChunk(part)
+                        onSpeechChunk?.invoke(part)
                     }.onFailure { err ->
                         Log.w(TAG, "Chunk dispatch failed", err)
                     }

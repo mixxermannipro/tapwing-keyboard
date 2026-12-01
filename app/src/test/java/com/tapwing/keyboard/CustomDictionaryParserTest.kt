@@ -122,7 +122,7 @@ class CustomDictionaryParserTest {
         assertFalse(parsedTsv.words.containsKey("plz"))
 
         val store = AdaptiveDictionaryStore(storageFile = null)
-        store.importParsed(parsedTsv)
+        store.importBytes(tsv.toByteArray(Charsets.UTF_8))
         assertEquals("10115", store.lookupShortcut("plz", "de"))
         assertNull(store.lookupShortcut("plz", "en"))
         assertEquals("Be right back", store.lookupShortcut("brb", "en"))

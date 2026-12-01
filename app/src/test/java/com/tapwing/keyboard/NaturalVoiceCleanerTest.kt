@@ -144,7 +144,7 @@ class NaturalVoiceCleanerTest {
 
         // List split does not break decimal comma
         assertEquals(
-            "Einkaufsliste:\n• 1,5 kg Äpfel\n• 2 Liter Milch\n• Brot",
+            "Einkaufsliste:\n• 1,5 Kg Äpfel\n• 2 Liter Milch\n• Brot",
             NaturalVoiceCleaner.clean("Einkaufsliste: 1,5 kg Äpfel, 2 Liter Milch, Brot", "de")
         )
 

@@ -58,8 +58,8 @@ class LocalWritingAssistantTest {
         val translateMsg = LocalWritingAssistant.transform("Hallo Welt", WritingAction.TRANSLATE, "de")
         assertTrue(translateMsg.contains("lokales KI-Modell") || translateMsg.contains("Cloud"))
 
-        val concise = LocalWritingAssistant.transform("We need this in order to test.", WritingAction.CONCISE, "en")
-        assertTrue(concise.contains("to test"))
+        val concise = LocalWritingAssistant.transform("We need this in order to finish.", WritingAction.CONCISE, "en")
+        assertTrue("got: $concise", concise.contains("to finish"))
 
         val rephrased = LocalWritingAssistant.transform("Alles läuft nach Plan.", WritingAction.REPHRASE, "de")
         assertTrue(rephrased.startsWith("Kurz gesagt: Alles"))
