@@ -2245,8 +2245,8 @@ class TapwingInputMethodService :
     }
 
     private fun consumePendingOcrText() {
-        val pending = OcrResultBus.consume() ?: return
         if (!languageToolsAllowed) return
+        val pending = OcrResultBus.consumeIfFresh() ?: return
         val de = KeyboardLocales.baseLang(currentPrefs.activeLocale) == "de"
         commitTextWithUndo(pending, UndoReason.OCR_INSERT, if (de) "OCR rückgängig" else "Undo OCR")
     }
