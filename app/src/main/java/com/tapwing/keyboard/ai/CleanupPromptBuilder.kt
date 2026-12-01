@@ -157,10 +157,17 @@ Rules: Output ONLY the final rewritten text. No preamble, no quotes, no markdown
     private val THINK_BLOCK_REGEX = Regex("""<think>[\s\S]*?</think>""", RegexOption.IGNORE_CASE)
     private val THINK_UNCLOSED_REGEX = Regex("""<think>[\s\S]*$""", RegexOption.IGNORE_CASE)
     private val EOS_TOKEN_REGEX = Regex("""<\|im_end\|>|<\|eot_id\|>|<end_of_turn>|</s>""", RegexOption.IGNORE_CASE)
+    private val USER_CONTROL_TOKEN_REGEX = Regex(
+        """<\|im_start\|>|<\|im_end\|>|<\|eot_id\|>|<end_of_turn>|<start_of_turn>|</s>""",
+        RegexOption.IGNORE_CASE
+    )
     private val PREAMBLE_REGEX = Regex(
         """^(?:(?:Sure|Certainly|Of course|Gerne|Klar)[,!]?\s+)?(?:Here(?:'s| is) the (?:cleaned|rewritten|corrected|polished) text:|Hier ist der (?:bereinigte|korrigierte|überarbeitete) Text:|Output:|Ergebnis:)\s*""",
         RegexOption.IGNORE_CASE
     )
+
+    fun sanitizeUserInput(rawInput: String): String =
+        rawInput.replace(USER_CONTROL_TOKEN_REGEX, "")
 
     fun sanitizeModelOutput(rawOutput: String): String {
         var cleaned = rawOutput

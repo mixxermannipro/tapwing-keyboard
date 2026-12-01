@@ -35,6 +35,9 @@ object LocalWritingAssistant {
     private val SENTENCE_BOUNDARY_REGEX = Regex("""[.!?]\s+""")
     private val BULLET_CONJ_DE_REGEX = Regex("""\s*,\s*|\s+\b(?:und|sowie)\b\s+""", RegexOption.IGNORE_CASE)
     private val BULLET_CONJ_EN_REGEX = Regex("""\s*,\s*|\s+\band\b\s+""", RegexOption.IGNORE_CASE)
+    private val PROTECTED_ENTITY_REGEX = Regex(
+        """https?://[^\s<>\[\]()\"']+[^\s<>\[\]()\"'.,!?;:]|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|\b\d{1,2}:\d{2}(?::\d{2})?\b|\b\d+(?:[.,]\d+)+\b"""
+    )
 
     private val PRO_DE = listOf(
         Regex("""^(hi|hey|hallo)\b[,!\s]*""", RegexOption.IGNORE_CASE) to "Guten Tag, ",
@@ -73,8 +76,9 @@ object LocalWritingAssistant {
         """\b(?:eigentlich|sozusagen|irgendwie|halt|übrigens|einfach mal|im prinzip|grundsätzlich|vielleicht noch)\b""",
         RegexOption.IGNORE_CASE
     )
+    private val CONCISE_IN_ORDER_TO_REGEX = Regex("""\bin\s+order\s+to\b""", RegexOption.IGNORE_CASE)
     private val CONCISE_EN_REGEX = Regex(
-        """\b(?:actually|basically|really|just|kind of|sort of|in order to|very|literally)\b""",
+        """\b(?:actually|basically|really|just|kind of|sort of|very|literally)\b""",
         RegexOption.IGNORE_CASE
     )
     private val REPHRASE_DE = listOf(
@@ -114,7 +118,11 @@ object LocalWritingAssistant {
             WritingAction.REPHRASE -> rephrase(proofread(trimmed, locale, dictionaryStore), de)
             WritingAction.SUMMARIZE -> summarize(proofread(trimmed, locale, dictionaryStore))
             WritingAction.BULLET_LIST -> bulletize(trimmed, de)
-            WritingAction.TRANSLATE -> proofread(trimmed, locale, dictionaryStore)
+            WritingAction.TRANSLATE -> if (de) {
+                "Übersetzung erfordert lokales KI-Modell oder Cloud-Schreibhilfe."
+            } else {
+                "Translation requires a local LLM or cloud writing aid."
+            }
             WritingAction.VOICE_CLEANUP -> NaturalVoiceCleaner.clean(
                 rawTranscript = trimmed,
                 locale = locale,
@@ -130,7 +138,14 @@ object LocalWritingAssistant {
         locale: String,
         dictionaryStore: AdaptiveDictionaryStore? = null
     ): String {
-        var text = input.trim()
+        val protectedEntities = ArrayList<String>()
+        var text = PROTECTED_ENTITY_REGEX.replace(input.trim()) { match ->
+            val idx = protectedEntities.size
+            protectedEntities += match.value
+            "\uE000$idx\uE001"
+        }
+
+        text = text
             .replace(MULTI_SPACE_REGEX, " ")
             .replace(SPACE_BEFORE_PUNCT_REGEX, "$1")
             .replace(SPACE_AFTER_PUNCT_REGEX, "$1 $2")
@@ -149,6 +164,9 @@ object LocalWritingAssistant {
         }
 
         text = capitalizeSentences(text)
+        for ((idx, entity) in protectedEntities.withIndex()) {
+            text = text.replace("\uE000$idx\uE001", entity)
+        }
         if (text.isNotEmpty() && text.last() !in setOf('.', '!', '?', ':', ';')) {
             text += "."
         }
@@ -211,7 +229,8 @@ object LocalWritingAssistant {
     }
 
     private fun makeConcise(text: String, de: Boolean): String {
-        val out = text
+        val base = if (de) text else text.replace(CONCISE_IN_ORDER_TO_REGEX, "to")
+        val out = base
             .replace(if (de) CONCISE_DE_REGEX else CONCISE_EN_REGEX, "")
             .replace(MULTI_SPACE_2_REGEX, " ")
             .replace(SPACE_BEFORE_PUNCT_SHORT_REGEX, "$1")
@@ -237,8 +256,8 @@ object LocalWritingAssistant {
             out = out.replace(pattern, repl)
         }
         if (out == text && out.isNotEmpty()) {
-            out = if (de) {
-                "Kurz gesagt: ${out.replaceFirstChar { it.lowercaseChar() }}"
+            return if (de) {
+                "Kurz gesagt: ${out.replaceFirstChar { it.uppercaseChar() }}"
             } else {
                 "To put it clearly: ${out.replaceFirstChar { it.lowercaseChar() }}"
             }

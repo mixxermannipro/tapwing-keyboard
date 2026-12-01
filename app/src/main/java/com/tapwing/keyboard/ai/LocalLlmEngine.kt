@@ -141,12 +141,15 @@ object LocalLlmEngine {
     internal fun buildUserMessage(text: String, action: WritingAction, disableThinking: Boolean): String {
         val header = if (action == WritingAction.VOICE_CLEANUP) "Transcript:" else "Text:"
         val noThinkSuffix = if (disableThinking) "\n/no_think" else ""
-        return "$header\n${text.trim()}$noThinkSuffix"
+        val sanitized = CleanupPromptBuilder.sanitizeUserInput(text.trim())
+        return "$header\n$sanitized$noThinkSuffix"
     }
 
     internal fun buildChatMlFallback(systemPrompt: String, userPrompt: String): String {
-        return "<|im_start|>system\n$systemPrompt<|im_end|>\n" +
-            "<|im_start|>user\n$userPrompt<|im_end|>\n" +
+        val safeSystem = CleanupPromptBuilder.sanitizeUserInput(systemPrompt)
+        val safeUser = CleanupPromptBuilder.sanitizeUserInput(userPrompt)
+        return "<|im_start|>system\n$safeSystem<|im_end|>\n" +
+            "<|im_start|>user\n$safeUser<|im_end|>\n" +
             "<|im_start|>assistant\n"
     }
 

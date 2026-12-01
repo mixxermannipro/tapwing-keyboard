@@ -1814,7 +1814,18 @@ class TapwingInputMethodService :
         voiceEditJob = serviceScope.launch {
             try {
                 val appPkg = if (prefs.perAppLearningEnabled) currentTargetPackage else null
-                val out = writingToolsEngine.runAction(fieldText, action, processingPrefs, appPackage = appPkg)
+                val out = writingToolsEngine.runAction(
+                    sourceText = fieldText,
+                    action = action,
+                    prefs = processingPrefs,
+                    appPackage = appPkg,
+                    onProviderAttempt = { activeProvider ->
+                        if (generation == voiceEditGeneration) {
+                            activeCloudLabel = CloudProviderPolicy.badgeLabelFor(activeProvider)
+                                .takeIf { CloudProviderPolicy.isCloudProvider(activeProvider) }
+                        }
+                    }
+                )
                 val connection = currentInputConnection
                 if (generation == voiceEditGeneration && inputViewActive && connection != null &&
                     out.rewrittenText.isNotBlank() && target.replace(connection, out.rewrittenText)
@@ -2196,7 +2207,18 @@ class TapwingInputMethodService :
         }
         writingJob = serviceScope.launch {
             try {
-                val out = writingToolsEngine.runAction(target.text, action, processingPrefs, appPackage = appPkg)
+                val out = writingToolsEngine.runAction(
+                    sourceText = target.text,
+                    action = action,
+                    prefs = processingPrefs,
+                    appPackage = appPkg,
+                    onProviderAttempt = { activeProvider ->
+                        if (writingTarget === target) {
+                            activeCloudLabel = CloudProviderPolicy.badgeLabelFor(activeProvider)
+                                .takeIf { CloudProviderPolicy.isCloudProvider(activeProvider) }
+                        }
+                    }
+                )
                 if (generation == editorGeneration && writingTarget === target &&
                     currentInputConnection?.readWritingTarget() == target
                 ) writingOutput = out

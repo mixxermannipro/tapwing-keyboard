@@ -10,7 +10,8 @@ import com.tapwing.keyboard.dictionary.AdaptiveDictionaryStore
 data class WritingToolsOutput(
     val rewrittenText: String,
     val badge: String,
-    val fallbackNote: String? = null
+    val fallbackNote: String? = null,
+    val usedProvider: AiProviderType = AiProviderType.LOCAL_RULES
 )
 
 class WritingToolsEngine(
@@ -40,13 +41,15 @@ class WritingToolsEngine(
         sourceText: String,
         action: WritingAction,
         prefs: TapwingPrefs,
-        appPackage: String? = null
+        appPackage: String? = null,
+        onProviderAttempt: ((AiProviderType) -> Unit)? = null
     ): WritingToolsOutput {
         val locale = prefs.activeLocale
         if (sourceText.isBlank()) {
             return WritingToolsOutput("", "On-Device")
         }
 
+        onProviderAttempt?.invoke(prefs.aiProvider)
         val primary = tryProvider(
             sourceText = sourceText,
             action = action,
@@ -63,6 +66,7 @@ class WritingToolsEngine(
         val fallback = if (prefs.aiFallbackProvider != AiProviderType.LOCAL_RULES &&
             (prefs.aiFallbackProvider != prefs.aiProvider || prefs.aiFallbackModel != prefs.aiModel)
         ) {
+            onProviderAttempt?.invoke(prefs.aiFallbackProvider)
             tryProvider(
                 sourceText = sourceText,
                 action = action,
@@ -80,13 +84,32 @@ class WritingToolsEngine(
             )
         }
 
+        onProviderAttempt?.invoke(AiProviderType.LOCAL_RULES)
+        if (action == WritingAction.TRANSLATE) {
+            val de = KeyboardLocales.baseLang(locale) == "de"
+            val reason = (primary as? ProviderAttempt.Failure)?.reason
+                ?: (fallback as? ProviderAttempt.Failure)?.reason
+                ?: if (de) {
+                    "Übersetzung erfordert lokales KI-Modell oder Cloud-Schreibhilfe"
+                } else {
+                    "Translation requires a local LLM or cloud writing aid"
+                }
+            return WritingToolsOutput(
+                rewrittenText = "",
+                badge = "On-Device",
+                fallbackNote = reason,
+                usedProvider = AiProviderType.LOCAL_RULES
+            )
+        }
+
         val local = LocalWritingAssistant.transform(sourceText, action, locale, currentDictionaryStore)
         val reason = (primary as? ProviderAttempt.Failure)?.reason
             ?: (fallback as? ProviderAttempt.Failure)?.reason
         return WritingToolsOutput(
             rewrittenText = local,
             badge = if (reason != null) "On-Device (Fallback)" else "On-Device",
-            fallbackNote = reason
+            fallbackNote = reason,
+            usedProvider = AiProviderType.LOCAL_RULES
         )
     }
 
@@ -179,10 +202,18 @@ class WritingToolsEngine(
         appPackage: String?
     ): ProviderAttempt {
         if (provider == AiProviderType.LOCAL_RULES) {
+            if (action == WritingAction.TRANSLATE) {
+                val de = KeyboardLocales.baseLang(locale) == "de"
+                return ProviderAttempt.Failure(
+                    if (de) "Übersetzung erfordert lokales KI-Modell oder Cloud-Schreibhilfe"
+                    else "Translation requires a local LLM or cloud writing aid"
+                )
+            }
             return ProviderAttempt.Success(
                 WritingToolsOutput(
                     rewrittenText = LocalWritingAssistant.transform(sourceText, action, locale, currentDictionaryStore),
-                    badge = "On-Device"
+                    badge = "On-Device",
+                    usedProvider = AiProviderType.LOCAL_RULES
                 )
             )
         }
@@ -217,7 +248,8 @@ class WritingToolsEngine(
                 ProviderAttempt.Success(
                     WritingToolsOutput(
                         rewrittenText = res.getOrThrow(),
-                        badge = "Lokal · ${spec.shortEngineLabel}"
+                        badge = "Lokal · ${spec.shortEngineLabel}",
+                        usedProvider = AiProviderType.LOCAL_LLM
                     )
                 )
             } else {
@@ -236,7 +268,8 @@ class WritingToolsEngine(
                     return ProviderAttempt.Success(
                         WritingToolsOutput(
                             rewrittenText = nano.getOrThrow(),
-                            badge = "Gemini Nano (AICore)"
+                            badge = "Gemini Nano (AICore)",
+                            usedProvider = AiProviderType.GEMINI_NANO
                         )
                     )
                 }
@@ -250,6 +283,22 @@ class WritingToolsEngine(
         }
 
         if (provider in CLOUD_PROVIDERS) {
+            if (prefs.incognitoMode) {
+                val msg = if (KeyboardLocales.baseLang(locale) == "de") {
+                    "Cloud-KI im Inkognito-Modus deaktiviert"
+                } else {
+                    "Cloud AI disabled in incognito mode"
+                }
+                return ProviderAttempt.Failure(msg)
+            }
+            if (!CloudProviderPolicy.hasConsent(prefs.consentedCloudProviders, provider)) {
+                val msg = if (KeyboardLocales.baseLang(locale) == "de") {
+                    "Fehlende Cloud-Einwilligung für ${AiModelCatalog.displayName(provider, true)}"
+                } else {
+                    "Missing cloud consent for ${AiModelCatalog.displayName(provider, false)}"
+                }
+                return ProviderAttempt.Failure(msg)
+            }
             val apiKey = secureKeyStorage.readKey(provider)
             if (apiKey.isBlank()) {
                 val msg = if (KeyboardLocales.baseLang(locale) == "de") {
@@ -278,7 +327,8 @@ class WritingToolsEngine(
                 is CloudAiResult.Success -> ProviderAttempt.Success(
                     WritingToolsOutput(
                         rewrittenText = res.text,
-                        badge = res.providerLabel
+                        badge = res.providerLabel,
+                        usedProvider = provider
                     )
                 )
                 is CloudAiResult.Failure -> ProviderAttempt.Failure(res.message)

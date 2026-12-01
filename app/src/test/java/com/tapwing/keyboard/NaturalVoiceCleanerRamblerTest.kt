@@ -105,4 +105,32 @@ class NaturalVoiceCleanerRamblerTest {
         println("NaturalVoiceCleaner Rambler avg latency ($iterations runs): ${"%.4f".format(avgMs)} ms/op")
         assertTrue("Expected avg < 2.0 ms/op, got $avgMs", avgMs < 2.0)
     }
+
+    @Test
+    fun preservesNegatedForgetClausesAndGrammaticalWordDoublings() {
+        assertEquals(
+            "Vergiss das bitte nicht.",
+            NaturalVoiceCleaner.clean("vergiss das bitte nicht", "de-DE")
+        )
+        assertEquals(
+            "Do not forget that tomorrow.",
+            NaturalVoiceCleaner.clean("do not forget that tomorrow", "en-US")
+        )
+        assertEquals(
+            "Die Frau, die die Tasche trägt.",
+            NaturalVoiceCleaner.clean("die Frau, die die Tasche trägt", "de-DE")
+        )
+        assertEquals(
+            "Der Mann, der der Firma hilft.",
+            NaturalVoiceCleaner.clean("der Mann, der der Firma hilft", "de-DE")
+        )
+        assertEquals(
+            "Ich weiß, dass das das Ziel ist.",
+            NaturalVoiceCleaner.clean("ich weiß, dass das das Ziel ist", "de-DE")
+        )
+        assertEquals(
+            "I know that that had had an impact.",
+            NaturalVoiceCleaner.clean("I know that that had had an impact", "en-US")
+        )
+    }
 }
