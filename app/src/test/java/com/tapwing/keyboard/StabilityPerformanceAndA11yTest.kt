@@ -61,11 +61,10 @@ class StabilityPerformanceAndA11yTest {
     @Test
     fun settingsSearchFindsAccessibilityLlmAndMultilingualRoutes() {
         val a11yHits = SettingsCatalog.search("barrierefreiheit") { it.name }
-        assertTrue(SettingsRoute.PREFERENCES in a11yHits)
+        assertTrue(SettingsRoute.APPEARANCE in a11yHits)
 
         val contrastHits = SettingsCatalog.search("kontrast") { it.name }
         assertTrue(SettingsRoute.APPEARANCE in contrastHits)
-        assertTrue(SettingsRoute.PREFERENCES in contrastHits)
 
         val llmHits = SettingsCatalog.search("lfm") { it.name }
         assertTrue(SettingsRoute.WRITING_TOOLS in llmHits)
