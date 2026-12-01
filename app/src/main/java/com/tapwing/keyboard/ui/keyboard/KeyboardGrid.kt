@@ -119,6 +119,7 @@ fun KeyboardGrid(
     isPasswordField: Boolean = false,
     onKeyPress: (KeySpec, String) -> Unit,
     onSwipeWord: (List<SwipePoint>, List<KeyCenter>) -> Unit = { _, _ -> },
+    onSwipePreview: ((List<SwipePoint>, List<KeyCenter>) -> Unit)? = null,
     onCursorMove: (Int, Int) -> Unit,
     onDeletePreviousWord: () -> Unit,
     onSwipeBackspaceEnd: () -> Unit = {},
@@ -172,6 +173,8 @@ fun KeyboardGrid(
     val currentPrefs by rememberUpdatedState(prefs)
     val currentIsPasswordField by rememberUpdatedState(isPasswordField)
     val currentOnSwipeWord by rememberUpdatedState(onSwipeWord)
+    val currentOnSwipePreview by rememberUpdatedState(onSwipePreview)
+    val lastSwipePreviewMsHolder = remember { longArrayOf(0L) }
 
     val gridKeysAlpha by animateFloatAsState(
         targetValue = if (trackpadModeActive) 0.28f else 1f,
@@ -224,6 +227,7 @@ fun KeyboardGrid(
             modifier = Modifier
                 .weight(1f)
                 .onGloballyPositioned {
+                    gridGeometry.coords = it
                     val pos = it.positionInRoot()
                     gridGeometry.leftRoot = pos.x
                     gridGeometry.topRoot = pos.y
@@ -399,15 +403,28 @@ fun KeyboardGrid(
                                         onSwipeStart = { rx, ry ->
                                             activePreviewState.value = null
                                             isSwipingActiveState.value = true
+                                            lastSwipePreviewMsHolder[0] = 0L
                                             swipeTrail.clear()
-                                            swipeTrail.add(SwipePoint(rx - gridGeometry.leftRoot, ry - gridGeometry.topRoot))
+                                            swipeTrail.add(
+                                                SwipePoint(
+                                                    x = rx - gridGeometry.leftRoot,
+                                                    y = ry - gridGeometry.topRoot,
+                                                    timestampMs = android.os.SystemClock.uptimeMillis()
+                                                )
+                                            )
                                         },
                                         onSwipeMove = { rx, ry ->
+                                            val now = android.os.SystemClock.uptimeMillis()
                                             val lx = rx - gridGeometry.leftRoot
                                             val ly = ry - gridGeometry.topRoot
                                             val last = swipeTrail.lastOrNull()
-                                            if (last == null || hypot(lx - last.x, ly - last.y) >= 6f) {
-                                                swipeTrail.add(SwipePoint(lx, ly))
+                                            if (last == null || hypot(lx - last.x, ly - last.y) >= 6f || now - last.timestampMs >= 50L) {
+                                                swipeTrail.add(SwipePoint(lx, ly, now))
+                                            }
+                                            val previewCb = currentOnSwipePreview
+                                            if (previewCb != null && swipeTrail.size >= 3 && now - lastSwipePreviewMsHolder[0] >= 60L) {
+                                                lastSwipePreviewMsHolder[0] = now
+                                                previewCb(swipeTrail.toList(), keyCenterMap.values.toList())
                                             }
                                         },
                                         onSwipeFinish = {
@@ -1355,6 +1372,7 @@ internal fun applyShiftCase(raw: String, shiftState: ShiftState, locale: String 
 }
 
 private class GridGeometry(
+    var coords: androidx.compose.ui.layout.LayoutCoordinates? = null,
     var leftRoot: Float = 0f,
     var topRoot: Float = 0f,
     var widthPx: Float = 0f

@@ -1399,17 +1399,31 @@ object SuggestionEngine {
         return diacriticBaseTable[ac] == diacriticBaseTable[bc]
     }
 
+    private fun buildLiveKeyCoordTable(liveKeyCenters: List<KeyCenter>): FloatArray {
+        val table = FloatArray(COORD_TABLE_CHARS * 2) { Float.NaN }
+        val keyW = SwipeGestureDecoder.estimateKeyWidth(liveKeyCenters).coerceAtLeast(20f)
+        for (kc in liveKeyCenters) {
+            val code = kc.char.lowercaseChar().code
+            if (code in 0 until COORD_TABLE_CHARS) {
+                table[code * 2] = kc.x / keyW
+                table[code * 2 + 1] = kc.y / keyW
+            }
+        }
+        return table
+    }
+
     fun weightedKeyboardDistance(
         a: String,
         b: String,
         locale: String = "de",
-        maxDistance: Double = Double.MAX_VALUE
+        maxDistance: Double = Double.MAX_VALUE,
+        liveKeyCenters: List<KeyCenter> = emptyList()
     ): Double {
         if (a == b) return 0.0
         val n = a.length
         val m = b.length
         if (abs(n - m) > 2) return 99.0
-        val table = keyGridCoordTable(locale)
+        val table = if (liveKeyCenters.size >= 10) buildLiveKeyCoordTable(liveKeyCenters) else keyGridCoordTable(locale)
         val scratch = dpRowScratch.get()
         var prev2: DoubleArray
         var prev1: DoubleArray
