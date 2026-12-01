@@ -1188,7 +1188,7 @@ private fun ExpressiveKeyCap(
                     }
                     currentOnKeySound()
                     val output = if (currentKey.type == KeyActionType.CHAR) {
-                        applyShiftCase(currentKey.output, currentShiftState, currentPrefs.activeLocale)
+                        applyShiftCase(currentKey.output, currentShift, currentPrefs.activeLocale)
                     } else {
                         currentKey.output
                     }

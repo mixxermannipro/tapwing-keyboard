@@ -926,6 +926,8 @@ class TapwingInputMethodService :
     override fun onWindowShown() {
         super.onWindowShown()
         syncSystemClipboard(updateStrip = inputViewActive)
+        updateSystemNavBarAppearance()
+        syncBackCallback(panelMode)
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -1179,12 +1181,6 @@ class TapwingInputMethodService :
             }
             backCallbackRegistered = false
         }
-    }
-
-    override fun onWindowShown() {
-        super.onWindowShown()
-        updateSystemNavBarAppearance()
-        syncBackCallback(panelMode)
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
