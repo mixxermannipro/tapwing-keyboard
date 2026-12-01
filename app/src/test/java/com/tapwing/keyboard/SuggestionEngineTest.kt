@@ -239,7 +239,8 @@ class SuggestionEngineTest {
     @Test
     fun swissGermanNeverCorrectsToEszettAndConvertsSuggestionsToSs() {
         val strasse = SuggestionEngine.autoCorrectionFor("strasse", "de_CH")
-        assertEquals(null, strasse)
+        assertEquals("Strasse", strasse)
+        assertEquals(null, SuggestionEngine.autoCorrectionFor("Strasse", "de_CH"))
 
         val groesser = SuggestionEngine.autoCorrectionFor("groesser", "de_CH")
         assertEquals("grösser", groesser)

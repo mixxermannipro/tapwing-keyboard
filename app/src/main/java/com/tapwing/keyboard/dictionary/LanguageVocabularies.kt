@@ -486,7 +486,7 @@ object LanguageVocabularies {
         "ebenfalls", "eben", "halt", "irgendwie", "irgendwann", "irgendwo", "überall", "nirgendwo", "draußen", "drinnen", "oben", "unten", "links", "rechts",
         "interessant", "spannend", "lustig", "nett", "freundlich", "herzlich", "pünktlich", "direkt", "lokal", "privat", "aktuell", "besser", "beste", "besten",
         "schlecht", "schwer", "leicht", "teuer", "günstig", "kostenlos", "frei", "voll", "leer", "warm", "kalt", "müde", "wach", "gesund", "krank",
-        "geht's", "gibt's", "wird's", "hab's", "mach's", "wenn's", "weil's", "tschüss", "servus", "moin", "hi", "hey", "super", "cool", "klasse", "prima", "toll"
+        "geht's", "gibt's", "wird's", "hab's", "mach's", "wenn's", "weil's", "tschüss", "servus", "moin", "hi", "hey", "super", "cool", "klasse", "prima", "toll", "dran"
     )
 
     val englishWords = listOf(
@@ -525,7 +525,8 @@ object LanguageVocabularies {
         "same", "different", "new", "old", "big", "small", "long", "short", "fast", "quick", "quickly", "slow", "easy", "hard",
         "free", "busy", "late", "early", "next", "previous", "current", "local", "private", "secure", "smart",
         "sounds", "looks", "seems", "means", "works", "happened", "remember", "forget", "understand", "agree", "hope", "wish",
-        "love", "miss", "appreciate", "welcome", "congrats", "cheers", "regards", "sincerely", "bye", "worries", "way", "lot"
+        "love", "miss", "appreciate", "welcome", "congrats", "cheers", "regards", "sincerely", "bye", "worries", "way", "lot",
+        "function", "comment", "option", "action", "section", "moment", "element", "payment", "statement"
     )
 
     val frenchWords = listOf(

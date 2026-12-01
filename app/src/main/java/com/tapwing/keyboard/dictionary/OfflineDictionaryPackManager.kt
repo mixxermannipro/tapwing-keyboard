@@ -518,6 +518,7 @@ class OfflineDictionaryPackManager(
                 val clean = wordRaw.trim()
                 if (clean.length < 2 ||
                     !clean.any { it.isLetter() } ||
+                    clean.equals("n't", ignoreCase = true) ||
                     clean.first() == '\'' || clean.first() == '-' ||
                     clean.last() == '\'' || clean.last() == '-' ||
                     !clean.all { it.isLetter() || it == '\'' || it == '-' }

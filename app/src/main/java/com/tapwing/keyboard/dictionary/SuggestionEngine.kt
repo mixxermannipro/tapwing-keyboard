@@ -996,7 +996,7 @@ object SuggestionEngine {
             var secondScore = 99.0
             val maxAllowed = when {
                 word.length == 3 -> 0.50
-                word.length == 4 -> 0.72
+                word.length == 4 -> 0.68
                 else -> 0.78
             }
             val minMargin = if (word.length >= 5) 0.12 else 0.18
