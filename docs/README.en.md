@@ -37,7 +37,7 @@ Tapwing `2.9.0` (`versionCode = 17`) supports Android 10 and later (`arm64-v8a`)
 
 ## Build Locally
 
-Requires **JDK 17 or 21**, **Android SDK 36**, and **Build-Tools 36.0.0** (release ABI targets `arm64-v8a` for compact `Sherpa-ONNX` + `llama.cpp` bundles with verified 16 KB ELF alignment).
+Requires **JDK 17 or 21**, **Android SDK 37**, and **Build-Tools 37.0.0** (release ABI targets `arm64-v8a` for compact `Sherpa-ONNX` + `llama.cpp` bundles with verified 16 KB ELF alignment).
 
 ```bash
 ./scripts/check-docs-version.sh

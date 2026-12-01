@@ -35,8 +35,8 @@ val hasPlayServiceAccount = !playServiceAccountPath.isNullOrBlank() &&
 
 android {
     namespace = "com.tapwing.keyboard"
-    compileSdk = 36
-    buildToolsVersion = "36.0.0"
+    compileSdk = 37
+    buildToolsVersion = "37.0.0"
 
     defaultConfig {
         applicationId = "com.tapwing.keyboard"

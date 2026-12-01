@@ -4,6 +4,9 @@ All notable changes to Tapwing are documented in this file.
 
 ## [Unreleased]
 
+### Build & Tooling
+- **`compileSdk` 37 & okhttp 5.5.1**: Raised `compileSdk`/`buildToolsVersion` to `37` / `37.0.0` and bumped `okhttp` from `5.3.2` to `5.5.1` (`okhttp-android:5.5.1` requires compilation against API 37); `targetSdk` stays at `36`.
+
 ### Licensing & Governance
 - **Relicensed to `GPL-3.0-or-later`**: Replaced the previous "Tapwing Source Available" license with the GNU General Public License v3.0 or later (`LICENSE`, `LICENSES/GPL-3.0-or-later.txt`), updating all `SPDX-License-Identifier` headers and `REUSE.toml`.
 - **GPLv3 Section 7 Exception & Trademarks**: Added `LICENSE-EXCEPTION.md` for linking/combining with Google ML Kit and Google Play services libraries, and `TRADEMARKS.md` clarifying name and logo usage for forks.
