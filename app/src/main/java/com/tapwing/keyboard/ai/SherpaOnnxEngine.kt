@@ -27,6 +27,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.Locale
 import kotlin.math.abs
 
 /**
@@ -323,9 +324,31 @@ object SherpaOnnxEngine {
         runCatching { current?.release() }
     }
 
-    private fun resolveCanaryLanguage(languageCode: String?): String {
-        val base = languageCode?.let { KeyboardLocales.baseLang(it) } ?: "de"
+    internal fun resolveCanaryLanguage(languageCode: String?, defaultLanguage: String = Locale.getDefault().language): String {
+        val candidate = languageCode ?: defaultLanguage
+        val base = KeyboardLocales.baseLang(candidate)
         return if (base in CANARY_LANGS) base else "en"
+    }
+
+    internal fun applyEndpointPreview(
+        committedSegments: StringBuilder,
+        segment: String,
+        wasEndpoint: Boolean
+    ): String {
+        val cleanSegment = segment.trim()
+        if (wasEndpoint) {
+            if (cleanSegment.isNotEmpty()) {
+                if (committedSegments.isNotEmpty()) committedSegments.append(' ')
+                committedSegments.append(cleanSegment)
+            }
+            return committedSegments.toString().trim()
+        }
+        val base = committedSegments.toString().trim()
+        return when {
+            base.isEmpty() -> cleanSegment
+            cleanSegment.isEmpty() -> base
+            else -> "$base $cleanSegment"
+        }
     }
 
     private val MULTI_SPACE_REGEX = Regex("""[ \t]{2,}""")
@@ -365,14 +388,11 @@ object SherpaOnnxEngine {
                             recognizer.decode(stream)
                         }
                         val segment = recognizer.getResult(stream).text.trim()
-                        if (recognizer.isEndpoint(stream)) {
-                            if (segment.isNotEmpty()) {
-                                if (committedSegments.isNotEmpty()) committedSegments.append(' ')
-                                committedSegments.append(segment)
-                            }
+                        val wasEndpoint = recognizer.isEndpoint(stream)
+                        val previewText = applyEndpointPreview(committedSegments, segment, wasEndpoint)
+                        if (wasEndpoint) {
                             recognizer.reset(stream)
                         }
-                        val previewText = buildCombinedPreview(if (recognizer.isEndpoint(stream)) "" else segment)
                         if (previewText.isNotEmpty() && previewText != lastEmitted) {
                             lastEmitted = previewText
                             onPreview(previewText)
@@ -441,16 +461,6 @@ object SherpaOnnxEngine {
                 engineMutex.withLock {
                     releaseStreamLocked()
                 }
-            }
-        }
-
-        private fun buildCombinedPreview(currentPartial: String): String {
-            val base = committedSegments.toString().trim()
-            val tail = currentPartial.trim()
-            return when {
-                base.isEmpty() -> tail
-                tail.isEmpty() -> base
-                else -> "$base $tail"
             }
         }
 

@@ -66,7 +66,7 @@ internal class TapwingVoiceController(
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val controllerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val wavRecorder = WavAudioRecorder()
+    private val wavRecorder = WavAudioRecorder(context.applicationContext)
 
     private var recognizer: SpeechRecognizer? = null
     private var supportRecognizer: SpeechRecognizer? = null
@@ -101,6 +101,7 @@ internal class TapwingVoiceController(
     private var activeFormatting = true
     private var transcriptionJob: Job? = null
     private var warmJob: Job? = null
+    @Volatile
     private var usingLocalAudioCapture: Boolean = false
     private var systemSpeechStartedAtMs: Long = 0L
     private var consecutiveSegmentErrors: Int = 0
@@ -108,8 +109,11 @@ internal class TapwingVoiceController(
     private var lastCommittedSnapshot: String = ""
     private val accumulated = StringBuilder()
     private var segmentPartial: String = ""
+    @Volatile
     private var sessionActive: Boolean = false
+    @Volatile
     private var stopRequested: Boolean = false
+    @Volatile
     private var sessionGeneration: Int = 0
 
     private val _state = MutableStateFlow(VoiceUiState())
@@ -314,23 +318,31 @@ internal class TapwingVoiceController(
         if (engineMode == VoiceEngineMode.CLOUD) {
             val effectiveCloud = cloud ?: fallbackCloud
             val effectiveFallback = if (cloud != null) fallbackCloud else null
-            if (effectiveCloud == null) {
-                if (!offlineOnly && bestLocal != null) {
+            when (resolveCloudModeRoute(offlineOnly, effectiveCloud != null, bestLocal != null)) {
+                CloudModeRoute.USE_LOCAL_FALLBACK -> {
                     startAudioCapture(locale, localModel = bestLocal, cloud = null)
-                } else {
+                }
+                CloudModeRoute.USE_CLOUD -> {
+                    startAudioCapture(
+                        locale = locale,
+                        localModel = null,
+                        cloud = effectiveCloud,
+                        fallbackCloud = effectiveFallback,
+                        fallbackLocalModel = bestLocal
+                    )
+                }
+                CloudModeRoute.ERROR_OFFLINE_NO_MODEL -> {
+                    showError(
+                        if (de) "Offline-Modus aktiv: Lade ein lokales Sprachmodell"
+                        else "Offline mode active: download a local speech model"
+                    )
+                }
+                CloudModeRoute.ERROR_MISSING_KEY -> {
                     showError(
                         if (de) "Cloud-Diktat braucht einen API-Schlüssel"
                         else "Cloud dictation needs an API key"
                     )
                 }
-            } else {
-                startAudioCapture(
-                    locale = locale,
-                    localModel = null,
-                    cloud = effectiveCloud,
-                    fallbackCloud = effectiveFallback,
-                    fallbackLocalModel = bestLocal
-                )
             }
             return
         }
@@ -445,7 +457,12 @@ internal class TapwingVoiceController(
             )
         }
 
-        val langHint = KeyboardLocales.baseLang(locale).takeIf { activeStrictLanguage && !activeMultilingual }
+        val baseLang = KeyboardLocales.baseLang(locale)
+        val langHint = if (localModel?.first?.kind == LocalModelKind.SHERPA_CANARY) {
+            baseLang
+        } else {
+            baseLang.takeIf { activeStrictLanguage && !activeMultilingual }
+        }
         val streamingPair = localModel?.takeIf {
             it.first.kind == LocalModelKind.SHERPA_STREAMING && live == null && cloud == null
         }
@@ -458,18 +475,26 @@ internal class TapwingVoiceController(
                     scope = controllerScope,
                     spec = streamingPair.first,
                     modelDir = streamingPair.second,
-                    languageCode = if (activeMultilingual) "auto" else KeyboardLocales.baseLang(locale),
+                    languageCode = if (activeMultilingual) "auto" else baseLang,
                     onPreview = { text -> mainHandler.post { preview(text) } }
                 )
                 val session = res.getOrNull()
                 if (session != null && generation == sessionGeneration && sessionActive) {
-                    activeSherpaStream = session
-                    while (true) {
-                        val queued = preStreamBuffer?.poll() ?: break
-                        session.offerPcm(queued, queued.size)
+                    val buf = preStreamBuffer
+                    if (buf != null) {
+                        synchronized(buf) {
+                            while (true) {
+                                val queued = buf.poll() ?: break
+                                session.offerPcm(queued, queued.size)
+                            }
+                            activeSherpaStream = session
+                        }
+                    } else {
+                        activeSherpaStream = session
                     }
                 } else {
                     preStreamBuffer?.clear()
+                    session?.cancel()
                 }
                 session
             }
@@ -497,8 +522,15 @@ internal class TapwingVoiceController(
                 val session = activeSherpaStream
                 if (session != null) {
                     session.offerPcm(pcmBytes, count)
-                } else if (preStreamBuffer != null && preStreamBuffer.size < 160) {
-                    preStreamBuffer.offer(pcmBytes.copyOf(count))
+                } else if (preStreamBuffer != null) {
+                    synchronized(preStreamBuffer) {
+                        val active = activeSherpaStream
+                        if (active != null) {
+                            active.offerPcm(pcmBytes, count)
+                        } else if (preStreamBuffer.size < 160) {
+                            preStreamBuffer.offer(pcmBytes.copyOf(count))
+                        }
+                    }
                 }
             }
             else -> null
@@ -678,7 +710,11 @@ internal class TapwingVoiceController(
 
             override fun onError(error: Int) {
                 if (!isCurrent()) return
-                val keepGoing = !stopRequested && error in RESTARTABLE_ERRORS
+                val keepGoing = shouldRestartSpeechSegment(
+                    stopRequested = stopRequested,
+                    error = error,
+                    consecutiveErrors = consecutiveSegmentErrors
+                )
                 if (keepGoing) {
                     appendSegment(segmentPartial)
                     consecutiveSegmentErrors++
@@ -862,7 +898,11 @@ internal class TapwingVoiceController(
         val streamDeferred = activeSherpaStreamJob
         val vocabHint = activeVocabularyHint
         val lang = KeyboardLocales.baseLang(activeLocale)
-        val languageHint = lang.takeIf { activeStrictLanguage && !activeMultilingual }
+        val languageHint = if (localModel?.first?.kind == LocalModelKind.SHERPA_CANARY) {
+            lang
+        } else {
+            lang.takeIf { activeStrictLanguage && !activeMultilingual }
+        }
         val de = lang == "de"
         _state.value = _state.value.copy(
             processingLabel = when {
@@ -1045,6 +1085,9 @@ internal class TapwingVoiceController(
     }
 
     fun cancel(keepRotationResume: Boolean = false) {
+        if (keepRotationResume && usingLocalAudioCapture && sessionActive && !stopRequested) {
+            return
+        }
         stopStartedAt = 0L
         if (!keepRotationResume) wasListeningBeforeConfigChange = false
         sessionGeneration++
@@ -1057,7 +1100,8 @@ internal class TapwingVoiceController(
     }
 
     fun destroy() {
-        cancel()
+        cancel(keepRotationResume = false)
+        wavRecorder.close()
         warmJob?.cancel()
         supportRecognizer?.destroy()
         supportRecognizer = null
@@ -1092,13 +1136,39 @@ internal class TapwingVoiceController(
         }
     }
 
+    internal enum class CloudModeRoute {
+        USE_CLOUD,
+        USE_LOCAL_FALLBACK,
+        ERROR_OFFLINE_NO_MODEL,
+        ERROR_MISSING_KEY
+    }
+
     companion object {
         private const val MAX_RECORDING_SECONDS = 3600
         private const val SHERPA_CHUNK_SECONDS = 16
         private const val LOCAL_FALLBACK_CHUNK_SECONDS = 24
+        internal const val MAX_CONSECUTIVE_SPEECH_ERRORS = 5
 
         fun isOnDeviceSpeechAvailable(context: Context): Boolean =
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+
+        internal fun shouldRestartSpeechSegment(
+            stopRequested: Boolean,
+            error: Int,
+            consecutiveErrors: Int
+        ): Boolean = !stopRequested && error in RESTARTABLE_ERRORS && consecutiveErrors < MAX_CONSECUTIVE_SPEECH_ERRORS
+
+        internal fun resolveCloudModeRoute(
+            offlineOnly: Boolean,
+            hasCloud: Boolean,
+            hasBestLocal: Boolean
+        ): CloudModeRoute = when {
+            offlineOnly && hasBestLocal -> CloudModeRoute.USE_LOCAL_FALLBACK
+            offlineOnly -> CloudModeRoute.ERROR_OFFLINE_NO_MODEL
+            hasCloud -> CloudModeRoute.USE_CLOUD
+            hasBestLocal -> CloudModeRoute.USE_LOCAL_FALLBACK
+            else -> CloudModeRoute.ERROR_MISSING_KEY
+        }
 
         private val RESTARTABLE_ERRORS = setOf(
             SpeechRecognizer.ERROR_NO_MATCH,

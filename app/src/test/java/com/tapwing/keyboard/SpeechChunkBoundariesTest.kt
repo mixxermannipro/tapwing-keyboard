@@ -87,4 +87,20 @@ class SpeechChunkBoundariesTest {
         assertFalse(noisyVad.observe(120.0))
         assertTrue(noisyVad.observe(450.0))
     }
+
+    @Test
+    fun adaptiveSpeechDetectorReleasesContinuous120RmsBackgroundNoiseWithin4Seconds() {
+        val vad = AdaptiveSpeechDetector(initialFloor = 24.0)
+        // 80 frames at 50ms = 4.0 seconds of continuous 120 RMS room noise
+        var released = false
+        for (i in 1..80) {
+            val voiced = vad.observe(120.0)
+            if (i > 10 && !voiced) {
+                released = true
+                break
+            }
+        }
+        assertTrue("Expected VAD to adapt upward and release 120 RMS within 4s", released)
+        assertTrue("Real speech (420 RMS) must still trigger", vad.observe(420.0))
+    }
 }

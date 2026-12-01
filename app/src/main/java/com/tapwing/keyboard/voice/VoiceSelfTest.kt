@@ -6,6 +6,7 @@ import android.speech.tts.UtteranceProgressListener
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.ByteBuffer
@@ -15,51 +16,64 @@ import kotlin.coroutines.resume
 
 object VoiceSelfTest {
 
+    private const val TTS_TIMEOUT_MS = 15_000L
+
     suspend fun synthesizeGermanWav16k(
         context: Context,
         text: String,
-        dest16kWav: File
+        dest16kWav: File,
+        locale: Locale = Locale.getDefault()
     ): Result<Pair<File, String>> = withContext(Dispatchers.IO) {
         runCatching {
             val rawFile = File(context.cacheDir, "tapwing_tts_raw.wav")
             if (rawFile.exists()) rawFile.delete()
             if (dest16kWav.exists()) dest16kWav.delete()
 
-            val synthOk = suspendCancellableCoroutine { cont ->
-                var ttsRef: TextToSpeech? = null
-                ttsRef = TextToSpeech(context.applicationContext) { status ->
-                    val tts = ttsRef
-                    if (status != TextToSpeech.SUCCESS || tts == null) {
-                        runCatching { tts?.shutdown() }
-                        if (cont.isActive) cont.resume(false)
-                        return@TextToSpeech
+            val synthOk = withTimeout(TTS_TIMEOUT_MS) {
+                suspendCancellableCoroutine { cont ->
+                    var ttsRef: TextToSpeech? = null
+                    cont.invokeOnCancellation {
+                        runCatching { ttsRef?.shutdown() }
                     }
-                    tts.language = Locale.GERMANY
-                    tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                        override fun onStart(utteranceId: String?) {}
-                        override fun onDone(utteranceId: String?) {
-                            runCatching { tts.shutdown() }
-                            if (cont.isActive) cont.resume(true)
+                    ttsRef = TextToSpeech(context.applicationContext) { status ->
+                        val tts = ttsRef
+                        if (status != TextToSpeech.SUCCESS || tts == null) {
+                            runCatching { tts?.shutdown() }
+                            if (cont.isActive) cont.resume(false)
+                            return@TextToSpeech
                         }
-                        @Suppress("OVERRIDE_DEPRECATION")
-                        override fun onError(utteranceId: String?) {
+                        val langStatus = tts.setLanguage(locale)
+                        if (langStatus == TextToSpeech.LANG_MISSING_DATA ||
+                            langStatus == TextToSpeech.LANG_NOT_SUPPORTED
+                        ) {
+                            tts.language = Locale.ENGLISH
+                        }
+                        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                            override fun onStart(utteranceId: String?) {}
+                            override fun onDone(utteranceId: String?) {
+                                runCatching { tts.shutdown() }
+                                if (cont.isActive) cont.resume(true)
+                            }
+                            @Suppress("OVERRIDE_DEPRECATION")
+                            override fun onError(utteranceId: String?) {
+                                runCatching { tts.shutdown() }
+                                if (cont.isActive) cont.resume(false)
+                            }
+                            override fun onError(utteranceId: String?, errorCode: Int) {
+                                runCatching { tts.shutdown() }
+                                if (cont.isActive) cont.resume(false)
+                            }
+                        })
+                        val res = tts.synthesizeToFile(text, null, rawFile, "tapwing_tts_1")
+                        if (res != TextToSpeech.SUCCESS) {
                             runCatching { tts.shutdown() }
                             if (cont.isActive) cont.resume(false)
                         }
-                        override fun onError(utteranceId: String?, errorCode: Int) {
-                            runCatching { tts.shutdown() }
-                            if (cont.isActive) cont.resume(false)
-                        }
-                    })
-                    val res = tts.synthesizeToFile(text, null, rawFile, "tapwing_tts_1")
-                    if (res != TextToSpeech.SUCCESS) {
-                        runCatching { tts.shutdown() }
-                        if (cont.isActive) cont.resume(false)
                     }
                 }
             }
             if (!synthOk || !rawFile.isFile || rawFile.length() <= 44L) {
-                error("Android TTS failed to synthesize German WAV")
+                error("Android TTS failed to synthesize WAV")
             }
             val info = convertWavTo16kMono(rawFile, dest16kWav)
             rawFile.delete()
@@ -82,13 +96,13 @@ object VoiceSelfTest {
             val chunkSize = buf.getInt(offset + 4)
             when (id) {
                 "fmt " -> {
-                    channels = buf.getShort(offset + 10).toInt()
+                    channels = buf.getShort(offset + 10).toInt().coerceAtLeast(1)
                     sampleRate = buf.getInt(offset + 12)
                     bitsPerSample = buf.getShort(offset + 22).toInt()
                 }
                 "data" -> {
                     dataOffset = offset + 8
-                    dataSize = minOf(chunkSize, bytes.size - dataOffset)
+                    dataSize = minOf(chunkSize, bytes.size - dataOffset).coerceAtLeast(0)
                     break
                 }
             }
@@ -97,6 +111,9 @@ object VoiceSelfTest {
 
         val bytesPerFrame = (channels * (bitsPerSample / 8)).coerceAtLeast(2)
         val inFrames = dataSize / bytesPerFrame
+        if (inFrames <= 0) {
+            error("Synthesized WAV contains no audio frames")
+        }
         val monoIn = ShortArray(inFrames)
         for (i in 0 until inFrames) {
             var sum = 0

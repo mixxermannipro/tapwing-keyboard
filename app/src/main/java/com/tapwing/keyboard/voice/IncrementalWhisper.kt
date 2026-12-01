@@ -18,11 +18,31 @@ internal class AdaptiveSpeechDetector(
     var noiseFloor: Double = initialFloor.coerceIn(MIN_FLOOR, MAX_FLOOR)
         private set
 
+    private val recentRms = DoubleArray(WINDOW_FRAMES)
+    private var ringIndex = 0
+    private var filledFrames = 0
+
     fun observe(rms: Double): Boolean {
+        recentRms[ringIndex] = rms
+        ringIndex = (ringIndex + 1) % WINDOW_FRAMES
+        if (filledFrames < WINDOW_FRAMES) filledFrames++
+
         val voiced = isVoiced(rms)
         if (!voiced) {
             val alpha = if (rms < noiseFloor) ALPHA_DOWN else ALPHA_UP
             noiseFloor = (noiseFloor * (1.0 - alpha) + rms * alpha).coerceIn(MIN_FLOOR, MAX_FLOOR)
+        } else if (filledFrames >= WINDOW_FRAMES) {
+            var windowMin = Double.MAX_VALUE
+            for (v in recentRms) {
+                if (v < windowMin) windowMin = v
+            }
+            if (windowMin > noiseFloor) {
+                val target = windowMin.coerceAtMost(MAX_TRACK_FLOOR)
+                if (target > noiseFloor) {
+                    noiseFloor = (noiseFloor * (1.0 - ALPHA_TRACK_MIN) + target * ALPHA_TRACK_MIN)
+                        .coerceIn(MIN_FLOOR, MAX_FLOOR)
+                }
+            }
         }
         return voiced
     }
@@ -35,10 +55,13 @@ internal class AdaptiveSpeechDetector(
         private const val INITIAL_NOISE_FLOOR = 24.0
         private const val MIN_FLOOR = 15.0
         private const val MAX_FLOOR = 260.0
+        private const val MAX_TRACK_FLOOR = 160.0
         private const val MIN_VOICED_RMS = 42.0
         private const val SNR_MULTIPLIER = 2.35
         private const val ALPHA_DOWN = 0.20
         private const val ALPHA_UP = 0.04
+        private const val ALPHA_TRACK_MIN = 0.14
+        private const val WINDOW_FRAMES = 25
         private const val MIN_SIGNAL_PEAK = 35
     }
 }
