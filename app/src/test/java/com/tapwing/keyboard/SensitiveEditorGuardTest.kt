@@ -77,7 +77,7 @@ class SensitiveEditorGuardTest {
 
     @Test
     fun detectsSensitiveClipboardSecretsCardsIbansAndJwts() {
-        assertTrue(SensitiveEditorGuard.isSensitiveClipboardText("4532 1488 0343 6467"))
+        assertTrue(SensitiveEditorGuard.isSensitiveClipboardText("4111 1111 1111 1111"))
         assertTrue(SensitiveEditorGuard.isSensitiveClipboardText("DE89370400440532013000"))
         assertTrue(SensitiveEditorGuard.isSensitiveClipboardText("IBAN: DE89 3704 0044 0532 0130 00"))
         assertTrue(SensitiveEditorGuard.isSensitiveClipboardText("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTYifQ.sig123456"))
@@ -87,7 +87,7 @@ class SensitiveEditorGuardTest {
         assertTrue(SensitiveEditorGuard.isSensitiveClipboardText("ghp_1234567890abcdef1234567890abcdef1234"))
         assertTrue(SensitiveEditorGuard.isSensitiveClipboardText("xoxb-1234567890-1234567890-abcdef"))
 
-        assertFalse(SensitiveEditorGuard.isSensitiveClipboardText("4532 1488 0343 6468")) // invalid Luhn
+        assertFalse(SensitiveEditorGuard.isSensitiveClipboardText("4111 1111 1111 1112")) // invalid Luhn
         assertFalse(SensitiveEditorGuard.isSensitiveClipboardText("DE00 3704 0044 0532 0130 00")) // invalid IBAN checksum
         assertFalse(SensitiveEditorGuard.isSensitiveClipboardText("Bestellung #12345678901234 abgeschlossen"))
         assertFalse(SensitiveEditorGuard.shouldPersistClipboardEntry(false, false, "sk_live_1234567890abcdef"))

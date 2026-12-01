@@ -185,8 +185,8 @@ object CustomDictionaryParser {
                             words[col1] = words.getOrDefault(col1, 0).coerceAtLeast(10)
                             if (col2.isNotEmpty()) locales[col1.lowercase()] = col2
                         }
-                        treatAsWeight && col0.isNotEmpty() -> {
-                            words[col0] = col1AsWeight!!.coerceIn(1, 10_000)
+                        treatAsWeight && col0.isNotEmpty() && col1AsWeight != null -> {
+                            words[col0] = col1AsWeight.coerceIn(1, 10_000)
                             if (col2.isNotEmpty()) locales[col0.lowercase()] = col2
                         }
                         col0.isNotEmpty() && col1.isEmpty() -> {

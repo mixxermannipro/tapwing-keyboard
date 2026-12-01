@@ -59,7 +59,7 @@ class ClipboardStoreTest {
         val ghpKey = "ghp_" + "A".repeat(36)
         val xoxbKey = "xoxb-1234567890-1234567890-abcdef"
         val jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTYifQ.signature12345"
-        val card = "4532 1488 0343 6467"
+        val card = "4111 1111 1111 1111"
         val iban = "DE89 3704 0044 0532 0130 00"
         val url = "https://example.com/path?q=1"
         val multiline = "Zeile 1\nZeile 2"
@@ -120,11 +120,10 @@ class ClipboardStoreTest {
         try {
             val history = File(folder, "tapwing_clipboard_history.json")
             val imagesDir = File(folder, ClipboardStore.IMAGES_DIR_NAME).apply { mkdirs() }
-            val active = File(imagesDir, "active.webp").apply { writeBytes(ByteArray(1024)) }
-            val orphan = File(imagesDir, "orphan.webp").apply { writeBytes(ByteArray(1024)) }
-
             var now = 1_000L
             val store = ClipboardStore(history, clockMs = { now })
+            val active = File(imagesDir, "active.webp").apply { writeBytes(ByteArray(1024)) }
+            val orphan = File(imagesDir, "orphan.webp").apply { writeBytes(ByteArray(1024)) }
             store.addImageClip(active.absolutePath, mimeType = "image/webp")
             assertTrue(active.isFile)
             assertTrue(orphan.isFile)

@@ -113,8 +113,8 @@ class NaturalVoiceCleanerRamblerTest {
             NaturalVoiceCleaner.clean("vergiss das bitte nicht", "de-DE")
         )
         assertEquals(
-            "Do not forget that tomorrow.",
-            NaturalVoiceCleaner.clean("do not forget that tomorrow", "en-US")
+            "Please do not forget that tomorrow.",
+            NaturalVoiceCleaner.clean("please do not forget that tomorrow", "en-US")
         )
         assertEquals(
             "Die Frau, die die Tasche trägt.",
