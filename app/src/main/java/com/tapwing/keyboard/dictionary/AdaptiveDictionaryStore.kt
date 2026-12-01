@@ -81,6 +81,7 @@ class AdaptiveDictionaryStore(
     private val recentEmojis = mutableListOf<String>()
     private val snippets = mutableListOf<TextSnippet>()
     private val rejectedCorrections = linkedSetOf<String>()
+    private val blockedWords = linkedSetOf<String>()
     // Dynamic auto-learned personal smart-fill entries: SmartFieldType.name -> (value -> usageScore)
     private val learnedProfileFields = linkedMapOf<String, LinkedHashMap<String, Int>>()
     // Per-app preferred profile choice: appPackage -> (SmartFieldType.name -> preferredValue)
@@ -731,19 +732,64 @@ class AdaptiveDictionaryStore(
     }
 
     fun removeLearnedWord(word: String) = rwLock.write {
-        val lower = word.trim().lowercase()
+        val clean = word.trim()
+        val lower = clean.lowercase()
+        if (lower.isEmpty()) return@write
         val existingKey = learnedUnigramsLower.remove(lower)
         if (existingKey != null) {
             learnedUnigrams.remove(existingKey)
             if (!customWords.containsKey(existingKey)) unindexWord(existingKey)
         }
-        learnedUnigrams.remove(word)
-        if (!customWords.containsKey(word)) unindexWord(word)
+        learnedUnigrams.remove(clean)
+        if (!customWords.containsKey(clean)) unindexWord(clean)
         midSentenceCaseCounts.remove(lower)
         wordRecency.remove(lower)
-        learnedBigrams.values.forEach { it.remove(word); it.remove(lower) }
-        learnedTrigrams.values.forEach { it.remove(word); it.remove(lower) }
+
+        // Clean bigram heads & followers
+        learnedBigrams.remove(lower)
+        learnedBigrams.values.forEach { followers ->
+            followers.entries.removeIf { it.key.equals(lower, ignoreCase = true) }
+        }
+        // Clean trigram contexts & followers
+        learnedTrigrams.entries.removeIf { (ctx, _) ->
+            ctx.split(' ').any { it.equals(lower, ignoreCase = true) }
+        }
+        learnedTrigrams.values.forEach { followers ->
+            followers.entries.removeIf { it.key.equals(lower, ignoreCase = true) }
+        }
+        // Clean emoji habits
+        learnedEmojis.remove(lower)
+        // Clean per-app unigrams & bigrams
+        perAppUnigrams.values.forEach { appWords ->
+            appWords.entries.removeIf { it.key.equals(lower, ignoreCase = true) }
+        }
+        perAppBigrams.values.forEach { appHeads ->
+            appHeads.remove(lower)
+            appHeads.values.forEach { followers ->
+                followers.entries.removeIf { it.key.equals(lower, ignoreCase = true) }
+            }
+        }
+        // Clean learned & voice corrections referencing this word
+        learnedCorrections.entries.removeIf { (k, v) ->
+            k.equals(lower, ignoreCase = true) || v.equals(lower, ignoreCase = true)
+        }
+        voiceCorrections.entries.removeIf { (k, v) ->
+            k.equals(lower, ignoreCase = true) || v.equals(lower, ignoreCase = true)
+        }
+        rejectedCorrections.remove(lower)
+        // Permanently suppress stock / 50k suggestions for removed word
+        blockedWords += lower
         saveToDisk()
+    }
+
+    fun isBlockedWord(word: String): Boolean = rwLock.read {
+        word.trim().lowercase() in blockedWords
+    }
+
+    fun unblockWord(word: String) = rwLock.write {
+        if (blockedWords.remove(word.trim().lowercase())) {
+            saveToDisk()
+        }
     }
 
     fun isKnownWord(word: String): Boolean = rwLock.read {
@@ -1195,6 +1241,7 @@ class AdaptiveDictionaryStore(
         voiceCorrections.clear()
         recentEmojis.clear()
         rejectedCorrections.clear()
+        blockedWords.clear()
         learnedProfileFields.clear()
         perAppProfileChoices.clear()
         rebuildPrefixIndex()
@@ -1502,11 +1549,19 @@ class AdaptiveDictionaryStore(
                 }
             }
 
-            rejectedCorrections.clear()
+            if (!mergeWithExisting) rejectedCorrections.clear()
             root.optJSONArray("rejected")?.let { arr ->
                 for (i in 0 until arr.length()) {
                     val v = arr.optString(i, "")
                     if (v.isNotEmpty()) rejectedCorrections += v
+                }
+            }
+
+            if (!mergeWithExisting) blockedWords.clear()
+            root.optJSONArray("blockedWords")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val v = arr.optString(i, "").trim().lowercase()
+                    if (v.isNotEmpty()) blockedWords += v
                 }
             }
 
@@ -1661,6 +1716,9 @@ class AdaptiveDictionaryStore(
         })
         root.put("rejected", JSONArray().apply {
             rejectedCorrections.forEach { put(it) }
+        })
+        root.put("blockedWords", JSONArray().apply {
+            blockedWords.forEach { put(it) }
         })
         root.put("learnedProfileFields", JSONObject().apply {
             learnedProfileFields.forEach { (typeName, sub) ->

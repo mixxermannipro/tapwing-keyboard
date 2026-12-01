@@ -516,7 +516,12 @@ class OfflineDictionaryPackManager(
                 val wordRaw = if (spaceIdx > 0) trimmed.substring(0, spaceIdx) else trimmed
                 val freq = if (spaceIdx > 0) trimmed.substring(spaceIdx + 1).trim().toIntOrNull() ?: 1 else 1
                 val clean = wordRaw.trim()
-                if (clean.length < 2 || !clean.all { it.isLetter() || it == '\'' || it == '-' }) continue
+                if (clean.length < 2 ||
+                    !clean.any { it.isLetter() } ||
+                    clean.first() == '\'' || clean.first() == '-' ||
+                    clean.last() == '\'' || clean.last() == '-' ||
+                    !clean.all { it.isLetter() || it == '\'' || it == '-' }
+                ) continue
 
                 val lower = clean.lowercase()
                 if (!wordFreq.containsKey(lower)) {

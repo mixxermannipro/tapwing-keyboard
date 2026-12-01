@@ -201,4 +201,65 @@ class SuggestionEngineTest {
         val explicitScheme = SuggestionEngine.suggestionsFor("https://tapwing", "de", isUrlField = true)
         assertTrue("Expected .de TLD for https:// host in $explicitScheme", explicitScheme.any { it.text == ".de" && !it.appendSpace })
     }
+
+    @Test
+    fun singleOmissionAndInsertionAutocorrectWorksWithFrequencyDominance() {
+        val morge = SuggestionEngine.autoCorrectionFor("morge", "de", atSentenceStart = false)
+        assertEquals("morgen", morge)
+
+        val becaus = SuggestionEngine.autoCorrectionFor("becaus", "en", atSentenceStart = false)
+        assertEquals("because", becaus)
+
+        val hallop = SuggestionEngine.autoCorrectionFor("hallop", "de", atSentenceStart = false)
+        assertEquals("hallo", hallop)
+    }
+
+    @Test
+    fun germanSuffixExceptionsBilingualProtectionAndGuardsWork() {
+        // "klein" and "allein" must stay lowercase mid-sentence
+        assertEquals(null, SuggestionEngine.autoCorrectionFor("klein", "de", atSentenceStart = false))
+        assertEquals(null, SuggestionEngine.autoCorrectionFor("allein", "de", atSentenceStart = false))
+
+        // Valid English words remain untouched in DE+EN bilingual mode
+        assertEquals(null, SuggestionEngine.autoCorrectionFor("function", "de", secondaryLocales = listOf("en")))
+        assertEquals(null, SuggestionEngine.autoCorrectionFor("comment", "de", secondaryLocales = listOf("en")))
+        assertEquals(null, SuggestionEngine.autoCorrectionFor("im", "de", secondaryLocales = listOf("en")))
+
+        // Code identifiers, ALL-CAPS, and camelCase/brand names must never be corrupted
+        assertEquals(null, SuggestionEngine.autoCorrectionFor("user_id", "en"))
+        assertEquals(null, SuggestionEngine.autoCorrectionFor("IM", "en"))
+        assertEquals(null, SuggestionEngine.autoCorrectionFor("iPhone", "en"))
+
+        // Safe German umlaut & E-Mail restoration
+        assertEquals("E-Mail", SuggestionEngine.autoCorrectionFor("e-mail", "de"))
+        assertEquals("München", SuggestionEngine.autoCorrectionFor("muenchen", "de"))
+        assertEquals("Frühstück", SuggestionEngine.autoCorrectionFor("fruehstueck", "de"))
+    }
+
+    @Test
+    fun swissGermanNeverCorrectsToEszettAndConvertsSuggestionsToSs() {
+        val strasse = SuggestionEngine.autoCorrectionFor("strasse", "de_CH")
+        assertEquals(null, strasse)
+
+        val groesser = SuggestionEngine.autoCorrectionFor("groesser", "de_CH")
+        assertEquals("grösser", groesser)
+
+        val gruesse = SuggestionEngine.autoCorrectionFor("gruesse", "de_CH")
+        assertEquals("Grüsse", gruesse)
+
+        val chips = SuggestionEngine.suggestionsFor("stra", "de_CH")
+        assertTrue("de_CH suggestions must never contain ß: $chips", chips.none { it.text.contains('ß') })
+    }
+
+    @Test
+    fun offensiveWordsAreSuppressedFromSuggestionsWhenBlocked() {
+        val pack = com.tapwing.keyboard.dictionary.OfflineDictionaryPackManager.parseFrequencyWordList(
+            "en",
+            sequenceOf("fucking 9000", "funny 8000", "n't 5000", "--- 4000")
+        )
+        assertTrue("Junk tokens must be filtered out", !pack.contains("n't") && !pack.contains("---"))
+
+        val blocked = SuggestionEngine.suggestionsFor("fuc", "en", offlinePack = pack, blockOffensiveWords = true)
+        assertTrue("Profanity must be suppressed when blockOffensiveWords=true: $blocked", blocked.none { it.text.equals("fucking", ignoreCase = true) })
+    }
 }
