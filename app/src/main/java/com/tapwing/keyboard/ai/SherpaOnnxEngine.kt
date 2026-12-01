@@ -21,13 +21,17 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 
 /**
@@ -39,9 +43,14 @@ object SherpaOnnxEngine {
 
     private const val TAG = "TapwingSherpa"
     private const val SAMPLE_RATE = 16_000
+    private const val IDLE_UNLOAD_MS = 60_000L
     private val CANARY_LANGS = setOf("de", "en", "fr", "es")
 
     private val engineMutex = Mutex()
+    private val watchdogScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val pendingUnload = AtomicBoolean(false)
+    private val activeStreamingSessions = AtomicInteger(0)
+    private var idleUnloadJob: Job? = null
 
     @Volatile
     private var loadedOfflineKey: String? = null
@@ -54,25 +63,78 @@ object SherpaOnnxEngine {
     private fun optimalThreads(): Int =
         (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 4)
 
+    private fun scheduleIdleUnload() {
+        if (activeStreamingSessions.get() > 0) return
+        idleUnloadJob?.cancel()
+        idleUnloadJob = watchdogScope.launch {
+            delay(IDLE_UNLOAD_MS)
+            if (activeStreamingSessions.get() == 0) {
+                unloadAll()
+            }
+        }
+    }
+
+    private fun cancelIdleUnload() {
+        idleUnloadJob?.cancel()
+        idleUnloadJob = null
+    }
+
+    private fun hasLoadedModel(): Boolean = offlineRecognizer != null || onlineRecognizer != null
+
+    private fun finishOperationLocked() {
+        if (pendingUnload.get() && activeStreamingSessions.get() == 0) {
+            pendingUnload.set(false)
+            releaseOfflineLocked()
+            releaseOnlineLocked()
+        } else if (hasLoadedModel() && activeStreamingSessions.get() == 0) {
+            scheduleIdleUnload()
+        }
+    }
+
+    private suspend fun evictOtherHeavyModelsIfNeeded(spec: LocalModelSpec, languageCode: String?) {
+        val alreadyLoaded = when (spec.kind) {
+            LocalModelKind.SHERPA_STREAMING -> loadedOnlineKey == spec.id && onlineRecognizer != null
+            LocalModelKind.SHERPA_TRANSDUCER,
+            LocalModelKind.SHERPA_CANARY -> {
+                val canaryLang = resolveCanaryLanguage(languageCode)
+                val cacheKey = if (spec.kind == LocalModelKind.SHERPA_CANARY) "${spec.id}:$canaryLang" else spec.id
+                loadedOfflineKey == cacheKey && offlineRecognizer != null
+            }
+            else -> true
+        }
+        if (alreadyLoaded) return
+        LocalLlmEngine.unloadAllBlocking()
+        LocalInferenceEngine.unloadWhisperBlocking()
+    }
+
     suspend fun warmModel(
         spec: LocalModelSpec,
         modelDir: File,
         languageCode: String? = null
     ): Result<Unit> = withContext(Dispatchers.Default) {
-        engineMutex.withLock {
-            runCatching {
-                when (spec.kind) {
-                    LocalModelKind.SHERPA_STREAMING -> {
-                        ensureOnlineLocked(spec, modelDir)
-                        Unit
+        runCatching {
+            if (spec.kind.isSherpa) {
+                NativeModelMemoryGuard.requireSufficientRam(spec)
+                evictOtherHeavyModelsIfNeeded(spec, languageCode)
+            }
+            engineMutex.withLock {
+                cancelIdleUnload()
+                try {
+                    when (spec.kind) {
+                        LocalModelKind.SHERPA_STREAMING -> {
+                            ensureOnlineLocked(spec, modelDir)
+                            Unit
+                        }
+                        LocalModelKind.SHERPA_TRANSDUCER,
+                        LocalModelKind.SHERPA_CANARY -> {
+                            ensureOfflineLocked(spec, modelDir, languageCode)
+                            Unit
+                        }
+                        LocalModelKind.WHISPER_STT,
+                        LocalModelKind.LOCAL_LLM -> Unit
                     }
-                    LocalModelKind.SHERPA_TRANSDUCER,
-                    LocalModelKind.SHERPA_CANARY -> {
-                        ensureOfflineLocked(spec, modelDir, languageCode)
-                        Unit
-                    }
-                    LocalModelKind.WHISPER_STT,
-                    LocalModelKind.LOCAL_LLM -> Unit
+                } finally {
+                    finishOperationLocked()
                 }
             }
         }
@@ -84,52 +146,61 @@ object SherpaOnnxEngine {
         modelDir: File,
         languageCode: String? = null
     ): Result<String> = withContext(Dispatchers.Default) {
-        engineMutex.withLock {
-            runCatching {
-                require(LocalModelManager.hasValidSherpaInstallation(spec, modelDir)) {
-                    "Sherpa model files missing for ${spec.id}"
-                }
-                val parsed = AudioSignalProcessor.readWavToNormalizedFloats(File(wavPath))
-                if (parsed.samples.isEmpty()) return@runCatching ""
-                val t0 = System.currentTimeMillis()
-                val text = when (spec.kind) {
-                    LocalModelKind.SHERPA_STREAMING -> {
-                        val rec = ensureOnlineLocked(spec, modelDir)
-                        val stream = rec.createStream("")
-                        try {
-                            configureStreamingLanguage(spec, stream, languageCode)
-                            stream.acceptWaveform(parsed.samples, parsed.sampleRate)
-                            stream.acceptWaveform(FloatArray(SAMPLE_RATE / 3), parsed.sampleRate)
-                            stream.inputFinished()
-                            while (rec.isReady(stream)) {
-                                rec.decode(stream)
+        runCatching {
+            if (spec.kind.isSherpa) {
+                NativeModelMemoryGuard.requireSufficientRam(spec)
+                evictOtherHeavyModelsIfNeeded(spec, languageCode)
+            }
+            engineMutex.withLock {
+                cancelIdleUnload()
+                try {
+                    require(LocalModelManager.hasValidSherpaInstallation(spec, modelDir)) {
+                        "Sherpa model files missing for ${spec.id}"
+                    }
+                    val parsed = AudioSignalProcessor.readWavToNormalizedFloats(File(wavPath))
+                    if (parsed.samples.isEmpty()) return@withLock ""
+                    val t0 = System.currentTimeMillis()
+                    val text = when (spec.kind) {
+                        LocalModelKind.SHERPA_STREAMING -> {
+                            val rec = ensureOnlineLocked(spec, modelDir)
+                            val stream = rec.createStream("")
+                            try {
+                                configureStreamingLanguage(spec, stream, languageCode)
+                                stream.acceptWaveform(parsed.samples, parsed.sampleRate)
+                                stream.acceptWaveform(FloatArray(SAMPLE_RATE / 3), parsed.sampleRate)
+                                stream.inputFinished()
+                                while (rec.isReady(stream)) {
+                                    rec.decode(stream)
+                                }
+                                rec.getResult(stream).text.trim()
+                            } finally {
+                                runCatching { stream.release() }
                             }
-                            rec.getResult(stream).text.trim()
-                        } finally {
-                            runCatching { stream.release() }
                         }
-                    }
-                    LocalModelKind.SHERPA_TRANSDUCER,
-                    LocalModelKind.SHERPA_CANARY -> {
-                        val rec = ensureOfflineLocked(spec, modelDir, languageCode)
-                        val stream = rec.createStream()
-                        try {
-                            stream.acceptWaveform(parsed.samples, parsed.sampleRate)
-                            rec.decode(stream)
-                            rec.getResult(stream).text.trim()
-                        } finally {
-                            runCatching { stream.release() }
+                        LocalModelKind.SHERPA_TRANSDUCER,
+                        LocalModelKind.SHERPA_CANARY -> {
+                            val rec = ensureOfflineLocked(spec, modelDir, languageCode)
+                            val stream = rec.createStream()
+                            try {
+                                stream.acceptWaveform(parsed.samples, parsed.sampleRate)
+                                rec.decode(stream)
+                                rec.getResult(stream).text.trim()
+                            } finally {
+                                runCatching { stream.release() }
+                            }
                         }
+                        LocalModelKind.WHISPER_STT,
+                        LocalModelKind.LOCAL_LLM -> ""
                     }
-                    LocalModelKind.WHISPER_STT,
-                    LocalModelKind.LOCAL_LLM -> ""
+                    val cleaned = cleanTranscript(text)
+                    Log.i(
+                        TAG,
+                        "Sherpa(${spec.id}) transcribed ${parsed.samples.size} samples in ${System.currentTimeMillis() - t0} ms -> ${cleaned.length} chars"
+                    )
+                    cleaned
+                } finally {
+                    finishOperationLocked()
                 }
-                val cleaned = cleanTranscript(text)
-                Log.i(
-                    TAG,
-                    "Sherpa(${spec.id}) transcribed ${parsed.samples.size} samples in ${System.currentTimeMillis() - t0} ms -> ${cleaned.length} chars"
-                )
-                cleaned
             }
         }
     }
@@ -141,14 +212,18 @@ object SherpaOnnxEngine {
         languageCode: String? = null,
         onPreview: (String) -> Unit
     ): Result<SherpaStreamingSession> = withContext(Dispatchers.Default) {
-        engineMutex.withLock {
-            runCatching {
-                require(spec.kind == LocalModelKind.SHERPA_STREAMING) {
-                    "Model ${spec.id} is not a streaming model"
-                }
+        runCatching {
+            require(spec.kind == LocalModelKind.SHERPA_STREAMING) {
+                "Model ${spec.id} is not a streaming model"
+            }
+            NativeModelMemoryGuard.requireSufficientRam(spec)
+            evictOtherHeavyModelsIfNeeded(spec, languageCode)
+            engineMutex.withLock {
+                cancelIdleUnload()
                 val rec = ensureOnlineLocked(spec, modelDir)
                 val stream = rec.createStream("")
                 configureStreamingLanguage(spec, stream, languageCode)
+                activeStreamingSessions.incrementAndGet()
                 SherpaStreamingSession(
                     scope = scope,
                     recognizer = rec,
@@ -171,13 +246,25 @@ object SherpaOnnxEngine {
         }
     }
 
+    private fun matchesModelId(modelId: String): Boolean =
+        loadedOfflineKey?.startsWith("$modelId:") == true ||
+            loadedOfflineKey == modelId ||
+            loadedOnlineKey == modelId
+
     fun unloadIfModel(modelId: String) {
-        if (!engineMutex.tryLock()) return
+        if (!engineMutex.tryLock()) {
+            if (matchesModelId(modelId)) {
+                pendingUnload.set(true)
+            }
+            return
+        }
         try {
             if (loadedOfflineKey?.startsWith("$modelId:") == true || loadedOfflineKey == modelId) {
+                cancelIdleUnload()
                 releaseOfflineLocked()
             }
             if (loadedOnlineKey == modelId) {
+                cancelIdleUnload()
                 releaseOnlineLocked()
             }
         } finally {
@@ -185,13 +272,49 @@ object SherpaOnnxEngine {
         }
     }
 
+    suspend fun unloadIfModelBlocking(modelId: String) {
+        cancelIdleUnload()
+        if (matchesModelId(modelId)) {
+            pendingUnload.set(true)
+        }
+        engineMutex.withLock {
+            if (loadedOfflineKey?.startsWith("$modelId:") == true || loadedOfflineKey == modelId) {
+                releaseOfflineLocked()
+            }
+            if (loadedOnlineKey == modelId) {
+                releaseOnlineLocked()
+            }
+            if (!hasLoadedModel()) {
+                pendingUnload.set(false)
+            }
+        }
+    }
+
     fun unloadAll() {
-        if (!engineMutex.tryLock()) return
+        if (!engineMutex.tryLock()) {
+            if (hasLoadedModel()) {
+                pendingUnload.set(true)
+            }
+            return
+        }
         try {
+            cancelIdleUnload()
             releaseOfflineLocked()
             releaseOnlineLocked()
         } finally {
             engineMutex.unlock()
+        }
+    }
+
+    suspend fun unloadAllBlocking() {
+        cancelIdleUnload()
+        if (hasLoadedModel()) {
+            pendingUnload.set(true)
+        }
+        engineMutex.withLock {
+            releaseOfflineLocked()
+            releaseOnlineLocked()
+            pendingUnload.set(false)
         }
     }
 
@@ -211,6 +334,7 @@ object SherpaOnnxEngine {
             "Sherpa model files missing for ${spec.id}"
         }
         val t0 = System.nanoTime()
+        releaseOnlineLocked()
         releaseOfflineLocked()
 
         val threads = optimalThreads()
@@ -266,6 +390,7 @@ object SherpaOnnxEngine {
             "Sherpa streaming model files missing for ${spec.id}"
         }
         val t0 = System.nanoTime()
+        releaseOfflineLocked()
         releaseOnlineLocked()
 
         val threads = optimalThreads()
@@ -468,6 +593,10 @@ object SherpaOnnxEngine {
             if (released) return
             released = true
             runCatching { stream.release() }
+            if (activeStreamingSessions.decrementAndGet() <= 0) {
+                activeStreamingSessions.set(0)
+                finishOperationLocked()
+            }
         }
     }
 }
