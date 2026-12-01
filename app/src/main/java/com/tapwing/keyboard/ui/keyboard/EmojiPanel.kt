@@ -42,6 +42,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected as semSelected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -120,14 +126,21 @@ fun EmojiPanel(
             ) {
                 allCategories.forEach { cat ->
                     val selected = activeSearchTag == null && cat.id == activeCategory.id
+                    val tabTitle = if (de) cat.titleDe else cat.titleEn
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = if (selected) kbColors.actionSurface.copy(alpha = 0.28f) else kbColors.boardBackground,
-                        modifier = Modifier.clickable {
-                            if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                            activeSearchTag = null
-                            selectedCategoryId = cat.id
-                        }
+                        modifier = Modifier
+                            .semantics(mergeDescendants = true) {
+                                role = Role.Tab
+                                contentDescription = tabTitle
+                                semSelected = selected
+                            }
+                            .clickable(onClickLabel = tabTitle) {
+                                if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                activeSearchTag = null
+                                selectedCategoryId = cat.id
+                            }
                     ) {
                         Text(
                             text = cat.icon,
@@ -137,10 +150,20 @@ fun EmojiPanel(
                     }
                 }
             }
+            val backspaceCd = stringResource(R.string.cd_backspace)
             Box(
                 modifier = Modifier
                     .size(34.dp)
                     .clip(CircleShape)
+                    .semantics(mergeDescendants = true) {
+                        role = Role.Button
+                        contentDescription = backspaceCd
+                        onClick(label = backspaceCd) {
+                            if (currentHaptic) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            currentOnBackspace()
+                            true
+                        }
+                    }
                     .pointerInput(Unit) {
                         awaitEachGesture {
                             val down = awaitFirstDown(requireUnconsumed = false)

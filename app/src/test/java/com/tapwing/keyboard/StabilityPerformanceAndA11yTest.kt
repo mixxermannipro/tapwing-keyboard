@@ -93,4 +93,35 @@ class StabilityPerformanceAndA11yTest {
         // Must stay fast (< 5ms/op including full German dictionary spellcheck)
         assertTrue("Expected < 5.0 ms/op, got $avgMsPerOp ms/op", avgMsPerOp < 5.0)
     }
+
+    @Test
+    fun backGestureClosesSubPanelsBeforeDismissingIme() {
+        assertFalse(com.tapwing.keyboard.ime.shouldInterceptBackForPanel(com.tapwing.keyboard.ui.keyboard.KeyboardPanelMode.KEYS))
+        assertTrue(com.tapwing.keyboard.ime.shouldInterceptBackForPanel(com.tapwing.keyboard.ui.keyboard.KeyboardPanelMode.EMOJI))
+        assertTrue(com.tapwing.keyboard.ime.shouldInterceptBackForPanel(com.tapwing.keyboard.ui.keyboard.KeyboardPanelMode.CLIPBOARD))
+        assertTrue(com.tapwing.keyboard.ime.shouldInterceptBackForPanel(com.tapwing.keyboard.ui.keyboard.KeyboardPanelMode.WRITING_TOOLS))
+        assertTrue(com.tapwing.keyboard.ime.shouldInterceptBackForPanel(com.tapwing.keyboard.ui.keyboard.KeyboardPanelMode.TEXT_EDIT))
+    }
+
+    @Test
+    fun edgeToEdgeNavBarBrightnessAndFooterClearanceRespectSystemNavigation() {
+        // 3-button nav bar (48dp) + 44dp keyboard footer must stack (92dp), never overlap into 48dp
+        val threeButtonTotal = com.tapwing.keyboard.ui.keyboard.computeKeyboardFooterTotalHeightDp(navBarBottomDp = 48f)
+        assertTrue("Expected footer clearance >= 92dp, got $threeButtonTotal", threeButtonTotal >= 92f)
+        val gestureTotal = com.tapwing.keyboard.ui.keyboard.computeKeyboardFooterTotalHeightDp(navBarBottomDp = 24f)
+        assertTrue("Expected gesture clearance >= 68dp, got $gestureTotal", gestureTotal >= 68f)
+
+        val lightPrefs = TapwingPrefs(darkMode = com.tapwing.keyboard.data.DarkModePreference.LIGHT)
+        assertFalse(com.tapwing.keyboard.ime.isDarkThemeForNavBar(lightPrefs, systemNightMode = true))
+
+        val darkPrefs = TapwingPrefs(darkMode = com.tapwing.keyboard.data.DarkModePreference.DARK)
+        assertTrue(com.tapwing.keyboard.ime.isDarkThemeForNavBar(darkPrefs, systemNightMode = false))
+
+        val amoledSystemPrefs = TapwingPrefs(
+            darkMode = com.tapwing.keyboard.data.DarkModePreference.SYSTEM,
+            themeMode = com.tapwing.keyboard.data.ThemeMode.AMOLED_DARK,
+            appleModeEnabled = false
+        )
+        assertTrue(com.tapwing.keyboard.ime.isDarkThemeForNavBar(amoledSystemPrefs, systemNightMode = false))
+    }
 }

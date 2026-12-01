@@ -86,6 +86,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -1180,6 +1181,19 @@ private fun ExpressiveKeyCap(
                 contentDescription = a11yDescription
                 if (a11yStateDescription != null) {
                     stateDescription = a11yStateDescription
+                }
+                onClick(label = a11yDescription) {
+                    if (currentPrefs.hapticFeedback) {
+                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    }
+                    currentOnKeySound()
+                    val output = if (currentKey.type == KeyActionType.CHAR) {
+                        applyShiftCase(currentKey.output, currentShift, currentPrefs.activeLocale)
+                    } else {
+                        currentKey.output
+                    }
+                    currentOnPress(output)
+                    true
                 }
             }
             .onGloballyPositioned {

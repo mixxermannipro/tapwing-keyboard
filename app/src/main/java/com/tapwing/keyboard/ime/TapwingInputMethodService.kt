@@ -30,6 +30,7 @@ import androidx.autofill.inline.common.ImageViewStyle
 import androidx.autofill.inline.common.TextViewStyle
 import androidx.autofill.inline.common.ViewStyle
 import androidx.autofill.inline.v1.InlineSuggestionUi
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +38,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.inputmethod.EditorInfoCompat
 import androidx.core.view.inputmethod.InputConnectionCompat
 import androidx.core.view.inputmethod.InputContentInfoCompat
@@ -507,6 +510,12 @@ class TapwingInputMethodService :
                 val clipboardWasAllowed = clipboardAllowed()
                 currentPrefs = prefs
                 prefsLoaded = true
+                if (!hadPrefs || previous.darkMode != prefs.darkMode ||
+                    previous.themeMode != prefs.themeMode ||
+                    previous.appleModeEnabled != prefs.appleModeEnabled
+                ) {
+                    updateSystemNavBarAppearance()
+                }
                 if (inputViewActive) {
                     val resolved = ImeActionResolver.resolve(
                         imeOptions = currentEditorInfo?.imeOptions ?: 0,
@@ -609,12 +618,16 @@ class TapwingInputMethodService :
 
     override fun onCreateInputView(): View {
         attachTreeOwners(window?.window?.decorView)
+        updateSystemNavBarAppearance()
         val composeView = ComposeView(this).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             attachTreeOwners(this)
             setContent {
                 val voiceUiState by voiceController.state.collectAsState()
                 val clips by clipboardStore.items.collectAsState()
+                LaunchedEffect(panelMode) {
+                    syncBackCallback(panelMode)
+                }
 
                 TapwingKeyboardRoot(
                     prefs = currentPrefs,
@@ -914,6 +927,8 @@ class TapwingInputMethodService :
     override fun onWindowShown() {
         super.onWindowShown()
         syncSystemClipboard(updateStrip = inputViewActive)
+        updateSystemNavBarAppearance()
+        syncBackCallback(panelMode)
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
@@ -1126,7 +1141,59 @@ class TapwingInputMethodService :
         }
     }
 
+    private var backCallbackRegistered: Boolean = false
+    private var panelBackCallback: Any? = null
+
+    private fun isSystemNightMode(): Boolean {
+        val uiMode = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        return uiMode == Configuration.UI_MODE_NIGHT_YES
+    }
+
+    private fun updateSystemNavBarAppearance() {
+        val win = window?.window ?: return
+        runCatching {
+            WindowCompat.setDecorFitsSystemWindows(win, false)
+            val isDark = isDarkThemeForNavBar(currentPrefs, isSystemNightMode())
+            WindowInsetsControllerCompat(win, win.decorView).isAppearanceLightNavigationBars = !isDark
+        }
+    }
+
+    private fun syncBackCallback(mode: KeyboardPanelMode) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        val dispatcher = runCatching { window?.window?.onBackInvokedDispatcher }.getOrNull() ?: return
+        val shouldRegister = shouldInterceptBackForPanel(mode)
+        if (shouldRegister && !backCallbackRegistered) {
+            val cb = (panelBackCallback as? android.window.OnBackInvokedCallback)
+                ?: android.window.OnBackInvokedCallback {
+                    if (shouldInterceptBackForPanel(panelMode)) {
+                        panelMode = KeyboardPanelMode.KEYS
+                    }
+                }.also { panelBackCallback = it }
+            runCatching {
+                dispatcher.registerOnBackInvokedCallback(
+                    android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,
+                    cb
+                )
+                backCallbackRegistered = true
+            }
+        } else if (!shouldRegister && backCallbackRegistered) {
+            (panelBackCallback as? android.window.OnBackInvokedCallback)?.let { cb ->
+                runCatching { dispatcher.unregisterOnBackInvokedCallback(cb) }
+            }
+            backCallbackRegistered = false
+        }
+    }
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_BACK && shouldInterceptBackForPanel(panelMode)) {
+            panelMode = KeyboardPanelMode.KEYS
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
     override fun onDestroy() {
+        syncBackCallback(KeyboardPanelMode.KEYS)
         if (::dictionaryStore.isInitialized) dictionaryStore.flush()
         if (::statsStore.isInitialized) statsStore.flush()
         if (clipboardReady) clipboardStore.flush()
@@ -2578,3 +2645,15 @@ class TapwingInputMethodService :
         requestHideSelf(0)
     }
 }
+
+internal fun shouldInterceptBackForPanel(panelMode: KeyboardPanelMode): Boolean =
+    panelMode != KeyboardPanelMode.KEYS
+
+internal fun isDarkThemeForNavBar(prefs: TapwingPrefs, systemNightMode: Boolean): Boolean =
+    when (prefs.darkMode) {
+        com.tapwing.keyboard.data.DarkModePreference.SYSTEM ->
+            systemNightMode || (!prefs.appleModeEnabled && prefs.themeMode == com.tapwing.keyboard.data.ThemeMode.AMOLED_DARK)
+        com.tapwing.keyboard.data.DarkModePreference.LIGHT -> false
+        com.tapwing.keyboard.data.DarkModePreference.DARK -> true
+    }
+
