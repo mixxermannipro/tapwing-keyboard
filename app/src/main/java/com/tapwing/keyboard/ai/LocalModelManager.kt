@@ -55,6 +55,7 @@ class LocalModelManager(
     val states: StateFlow<Map<String, ModelInstallState>> = _states.asStateFlow()
 
     init {
+        NativeModelMemoryGuard.init(appContext)
         if (isUserUnlocked()) {
             refreshStatesAsync()
         }
@@ -246,6 +247,14 @@ class LocalModelManager(
 
     fun startDownload(spec: LocalModelSpec) {
         if (activeJobs[spec.id]?.isActive == true) return
+        val totalRam = NativeModelMemoryGuard.deviceTotalRamBytes()
+        if (totalRam != null && !NativeModelMemoryGuard.hasEnoughRam(totalRam, spec.minRamGb)) {
+            updateState(
+                spec.id,
+                ModelInstallState.Error(NativeModelMemoryGuard.insufficientRamMessage(spec, totalRam))
+            )
+            return
+        }
         if (!modelsRoot.exists()) modelsRoot.mkdirs()
         if (!hasEnoughStorageForDownload(modelsRoot.usableSpace, spec)) {
             val needMb = requiredSpaceMbFor(spec)
@@ -295,9 +304,9 @@ class LocalModelManager(
                 return
             }
             if (spec.kind.isLlm) {
-                LocalLlmEngine.unloadIfModel(target.absolutePath)
+                LocalLlmEngine.unloadIfModelBlocking(target.absolutePath)
             } else {
-                LocalInferenceEngine.unloadIfModel(target.absolutePath)
+                LocalInferenceEngine.unloadIfModelBlocking(target.absolutePath)
             }
             if (target.exists()) target.delete()
             if (!part.renameTo(target)) {
@@ -373,7 +382,7 @@ class LocalModelManager(
                 return
             }
 
-            SherpaOnnxEngine.unloadIfModel(spec.id)
+            SherpaOnnxEngine.unloadIfModelBlocking(spec.id)
             if (targetDir.exists()) targetDir.deleteRecursively()
             if (!extractTmpDir.renameTo(targetDir)) {
                 extractTmpDir.copyRecursively(targetDir, overwrite = true)
@@ -417,17 +426,24 @@ class LocalModelManager(
 
     fun deleteModel(modelId: String) {
         activeJobs.remove(modelId)?.cancel()
-        val spec = LocalModelCatalog.findById(modelId) ?: return
+        scope.launch {
+            deleteModelBlocking(modelId)
+        }
+    }
+
+    suspend fun deleteModelBlocking(modelId: String) = withContext(Dispatchers.IO) {
+        activeJobs.remove(modelId)?.cancel()
+        val spec = LocalModelCatalog.findById(modelId) ?: return@withContext
         if (spec.kind.isSherpa) {
-            SherpaOnnxEngine.unloadIfModel(spec.id)
+            SherpaOnnxEngine.unloadIfModelBlocking(spec.id)
             val dir = sherpaModelDirFor(spec)
             if (dir.exists()) dir.deleteRecursively()
         } else {
             val target = modelFileFor(spec)
             if (spec.kind.isLlm) {
-                LocalLlmEngine.unloadIfModel(target.absolutePath)
+                LocalLlmEngine.unloadIfModelBlocking(target.absolutePath)
             } else {
-                LocalInferenceEngine.unloadIfModel(target.absolutePath)
+                LocalInferenceEngine.unloadIfModelBlocking(target.absolutePath)
             }
             if (target.exists()) target.delete()
         }
@@ -473,7 +489,7 @@ class LocalModelManager(
                     updateState(spec.id, ModelInstallState.Error("Selected archive is missing required model files"))
                     return@withContext false
                 }
-                SherpaOnnxEngine.unloadIfModel(spec.id)
+                SherpaOnnxEngine.unloadIfModelBlocking(spec.id)
                 if (targetDir.exists()) targetDir.deleteRecursively()
                 if (!extractTmpDir.renameTo(targetDir)) {
                     extractTmpDir.copyRecursively(targetDir, overwrite = true)
@@ -507,9 +523,9 @@ class LocalModelManager(
                 return@withContext false
             }
             if (spec.kind.isLlm) {
-                LocalLlmEngine.unloadIfModel(target.absolutePath)
+                LocalLlmEngine.unloadIfModelBlocking(target.absolutePath)
             } else {
-                LocalInferenceEngine.unloadIfModel(target.absolutePath)
+                LocalInferenceEngine.unloadIfModelBlocking(target.absolutePath)
             }
             if (target.exists()) target.delete()
             if (!part.renameTo(target)) {

@@ -2,11 +2,17 @@ package com.tapwing.keyboard.ai
 
 import android.util.Log
 import com.llamatik.library.platform.WhisperBridge
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Thread-safe on-device speech inference engine orchestrating both:
@@ -16,11 +22,34 @@ import java.io.File
 object LocalInferenceEngine {
 
     private const val TAG = "TapwingAI"
+    private const val IDLE_UNLOAD_MS = 60_000L
 
     private val whisperMutex = Mutex()
+    private val watchdogScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val pendingUnload = AtomicBoolean(false)
+    private var idleUnloadJob: Job? = null
 
     @Volatile
     private var loadedWhisperPath: String? = null
+
+    private fun scheduleIdleUnload() {
+        idleUnloadJob?.cancel()
+        idleUnloadJob = watchdogScope.launch {
+            delay(IDLE_UNLOAD_MS)
+            unloadWhisper()
+        }
+    }
+
+    private fun cancelIdleUnload() {
+        idleUnloadJob?.cancel()
+        idleUnloadJob = null
+    }
+
+    private suspend fun evictOtherHeavyModelsBeforeWhisper(modelFile: File) {
+        if (loadedWhisperPath == modelFile.absolutePath) return
+        LocalLlmEngine.unloadAllBlocking()
+        SherpaOnnxEngine.unloadAllBlocking()
+    }
 
     suspend fun transcribeWav(
         wavPath: String,
@@ -43,7 +72,8 @@ object LocalInferenceEngine {
                 modelFile = modelPath,
                 languageCode = languageCode,
                 initialPrompt = initialPrompt,
-                translateToEnglish = translateToEnglish
+                translateToEnglish = translateToEnglish,
+                spec = spec
             )
         }
     }
@@ -54,9 +84,9 @@ object LocalInferenceEngine {
         languageCode: String? = null
     ): Result<Unit> {
         return when {
-            spec.kind.isLlm -> LocalLlmEngine.warmModel(modelPath)
+            spec.kind.isLlm -> LocalLlmEngine.warmModel(modelPath, spec)
             spec.kind.isSherpa -> SherpaOnnxEngine.warmModel(spec, modelPath, languageCode)
-            else -> warmWhisper(modelPath)
+            else -> warmWhisper(modelPath, spec)
         }
     }
 
@@ -65,47 +95,78 @@ object LocalInferenceEngine {
         modelFile: File,
         languageCode: String? = null,
         initialPrompt: String? = null,
-        translateToEnglish: Boolean = false
+        translateToEnglish: Boolean = false,
+        spec: LocalModelSpec? = null
     ): Result<String> = withContext(Dispatchers.IO) {
-        whisperMutex.withLock {
-            runCatching {
-                if (!modelFile.isFile) error("Whisper model file missing")
-                val wav = File(wavPath)
-                if (!wav.isFile || wav.length() <= 44L) error("Audio capture is empty")
+        runCatching {
+            if (spec != null) {
+                NativeModelMemoryGuard.requireSufficientRam(spec)
+            }
+            evictOtherHeavyModelsBeforeWhisper(modelFile)
+            whisperMutex.withLock {
+                cancelIdleUnload()
+                try {
+                    if (!modelFile.isFile) error("Whisper model file missing")
+                    val wav = File(wavPath)
+                    if (!wav.isFile || wav.length() <= 44L) error("Audio capture is empty")
 
-                loadWhisper(modelFile)
+                    loadWhisper(modelFile)
 
-                val tRun = System.currentTimeMillis()
-                val langArg = languageCode?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && it != "auto" }
-                val raw = if (translateToEnglish) {
-                    val json = WhisperBridge.transcribeWavSegments(
-                        wavPath = wavPath,
-                        language = langArg,
-                        initialPrompt = initialPrompt,
-                        translate = true,
-                        diarize = false
+                    val tRun = System.currentTimeMillis()
+                    val langArg = languageCode?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && it != "auto" }
+                    val raw = if (translateToEnglish) {
+                        val json = WhisperBridge.transcribeWavSegments(
+                            wavPath = wavPath,
+                            language = langArg,
+                            initialPrompt = initialPrompt,
+                            translate = true,
+                            diarize = false
+                        )
+                        extractSegmentsText(json)
+                    } else {
+                        WhisperBridge.transcribeWav(
+                            wavPath = wavPath,
+                            language = langArg,
+                            initialPrompt = initialPrompt
+                        )
+                    }
+                    val cleaned = cleanWhisperArtifacts(raw)
+                    Log.i(
+                        TAG,
+                        "Whisper transcribe took ${System.currentTimeMillis() - tRun} ms " +
+                            "(wav=${wav.length()}B, chars=${cleaned.length})"
                     )
-                    extractSegmentsText(json)
-                } else {
-                    WhisperBridge.transcribeWav(
-                        wavPath = wavPath,
-                        language = langArg,
-                        initialPrompt = initialPrompt
-                    )
+                    cleaned
+                } finally {
+                    if (pendingUnload.getAndSet(false)) {
+                        releaseWhisper()
+                    } else if (loadedWhisperPath != null) {
+                        scheduleIdleUnload()
+                    }
                 }
-                val cleaned = cleanWhisperArtifacts(raw)
-                Log.i(
-                    TAG,
-                    "Whisper transcribe took ${System.currentTimeMillis() - tRun} ms " +
-                        "(wav=${wav.length()}B, chars=${cleaned.length})"
-                )
-                cleaned
             }
         }
     }
 
-    suspend fun warmWhisper(modelFile: File): Result<Unit> = withContext(Dispatchers.IO) {
-        whisperMutex.withLock { runCatching { loadWhisper(modelFile) } }
+    suspend fun warmWhisper(modelFile: File, spec: LocalModelSpec? = null): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            if (spec != null) {
+                NativeModelMemoryGuard.requireSufficientRam(spec)
+            }
+            evictOtherHeavyModelsBeforeWhisper(modelFile)
+            whisperMutex.withLock {
+                cancelIdleUnload()
+                try {
+                    loadWhisper(modelFile)
+                } finally {
+                    if (pendingUnload.getAndSet(false)) {
+                        releaseWhisper()
+                    } else if (loadedWhisperPath != null) {
+                        scheduleIdleUnload()
+                    }
+                }
+            }
+        }
     }
 
     private fun loadWhisper(modelFile: File) {
@@ -125,21 +186,58 @@ object LocalInferenceEngine {
     }
 
     fun unloadWhisper() {
-        if (!whisperMutex.tryLock()) return
+        if (!whisperMutex.tryLock()) {
+            if (loadedWhisperPath != null) {
+                pendingUnload.set(true)
+            }
+            return
+        }
         try {
+            cancelIdleUnload()
             releaseWhisper()
         } finally {
             whisperMutex.unlock()
         }
     }
 
+    suspend fun unloadWhisperBlocking() {
+        cancelIdleUnload()
+        if (loadedWhisperPath != null) {
+            pendingUnload.set(true)
+        }
+        whisperMutex.withLock {
+            releaseWhisper()
+            pendingUnload.set(false)
+        }
+    }
+
     fun unloadIfModel(path: String) {
-        if (whisperMutex.tryLock()) {
-            try {
-                if (loadedWhisperPath == path) releaseWhisper()
-            } finally {
-                whisperMutex.unlock()
+        if (!whisperMutex.tryLock()) {
+            if (loadedWhisperPath == path) {
+                pendingUnload.set(true)
             }
+            return
+        }
+        try {
+            if (loadedWhisperPath == path) {
+                cancelIdleUnload()
+                releaseWhisper()
+            }
+        } finally {
+            whisperMutex.unlock()
+        }
+    }
+
+    suspend fun unloadIfModelBlocking(path: String) {
+        cancelIdleUnload()
+        if (loadedWhisperPath == path) {
+            pendingUnload.set(true)
+        }
+        whisperMutex.withLock {
+            if (loadedWhisperPath == path) {
+                releaseWhisper()
+            }
+            pendingUnload.set(false)
         }
     }
 
@@ -147,6 +245,12 @@ object LocalInferenceEngine {
         unloadWhisper()
         SherpaOnnxEngine.unloadAll()
         LocalLlmEngine.unloadAll()
+    }
+
+    suspend fun unloadAllBlocking() {
+        unloadWhisperBlocking()
+        SherpaOnnxEngine.unloadAllBlocking()
+        LocalLlmEngine.unloadAllBlocking()
     }
 
     private fun extractSegmentsText(jsonRaw: String): String {
