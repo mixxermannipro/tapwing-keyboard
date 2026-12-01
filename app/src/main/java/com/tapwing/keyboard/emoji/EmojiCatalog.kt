@@ -94,9 +94,11 @@ object EmojiCatalog {
                 "😮" to "überrascht oh wow",
                 "😯" to "erstaunt still",
                 "😲" to "baff erstaunt",
-                "😳" to "rot werden verlegen",
+                "😳" to "rot werden verlegen blush",
                 "🥺" to "bitte please welpenblick puppy",
-                "🥹" to "gerührt emotional",
+                "🙂‍↔️" to "kopfschütteln nein shake head no",
+                "🙂‍↕️" to "nicken ja nod yes",
+                "🫩" to "müde augenringe erschöpft tired bags",
                 "😦" to "erschrocken",
                 "😧" to "angst schock",
                 "😨" to "angst fürchten",
@@ -149,9 +151,6 @@ object EmojiCatalog {
                 "🫱" to "hand rechts geben",
                 "🫲" to "hand links",
                 "👌" to "perfekt ok super",
-                "👌🏻" to "perfekt ok hell",
-                "👌🏽" to "perfekt ok mittel",
-                "👌🏿" to "perfekt ok dunkel",
                 "🤌" to "italienisch was genau chef",
                 "🤏" to "bisschen klein wenig",
                 "✌️" to "peace sieg frieden victory",
@@ -165,31 +164,23 @@ object EmojiCatalog {
                 "👆" to "oben zeigen",
                 "👇" to "unten zeigen",
                 "☝️" to "eins achtung idee",
-                "👍" to "daumen hoch ok gut top like",
-                "👍🏻" to "daumen hoch hell",
-                "👍🏽" to "daumen hoch mittel",
-                "👍🏿" to "daumen hoch dunkel",
-                "👎" to "daumen runter schlecht dislike",
+                "👍" to "daumen hoch ok gut top like thumbs up",
+                "👎" to "daumen runter schlecht dislike thumbs down",
                 "✊" to "faust kraft solidarität",
                 "👊" to "faust bro fistbump",
                 "🤛" to "faust links",
                 "🤜" to "faust rechts",
                 "👏" to "applaus klatschen clap bravo",
-                "👏🏽" to "applaus mittel",
                 "🙌" to "hurra yay feiern hände hoch",
-                "🫶" to "herz hände liebe love",
-                "🫶🏽" to "herz hände mittel",
+                "🫶" to "herz hände liebe love heart",
                 "👐" to "offene hände",
                 "🤲" to "bitten hände",
                 "🤝" to "handshake deal abgemacht vertrag",
                 "🙏" to "danke bitte pray thanks namaste",
-                "🙏🏻" to "danke bitte hell",
-                "🙏🏾" to "danke bitte dunkel",
                 "✍️" to "schreiben notiz write",
                 "💅" to "nägel egal sassy",
                 "🤳" to "selfie foto",
                 "💪" to "stark kraft muskel gym power",
-                "💪🏽" to "stark kraft mittel",
                 "🦾" to "roboter arm technik",
                 "🦵" to "bein sport",
                 "🦶" to "fuß",
@@ -562,24 +553,24 @@ object EmojiCatalog {
             titleDe = "Symbole & Herzen",
             titleEn = "Symbols & Hearts",
             emojis = listOf(
-                "❤️" to "herz liebe rot love red",
-                "🧡" to "herz orange",
-                "💛" to "herz gelb",
-                "💚" to "herz grün",
-                "💙" to "herz blau",
-                "🩵" to "herz hellblau",
-                "💜" to "herz lila violet",
-                "🩷" to "herz pink rosa",
-                "🤍" to "herz weiß",
-                "🤎" to "herz braun",
-                "🖤" to "herz schwarz",
-                "💔" to "gebrochenes herz traurig",
-                "❤️‍🔥" to "herz feuer leidenschaft",
-                "💕" to "zwei herzen liebe",
-                "💞" to "herzen liebe",
-                "💓" to "herzschlag",
-                "💖" to "funkel herz",
-                "💘" to "amor herz",
+                "❤️" to "herz liebe rot love red heart coeur corazon cuore",
+                "🧡" to "herz orange heart",
+                "💛" to "herz gelb heart yellow",
+                "💚" to "herz grün heart green",
+                "💙" to "herz blau heart blue",
+                "🩵" to "herz hellblau heart light blue",
+                "💜" to "herz lila violet heart purple",
+                "🩷" to "herz pink rosa heart",
+                "🤍" to "herz weiß heart white",
+                "🤎" to "herz braun heart brown",
+                "🖤" to "herz schwarz heart black",
+                "💔" to "gebrochenes herz traurig broken heart",
+                "❤️‍🔥" to "herz feuer leidenschaft heart fire",
+                "💕" to "zwei herzen liebe hearts love",
+                "💞" to "herzen liebe hearts love",
+                "💓" to "herzschlag heartbeat",
+                "💖" to "funkel herz sparkling heart",
+                "💘" to "amor herz cupid heart",
                 "✨" to "funken magie ki sparkle ai",
                 "💫" to "stern schnuppe",
                 "💥" to "boom knall",
@@ -719,5 +710,28 @@ object EmojiCatalog {
             }
         }
         return (exact + prefix + contains).distinct()
+    }
+
+    private val SKIN_TONE_MODIFIERS = listOf(
+        "\uD83C\uDFFB", // light
+        "\uD83C\uDFFC", // medium-light
+        "\uD83C\uDFFD", // medium
+        "\uD83C\uDFFE", // medium-dark
+        "\uD83C\uDFFF"  // dark
+    )
+
+    private val SKIN_TONE_BASES: Set<String> = setOf(
+        "👋", "🤚", "🖐️", "✋", "🖖", "🫱", "🫲", "👌", "🤌", "🤏", "✌️", "🤞",
+        "🫰", "🤟", "🤘", "🤙", "👈", "👉", "👆", "👇", "☝️", "👍", "👎", "✊",
+        "👊", "🤛", "🤜", "👏", "🙌", "🫶", "👐", "🤲", "🙏", "✍️", "💅", "🤳",
+        "💪", "🦵", "🦶", "👂", "👃", "👶", "🧒", "👦", "👧", "🧑", "👨", "👩",
+        "🧔", "👵", "👴", "🦸", "🧙", "🏃", "🚴", "🧘", "💃", "🕺", "🤦", "🤷",
+        "🙋", "🙇"
+    )
+
+    fun skinToneVariantsFor(emoji: String): List<String> {
+        if (emoji !in SKIN_TONE_BASES) return emptyList()
+        val baseWithoutVs16 = emoji.removeSuffix("\uFE0F")
+        return listOf(emoji) + SKIN_TONE_MODIFIERS.map { mod -> baseWithoutVs16 + mod }
     }
 }

@@ -27,4 +27,22 @@ class EmojiCatalogTest {
             assertTrue("Expected matches for tag '$tag'", EmojiCatalog.search(tag).isNotEmpty())
         }
     }
+
+    @Test
+    fun catalogHasNoDuplicateEmojisAndFindsHeart() {
+        val all = EmojiCatalog.categories.flatMap { cat -> cat.emojis.map { it.first } }
+        val dupes = all.groupingBy { it }.eachCount().filterValues { it > 1 }
+        assertTrue("Expected no duplicate emojis in catalog, found: $dupes", dupes.isEmpty())
+
+        val heartResults = EmojiCatalog.search("heart")
+        assertTrue("Expected ❤️ in search('heart'): $heartResults", "❤️" in heartResults)
+    }
+
+    @Test
+    fun skinToneVariantsProvidedForSupportedGesturesAndPeople() {
+        val thumbs = EmojiCatalog.skinToneVariantsFor("👍")
+        assertTrue("Expected 6 variants (base + 5 skin tones) for 👍, got $thumbs", thumbs.size == 6)
+        assertTrue("Expected base emoji first", thumbs.first() == "👍")
+        assertTrue("Non-skin-tone emoji should return empty", EmojiCatalog.skinToneVariantsFor("😀").isEmpty())
+    }
 }

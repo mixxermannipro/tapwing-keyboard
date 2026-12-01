@@ -760,7 +760,7 @@ class TapwingInputMethodService :
                         }
                         dictionaryStore.recordRecentEmoji(
                             emoji = emoji,
-                            learningEnabled = languageToolsAllowed && currentPrefs.learningEnabled,
+                            learningEnabled = languageToolsAllowed,
                             incognito = currentPrefs.incognitoMode
                         )
                         recentEmojisSnapshot = dictionaryStore.listRecentEmojis()

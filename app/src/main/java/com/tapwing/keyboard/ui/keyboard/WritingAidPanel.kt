@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoFixHigh
@@ -32,6 +33,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -182,14 +187,17 @@ fun WritingToolsPanel(
                         }
                     } else {
                         val previewText = output?.rewrittenText?.takeIf { it.isNotBlank() } ?: sourceText
-                        Text(
-                            text = previewText,
-                            color = kbColors.keyText,
-                            fontSize = 14.sp,
-                            maxLines = 4,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
+                        Column(
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .verticalScroll(rememberScrollState())
+                        ) {
+                            Text(
+                                text = previewText,
+                                color = kbColors.keyText,
+                                fontSize = 14.sp
+                            )
+                        }
                         if (output?.fallbackNote != null) {
                             Text(
                                 text = output.fallbackNote,
@@ -201,19 +209,28 @@ fun WritingToolsPanel(
                         }
                     }
                     if (output != null && output.rewrittenText.isNotBlank() && !isLoading) {
+                        var hasApplied by remember(output) { mutableStateOf(false) }
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            OutlinedButton(
-                                onClick = onUndoApplied,
-                                modifier = Modifier.weight(1f),
-                                contentPadding = PaddingValues(vertical = 4.dp)
-                            ) {
-                                Text(stringResource(R.string.btn_undo), fontSize = 13.sp)
+                            if (hasApplied) {
+                                OutlinedButton(
+                                    onClick = {
+                                        onUndoApplied()
+                                        hasApplied = false
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(vertical = 4.dp)
+                                ) {
+                                    Text(stringResource(R.string.btn_undo), fontSize = 13.sp)
+                                }
                             }
                             Button(
-                                onClick = { onApplyResult(output.rewrittenText) },
+                                onClick = {
+                                    onApplyResult(output.rewrittenText)
+                                    hasApplied = true
+                                },
                                 modifier = Modifier.weight(1f),
                                 contentPadding = PaddingValues(vertical = 4.dp)
                             ) {
@@ -256,7 +273,9 @@ fun WritingToolsOnboardingCard(
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
+            modifier = Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {

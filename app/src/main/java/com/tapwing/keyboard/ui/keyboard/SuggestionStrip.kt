@@ -170,12 +170,12 @@ fun SuggestionStrip(
     val de = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
 
     val voiceActive = voiceState.isListening || voiceState.isProcessing
-    val showAutofill = inlineAutofillViews.isNotEmpty()
+    val undoAvailable = proactiveUndo != null && prefs.proactiveUndo
+    val showAutofill = inlineAutofillViews.isNotEmpty() && !voiceActive && !undoAvailable
     val showCloudStatus = !activeCloudLabel.isNullOrBlank() && !voiceActive && !showAutofill
     val showVoiceError = !showAutofill && !voiceActive && !voiceState.errorMessage.isNullOrBlank()
     val hasSmartFill = suggestions.any { it.isSmartFill }
     val showNextWords = suggestions.any { it.isNextWord }
-    val undoAvailable = proactiveUndo != null && prefs.proactiveUndo
     val showUndo = !showCloudStatus && !showVoiceError && !showAutofill && undoAvailable && !showNextWords && !hasSmartFill
     val showClipboard = !showCloudStatus && !showVoiceError && !showAutofill && !undoAvailable && !hasSmartFill && !clipboardPreview.isNullOrBlank()
     val showShot = !showCloudStatus && !showClipboard && !showVoiceError && !undoAvailable && !showAutofill && !hasSmartFill &&
@@ -191,7 +191,7 @@ fun SuggestionStrip(
     }
 
     AnimatedContent(
-        targetState = voiceActive && !showAutofill,
+        targetState = voiceActive,
         transitionSpec = {
             (fadeIn(tween(180, delayMillis = 25, easing = FastOutSlowInEasing)) +
                 scaleIn(
@@ -231,6 +231,7 @@ fun SuggestionStrip(
                     Row(
                         modifier = Modifier
                             .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
                             .horizontalScroll(rememberScrollState()),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -240,6 +241,11 @@ fun SuggestionStrip(
                                 AndroidView(
                                     factory = {
                                         (autofillView.parent as? ViewGroup)?.removeView(autofillView)
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                                            autofillView is android.widget.inline.InlineContentView
+                                        ) {
+                                            autofillView.setZOrderedOnTop(false)
+                                        }
                                         autofillView
                                     },
                                     modifier = Modifier

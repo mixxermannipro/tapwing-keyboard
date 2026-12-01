@@ -361,11 +361,11 @@ fun QuickBarCustomizePanel(
                                                     if (dragAccum >= swapStepPx && curIdx < list.lastIndex) {
                                                         onUpdateQuickBar(QuickBarAction.move(list, curIdx, curIdx + 1))
                                                         dragAccum -= swapStepPx
-                                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                                        if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                                     } else if (dragAccum <= -swapStepPx && curIdx > 0) {
                                                         onUpdateQuickBar(QuickBarAction.move(list, curIdx, curIdx - 1))
                                                         dragAccum += swapStepPx
-                                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                                        if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                                     }
                                                 }
                                             }
@@ -423,7 +423,7 @@ fun QuickBarCustomizePanel(
                         .size(30.dp)
                         .clickable(enabled = selectedIdx > 0) {
                             onUpdateQuickBar(QuickBarAction.move(actions, selectedIdx, selectedIdx - 1))
-                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                         }
                 ) {
                     Box(contentAlignment = Alignment.Center) {
@@ -442,7 +442,7 @@ fun QuickBarCustomizePanel(
                         .size(30.dp)
                         .clickable(enabled = selectedIdx < actions.lastIndex) {
                             onUpdateQuickBar(QuickBarAction.move(actions, selectedIdx, selectedIdx + 1))
-                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                         }
                 ) {
                     Box(contentAlignment = Alignment.Center) {

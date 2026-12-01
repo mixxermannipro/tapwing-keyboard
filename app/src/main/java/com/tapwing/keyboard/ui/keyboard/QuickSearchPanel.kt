@@ -130,8 +130,14 @@ fun QuickSearchPanel(
             },
             onSwipeWord = { _, _ -> },
             onCursorMove = { dx, _ ->
-                if (dx != 0) {
-                    query = query.copy(selection = TextRange((query.selection.end + dx).coerceIn(0, query.text.length)))
+                if (dx != 0 && query.text.isNotEmpty()) {
+                    val cur = query.selection.end.coerceIn(0, query.text.length)
+                    val target = runCatching {
+                        Character.offsetByCodePoints(query.text, cur, dx)
+                    }.getOrElse {
+                        if (dx > 0) query.text.length else 0
+                    }.coerceIn(0, query.text.length)
+                    query = query.copy(selection = TextRange(target))
                 }
             },
             onDeletePreviousWord = {
