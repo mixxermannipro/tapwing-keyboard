@@ -22,6 +22,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 import com.tapwing.keyboard.ai.DownloadIntegrityVerifier
 import com.tapwing.keyboard.data.TapwingPreferencesRepository
+import java.util.concurrent.atomic.AtomicBoolean
 
 data class OfflinePackSpec(
     val langCode: String,
@@ -48,7 +49,8 @@ class LoadedDictionaryPack(
     val topSwipePool: List<String>,
     val symSpell1Deletes: Map<String, List<String>> = emptyMap(),
     val foldedPrefix2: Map<String, List<String>> = emptyMap(),
-    val swipeBuckets: Map<Int, List<String>> = emptyMap()
+    val swipeBuckets: Map<Int, List<String>> = emptyMap(),
+    val wordsByPrefix3: Map<String, List<Pair<String, Int>>> = emptyMap()
 ) {
     fun contains(word: String): Boolean = wordFreq.containsKey(word.lowercase())
 
@@ -62,7 +64,11 @@ class LoadedDictionaryPack(
                 .take(limit)
                 .toList()
         }
-        val bucket = wordsByPrefix2[lower.take(2)] ?: return emptyList()
+        val bucket = if (lower.length >= 3 && wordsByPrefix3.isNotEmpty()) {
+            wordsByPrefix3[lower.take(3)] ?: wordsByPrefix2[lower.take(2)]
+        } else {
+            wordsByPrefix2[lower.take(2)]
+        } ?: return emptyList()
         val out = ArrayList<String>(limit)
         for ((w, _) in bucket) {
             if (w.length > lower.length && w.startsWith(lower)) {
@@ -122,7 +128,15 @@ class OfflineDictionaryPackManager(
     }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val activeJobs = ConcurrentHashMap<String, Job>()
-    private val loadedCache = ConcurrentHashMap<String, LoadedDictionaryPack>()
+    private val cacheLock = Any()
+    private val loadedCache = object : LinkedHashMap<String, LoadedDictionaryPack>(4, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, LoadedDictionaryPack>?): Boolean {
+            return size > MAX_LOADED_PACKS
+        }
+    }
+    private val installedLocales = ConcurrentHashMap.newKeySet<String>()
+    private val inFlightPreloads = ConcurrentHashMap.newKeySet<String>()
+    private val statesInitialized = AtomicBoolean(false)
 
     private val _states = MutableStateFlow<Map<String, PackInstallState>>(emptyMap())
     val states: StateFlow<Map<String, PackInstallState>> = _states.asStateFlow()
@@ -147,16 +161,18 @@ class OfflineDictionaryPackManager(
     fun close() {
         activeJobs.values.forEach { it.cancel() }
         activeJobs.clear()
-        loadedCache.clear()
+        inFlightPreloads.clear()
+        synchronized(cacheLock) { loadedCache.clear() }
         scope.coroutineContext[Job]?.cancel()
     }
 
     fun clearMemoryCache() {
-        loadedCache.clear()
+        synchronized(cacheLock) { loadedCache.clear() }
     }
 
     fun refreshStates() {
         if (!isUserUnlocked()) return
+        val discoveredInstalled = HashSet<String>()
         _states.update { currentMap ->
             val next = LinkedHashMap<String, PackInstallState>()
             availablePacks.forEach { spec ->
@@ -166,7 +182,9 @@ class OfflineDictionaryPackManager(
                 } else {
                     val file = packFileFor(spec.langCode)
                     if (file.isFile && file.length() > 10_000L) {
-                        val count = loadedCache[spec.langCode]?.wordFreq?.size ?: estimateLines(file)
+                        discoveredInstalled += spec.langCode
+                        val cachedCount = synchronized(cacheLock) { loadedCache[spec.langCode]?.wordFreq?.size }
+                        val count = cachedCount ?: estimateLines(file)
                         next[spec.langCode] = PackInstallState.Installed(count, file.length())
                     } else {
                         next[spec.langCode] = PackInstallState.NotInstalled
@@ -175,6 +193,9 @@ class OfflineDictionaryPackManager(
             }
             next
         }
+        installedLocales.clear()
+        installedLocales.addAll(discoveredInstalled)
+        statesInitialized.set(true)
     }
 
     fun packFileFor(langCode: String): File {
@@ -184,41 +205,61 @@ class OfflineDictionaryPackManager(
     }
 
     /**
-     * Non-blocking cache lookup for hot UI-thread typing paths. Triggers async preload if the pack
-     * is installed on disk but not yet parsed in memory.
+     * Non-blocking, zero-stat() cache lookup for hot UI-thread typing paths.
+     * Triggers a deduplicated async preload only when the locale is known to be installed on disk.
      */
     fun getCachedPack(locale: String): LoadedDictionaryPack? {
         if (!isUserUnlocked()) return null
         val base = KeyboardLocales.baseLang(locale)
-        loadedCache[base]?.let { return it }
-        preloadLocaleAsync(base)
+        synchronized(cacheLock) {
+            loadedCache[base]?.let { return it }
+        }
+        if (!statesInitialized.get()) {
+            refreshStatesAsync()
+            return null
+        }
+        if (installedLocales.contains(base)) {
+            preloadLocaleAsync(base)
+        }
         return null
     }
 
-    @Synchronized
     fun getLoadedPack(locale: String): LoadedDictionaryPack? {
         if (!isUserUnlocked()) return null
         val base = KeyboardLocales.baseLang(locale)
-        loadedCache[base]?.let { return it }
+        synchronized(cacheLock) {
+            loadedCache[base]?.let { return it }
+        }
         val file = packFileFor(base)
-        if (!file.isFile || file.length() <= 10_000L) return null
+        if (!file.isFile || file.length() <= 10_000L) {
+            installedLocales.remove(base)
+            return null
+        }
+        installedLocales.add(base)
         val loaded = runCatching {
             file.bufferedReader(Charsets.UTF_8).useLines { lines ->
                 parseFrequencyWordList(base, lines)
             }
         }.getOrNull() ?: return null
-        loadedCache[base] = loaded
+        synchronized(cacheLock) {
+            loadedCache[base] = loaded
+        }
         return loaded
     }
 
     fun preloadLocaleAsync(locale: String) {
         if (!isUserUnlocked()) return
         val base = KeyboardLocales.baseLang(locale)
-        if (loadedCache.containsKey(base)) return
-        val file = packFileFor(base)
-        if (file.isFile && file.length() > 10_000L) {
-            scope.launch {
+        synchronized(cacheLock) {
+            if (loadedCache.containsKey(base)) return
+        }
+        if (statesInitialized.get() && !installedLocales.contains(base)) return
+        if (!inFlightPreloads.add(base)) return
+        scope.launch {
+            try {
                 getLoadedPack(base)
+            } finally {
+                inFlightPreloads.remove(base)
             }
         }
     }
@@ -250,9 +291,10 @@ class OfflineDictionaryPackManager(
                     part.copyTo(target, overwrite = true)
                     part.delete()
                 }
-                synchronized(this@OfflineDictionaryPackManager) {
+                synchronized(cacheLock) {
                     loadedCache.remove(spec.langCode)
                 }
+                installedLocales.add(spec.langCode)
                 val loaded = getLoadedPack(spec.langCode)
                 val count = loaded?.wordFreq?.size ?: estimateLines(target)
                 updateState(spec.langCode, PackInstallState.Installed(count, target.length()))
@@ -272,18 +314,26 @@ class OfflineDictionaryPackManager(
 
     fun cancelDownload(langCode: String) {
         activeJobs.remove(langCode)?.cancel()
-        File(packFileFor(langCode).parentFile, "${packFileFor(langCode).name}.part").delete()
-        refreshStates()
+        scope.launch {
+            val file = packFileFor(langCode)
+            File(file.parentFile, "${file.name}.part").delete()
+            refreshStates()
+        }
     }
 
     fun deletePack(langCode: String) {
         activeJobs.remove(langCode)?.cancel()
-        val f = packFileFor(langCode)
-        if (f.exists()) f.delete()
-        synchronized(this) {
-            loadedCache.remove(KeyboardLocales.baseLang(langCode))
+        val base = KeyboardLocales.baseLang(langCode)
+        installedLocales.remove(base)
+        synchronized(cacheLock) {
+            loadedCache.remove(base)
         }
-        refreshStates()
+        updateState(base, PackInstallState.NotInstalled)
+        scope.launch {
+            val f = packFileFor(base)
+            if (f.exists()) f.delete()
+            refreshStates()
+        }
     }
 
     private suspend fun downloadToFile(urlStr: String, dest: File, onProgress: (Float) -> Unit): String {
@@ -368,6 +418,9 @@ class OfflineDictionaryPackManager(
 
     companion object {
         private const val MAX_PACK_BYTES = 10L * 1024L * 1024L
+        private const val MAX_LOADED_PACKS = 2
+        private const val PREFIX2_BUCKET_CAP = 200
+        private const val PREFIX3_BUCKET_CAP = 80
         private const val FREQUENCY_WORDS_COMMIT = "525f9b560de45753a5ea01069454e72e9aa541c6"
         val availablePacks: List<OfflinePackSpec> = listOf(
             OfflinePackSpec(
@@ -449,6 +502,7 @@ class OfflineDictionaryPackManager(
             val isGerman = baseLang == "de"
             val wordFreq = HashMap<String, Int>(52_000)
             val buckets = HashMap<String, ArrayList<Pair<String, Int>>>(1_200)
+            val buckets3 = HashMap<String, ArrayList<Pair<String, Int>>>(4_096)
             val topPool = ArrayList<String>(10_000)
             val symSpell = HashMap<String, ArrayList<String>>(24_000)
             val foldedPrefix2 = HashMap<String, ArrayList<String>>(512)
@@ -499,8 +553,15 @@ class OfflineDictionaryPackManager(
                     if (lower.length >= 2) {
                         val p2 = lower.take(2)
                         val list = buckets.getOrPut(p2) { ArrayList(32) }
-                        if (list.size < 120) {
+                        if (list.size < PREFIX2_BUCKET_CAP) {
                             list += (lower to freq)
+                        }
+                    }
+                    if (lower.length >= 3) {
+                        val p3 = lower.take(3)
+                        val list3 = buckets3.getOrPut(p3) { ArrayList(16) }
+                        if (list3.size < PREFIX3_BUCKET_CAP) {
+                            list3 += (lower to freq)
                         }
                     }
                 }
@@ -512,7 +573,8 @@ class OfflineDictionaryPackManager(
                 topSwipePool = topPool,
                 symSpell1Deletes = symSpell,
                 foldedPrefix2 = foldedPrefix2,
-                swipeBuckets = swipeBuckets
+                swipeBuckets = swipeBuckets,
+                wordsByPrefix3 = buckets3
             )
         }
     }

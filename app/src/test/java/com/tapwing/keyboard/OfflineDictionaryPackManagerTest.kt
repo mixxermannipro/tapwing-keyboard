@@ -61,4 +61,33 @@ class OfflineDictionaryPackManagerTest {
         assertTrue(midSentence.any { it.text == "programmierung" })
         assertEquals(9, OfflineDictionaryPackManager.availablePacks.size)
     }
+
+    @Test
+    fun prefix3BucketPreventsTruncationOfCommonPrefixesBeyond120Entries() {
+        val entries = buildList {
+            for (i in 1..250) {
+                add("gea${"a".repeat(3)}${i.toString(26).map { ('a'.code + (it.code % 26)).toChar() }.joinToString("")} ${10_000 - i}")
+            }
+            add("geburtstag 500")
+            add("geburt 400")
+        }.asSequence()
+
+        val pack = OfflineDictionaryPackManager.parseFrequencyWordList("de", entries)
+        val matches = pack.prefixMatches("geb", limit = 5)
+        assertTrue("3-char prefix bucket should find geburtstag even after 250 ge- words", matches.contains("geburtstag"))
+        assertTrue(matches.contains("geburt"))
+    }
+
+    @Test
+    fun adaptiveStorePrefix1AndSymSpellCandidatesWorkWithoutFullScan() {
+        val store = AdaptiveDictionaryStore(storageFile = null, synchronousPersistence = true)
+        store.addCustomWord("TapwingKeyboard", weight = 50)
+        store.recordTypedWord("Projektleiter", previousWord = null, learningEnabled = true, incognito = false)
+
+        val singleChar = store.rankedPrefixCandidates("t", previousWord = null, limit = 5)
+        assertTrue(singleChar.contains("TapwingKeyboard"))
+
+        val symSpell = store.symSpellCandidates("tapwingkeyboar", limit = 10)
+        assertTrue(symSpell.contains("TapwingKeyboard"))
+    }
 }
