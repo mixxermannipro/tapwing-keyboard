@@ -68,6 +68,7 @@ object LanguageVocabularies {
     )
 
     private val germanNounSuffixExceptions = setOf(
+        "klein", "allein",
         "genug", "jung", "eng", "lang", "streng", "gesund", "bunt", "rund",
         "machen", "lachen", "wachen", "suchen", "buchen", "kochen", "sprechen", "stechen",
         "brechen", "rechnen", "riechen", "kriechen", "weichen", "reichen", "gleichen", "streichen",
@@ -103,6 +104,12 @@ object LanguageVocabularies {
     }
 
     private val germanTypoMap = mapOf(
+        "e-mail" to "E-Mail",
+        "muenchen" to "München",
+        "fruehstueck" to "Frühstück",
+        "oeffnen" to "öffnen",
+        "groesser" to "größer",
+        "gruesse" to "Grüße",
         "udn" to "und",
         "unds" to "und",
         "nciht" to "nicht",
@@ -392,14 +399,10 @@ object LanguageVocabularies {
     )
 
     private val dutchTypoMap = mapOf(
-        "misschien" to "misschien",
         "eigelijk" to "eigenlijk",
-        "natuurlijk" to "natuurlijk",
-        "alstublieft" to "alstublieft",
-        "dankjewel" to "dankjewel",
-        "alsjeblieft" to "alsjeblieft",
-        "waarschijnlijk" to "waarschijnlijk",
-        "gefeliciteerd" to "gefeliciteerd"
+        "mischien" to "misschien",
+        "natuulijk" to "natuurlijk",
+        "waarschijnelijk" to "waarschijnlijk"
     )
 
     private val polishTypoMap = mapOf(
@@ -408,7 +411,6 @@ object LanguageVocabularies {
         "czesc" to "cześć",
         "zolty" to "żółty",
         "dzien" to "dzień",
-        "przepraszam" to "przepraszam",
         "mozna" to "można",
         "bedzie" to "będzie",
         "wiecej" to "więcej"
@@ -420,7 +422,6 @@ object LanguageVocabularies {
         "lutfen" to "lütfen",
         "gunaydin" to "günaydın",
         "gorusuruz" to "görüşürüz",
-        "iyiyim" to "iyiyim",
         "nasilsin" to "nasılsın",
         "simdi" to "şimdi",
         "cunku" to "çünkü",
@@ -485,7 +486,7 @@ object LanguageVocabularies {
         "ebenfalls", "eben", "halt", "irgendwie", "irgendwann", "irgendwo", "überall", "nirgendwo", "draußen", "drinnen", "oben", "unten", "links", "rechts",
         "interessant", "spannend", "lustig", "nett", "freundlich", "herzlich", "pünktlich", "direkt", "lokal", "privat", "aktuell", "besser", "beste", "besten",
         "schlecht", "schwer", "leicht", "teuer", "günstig", "kostenlos", "frei", "voll", "leer", "warm", "kalt", "müde", "wach", "gesund", "krank",
-        "geht's", "gibt's", "wird's", "hab's", "mach's", "wenn's", "weil's", "tschüss", "servus", "moin", "hi", "hey", "super", "cool", "klasse", "prima", "toll"
+        "geht's", "gibt's", "wird's", "hab's", "mach's", "wenn's", "weil's", "tschüss", "servus", "moin", "hi", "hey", "super", "cool", "klasse", "prima", "toll", "dran"
     )
 
     val englishWords = listOf(
@@ -524,7 +525,8 @@ object LanguageVocabularies {
         "same", "different", "new", "old", "big", "small", "long", "short", "fast", "quick", "quickly", "slow", "easy", "hard",
         "free", "busy", "late", "early", "next", "previous", "current", "local", "private", "secure", "smart",
         "sounds", "looks", "seems", "means", "works", "happened", "remember", "forget", "understand", "agree", "hope", "wish",
-        "love", "miss", "appreciate", "welcome", "congrats", "cheers", "regards", "sincerely", "bye", "worries", "way", "lot"
+        "love", "miss", "appreciate", "welcome", "congrats", "cheers", "regards", "sincerely", "bye", "worries", "way", "lot",
+        "function", "comment", "option", "action", "section", "moment", "element", "payment", "statement"
     )
 
     val frenchWords = listOf(
@@ -666,8 +668,27 @@ object LanguageVocabularies {
         else -> englishWords
     }
 
+    fun isSwissGerman(locale: String): Boolean =
+        KeyboardLocales.normalizeLocaleCode(locale) == "de_CH"
+
+    fun applySwissGermanOrthography(word: String, locale: String): String {
+        if (!isSwissGerman(locale) || !word.contains('ß')) return word
+        return word.replace("ß", "ss")
+    }
+
+    private val swissGermanTypoMap: Map<String, String> by lazy {
+        buildMap {
+            for ((k, v) in germanTypoMap) {
+                val converted = v.replace("ß", "ss")
+                if (!k.equals(converted, ignoreCase = false)) {
+                    put(k, converted)
+                }
+            }
+        }
+    }
+
     fun typoMapFor(locale: String): Map<String, String> = when (KeyboardLocales.baseLang(locale)) {
-        "de" -> germanTypoMap
+        "de" -> if (isSwissGerman(locale)) swissGermanTypoMap else germanTypoMap
         "en" -> englishTypoMap
         "fr" -> frenchTypoMap
         "es" -> spanishTypoMap
@@ -893,7 +914,7 @@ object LanguageVocabularies {
             "ich möchte" to listOf("gerne", "dich", "noch"),
             "ich muss" to listOf("noch", "gleich", "leider"),
             "ich brauche" to listOf("noch", "kurz", "Hilfe"),
-            "ich glaube" to listOf("schon", "nicht", "das"),
+            "ich glaube" to listOf("schon", "nicht", "dass"),
             "ich denke" to listOf("schon", "das", "wir"),
             "ich hoffe" to listOf("dir", "es", "das"),
             "wir sehen" to listOf("uns", "dann"),
@@ -1095,13 +1116,13 @@ object LanguageVocabularies {
     }
 
     fun foldDiacritics(raw: String, isGerman: Boolean = false): String {
-        val sb = StringBuilder(raw.length + 2)
+        val sb = StringBuilder(raw.length + 4)
         for (i in raw.indices) {
             val ch = raw[i].lowercaseChar()
             when (ch) {
-                'ä' -> sb.append('a')
-                'ö' -> sb.append('o')
-                'ü' -> sb.append('u')
+                'ä' -> if (isGerman) sb.append("ae") else sb.append('a')
+                'ö' -> if (isGerman) sb.append("oe") else sb.append('o')
+                'ü' -> if (isGerman) sb.append("ue") else sb.append('u')
                 'ß' -> sb.append("ss")
                 'á', 'à', 'â', 'ã', 'ą' -> sb.append('a')
                 'é', 'è', 'ê', 'ë', 'ę' -> sb.append('e')
@@ -1117,13 +1138,20 @@ object LanguageVocabularies {
                 else -> sb.append(ch)
             }
         }
-        val folded = sb.toString()
-        if (!isGerman) return folded
-        return folded
-            .replace("ae", "a")
-            .replace("oe", "o")
-            .replace("ue", "u")
+        return sb.toString()
     }
+
+    private val offensiveWords: Set<String> = setOf(
+        // Compact DE/EN profanity & slur suppression list for suggestions/autocorrect/swipe
+        "fuck", "fucking", "fucked", "fucker", "motherfucker", "shit", "shitty", "bullshit",
+        "bitch", "bitches", "asshole", "bastard", "cunt", "dick", "dickhead", "cock", "pussy",
+        "whore", "slut", "faggot", "nigger", "nigga", "retard", "retarded",
+        "scheisse", "scheiße", "scheiss", "scheiß", "ficken", "gefickt", "fick", "fotze",
+        "hurensohn", "hure", "schlampe", "wichser", "wichsen", "arschloch", "arsch", "spast",
+        "spasti", "missgeburt", "drecksau", "pisser", "verpiss"
+    )
+
+    fun isOffensiveWord(word: String): Boolean = word.trim().lowercase() in offensiveWords
 
     fun hasSpecialDiacritic(s: String): Boolean {
         for (i in s.indices) {

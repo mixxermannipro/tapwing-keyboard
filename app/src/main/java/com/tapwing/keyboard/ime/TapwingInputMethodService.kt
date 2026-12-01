@@ -1546,16 +1546,26 @@ class TapwingInputMethodService :
         val prefixBeforeTrailing = before.dropLast(trailing.length)
         val atStart = SuggestionEngine.isAtSentenceStart(before, trailing)
         val (prev1, prev2) = SuggestionEngine.extractPreviousTwoWords(prefixBeforeTrailing)
+        val secondary = secondaryLocales()
+        val secondaryPacks = buildMap {
+            for (sec in secondary) {
+                offlinePackManager.getCachedPack(sec)?.let { pack ->
+                    put(KeyboardLocales.baseLang(sec), pack)
+                }
+            }
+        }
         val correction = SuggestionEngine.autoCorrectionFor(
             word = trailing,
             locale = currentPrefs.activeLocale,
             dictionaryStore = dictionaryStore.takeUnless { currentPrefs.incognitoMode },
             atSentenceStart = atStart,
-            secondaryLocales = secondaryLocales(),
+            secondaryLocales = secondary,
             offlinePack = offlinePackManager.getCachedPack(currentPrefs.activeLocale),
             previousWord = prev1.takeIf { it.isNotEmpty() },
             previousTwoWord = prev2.takeIf { it.isNotEmpty() },
-            appPackage = if (currentPrefs.perAppLearningEnabled) currentTargetPackage else null
+            appPackage = if (currentPrefs.perAppLearningEnabled) currentTargetPackage else null,
+            secondaryOfflinePacks = secondaryPacks,
+            blockOffensiveWords = currentPrefs.blockOffensiveWords
         )
         if (correction != null && correction != trailing &&
             ic.safeGetSelectedText().isEmpty() &&
@@ -1880,7 +1890,8 @@ class TapwingInputMethodService :
                     userEmail = prefsSnapshot.snippetUserEmail,
                     smartFieldType = smartFieldSnapshot,
                     personalProfile = prefsSnapshot.personalProfile,
-                    smartFillEnabled = prefsSnapshot.smartFillEnabled
+                    smartFillEnabled = prefsSnapshot.smartFillEnabled,
+                    blockOffensiveWords = prefsSnapshot.blockOffensiveWords
                 )
             }
             if (suggestionGeneration.get() == gen) {
