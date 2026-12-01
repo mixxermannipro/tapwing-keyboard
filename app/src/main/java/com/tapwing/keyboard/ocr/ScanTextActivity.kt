@@ -103,9 +103,9 @@ class ScanTextActivity : ComponentActivity() {
                 themeMode = prefs.themeMode,
                 darkModePreference = prefs.darkMode
             ) {
+                val uiLang = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]?.language.orEmpty()
                 ScanTextScreen(
-                    isGerman = prefs.activeLocale.startsWith("de") ||
-                        Locale.getDefault().language == "de",
+                    isGerman = prefs.activeLocale.startsWith("de") || uiLang == "de",
                     onInsertText = { text ->
                         OcrResultBus.publish(text)
                         finish()

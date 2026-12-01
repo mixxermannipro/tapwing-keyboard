@@ -16,10 +16,7 @@
 
     <!-- Accessibility & Keyboard Controls -->
     <string name="cd_tools_hub">Open keyboard tools</string>
-    <string name="cd_writing_tools">Open AI Writing Tools</string>
     <string name="cd_clipboard">Open clipboard history</string>
-    <string name="cd_scan_text">Scan text with camera</string>
-    <string name="cd_settings">Open Tapwing settings</string>
     <string name="cd_voice_mic">Start or stop voice typing</string>
     <string name="cd_voice_done">Finish and apply voice text</string>
     <string name="cd_voice_cancel">Cancel voice typing</string>
@@ -27,15 +24,12 @@
     <string name="cd_voice_resume">Resume voice typing</string>
     <string name="cd_voice_minimize">Minimize or expand keyboard</string>
     <string name="cd_backspace">Backspace</string>
-    <string name="cd_shift">Shift</string>
-    <string name="cd_emoji">Emoji panel</string>
     <string name="cd_switch_language">Switch keyboard language</string>
     <string name="cd_back">Back</string>
     <string name="cd_hide_keyboard">Hide keyboard</string>
 
     <!-- Voice & Writing Tools UI -->
     <string name="voice_hint_finish">Speak freely — tap ✓ or Mic to stop</string>
-    <string name="voice_listening">Listening… tap again to stop</string>
     <string name="voice_paused">Paused — tap ▶ to continue</string>
     <string name="voice_processing_local">Transcribing &amp; cleaning locally…</string>
     <string name="voice_tidying_up">Tidying up…</string>
@@ -77,35 +71,20 @@
     <string name="clipboard_title">Clipboard</string>
     <string name="clipboard_empty">Copied text &amp; screenshots appear here automatically.</string>
     <string name="clipboard_clear">Clear</string>
-    <string name="clipboard_paste_image">Paste image</string>
-    <string name="clipboard_paste_ocr">OCR text</string>
     <string name="tools_title">Tapwing Tools</string>
     <string name="tools_edit_bar">Edit bar</string>
 
     <!-- Settings Titles & Sections -->
-    <string name="settings_subtitle">Privacy-first AI keyboard · v2.8</string>
     <string name="settings_search_placeholder">Search settings</string>
     <string name="settings_test_placeholder">Test keyboard here…</string>
-    <string name="nav_appearance">Theme &amp; Size</string>
     <string name="nav_quick_bar">Quick Bar</string>
-    <string name="nav_languages">Languages &amp; Countries</string>
-    <string name="nav_dictionary">Dictionary &amp; Learning</string>
-    <string name="nav_corrections">Typing &amp; Autocorrect</string>
-    <string name="nav_voice">Dictation</string>
     <string name="nav_writing_tools">Writing and AI</string>
     <string name="nav_api_keys">API keys</string>
-    <string name="nav_clipboard">Clipboard &amp; Screenshots</string>
-    <string name="nav_emoji">Emoji</string>
     <string name="nav_about">About Tapwing</string>
     <string name="nav_privacy">Privacy &amp; Cloud Consent</string>
     <string name="nav_licenses">Open-source &amp; Model Licenses</string>
-    <string name="section_setup">Setup</string>
-    <string name="section_keyboard">Keyboard</string>
-    <string name="section_smart_ai">Intelligence &amp; Voice</string>
-    <string name="section_privacy">Clipboard &amp; System</string>
     <string name="setup_enable_tapwing">Enable Tapwing in System</string>
     <string name="setup_select_tapwing">Switch to Tapwing</string>
-    <string name="setup_ready">Tapwing active ✓</string>
     <string name="clipboard_paste_suggestion">Paste copied text</string>
     <string name="clipboard_dismiss_suggestion">Hide paste suggestion</string>
     <string name="settings_expand">Expand</string>
@@ -113,18 +92,10 @@
     <string name="clipboard_verification_code">Code %1$s</string>
     <string name="clipboard_copied_image">Copied image</string>
     <string name="settings_title">Settings</string>
-    <string name="settings_group_typing">Typing</string>
-    <string name="settings_group_tools">Tools</string>
-    <string name="settings_group_keyboard">Keyboard and app</string>
     <string name="settings_setup_title">Set up Tapwing</string>
     <string name="settings_enable">Enable keyboard</string>
     <string name="settings_select">Choose Tapwing</string>
     <string name="settings_no_results">No settings match your search.</string>
-    <string name="settings_recommendation">For you</string>
-    <string name="settings_tip_learning">Teach Tapwing the words you use. Learning stays on this device.</string>
-    <string name="settings_tip_autofill">Show logins from your password manager above the keys.</string>
-    <string name="settings_tip_voice">Download Sherpa-ONNX or Whisper to dictate fast and privately without internet.</string>
-    <string name="settings_tip_search">Choose where web searches from Tapwing open.</string>
     <string name="nav_quick_search">Quick search</string>
     <string name="nav_autofill">Profile &amp; autofill</string>
     <string name="nav_typing_stats">Typing statistics</string>
@@ -150,10 +121,6 @@
     <string name="ai_model_copy">Copy model ID</string>
     <string name="ai_model_copied">Model ID copied</string>
     <string name="settings_link_unavailable">This link could not be opened.</string>
-    <string name="settings_tab_start">Home</string>
-    <string name="settings_tab_writing">Writing</string>
-    <string name="settings_tab_keyboard">Keyboard</string>
-    <string name="settings_tab_tools">Tools</string>
     <string name="nav_languages_short">Languages</string>
     <string name="nav_preferences">Preferences</string>
     <string name="nav_theme_short">Theme</string>
@@ -172,10 +139,10 @@
     <string name="cd_pin">Pin</string>
     <string name="cd_unpin">Unpin</string>
     <string name="cd_delete">Delete</string>
-    <string name="license_tapwing_section" tools:ignore="MissingTranslation">Application</string>
+    <string name="license_tapwing_section">Application</string>
     <string name="license_tapwing_name" translatable="false">Tapwing</string>
     <string name="license_tapwing_license" translatable="false">GPL-3.0-or-later</string>
     <string name="license_tapwing_copyright" translatable="false">Copyright © 2026 Manuel Blasaditsch</string>
-    <string name="license_tapwing_note" tools:ignore="MissingTranslation">Open-source software with Section 7 exception for Google ML Kit / Google Play services. Distributed without any warranty.</string>
+    <string name="license_tapwing_note">Open-source software with Section 7 exception for Google ML Kit / Google Play services. Distributed without any warranty.</string>
     <string name="license_tapwing_url" translatable="false">https://github.com/mixxermannipro/tapwing-keyboard</string>
 </resources>
