@@ -1,8 +1,8 @@
 package com.tapwing.keyboard
 
-import com.tapwing.keyboard.layout.KeyActionType
-import com.tapwing.keyboard.layout.KeySpec
-import com.tapwing.keyboard.layout.ShiftState
+import com.tapwing.keyboard.ui.keyboard.KeyActionType
+import com.tapwing.keyboard.ui.keyboard.KeySpec
+import com.tapwing.keyboard.ui.keyboard.ShiftState
 import com.tapwing.keyboard.ui.keyboard.BoardTouchAction
 import com.tapwing.keyboard.ui.keyboard.BoardTouchCoordinator
 import com.tapwing.keyboard.ui.keyboard.KeyHitbox

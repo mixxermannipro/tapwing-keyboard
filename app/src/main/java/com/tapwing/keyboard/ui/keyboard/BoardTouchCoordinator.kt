@@ -2,9 +2,6 @@
 
 package com.tapwing.keyboard.ui.keyboard
 
-import com.tapwing.keyboard.layout.KeyActionType
-import com.tapwing.keyboard.layout.KeySpec
-import com.tapwing.keyboard.layout.ShiftState
 import kotlin.math.hypot
 
 data class KeyHitbox(
