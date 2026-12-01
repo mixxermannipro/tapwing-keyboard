@@ -60,7 +60,7 @@ Alle Kernfunktionen verarbeiten Eingaben **100 % lokal auf dem Gerät**. Es gibt
 
 ## Lokal bauen
 
-Voraussetzungen: **JDK 17 oder 21**, **Android SDK 36**, **Build-Tools 36.0.0** (Release-Ziel-ABI: `arm64-v8a` für kompakte Bundles mit nativer `Sherpa-ONNX`- und `llama.cpp`-Inferenz).
+Voraussetzungen: **JDK 17 oder 21**, **Android SDK 37**, **Build-Tools 37.0.0** (Release-Ziel-ABI: `arm64-v8a` für kompakte Bundles mit nativer `Sherpa-ONNX`- und `llama.cpp`-Inferenz).
 
 ```bash
 ./scripts/check-docs-version.sh
