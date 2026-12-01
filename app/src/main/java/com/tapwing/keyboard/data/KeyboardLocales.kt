@@ -149,10 +149,15 @@ object KeyboardLocales {
     )
 
     private val byCode = allTypingLocales.associateBy { it.code }
+    private val byNormalizedCode = allTypingLocales.associateBy { it.code.lowercase() }
+
+    fun normalizeLocaleCode(raw: String): String = specFor(raw).code
 
     fun specFor(code: String): KeyboardLocaleSpec {
         byCode[code]?.let { return it }
-        val base = baseLang(code)
+        val normalized = code.trim().replace('-', '_').lowercase()
+        byNormalizedCode[normalized]?.let { return it }
+        val base = baseLang(normalized)
         return allTypingLocales.firstOrNull { it.baseLanguage == base } ?: allTypingLocales.first()
     }
 

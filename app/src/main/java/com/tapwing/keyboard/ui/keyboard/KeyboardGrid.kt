@@ -285,7 +285,7 @@ fun KeyboardGrid(
                                             if (isDown && keySpec.type == KeyActionType.CHAR && !isNumpadPage) {
                                                 activePreview = KeyPreviewBubble(
                                                     keyId = keyIdentity,
-                                                    char = applyShiftCase(keySpec.label, currentShiftState),
+                                                    char = applyShiftCase(keySpec.label, currentShiftState, currentPrefs.activeLocale),
                                                     centerXRoot = cx,
                                                     topYRoot = topY
                                                 )
@@ -306,7 +306,14 @@ fun KeyboardGrid(
                                         onLongPress = { centerX ->
                                             when {
                                                 keySpec.alternates.size == 1 -> {
-                                                    onKeyPress(keySpec, applyShiftCase(keySpec.alternates.first(), currentShiftState))
+                                                    onKeyPress(
+                                                        keySpec,
+                                                        applyShiftCase(
+                                                            keySpec.alternates.first(),
+                                                            currentShiftState,
+                                                            currentPrefs.activeLocale
+                                                        )
+                                                    )
                                                 }
                                                 keySpec.alternates.size > 1 -> {
                                                     val sorted = keySpec.alternates.sortedBy { alt ->
@@ -354,7 +361,14 @@ fun KeyboardGrid(
                                             val p = altPopup
                                             altPopup = null
                                             if (p != null) {
-                                                onKeyPress(p.origin, applyShiftCase(p.items[p.selected], currentShiftState))
+                                                onKeyPress(
+                                                    p.origin,
+                                                    applyShiftCase(
+                                                        p.items[p.selected],
+                                                        currentShiftState,
+                                                        currentPrefs.activeLocale
+                                                    )
+                                                )
                                             }
                                         },
                                         onSwipeStart = { rx, ry ->
@@ -495,7 +509,7 @@ fun KeyboardGrid(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = applyShiftCase(alt, shiftState),
+                                        text = applyShiftCase(alt, shiftState, prefs.activeLocale),
                                         color = if (sel) kbColors.actionText else kbColors.keyText,
                                         fontSize = 20.sp,
                                         fontWeight = if (sel) FontWeight.Medium else FontWeight.Normal
@@ -801,7 +815,7 @@ private fun ExpressiveKeyCap(
     }
 
     val displayText = if (key.type == KeyActionType.CHAR) {
-        applyShiftCase(key.label, shiftState)
+        applyShiftCase(key.label, shiftState, prefs.activeLocale)
     } else {
         key.label
     }
@@ -1018,7 +1032,7 @@ private fun ExpressiveKeyCap(
                         triggeredLong -> currentOnAltRelease()
                         else -> {
                             val output = if (currentKey.type == KeyActionType.CHAR) {
-                                applyShiftCase(currentKey.output, currentShift)
+                                applyShiftCase(currentKey.output, currentShift, currentPrefs.activeLocale)
                             } else {
                                 currentKey.output
                             }
@@ -1152,7 +1166,7 @@ private fun ExpressiveKeyCap(
                         )
                     }
                     KeyActionType.SPACE -> {
-                        if (prefs.showSpacebarLanguageLabel) {
+                        if (prefs.showSpacebarLanguageLabel || key.label == "␣") {
                             Text(
                                 text = displayText,
                                 color = kbColors.keyHintText,
@@ -1206,9 +1220,11 @@ internal fun splitKeyboardRow(row: List<KeySpec>): List<List<KeySpec>> {
     return listOf(row.subList(0, splitAt), row.subList(splitAt, row.size))
 }
 
-private fun applyShiftCase(raw: String, shiftState: ShiftState): String {
+internal fun applyShiftCase(raw: String, shiftState: ShiftState, locale: String = "en"): String {
     if (shiftState == ShiftState.OFF) return raw
-    return if (raw == "ß") "ẞ" else raw.uppercase()
+    if (raw == "ß") return "ẞ"
+    val javaLocale = java.util.Locale.forLanguageTag(KeyboardLocales.specFor(locale).bcp47Tag)
+    return raw.uppercase(javaLocale)
 }
 
 private class GridGeometry(

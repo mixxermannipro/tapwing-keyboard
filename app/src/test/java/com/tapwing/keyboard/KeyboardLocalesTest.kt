@@ -26,6 +26,10 @@ class KeyboardLocalesTest {
         assertEquals("fr", KeyboardLocales.nextEnabledLocale("de", enabled))
         assertEquals("es", KeyboardLocales.nextEnabledLocale("fr", enabled))
         assertEquals("de", KeyboardLocales.nextEnabledLocale("es", enabled))
+        assertEquals("de_CH", KeyboardLocales.normalizeLocaleCode("de-CH"))
+        assertEquals("en_GB", KeyboardLocales.normalizeLocaleCode("en-GB"))
+        assertEquals("fr", KeyboardLocales.normalizeLocaleCode("fr_FR"))
+        assertEquals("tr", KeyboardLocales.normalizeLocaleCode("tr_TR"))
     }
 
     @Test
