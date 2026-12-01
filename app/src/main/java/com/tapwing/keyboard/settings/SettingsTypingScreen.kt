@@ -501,12 +501,8 @@ internal fun CorrectionsScreen(
 
         item {
             Column {
-                AppleSectionHeader(if (de) "Vorschläge & Lernen" else "Suggestions & learning")
+                AppleSectionHeader(if (de) "Vorschläge & Kontext" else "Suggestions & context")
                 AppleGroupedSurface {
-                    MinimalToggleRow(if (de) "Adaptives Lernen" else "Adaptive learning", prefs.learningEnabled) { v ->
-                        onUpdatePrefs { it.copy(learningEnabled = v) }
-                    }
-                    AppleHairlineDivider(startIndent = 16.dp)
                     MinimalToggleRow(if (de) "Pro-App Schreibstil & Kontext lernen" else "Learn style & words per app", prefs.perAppLearningEnabled) { v ->
                         onUpdatePrefs { it.copy(perAppLearningEnabled = v) }
                     }
@@ -516,23 +512,8 @@ internal fun CorrectionsScreen(
                     }
                 }
                 AppleSectionFooter(
-                    if (de) "Gelernte Wörter und Kontext-Vorschläge bleiben zu 100 % lokal auf deinem Gerät."
-                    else "Learned words and context suggestions stay 100% on your device."
-                )
-            }
-        }
-
-        item {
-            Column {
-                AppleSectionHeader(if (de) "Datenschutz" else "Privacy")
-                AppleGroupedSurface {
-                    MinimalToggleRow(if (de) "Inkognito-Modus" else "Incognito mode", prefs.incognitoMode) { v ->
-                        onUpdatePrefs { it.copy(incognitoMode = v) }
-                    }
-                }
-                AppleSectionFooter(
-                    if (de) "Pausiert das Lernen neuer Wörter und die Schreibstatistik."
-                    else "Pauses learning new words and typing statistics."
+                    if (de) "Gelernte Wörter und Kontext-Vorschläge bleiben zu 100 % lokal auf deinem Gerät. Inkognito-Modus und Lern-Schalter findest du unter Datenschutz."
+                    else "Learned words and context suggestions stay 100% on your device. Manage Incognito mode and Adaptive learning in Privacy."
                 )
             }
         }

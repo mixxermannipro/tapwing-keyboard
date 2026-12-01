@@ -2,6 +2,8 @@
 
 package com.tapwing.keyboard.settings
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,6 +16,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -22,9 +28,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tapwing.keyboard.ai.CloudProviderPolicy
 import com.tapwing.keyboard.data.AiProviderType
+import com.tapwing.keyboard.data.SettingsBackupCodec
 import com.tapwing.keyboard.data.TapwingPrefs
 
-private const val ONLINE_PRIVACY_URL = "https://tapwing-keyboard.mixxermannipropvp.workers.dev/privacy"
+private const val ONLINE_PRIVACY_URL = "https://github.com/mixxermannipro/tapwing-keyboard/blob/main/PRIVACY.md"
 
 @Composable
 internal fun PrivacySettingsScreen(
@@ -34,6 +41,40 @@ internal fun PrivacySettingsScreen(
     onOpenLicenses: () -> Unit
 ) {
     val context = LocalContext.current
+    var backupStatus by remember { mutableStateOf<String?>(null) }
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri ->
+        if (uri != null) {
+            val ok = runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(SettingsBackupCodec.exportToJson(prefs).toByteArray(Charsets.UTF_8))
+                }
+                true
+            }.getOrDefault(false)
+            backupStatus = if (ok) {
+                if (de) "Einstellungen ohne API-Schlüssel exportiert." else "Settings exported (API keys excluded)."
+            } else {
+                if (de) "Export fehlgeschlagen." else "Export failed."
+            }
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            val restored = runCatching {
+                val raw = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                if (!raw.isNullOrBlank()) SettingsBackupCodec.importFromJson(raw, prefs) else null
+            }.getOrNull()
+            if (restored != null) {
+                onUpdatePrefs { restored }
+                backupStatus = if (de) "Einstellungen erfolgreich wiederhergestellt." else "Settings restored successfully."
+            } else {
+                backupStatus = if (de) "Ungültige Backup-Datei." else "Invalid backup file."
+            }
+        }
+    }
     val consentedList = prefs.consentedCloudProviders
         .mapNotNull { runCatching { AiProviderType.valueOf(it) }.getOrNull() }
         .filter { CloudProviderPolicy.isCloudProvider(it) }
@@ -64,6 +105,34 @@ internal fun PrivacySettingsScreen(
                         "Passwort-, Kreditkarten-, OTP-/TAN- und Als-Privat-markierte Felder (No Personalized Learning) werden automatisch ignoriert. Persönliche Profildaten, Zwischenablage und adaptive Wörterbücher liegen ausschließlich im benutzer-entsperrten Gerätespeicher (CE-Storage); API-Schlüssel werden zusätzlich über den Android Keystore verschlüsselt."
                     } else {
                         "Password, credit card, OTP/PIN, and No-Personalized-Learning fields are always ignored. Personal profile data, clipboard history, adaptive dictionaries, and API keys are stored only in user-unlocked Credential-Encrypted (CE) storage."
+                    }
+                )
+            }
+        }
+
+        item {
+            Column {
+                AppleSectionHeader(if (de) "Einstellungen sichern & übertragen" else "Backup & Restore Settings")
+                AppleGroupedSurface {
+                    MinimalActionRow(
+                        title = if (de) "Einstellungen als JSON exportieren" else "Export settings as JSON",
+                        textColor = MaterialTheme.colorScheme.primary
+                    ) {
+                        exportLauncher.launch("tapwing-settings-backup.json")
+                    }
+                    AppleHairlineDivider(startIndent = 16.dp)
+                    MinimalActionRow(
+                        title = if (de) "Einstellungen aus JSON importieren" else "Import settings from JSON",
+                        textColor = MaterialTheme.colorScheme.primary
+                    ) {
+                        importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
+                    }
+                }
+                AppleSectionFooter(
+                    backupStatus ?: if (de) {
+                        "Sichert Layout-, Design-, Schnellleisten- und Tipp-Einstellungen lokal als JSON. API-Schlüssel und Profildaten werden niemals exportiert."
+                    } else {
+                        "Backs up layout, theme, quick bar, and typing preferences locally as JSON. API keys and personal profile data are never exported."
                     }
                 )
             }

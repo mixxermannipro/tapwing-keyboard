@@ -144,7 +144,7 @@ internal fun ApiKeysVaultScreen(
                         text = AiModelCatalog.displayName(provider, de),
                         trailingActionText = if (signupUrl.isNotEmpty()) (if (de) "Key holen ↗" else "Get key ↗") else null,
                         onTrailingAction = if (signupUrl.isNotEmpty()) {
-                            { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(signupUrl))) } }
+                            { context.openSettingsLink(signupUrl) }
                         } else null
                     )
                     AppleGroupedSurface {
