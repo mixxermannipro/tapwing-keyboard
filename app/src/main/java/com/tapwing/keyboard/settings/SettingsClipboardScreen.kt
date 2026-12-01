@@ -23,9 +23,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +42,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tapwing.keyboard.clipboard.ClipboardStore
 import com.tapwing.keyboard.clipboard.ScreenshotMonitor
 import com.tapwing.keyboard.data.ClipboardRetention
 import com.tapwing.keyboard.data.TapwingPrefs
@@ -57,6 +60,7 @@ internal fun ClipboardSettingsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var ocrResultNotice by remember { mutableStateOf<String?>(null) }
+    var showClearDialog by remember { mutableStateOf(false) }
 
     val photoOcrLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -158,6 +162,13 @@ internal fun ClipboardSettingsScreen(
                     ) {
                         context.startActivity(Intent(context, ScanTextActivity::class.java))
                     }
+                    AppleHairlineDivider(startIndent = 16.dp)
+                    MinimalActionRow(
+                        title = if (de) "Verlauf jetzt löschen" else "Clear history now",
+                        textColor = MaterialTheme.colorScheme.error
+                    ) {
+                        showClearDialog = true
+                    }
                     if (ocrResultNotice != null) {
                         AppleHairlineDivider(startIndent = 16.dp)
                         Text(
@@ -176,5 +187,46 @@ internal fun ClipboardSettingsScreen(
                 )
             }
         }
+    }
+
+    if (showClearDialog) {
+        AlertDialog(
+            onDismissRequest = { showClearDialog = false },
+            title = {
+                Text(if (de) "Zwischenablage löschen?" else "Clear clipboard history?")
+            },
+            text = {
+                Text(
+                    if (de) {
+                        "Alle gespeicherten Text- und Bild-Einträge inklusive angepinnter Clips werden unwiderruflich entfernt."
+                    } else {
+                        "All saved text and image clips, including pinned items, will be permanently removed."
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showClearDialog = false
+                        ClipboardStore.clearPersistedHistory(context)
+                        ocrResultNotice = if (de) {
+                            "Zwischenablage-Verlauf gelöscht."
+                        } else {
+                            "Clipboard history cleared."
+                        }
+                    }
+                ) {
+                    Text(
+                        if (de) "Löschen" else "Clear",
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showClearDialog = false }) {
+                    Text(if (de) "Abbrechen" else "Cancel")
+                }
+            }
+        )
     }
 }

@@ -14,6 +14,19 @@ object SensitiveEditorGuard {
     private val CAMEL_CASE_REGEX = Regex("([a-z])([A-Z])")
     private val SEPARATORS_REGEX = Regex("[^\\p{L}\\p{N}]+")
 
+    private val API_KEY_REGEX = Regex(
+        """(?<![A-Za-z0-9_-])(?:sk-(?:proj-|ant-)?[A-Za-z0-9_-]{12,}|sk_live_[A-Za-z0-9]{12,}|AIza[0-9A-Za-z_-]{20,}|ghp_[A-Za-z0-9]{20,}|xoxb-[0-9A-Za-z-]{16,})(?![A-Za-z0-9_-])"""
+    )
+    private val JWT_REGEX = Regex(
+        """(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}(?![A-Za-z0-9_-])"""
+    )
+    private val IBAN_CANDIDATE_REGEX = Regex(
+        """(?<![A-Za-z0-9])[A-Z]{2}[0-9]{2}(?:[ -]?[A-Z0-9]{2,4}){2,8}(?![A-Za-z0-9])"""
+    )
+    private val CARD_CANDIDATE_REGEX = Regex(
+        """(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)"""
+    )
+
     private val SENSITIVE_AUTOFILL_HINTS = setOf(
         "password",
         "newpassword",
@@ -115,14 +128,77 @@ object SensitiveEditorGuard {
         return false
     }
 
+    fun isSensitiveClipboardText(text: String): Boolean {
+        if (text.isBlank()) return false
+        val trimmed = text.trim()
+        if (API_KEY_REGEX.containsMatchIn(trimmed)) return true
+        if (JWT_REGEX.containsMatchIn(trimmed)) return true
+        if (containsValidIban(trimmed)) return true
+        if (containsLuhnCardNumber(trimmed)) return true
+        return false
+    }
+
     /**
-     * Sensitive clips (`EXTRA_IS_SENSITIVE`) and one-time verification codes (OTP/2FA) must
-     * never be saved to persistent clipboard history.
+     * Sensitive clips (`EXTRA_IS_SENSITIVE`), one-time verification codes (OTP/2FA),
+     * payment cards, IBANs, JWTs, and API keys must never be saved to persistent clipboard history.
      */
     fun shouldPersistClipboardEntry(
         isMarkedSensitive: Boolean,
         isVerificationCode: Boolean
     ): Boolean = !isMarkedSensitive && !isVerificationCode
+
+    fun shouldPersistClipboardEntry(
+        isMarkedSensitive: Boolean,
+        isVerificationCode: Boolean,
+        text: String
+    ): Boolean = !isMarkedSensitive && !isVerificationCode && !isSensitiveClipboardText(text)
+
+    private fun containsLuhnCardNumber(text: String): Boolean {
+        return CARD_CANDIDATE_REGEX.findAll(text).any { match ->
+            val digits = match.value.filter { it.isDigit() }
+            digits.length in 13..19 &&
+                digits.toSet().size > 1 &&
+                passesLuhn(digits)
+        }
+    }
+
+    private fun passesLuhn(digits: String): Boolean {
+        var sum = 0
+        var doubleNext = false
+        for (i in digits.length - 1 downTo 0) {
+            var d = digits[i] - '0'
+            if (doubleNext) {
+                d *= 2
+                if (d > 9) d -= 9
+            }
+            sum += d
+            doubleNext = !doubleNext
+        }
+        return sum % 10 == 0
+    }
+
+    private fun containsValidIban(text: String): Boolean {
+        return IBAN_CANDIDATE_REGEX.findAll(text.uppercase()).any { match ->
+            val compact = match.value.filter { it.isLetterOrDigit() }
+            compact.length in 15..34 && ibanMod97(compact) == 1
+        }
+    }
+
+    private fun ibanMod97(iban: String): Int {
+        val rearranged = iban.substring(4) + iban.substring(0, 4)
+        var remainder = 0
+        for (ch in rearranged) {
+            if (ch in '0'..'9') {
+                remainder = (remainder * 10 + (ch - '0')) % 97
+            } else if (ch in 'A'..'Z') {
+                val value = ch - 'A' + 10
+                remainder = (remainder * 100 + value) % 97
+            } else {
+                return -1
+            }
+        }
+        return remainder
+    }
 
     private fun normalizeWords(value: String?): String = value.orEmpty()
         .replace(CAMEL_CASE_REGEX, "$1 $2")

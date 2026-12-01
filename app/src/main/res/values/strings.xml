@@ -74,6 +74,7 @@
     <string name="strip_customize_bar">Customize bar</string>
     <string name="strip_paste_screenshot">Paste screenshot</string>
     <string name="strip_screenshot_ocr">OCR</string>
+    <string name="clipboard_title">Clipboard</string>
     <string name="clipboard_empty">Copied text &amp; screenshots appear here automatically.</string>
     <string name="clipboard_clear">Clear</string>
     <string name="clipboard_paste_image">Paste image</string>

@@ -62,6 +62,7 @@
     <string name="strip_customize_bar">Personnaliser</string>
     <string name="strip_paste_screenshot">Coller la capture</string>
     <string name="strip_screenshot_ocr">OCR</string>
+    <string name="clipboard_title">Presse-papiers</string>
     <string name="clipboard_empty">Les textes copiés et captures apparaissent ici automatiquement.</string>
     <string name="clipboard_clear">Vider</string>
     <string name="clipboard_paste_image">Coller l’image</string>
