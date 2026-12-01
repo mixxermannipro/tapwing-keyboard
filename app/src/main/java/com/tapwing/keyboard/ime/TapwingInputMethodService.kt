@@ -1687,23 +1687,8 @@ class TapwingInputMethodService :
     }
 
     private fun deletePreviousWordWithUndo() {
-        pendingSmartUndoPair = null
-        pendingSuggestionSpace = null
-        val ic = currentInputConnection ?: return
-        val snapshot = ic.safeGetSurroundingSnapshot(beforeChars = 60, afterChars = 0)
-        if (snapshot.selected.isNotEmpty()) return
-        val match = WORD_DELETE_REGEX.find(snapshot.before) ?: return
-        val deleted = match.value
-        if (!ic.safeDeleteBeforeText(deleted)) return
-        val de = KeyboardLocales.baseLang(currentPrefs.activeLocale) == "de"
-        recordEditorUndo(
-            beforeText = deleted,
-            afterText = "",
-            reason = UndoReason.BULK_DELETE,
-            label = if (de) "Wort wiederherstellen" else "Restore word"
-        )
-        proactiveUndoState = undoManager.activeBanner()
-        refreshContextAndSuggestions()
+        deletePreviousWordSwipeStep()
+        finishBackspaceSwipe()
     }
 
     private fun moveCursor2D(dx: Int, dy: Int) {
