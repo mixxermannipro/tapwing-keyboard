@@ -1193,15 +1193,34 @@ object SuggestionEngine {
     }
 
     /** Zero-allocation backward scan for sentence-start detection on the typing hot path. */
+    private val sentenceDotAbbreviations = setOf(
+        "dr.", "prof.", "hr.", "fr.", "mr.", "mrs.", "ms.", "st.", "ca.", "nr.", "tel.", "str.",
+        "z.b.", "d.h.", "u.a.", "bzw.", "usw.", "evtl.", "inkl.", "zzgl.", "max.", "min.", "mio.", "mrd.",
+        "e.g.", "i.e.", "etc.", "vs.", "fig.", "no.", "approx."
+    )
+
     fun isAtSentenceStart(textBeforeCursor: String, currentWord: String = extractTrailingWord(textBeforeCursor)): Boolean {
         var i = textBeforeCursor.length - currentWord.length - 1
+        var sawWhitespace = false
         while (i >= 0 && textBeforeCursor[i].isWhitespace()) {
             if (textBeforeCursor[i] == '\n' || textBeforeCursor[i] == '\r') return true
+            sawWhitespace = true
             i--
         }
         if (i < 0) return true
         val ch = textBeforeCursor[i]
-        return ch == '.' || ch == '!' || ch == '?'
+        if (ch != '.' && ch != '!' && ch != '?') return false
+        // Require whitespace after '.', '!', '?' so mid-token dots like "foo.", "v2.0", "name@domain." never auto-cap
+        if (!sawWhitespace) return false
+        if (ch == '.') {
+            var tokenStart = i
+            while (tokenStart > 0 && !textBeforeCursor[tokenStart - 1].isWhitespace()) {
+                tokenStart--
+            }
+            val token = textBeforeCursor.substring(tokenStart, i + 1).lowercase()
+            if (token in sentenceDotAbbreviations) return false
+        }
+        return true
     }
 
     fun extractTrailingWord(textBeforeCursor: String): String {

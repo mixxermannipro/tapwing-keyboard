@@ -263,4 +263,17 @@ class SuggestionEngineTest {
         val blocked = SuggestionEngine.suggestionsFor("fuc", "en", offlinePack = pack, blockOffensiveWords = true)
         assertTrue("Profanity must be suppressed when blockOffensiveWords=true: $blocked", blocked.none { it.text.equals("fucking", ignoreCase = true) })
     }
+
+    @Test
+    fun sentenceStartDetectionRequiresWhitespaceAndSkipsAbbreviations() {
+        assertTrue(SuggestionEngine.isAtSentenceStart(""))
+        assertTrue(SuggestionEngine.isAtSentenceStart("Hallo. "))
+        assertTrue(SuggestionEngine.isAtSentenceStart("Wirklich?! "))
+        assertTrue(SuggestionEngine.isAtSentenceStart("Zeile 1\n"))
+        assertEquals(false, SuggestionEngine.isAtSentenceStart("foo."))
+        assertEquals(false, SuggestionEngine.isAtSentenceStart("v2.0"))
+        assertEquals(false, SuggestionEngine.isAtSentenceStart("Dr. "))
+        assertEquals(false, SuggestionEngine.isAtSentenceStart("z.B. "))
+        assertEquals(false, SuggestionEngine.isAtSentenceStart("e.g. "))
+    }
 }
