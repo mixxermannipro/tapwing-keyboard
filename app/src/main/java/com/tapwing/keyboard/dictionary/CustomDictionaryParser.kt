@@ -170,6 +170,42 @@ object CustomDictionaryParser {
                 return@forEach
             }
 
+            // Tab-separated (Gboard/PixelBoard format: "<shortcut>\t<word_or_phrase>\t<locale>[\t<pos>]")
+            // Check TSV before ARROW_SHORTCUT_REGEX so shortcuts containing "->" or "=>" remain intact.
+            if ('\t' in rawNoCr) {
+                val cols = rawNoCr.split('\t').map { it.trim() }
+                if (cols.size >= 2) {
+                    val col0 = cols[0]
+                    val col1 = cols[1]
+                    val col2 = cols.getOrNull(2).orEmpty()
+                    val col1AsWeight = col1.toIntOrNull()
+                    val treatAsWeight = !hasGboardHeader && col2.isEmpty() && col1AsWeight != null
+                    when {
+                        col0.isEmpty() && col1.isNotEmpty() -> {
+                            words[col1] = words.getOrDefault(col1, 0).coerceAtLeast(10)
+                            if (col2.isNotEmpty()) locales[col1.lowercase()] = col2
+                        }
+                        treatAsWeight && col0.isNotEmpty() -> {
+                            words[col0] = col1AsWeight!!.coerceIn(1, 10_000)
+                            if (col2.isNotEmpty()) locales[col0.lowercase()] = col2
+                        }
+                        col0.isNotEmpty() && col1.isEmpty() -> {
+                            words[col0] = words.getOrDefault(col0, 0).coerceAtLeast(10)
+                            if (col2.isNotEmpty()) locales[col0.lowercase()] = col2
+                        }
+                        col0.isNotEmpty() && col1.isNotEmpty() -> {
+                            shortcuts[col0] = col1
+                            if (col2.isNotEmpty()) locales[col0.lowercase()] = col2
+                            if (!col1.contains(' ') && col1AsWeight == null) {
+                                words[col1] = words.getOrDefault(col1, 0).coerceAtLeast(10)
+                                if (col2.isNotEmpty()) locales[col1.lowercase()] = col2
+                            }
+                        }
+                    }
+                }
+                return@forEach
+            }
+
             // Explicit arrow shortcut: "mfg => Mit freundlichen Grüßen" or "addr -> Musterstraße 1"
             val arrowMatch = ARROW_SHORTCUT_REGEX.find(line)
             if (arrowMatch != null) {
@@ -181,64 +217,37 @@ object CustomDictionaryParser {
                 return@forEach
             }
 
-            // Tab-separated (Gboard/PixelBoard format: "<shortcut>\t<word_or_phrase>\t<locale>[\t<pos>]")
-            if ('\t' in rawNoCr) {
-                val cols = rawNoCr.split('\t').map { it.trim() }
-                if (cols.size >= 2) {
-                    val col0 = cols[0]
-                    val col1 = cols[1]
-                    val col2 = cols.getOrNull(2).orEmpty()
-                    val col1AsWeight = col1.toIntOrNull()
-                    when {
-                        col0.isEmpty() && col1.isNotEmpty() -> {
-                            words[col1] = words.getOrDefault(col1, 0).coerceAtLeast(10)
-                            if (col2.isNotEmpty()) locales[col1.lowercase()] = col2
-                        }
-                        col1AsWeight != null && col0.isNotEmpty() -> {
-                            words[col0] = col1AsWeight.coerceIn(1, 10_000)
-                            if (col2.isNotEmpty()) locales[col0.lowercase()] = col2
-                        }
-                        col0.isNotEmpty() && col1.isEmpty() -> {
-                            words[col0] = words.getOrDefault(col0, 0).coerceAtLeast(10)
-                            if (col2.isNotEmpty()) locales[col0.lowercase()] = col2
-                        }
-                        col0.isNotEmpty() && col1.isNotEmpty() -> {
-                            shortcuts[col0] = col1
-                            if (col2.isNotEmpty()) locales[col0.lowercase()] = col2
-                            if (!col1.contains(' ')) {
-                                words[col1] = words.getOrDefault(col1, 0).coerceAtLeast(10)
-                                if (col2.isNotEmpty()) locales[col1.lowercase()] = col2
-                            }
-                        }
-                    }
-                }
-                return@forEach
-            }
-
-            // Comma or semicolon separated: "Fachwort,25" or "mfg;Mit freundlichen Grüßen"
-            val sep = when {
-                ';' in line -> ';'
-                ',' in line -> ','
-                else -> null
-            }
-            if (sep != null) {
-                val parts = line.split(sep, limit = 2).map { it.trim() }
+            // Semicolon-separated ("Fachwort;25" or "mfg;Mit freundlichen Grüßen")
+            // or CSV word+weight ("Quantencomputer,42"). Prose sentences with commas ("Hallo, Welt")
+            // fall through to word tokenization instead of creating bogus shortcuts.
+            if (';' in line) {
+                val parts = line.split(';', limit = 2).map { it.trim() }
                 val first = parts.getOrNull(0).orEmpty()
                 val second = parts.getOrNull(1).orEmpty()
                 val freq = second.toIntOrNull()
                 if (first.isNotEmpty() && freq != null) {
                     words[first] = freq.coerceIn(1, 10_000)
-                } else if (first.isNotEmpty() && second.isNotEmpty()) {
+                } else if (first.isNotEmpty() && second.isNotEmpty() && !first.contains(' ')) {
                     shortcuts[first] = second
                 } else if (first.isNotEmpty()) {
                     words[first] = 10
                 }
                 return@forEach
             }
+            if (',' in line) {
+                val parts = line.split(',', limit = 2).map { it.trim() }
+                val first = parts.getOrNull(0).orEmpty()
+                val second = parts.getOrNull(1).orEmpty()
+                val freq = second.toIntOrNull()
+                if (first.isNotEmpty() && !first.contains(' ') && freq != null) {
+                    words[first] = freq.coerceIn(1, 10_000)
+                    return@forEach
+                }
+            }
 
             // Single word or space-separated word tokens on a plain text line
             line.split(WHITESPACE_REGEX)
-                .map { it.trim() }
+                .map { it.trim().trimEnd(',', '.', ';', ':', '!', '?') }
                 .filter { it.isNotEmpty() }
                 .forEach { token ->
                     words[token] = maxOf(words.getOrDefault(token, 0), 10)

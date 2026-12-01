@@ -751,7 +751,14 @@ class AdaptiveDictionaryStore(
             }
             "/monat", "/month" -> SimpleDateFormat("MMMM", Locale.forLanguageTag(spec.bcp47Tag)).format(Date())
             "/jahr", "/year" -> SimpleDateFormat("yyyy", Locale.getDefault()).format(Date())
-            else -> shortcuts[lower]
+            else -> {
+                val entryLocale = entryLocales[lower]
+                if (entryLocale != null && KeyboardLocales.baseLang(entryLocale) != KeyboardLocales.baseLang(locale)) {
+                    null
+                } else {
+                    shortcuts[lower]
+                }
+            }
         }
     }
 

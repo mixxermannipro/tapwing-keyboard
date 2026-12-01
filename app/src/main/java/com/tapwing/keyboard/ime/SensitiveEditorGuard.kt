@@ -46,24 +46,47 @@ object SensitiveEditorGuard {
         "cvv",
         "cvc",
         "iban",
+        "bic",
+        "swift",
         "securitycode"
     )
 
     private val SENSITIVE_FIELD_TOKENS = setOf(
-        "password", "passwort", "kennwort", "passcode",
-        "cvv", "cvc", "iban", "pin", "otp", "tan", "2fa"
+        // EN / DE
+        "password", "passwort", "kennwort", "passcode", "geheimzahl", "kontonummer",
+        "cvv", "cvc", "iban", "bic", "swift", "otp", "tan", "2fa", "mfa", "totp",
+        "seed", "mnemonic", "pincode", "pinnummer",
+        // FR / ES / IT / PT / NL / PL / TR
+        "mdp", "contraseña", "contrasena", "senha", "wachtwoord",
+        "hasło", "haslo", "şifre", "sifre", "parola"
     )
 
     private val SENSITIVE_PHRASES = setOf(
+        // EN / DE
         "confirm password", "new password", "current password",
         "passwort bestätigen", "neues passwort", "aktuelles passwort",
         "credit card", "kreditkarte", "kartennummer", "sicherheitscode",
-        "verification code", "bestätigungscode", "einmalpasswort", "one time code"
+        "verification code", "bestätigungscode", "einmalpasswort", "one time code",
+        "pin code", "enter pin", "your pin", "sim pin", "card pin", "atm pin",
+        "pin eingeben", "pin nummer", "seed phrase", "recovery phrase", "secret key",
+        // FR / ES / IT / PT / NL / PL / TR
+        "mot de passe", "code pin", "numéro de carte", "numero de carte",
+        "clave de acceso", "código pin", "codigo pin", "tarjeta de crédito", "tarjeta de credito",
+        "parola chiave", "parola segreta", "codice pin", "carta di credito",
+        "cartão de crédito", "cartao de credito", "código de verificação",
+        "wachtwoord bevestigen", "beveiligingscode", "creditcardnummer",
+        "kod pin", "numer karty", "hasło dostępu",
+        "kredi kartı", "kredi karti", "doğrulama kodu", "dogrulama kodu"
+    )
+
+    private val PIN_ACTION_PHRASES = setOf(
+        "pin a ", "pin this", "pin to ", "pin message", "pin post", "pin chat", "pin note", "pin item"
     )
 
     fun isSensitiveEditor(info: EditorInfo?): Boolean {
         if (info == null) return true
         val extraHints = info.extras?.getStringArray("autofillHints")
+            ?: info.extras?.getString("autofillHints")?.let { arrayOf(it) }
         val combinedFieldName = listOfNotNull(
             info.fieldName?.takeIf { it.isNotBlank() },
             info.privateImeOptions?.takeIf { it.isNotBlank() }
@@ -73,6 +96,7 @@ object SensitiveEditorGuard {
             imeOptions = info.imeOptions,
             fieldName = combinedFieldName,
             hint = info.hintText,
+            label = info.label,
             autofillHints = extraHints
         )
     }
@@ -82,9 +106,9 @@ object SensitiveEditorGuard {
         imeOptions: Int,
         fieldName: String? = null,
         hint: CharSequence? = null,
-        autofillHints: Array<String>? = null
+        autofillHints: Array<String>? = null,
+        label: CharSequence? = null
     ): Boolean {
-        if (inputType == InputType.TYPE_NULL) return true
         if ((imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0) return true
 
         val inputClass = inputType and InputType.TYPE_MASK_CLASS
@@ -112,16 +136,31 @@ object SensitiveEditorGuard {
 
         val normalizedField = normalizeWords(fieldName)
         val normalizedHint = normalizeWords(hint?.toString())
+        val normalizedLabel = normalizeWords(label?.toString())
         val fieldTokens = if (normalizedField.isEmpty()) emptyList() else normalizedField.split(' ')
         val hintTokens = if (normalizedHint.isEmpty()) emptyList() else normalizedHint.split(' ')
+        val labelTokens = if (normalizedLabel.isEmpty()) emptyList() else normalizedLabel.split(' ')
 
         if (fieldTokens.any { it in SENSITIVE_FIELD_TOKENS } ||
-            hintTokens.any { it in SENSITIVE_FIELD_TOKENS }
+            hintTokens.any { it in SENSITIVE_FIELD_TOKENS } ||
+            labelTokens.any { it in SENSITIVE_FIELD_TOKENS }
         ) {
             return true
         }
 
-        if (SENSITIVE_PHRASES.any { it in normalizedField || it in normalizedHint }) {
+        // Word-boundary PIN check that distinguishes numeric/field PIN inputs from UI verbs like "Pin a message".
+        val hasPinWord = ("pin" in fieldTokens) || ("pin" in hintTokens) || ("pin" in labelTokens)
+        if (hasPinWord) {
+            val isPinActionVerb = PIN_ACTION_PHRASES.any { it in normalizedHint || it in normalizedLabel }
+            if (inputClass == InputType.TYPE_CLASS_NUMBER || ("pin" in fieldTokens) || !isPinActionVerb) {
+                return true
+            }
+        }
+
+        if (SENSITIVE_PHRASES.any {
+                it in normalizedField || it in normalizedHint || it in normalizedLabel
+            }
+        ) {
             return true
         }
 

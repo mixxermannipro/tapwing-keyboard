@@ -95,6 +95,7 @@ import com.tapwing.keyboard.settings.SettingsActivity
 import com.tapwing.keyboard.ui.keyboard.KeyActionLabel
 import com.tapwing.keyboard.ui.keyboard.KeyActionType
 import com.tapwing.keyboard.ui.keyboard.KeySpec
+import com.tapwing.keyboard.ui.keyboard.KeyboardFieldContext
 import com.tapwing.keyboard.ui.keyboard.KeyboardLayoutPage
 import com.tapwing.keyboard.ui.keyboard.KeyboardPanelMode
 import com.tapwing.keyboard.ui.keyboard.ShiftState
@@ -212,8 +213,8 @@ class TapwingInputMethodService :
     private var inputViewActive = false
     private var prefsLoaded = false
     private var privateEditor by mutableStateOf(true)
-    private var editorField = EditorField.UNKNOWN
-    private var smartFieldType = SmartFieldType.NONE
+    private var editorField by mutableStateOf(EditorField.UNKNOWN)
+    private var smartFieldType by mutableStateOf(SmartFieldType.NONE)
     private val languageToolsAllowed: Boolean
         get() = editorField.allowsLearning(currentEditorInfo?.imeOptions ?: 0)
     /** Allows smart suggestions, voice dictation & glide typing in browser omniboxes & non-private fields. */
@@ -389,16 +390,28 @@ class TapwingInputMethodService :
         pasteSuggestion = null
     }
 
-    private fun editorFieldFor(info: EditorInfo?): EditorField =
-        EditorField.detect(info?.inputType ?: InputType.TYPE_NULL, info?.fieldName, info?.hintText?.toString())
+    private fun editorFieldFor(info: EditorInfo?): EditorField {
+        val extraHints = info?.extras?.getStringArray("autofillHints")
+            ?: info?.extras?.getString("autofillHints")?.let { arrayOf(it) }
+        return EditorField.detect(
+            inputType = info?.inputType ?: InputType.TYPE_NULL,
+            fieldName = info?.fieldName,
+            hint = info?.hintText?.toString(),
+            label = info?.label?.toString(),
+            autofillHints = extraHints
+        )
+    }
 
     private fun detectSmartField(info: EditorInfo?, isPrivate: Boolean): SmartFieldType {
         if (info == null || isPrivate) return SmartFieldType.NONE
+        val extraHints = info.extras?.getStringArray("autofillHints")
+            ?: info.extras?.getString("autofillHints")?.let { arrayOf(it) }
         return SmartFieldDetector.detectField(
             inputType = info.inputType,
             fieldName = info.fieldName,
             hint = info.hintText?.toString(),
-            label = info.label?.toString()
+            label = info.label?.toString(),
+            autofillHints = extraHints
         )
     }
 
@@ -608,6 +621,11 @@ class TapwingInputMethodService :
                     layoutPage = layoutPage,
                     shiftState = shiftState,
                     imeActionLabel = imeActionLabel,
+                    fieldContext = when {
+                        isEmailField -> KeyboardFieldContext.EMAIL
+                        isUrlField -> KeyboardFieldContext.URL
+                        else -> KeyboardFieldContext.DEFAULT
+                    },
                     isPasswordField = editorField == EditorField.PASSWORD,
                     suggestions = suggestions,
                     isTyping = isTyping,
@@ -1736,7 +1754,7 @@ class TapwingInputMethodService :
         val snapshot = if (privateEditor || (!languageToolsAllowed && !isEmailField && !isUrlField && !hasSmartField)) {
             null
         } else {
-            ic?.safeGetSurroundingSnapshot(160, 32)
+            ic?.safeGetSurroundingSnapshot(160, 120)
         }
         if (snapshot == null || snapshot.selected.isNotEmpty()) {
             profileLearningController.clear()

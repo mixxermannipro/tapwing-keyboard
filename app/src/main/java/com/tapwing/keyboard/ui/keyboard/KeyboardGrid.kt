@@ -112,6 +112,7 @@ fun KeyboardGrid(
     layoutPage: KeyboardLayoutPage,
     shiftState: ShiftState,
     imeActionLabel: KeyActionLabel,
+    fieldContext: KeyboardFieldContext = KeyboardFieldContext.DEFAULT,
     isPasswordField: Boolean = false,
     onKeyPress: (KeySpec, String) -> Unit,
     onSwipeWord: (List<SwipePoint>, List<KeyCenter>) -> Unit = { _, _ -> },
@@ -128,12 +129,13 @@ fun KeyboardGrid(
         context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     }
 
-    val rows = remember(layoutPage, prefs.activeLocale, prefs.showGermanUmlautKeys, prefs.showNumberRow) {
+    val rows = remember(layoutPage, prefs.activeLocale, prefs.showGermanUmlautKeys, prefs.showNumberRow, fieldContext) {
         KeyboardLayouts.rowsFor(
             page = layoutPage,
             locale = prefs.activeLocale,
             showGermanUmlauts = prefs.showGermanUmlautKeys,
-            showNumberRow = prefs.showNumberRow
+            showNumberRow = prefs.showNumberRow,
+            fieldContext = fieldContext
         )
     }
 
