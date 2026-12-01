@@ -193,23 +193,29 @@ fun KeyboardGrid(
     }
 
     val isNumpadPage = layoutPage == KeyboardLayoutPage.NUMPAD || layoutPage == KeyboardLayoutPage.PHONE_PAD
-    // Continuous dynamic height scaling (75%..135%) applied smoothly on top of keyboardHeight preset
-    val baseDp = when {
-        isNumpadPage -> 54f
-        prefs.showNumberRow -> 46f
-        else -> prefs.keyboardHeight.rowHeightDp.toFloat()
-    }
-    val scaleFactor = (prefs.keyboardScalePercent / 100f) * (prefs.keyboardHeight.rowHeightDp / 48f)
-    val rowHeight = (baseDp * scaleFactor).coerceIn(33f, 74f).dp
+    val config = LocalConfiguration.current
+    val screenWidthDp = config.screenWidthDp
+    val screenHeightDp = config.screenHeightDp
+    val smallestScreenWidthDp = config.smallestScreenWidthDp
     val rowGap = if (prefs.showNumberRow && !isNumpadPage) 6.dp else 8.dp
     val halfRowGap = rowGap / 2
+    val rowHeight = computeScaledRowHeightDp(
+        presetRowHeightDp = prefs.keyboardHeight.rowHeightDp,
+        scalePercent = prefs.keyboardScalePercent,
+        showNumberRow = prefs.showNumberRow,
+        isNumpadPage = isNumpadPage,
+        screenWidthDp = screenWidthDp,
+        screenHeightDp = screenHeightDp,
+        rowCount = rows.size,
+        rowGapDp = rowGap.value
+    ).dp
 
-    val screenWidthDp = LocalConfiguration.current.screenWidthDp
-    val isSplitActive = !isNumpadPage && prefs.oneHandedMode == OneHandedMode.OFF && when (prefs.splitKeyboardMode) {
-        SplitKeyboardMode.OFF -> false
-        SplitKeyboardMode.ALWAYS -> true
-        SplitKeyboardMode.AUTO -> screenWidthDp >= 600
-    }
+    val isSplitActive = shouldUseSplitKeyboard(
+        mode = prefs.splitKeyboardMode,
+        smallestScreenWidthDp = smallestScreenWidthDp,
+        isOneHanded = prefs.oneHandedMode != OneHandedMode.OFF,
+        isNumpad = isNumpadPage
+    )
     val splitCenterGap = if (screenWidthDp >= 720) 108.dp else 72.dp
 
     Row(
@@ -255,8 +261,11 @@ fun KeyboardGrid(
                             if (halfIdx > 0) {
                                 Spacer(Modifier.width(splitCenterGap))
                             }
+                            val halfWeight = remember(halfKeys) {
+                                halfKeys.sumOf { it.weight.toDouble() }.toFloat().coerceAtLeast(1f)
+                            }
                             Row(
-                                modifier = if (isSplitActive) Modifier.weight(1f) else Modifier.fillMaxWidth(),
+                                modifier = if (isSplitActive) Modifier.weight(halfWeight) else Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 halfKeys.forEachIndexed { keyIdx, keySpec ->
@@ -552,8 +561,8 @@ private fun OneHandedSideRail(
     val kbColors = LocalTapwingKeyboardColors.current
     Column(
         modifier = Modifier
-            .width(48.dp)
-            .padding(horizontal = 4.dp),
+            .width(76.dp)
+            .padding(horizontal = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
@@ -977,6 +986,8 @@ private fun ExpressiveKeyCap(
                 )
                 var lastX = down.position.x
                 var lastY = down.position.y
+                var lastTimeMs = down.uptimeMillis
+                val verticalCancelPx = 14.dp.toPx()
 
                 val longJob: Job = scope.launch {
                     delay(currentPrefs.longPressDelayMs.toLong() + 80L)
@@ -995,10 +1006,16 @@ private fun ExpressiveKeyCap(
                         if (!change.pressed) break
                         val dx = change.position.x - lastX
                         val dy = change.position.y - lastY
+                        val dtMs = (change.uptimeMillis - lastTimeMs).coerceAtLeast(1L)
                         lastX = change.position.x
                         lastY = change.position.y
+                        lastTimeMs = change.uptimeMillis
 
-                        val step = tracker.onDragDelta(dx, dy)
+                        if (!tracker.is2DTrackpadActive && kotlin.math.abs(change.position.y - down.position.y) > verticalCancelPx) {
+                            longJob.cancel()
+                        }
+
+                        val step = tracker.onDragDelta(dx, dy, dtMs = dtMs)
                         if (tracker.isQuickHorizontalSwiping) {
                             longJob.cancel()
                         }
@@ -1043,9 +1060,16 @@ private fun ExpressiveKeyCap(
                     triggeredRepeatOrSwipe = true
                     var repeats = 0
                     while (true) {
-                        currentOnPress("")
+                        if (repeats >= 15) {
+                            currentOnSwipeBackspaceWord()
+                        } else {
+                            currentOnPress("")
+                        }
+                        if (currentPrefs.hapticFeedback) {
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        }
                         repeats++
-                        delay(if (repeats > 10) 34L else 55L)
+                        delay(if (repeats >= 15) 95L else if (repeats > 10) 34L else 55L)
                     }
                 }
                 try {
@@ -1344,6 +1368,48 @@ private fun ExpressiveKeyCap(
                 }
             }
         }
+    }
+}
+
+internal fun computeScaledRowHeightDp(
+    presetRowHeightDp: Int,
+    scalePercent: Int,
+    showNumberRow: Boolean,
+    isNumpadPage: Boolean,
+    screenWidthDp: Int = 400,
+    screenHeightDp: Int = 800,
+    rowCount: Int = if (showNumberRow && !isNumpadPage) 5 else 4,
+    rowGapDp: Float = if (showNumberRow && !isNumpadPage) 6f else 8f
+): Float {
+    val baseDp = when {
+        isNumpadPage -> 54f
+        showNumberRow -> 45f
+        else -> 48f
+    }
+    val scaleFactor = (scalePercent / 100f) * (presetRowHeightDp / 48f)
+    var heightDp = (baseDp * scaleFactor).coerceIn(33f, 74f)
+    // Landscape cap: keep total keyboard grid compact (<= 46% of screen height) so text field remains visible
+    if (screenWidthDp > screenHeightDp && screenHeightDp > 0 && rowCount > 0) {
+        val maxGridHeightDp = screenHeightDp * 0.46f
+        val maxRowHeight = (maxGridHeightDp / rowCount) - rowGapDp
+        if (maxRowHeight > 0f) {
+            heightDp = minOf(heightDp, maxRowHeight.coerceAtLeast(30f))
+        }
+    }
+    return heightDp
+}
+
+internal fun shouldUseSplitKeyboard(
+    mode: SplitKeyboardMode,
+    smallestScreenWidthDp: Int,
+    isOneHanded: Boolean,
+    isNumpad: Boolean
+): Boolean {
+    if (isNumpad || isOneHanded) return false
+    return when (mode) {
+        SplitKeyboardMode.OFF -> false
+        SplitKeyboardMode.ALWAYS -> true
+        SplitKeyboardMode.AUTO -> smallestScreenWidthDp >= 600
     }
 }
 
