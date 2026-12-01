@@ -88,10 +88,21 @@ enum class ClipboardRetention(val durationMs: Long) {
     NEVER(-1L)
 }
 
+fun defaultActiveLocale(systemLanguage: String = java.util.Locale.getDefault().language): String {
+    val lang = systemLanguage.lowercase(java.util.Locale.ROOT).trim()
+    val supported = KeyboardLocales.allTypingLocales.firstOrNull { it.baseLanguage == lang || it.code == lang }
+    return supported?.code ?: "en"
+}
+
+fun defaultEnabledLocales(primaryLocale: String = defaultActiveLocale()): List<String> {
+    val secondary = if (KeyboardLocales.baseLang(primaryLocale) == "en") "de" else "en"
+    return listOf(primaryLocale, secondary).distinct()
+}
+
 @Immutable
 data class TapwingPrefs(
-    val activeLocale: String = "de",
-    val enabledLocales: List<String> = listOf("de", "en"),
+    val activeLocale: String = defaultActiveLocale(),
+    val enabledLocales: List<String> = defaultEnabledLocales(activeLocale),
     val appUiLocale: String = "system",
     val multilingualPredictions: Boolean = true,
     val showNumberRow: Boolean = true,
@@ -383,7 +394,12 @@ class TapwingPreferencesRepository private constructor(
                 showClipboard = showClipboardLegacy,
                 showScanText = showScanLegacy
             )
-        val enabledLocales = KeyboardLocales.parseEnabledLocales(p[Keys.ENABLED_LOCALES])
+        val rawEnabled = p[Keys.ENABLED_LOCALES]
+        val enabledLocales = if (rawEnabled.isNullOrBlank()) {
+            defaultEnabledLocales()
+        } else {
+            KeyboardLocales.parseEnabledLocales(rawEnabled)
+        }
         val activeLocale = (p[Keys.ACTIVE_LOCALE] ?: enabledLocales.first()).let { loc ->
             if (loc in enabledLocales) loc else enabledLocales.first()
         }

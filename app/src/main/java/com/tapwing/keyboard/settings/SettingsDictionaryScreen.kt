@@ -187,13 +187,8 @@ internal fun DictionaryLearningScreen(
     ) {
         item {
             Column {
-                AppleSectionHeader(if (de) "Lernen & Statistik" else "Learning")
+                AppleSectionHeader(if (de) "Wörterbuch-Statistik" else "Dictionary stats")
                 AppleGroupedSurface {
-                    MinimalToggleRow(
-                        title = if (de) "Adaptives Lernen" else "Adaptive learning",
-                        checked = prefs.learningEnabled
-                    ) { v -> onUpdatePrefs { it.copy(learningEnabled = v) } }
-                    AppleHairlineDivider(startIndent = 16.dp)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()

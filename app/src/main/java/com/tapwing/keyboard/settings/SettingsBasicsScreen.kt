@@ -212,28 +212,6 @@ internal fun PreferencesScreen(
                 )
             }
         }
-
-        // Accessibility (Barrierefreiheit)
-        item {
-            Column {
-                AppleSectionHeader(if (de) "Barrierefreiheit" else "Accessibility")
-                AppleGroupedSurface {
-                    MinimalToggleRow(
-                        title = if (de) "Große Tastenbeschriftung" else "Large key labels",
-                        checked = prefs.largeKeyLabels
-                    ) { v -> onUpdatePrefs { it.copy(largeKeyLabels = v) } }
-                    AppleHairlineDivider(startIndent = 16.dp)
-                    MinimalToggleRow(
-                        title = if (de) "Hoher Kontrast (WCAG AAA)" else "High-contrast keys (WCAG AAA)",
-                        checked = prefs.highContrastKeys
-                    ) { v -> onUpdatePrefs { it.copy(highContrastKeys = v) } }
-                }
-                AppleSectionFooter(
-                    if (de) "Verstärkt Tastenkontraste, Umrandungen und Schriftgrößen. TalkBack erkennt alle Tasten, Menüs und KI-Chips."
-                    else "Boosts key contrast, borders, and label size. Full TalkBack semantics are enabled across keys, menus, and AI chips."
-                )
-            }
-        }
     }
 }
 @Composable

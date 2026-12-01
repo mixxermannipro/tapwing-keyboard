@@ -730,6 +730,7 @@ private fun HomeSettingsScreen(
                             shape = RoundedCornerShape(24.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
+                            val currentStep = if (!enabled) 1 else 2
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -746,20 +747,38 @@ private fun HomeSettingsScreen(
                                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
                                         modifier = Modifier.size(22.dp)
                                     )
-                                    Text(
-                                        text = stringResource(R.string.settings_setup_title),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer
-                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = stringResource(R.string.settings_setup_title),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                                        )
+                                        Text(
+                                            text = if (de) "Schritt $currentStep von 3 · ${if (currentStep == 1) "Aktivieren" else "Auswählen"}" else "Step $currentStep of 3 · ${if (currentStep == 1) "Enable" else "Select"}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+                                        )
+                                    }
                                 }
                                 Text(
                                     text = stringResource(
                                         if (!enabled) R.string.setup_enable_tapwing else R.string.setup_select_tapwing
                                     ),
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.9f)
                                 )
+                                if (!enabled) {
+                                    Text(
+                                        text = if (de) {
+                                            "Hinweis: Android zeigt für jede Tastatur eine Standard-Warnung an. Tapwing arbeitet standardmäßig zu 100 % lokal auf deinem Gerät — ohne Tracking und ohne Passwort-Protokollierung."
+                                        } else {
+                                            "Note: Android displays a standard system warning for every third-party keyboard. Tapwing works 100% locally on your device by default — with zero tracking and no password logging."
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+                                    )
+                                }
                                 Button(
                                     onClick = if (!enabled) onOpenImeSystemSettings else onShowImePicker,
                                     shape = CircleShape

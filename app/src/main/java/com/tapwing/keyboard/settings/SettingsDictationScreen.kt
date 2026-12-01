@@ -457,7 +457,7 @@ internal fun VoiceSettingsScreen(
                             pendingImportSpec = spec
                             importModelLauncher.launch(arrayOf("application/octet-stream", "application/x-bzip2", "*/*"))
                         },
-                        onOpenUrl = { url -> runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } },
+                        onOpenUrl = { url -> context.openSettingsLink(url) },
                         showTechnicalDetails = true
                     )
 
@@ -491,7 +491,7 @@ internal fun VoiceSettingsScreen(
                                         pendingImportSpec = spec
                                         importModelLauncher.launch(arrayOf("application/octet-stream", "*/*"))
                                     },
-                                    onOpenUrl = { url -> runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } },
+                                    onOpenUrl = { url -> context.openSettingsLink(url) },
                                     showTechnicalDetails = true
                                 )
                             }

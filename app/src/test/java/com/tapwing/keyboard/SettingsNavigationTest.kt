@@ -78,4 +78,46 @@ class SettingsNavigationTest {
         assertEquals(first.bottomStart, middle.topStart)
         assertEquals(middle.bottomEnd, last.topEnd)
     }
+
+    @Test
+    fun searchFindsSnippetsUmlautNumberRowAndOllama() {
+        val labels: (SettingsRoute) -> String = { it.name.lowercase().replace('_', ' ') }
+        assertTrue(SettingsRoute.DICTIONARY in SettingsCatalog.search("snippets", labels))
+        assertTrue(SettingsRoute.LANGUAGES in SettingsCatalog.search("umlaut", labels))
+        assertTrue(SettingsRoute.PREFERENCES in SettingsCatalog.search("zahlenreihe", labels))
+        assertTrue(SettingsRoute.WRITING_TOOLS in SettingsCatalog.search("ollama", labels))
+        assertTrue(SettingsRoute.PRIVACY in SettingsCatalog.search("backup", labels))
+    }
+
+    @Test
+    fun settingsBackupRoundTripRestoresPrefsWithoutSecrets() {
+        val original = com.tapwing.keyboard.data.TapwingPrefs(
+            activeLocale = "fr",
+            enabledLocales = listOf("fr", "en"),
+            showNumberRow = false,
+            keyboardScalePercent = 112,
+            highContrastKeys = true,
+            themeMode = com.tapwing.keyboard.data.ThemeMode.COBALT,
+            consentedCloudProviders = setOf("GROQ_API")
+        )
+        val json = com.tapwing.keyboard.data.SettingsBackupCodec.exportToJson(original)
+        assertTrue("Export must never contain API keys or cloud consents", !json.contains("GROQ_API") && !json.contains("apiKey"))
+
+        val restored = com.tapwing.keyboard.data.SettingsBackupCodec.importFromJson(json)
+        assertEquals("fr", restored.activeLocale)
+        assertEquals(listOf("fr", "en"), restored.enabledLocales)
+        assertEquals(false, restored.showNumberRow)
+        assertEquals(112, restored.keyboardScalePercent)
+        assertEquals(true, restored.highContrastKeys)
+        assertEquals(com.tapwing.keyboard.data.ThemeMode.COBALT, restored.themeMode)
+        assertTrue("Restored prefs must not silently re-enable cloud consents", restored.consentedCloudProviders.isEmpty())
+    }
+
+    @Test
+    fun defaultActiveLocaleFollowsSupportedSystemLanguage() {
+        assertEquals("fr", com.tapwing.keyboard.data.defaultActiveLocale("fr"))
+        assertEquals("es", com.tapwing.keyboard.data.defaultActiveLocale("es"))
+        assertEquals("de", com.tapwing.keyboard.data.defaultActiveLocale("de"))
+        assertEquals("en", com.tapwing.keyboard.data.defaultActiveLocale("ja"))
+    }
 }
