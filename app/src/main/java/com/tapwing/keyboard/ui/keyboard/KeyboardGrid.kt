@@ -34,6 +34,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.automirrored.rounded.KeyboardReturn
@@ -611,6 +612,7 @@ enum class KeyActionLabel {
     SEND,
     DONE,
     NEXT,
+    PREVIOUS,
     GO
 }
 
@@ -819,6 +821,7 @@ private fun ExpressiveKeyCap(
             KeyActionLabel.SEND -> if (isDeLocale) "Senden" else "Send"
             KeyActionLabel.DONE -> if (isDeLocale) "Fertig" else "Done"
             KeyActionLabel.NEXT -> if (isDeLocale) "Weiter" else "Next"
+            KeyActionLabel.PREVIOUS -> if (isDeLocale) "Zurück" else "Previous"
             KeyActionLabel.GO -> if (isDeLocale) "Los" else "Go"
             KeyActionLabel.ENTER -> if (isDeLocale) "Eingabe" else "Enter"
         }
@@ -1142,6 +1145,7 @@ private fun ExpressiveKeyCap(
                             KeyActionLabel.SEND -> Icons.AutoMirrored.Rounded.Send
                             KeyActionLabel.DONE -> Icons.Rounded.Check
                             KeyActionLabel.NEXT, KeyActionLabel.GO -> Icons.AutoMirrored.Rounded.ArrowForward
+                            KeyActionLabel.PREVIOUS -> Icons.AutoMirrored.Rounded.ArrowBack
                             KeyActionLabel.ENTER -> Icons.AutoMirrored.Rounded.KeyboardReturn
                         }
                         Icon(

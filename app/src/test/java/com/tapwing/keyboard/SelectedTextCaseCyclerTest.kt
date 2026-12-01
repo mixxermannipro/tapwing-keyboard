@@ -18,6 +18,13 @@ class SelectedTextCaseCyclerTest {
     }
 
     @Test
+    fun keepsApostrophesInsideWordsWhileCapitalizingAfterQuotes() {
+        assertEquals("Don't", SelectedTextCaseCycler.cycle("don't", "en"))
+        assertEquals("We’re", SelectedTextCaseCycler.cycle("we’re", "en"))
+        assertEquals("'Hello'", SelectedTextCaseCycler.cycle("'hello'", "en"))
+    }
+
+    @Test
     fun handlesGermanUmlautsAndHyphenatedWords() {
         assertEquals("Über-Mäßig", SelectedTextCaseCycler.cycle("über-mäßig", "de"))
         assertEquals("ÜBER-MÄSSIG", SelectedTextCaseCycler.cycle("Über-Mäßig", "de"))

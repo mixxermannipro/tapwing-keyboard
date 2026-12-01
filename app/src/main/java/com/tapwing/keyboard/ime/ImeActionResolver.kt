@@ -15,8 +15,8 @@ internal data class ResolvedImeAction(
  * Resolves both the visual icon and the click behavior of the bottom-right Enter/Action key.
  * In smart contextual mode ([alwaysNewline] == false):
  * - Search fields & browser address/search bars trigger SEARCH / GO directly (with Enter key fallback).
- * - Messaging apps that already provide a dedicated Send button insert a newline instead of sending.
- * - Multi-line text editors (e.g. Notes, Email body) insert a newline; single-line forms show Next/Done/Send.
+ * - Messaging apps trigger SEND when explicitly requested without IME_FLAG_NO_ENTER_ACTION, or insert newline otherwise.
+ * - Multi-line text editors (e.g. Notes, Email body) insert a newline; single-line forms show Next/Previous/Done/Send.
  */
 internal object ImeActionResolver {
 
@@ -66,6 +66,10 @@ internal object ImeActionResolver {
         val isMessagingApp = pkg in MESSAGING_PACKAGES
         val isBrowserOrSearchApp = pkg in BROWSER_OR_SEARCH_PACKAGES
 
+        if (noEnterAction) {
+            return ResolvedImeAction(KeyActionLabel.ENTER, insertNewlineDirectly = true)
+        }
+
         if (alwaysNewline) {
             return when {
                 !isMultiline && action == EditorInfo.IME_ACTION_SEARCH ->
@@ -87,6 +91,18 @@ internal object ImeActionResolver {
                         label = KeyActionLabel.NEXT,
                         insertNewlineDirectly = false,
                         editorActionId = EditorInfo.IME_ACTION_NEXT
+                    )
+                !isMultiline && action == EditorInfo.IME_ACTION_PREVIOUS ->
+                    ResolvedImeAction(
+                        label = KeyActionLabel.PREVIOUS,
+                        insertNewlineDirectly = false,
+                        editorActionId = EditorInfo.IME_ACTION_PREVIOUS
+                    )
+                !isMultiline && action == EditorInfo.IME_ACTION_DONE ->
+                    ResolvedImeAction(
+                        label = KeyActionLabel.DONE,
+                        insertNewlineDirectly = false,
+                        editorActionId = EditorInfo.IME_ACTION_DONE
                     )
                 else ->
                     ResolvedImeAction(KeyActionLabel.ENTER, insertNewlineDirectly = true)
@@ -113,20 +129,18 @@ internal object ImeActionResolver {
             )
         }
 
-        // Messaging apps have a dedicated Send button next to the input box -> bottom-right acts as paragraph/newline
-        if (isMessagingApp && (
-                isMultiline ||
-                    action == EditorInfo.IME_ACTION_SEND ||
-                    action == EditorInfo.IME_ACTION_NONE ||
-                    action == EditorInfo.IME_ACTION_UNSPECIFIED ||
-                    noEnterAction
+        // Messaging apps: respect explicit IME_ACTION_SEND ("Enter is Send"), otherwise newline
+        if (isMessagingApp) {
+            if (action == EditorInfo.IME_ACTION_SEND) {
+                return ResolvedImeAction(
+                    label = KeyActionLabel.SEND,
+                    insertNewlineDirectly = false,
+                    editorActionId = EditorInfo.IME_ACTION_SEND
                 )
-        ) {
-            return ResolvedImeAction(KeyActionLabel.ENTER, insertNewlineDirectly = true)
-        }
-
-        if (noEnterAction) {
-            return ResolvedImeAction(KeyActionLabel.ENTER, insertNewlineDirectly = true)
+            }
+            if (isMultiline || action == EditorInfo.IME_ACTION_NONE || action == EditorInfo.IME_ACTION_UNSPECIFIED) {
+                return ResolvedImeAction(KeyActionLabel.ENTER, insertNewlineDirectly = true)
+            }
         }
 
         // Browser / URL bar variations even when IME action wasn't explicitly set
@@ -157,6 +171,11 @@ internal object ImeActionResolver {
                 label = KeyActionLabel.NEXT,
                 insertNewlineDirectly = false,
                 editorActionId = EditorInfo.IME_ACTION_NEXT
+            )
+            EditorInfo.IME_ACTION_PREVIOUS -> ResolvedImeAction(
+                label = KeyActionLabel.PREVIOUS,
+                insertNewlineDirectly = false,
+                editorActionId = EditorInfo.IME_ACTION_PREVIOUS
             )
             EditorInfo.IME_ACTION_DONE -> ResolvedImeAction(
                 label = KeyActionLabel.DONE,
