@@ -626,6 +626,7 @@ class TapwingInputMethodService :
                         isUrlField -> KeyboardFieldContext.URL
                         else -> KeyboardFieldContext.DEFAULT
                     },
+                    isPasswordField = editorField == EditorField.PASSWORD,
                     suggestions = suggestions,
                     isTyping = isTyping,
                     proactiveUndo = proactiveUndoState,

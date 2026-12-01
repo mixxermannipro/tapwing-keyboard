@@ -98,6 +98,7 @@ data class TapwingPrefs(
     val enterKeyAlwaysNewline: Boolean = false,
     val roundedExpressiveKeys: Boolean = true,
     val showKeyBorders: Boolean = false,
+    val showKeyPopupPreview: Boolean = true,
     val keyboardHeight: KeyboardHeightMode = KeyboardHeightMode.NORMAL,
     val keyboardScalePercent: Int = 100,
     val keyboardBottomLiftDp: Int = 0,
@@ -220,6 +221,7 @@ class TapwingPreferencesRepository private constructor(
         val ENTER_KEY_ALWAYS_NEWLINE = booleanPreferencesKey("enter_key_always_newline")
         val ROUNDED_EXPRESSIVE_KEYS = booleanPreferencesKey("rounded_expressive_keys")
         val SHOW_KEY_BORDERS = booleanPreferencesKey("show_key_borders")
+        val SHOW_KEY_POPUP_PREVIEW = booleanPreferencesKey("show_key_popup_preview")
         val KEYBOARD_HEIGHT = stringPreferencesKey("keyboard_height")
         val KEYBOARD_SCALE_PERCENT = intPreferencesKey("keyboard_scale_percent")
         val KEYBOARD_BOTTOM_LIFT_DP = intPreferencesKey("keyboard_bottom_lift_dp")
@@ -391,6 +393,7 @@ class TapwingPreferencesRepository private constructor(
             enterKeyAlwaysNewline = p[Keys.ENTER_KEY_ALWAYS_NEWLINE] ?: false,
             roundedExpressiveKeys = p[Keys.ROUNDED_EXPRESSIVE_KEYS] ?: true,
             showKeyBorders = p[Keys.SHOW_KEY_BORDERS] ?: false,
+            showKeyPopupPreview = p[Keys.SHOW_KEY_POPUP_PREVIEW] ?: true,
             keyboardHeight = parseEnum(p[Keys.KEYBOARD_HEIGHT], KeyboardHeightMode.NORMAL),
             keyboardScalePercent = (p[Keys.KEYBOARD_SCALE_PERCENT] ?: 100).coerceIn(75, 135),
             keyboardBottomLiftDp = (p[Keys.KEYBOARD_BOTTOM_LIFT_DP] ?: 0).coerceIn(0, 48),
@@ -504,6 +507,7 @@ class TapwingPreferencesRepository private constructor(
         mutable[Keys.ENTER_KEY_ALWAYS_NEWLINE] = next.enterKeyAlwaysNewline
         mutable[Keys.ROUNDED_EXPRESSIVE_KEYS] = next.roundedExpressiveKeys
         mutable[Keys.SHOW_KEY_BORDERS] = next.showKeyBorders
+        mutable[Keys.SHOW_KEY_POPUP_PREVIEW] = next.showKeyPopupPreview
         mutable[Keys.KEYBOARD_HEIGHT] = next.keyboardHeight.name
         mutable[Keys.KEYBOARD_SCALE_PERCENT] = next.keyboardScalePercent.coerceIn(75, 135)
         mutable[Keys.KEYBOARD_BOTTOM_LIFT_DP] = next.keyboardBottomLiftDp.coerceIn(0, 48)
