@@ -62,6 +62,7 @@
     <string name="strip_customize_bar">Personalizar</string>
     <string name="strip_paste_screenshot">Pegar captura</string>
     <string name="strip_screenshot_ocr">OCR</string>
+    <string name="clipboard_title">Portapapeles</string>
     <string name="clipboard_empty">Los textos y capturas copiados aparecen aquí automáticamente.</string>
     <string name="clipboard_clear">Limpiar</string>
     <string name="clipboard_paste_image">Pegar imagen</string>

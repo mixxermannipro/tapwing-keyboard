@@ -61,7 +61,7 @@ internal fun PrivacySettingsScreen(
                 }
                 AppleSectionFooter(
                     if (de) {
-                        "Passwort-, Kreditkarten-, OTP-/TAN- und Als-Privat-markierte Felder (No Personalized Learning) werden automatisch ignoriert. Persönliche Daten, Zwischenablage, Wörterbücher und API-Schlüssel liegen verschlüsselt im entsperrten Gerätespeicher (CE-Storage)."
+                        "Passwort-, Kreditkarten-, OTP-/TAN- und Als-Privat-markierte Felder (No Personalized Learning) werden automatisch ignoriert. Persönliche Profildaten, Zwischenablage und adaptive Wörterbücher liegen ausschließlich im benutzer-entsperrten Gerätespeicher (CE-Storage); API-Schlüssel werden zusätzlich über den Android Keystore verschlüsselt."
                     } else {
                         "Password, credit card, OTP/PIN, and No-Personalized-Learning fields are always ignored. Personal profile data, clipboard history, adaptive dictionaries, and API keys are stored only in user-unlocked Credential-Encrypted (CE) storage."
                     }

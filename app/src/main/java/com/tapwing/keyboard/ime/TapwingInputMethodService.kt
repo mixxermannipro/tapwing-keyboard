@@ -297,7 +297,8 @@ class TapwingInputMethodService :
             val isVerificationCode = SuggestionEngine.extractOtpFromClipboard(text) != null
             if (SensitiveEditorGuard.shouldPersistClipboardEntry(
                     isMarkedSensitive = clip.description.isSensitive(),
-                    isVerificationCode = isVerificationCode
+                    isVerificationCode = isVerificationCode,
+                    text = text
                 )
             ) {
                 clipboardStore.addClip(text, currentPrefs.clipboardRetention, currentPrefs.clipboardMaxItems)
@@ -306,8 +307,10 @@ class TapwingInputMethodService :
     }
 
     private fun saveClipboardImage(image: ScreenshotMonitor.CachedImage, label: String): ClipboardClip? {
+        val mime = if (image.file.extension.equals("webp", ignoreCase = true)) "image/webp" else "image/png"
         val saved = clipboardStore.addImageClip(
             imagePath = image.file.path,
+            mimeType = mime,
             displayLabel = label,
             retention = currentPrefs.clipboardRetention,
             maxUnpinnedItems = currentPrefs.clipboardMaxItems,
@@ -2253,7 +2256,11 @@ class TapwingInputMethodService :
 
     private fun handleScreenshotPasteImage(shot: RecentScreenshot) {
         if (privateEditor || currentPrefs.incognitoMode) return
-        val mime = if (shot.localImagePath != null) "image/png" else contentResolver.getType(shot.uri) ?: "image/png"
+        val mime = when {
+            shot.localImagePath?.endsWith(".webp", ignoreCase = true) == true -> "image/webp"
+            shot.localImagePath != null -> "image/png"
+            else -> contentResolver.getType(shot.uri) ?: "image/webp"
+        }
         if (commitImageToEditor(shot.localImagePath, shot.uri, mime)) {
             if (recentScreenshot == shot) recentScreenshot = null
         } else {

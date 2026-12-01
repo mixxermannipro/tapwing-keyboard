@@ -3,16 +3,16 @@ package com.tapwing.keyboard.clipboard
 import android.content.Context
 import androidx.core.content.ContextCompat
 import com.tapwing.keyboard.data.ClipboardRetention
+import com.tapwing.keyboard.ime.SensitiveEditorGuard
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 
 internal const val SENSITIVE_CLIP_EXTRA = "android.content.extra.IS_SENSITIVE"
 
@@ -31,7 +31,8 @@ data class ClipboardClip(
 
 /**
  * Pure Kotlin / JSON-backed clipboard store supporting text clips, image/screenshot clips,
- * OCR metadata, pinned items, configurable retention, and up to 200 recent unpinned clips.
+ * OCR metadata, pinned items, configurable retention, sensitive-content filtering,
+ * and bounded text/pinned/image quotas.
  */
 class ClipboardStore(
     private val storageFile: File?,
@@ -45,6 +46,7 @@ class ClipboardStore(
     private var dirty: Boolean = false
     private var pendingSnapshot: List<ClipboardClip>? = null
     private var pendingFlush: java.util.concurrent.ScheduledFuture<*>? = null
+    private var seenClearGeneration: Long = clearGeneration.get()
 
     init {
         loadFromDisk()
@@ -56,27 +58,40 @@ class ClipboardStore(
         retention: ClipboardRetention = ClipboardRetention.DAYS_7,
         maxUnpinnedItems: Int = 100
     ) {
+        syncClearGenerationIfNeeded()
         if (rawText.isBlank()) return
+        if (SensitiveEditorGuard.isSensitiveClipboardText(rawText)) return
+        val boundedText = if (rawText.length > MAX_CLIP_CHARS) {
+            rawText.take(MAX_CLIP_CHARS)
+        } else {
+            rawText
+        }
         val now = clockMs()
-        val existing = _items.value.firstOrNull { !it.isImage && it.text == rawText }
+        val existing = _items.value.firstOrNull { !it.isImage && it.text == boundedText }
         val clip = existing?.copy(timestampMs = now) ?: ClipboardClip(
             id = UUID.randomUUID().toString(),
-            text = rawText,
+            text = boundedText,
             timestampMs = now
         )
-        applyAndSave(listOf(clip) + _items.value.filterNot { it.id == clip.id }, retention, maxUnpinnedItems, now)
+        applyAndSave(
+            listOf(clip) + _items.value.filterNot { it.id == clip.id },
+            retention,
+            maxUnpinnedItems,
+            now
+        )
     }
 
     @Synchronized
     fun addImageClip(
         imagePath: String,
-        mimeType: String = "image/png",
+        mimeType: String = "image/webp",
         displayLabel: String = "Screenshot",
         ocrText: String? = null,
         retention: ClipboardRetention = ClipboardRetention.DAYS_7,
         maxUnpinnedItems: Int = 100,
         imageDigest: String? = null
     ): ClipboardClip? {
+        syncClearGenerationIfNeeded()
         if (imagePath.isBlank()) return null
         val now = clockMs()
         val digest = imageDigest ?: fingerprint(File(imagePath))
@@ -93,11 +108,15 @@ class ClipboardStore(
             ocrText = recognized,
             imageDigest = digest
         )
-        val saved = applyAndSave(listOf(clip) + _items.value.filterNot { it.id == clip.id },
-            retention, maxUnpinnedItems, now)
+        val saved = applyAndSave(
+            listOf(clip) + _items.value.filterNot { it.id == clip.id },
+            retention,
+            maxUnpinnedItems,
+            now
+        )
         if (!saved) return null
         if (clip.imagePath != imagePath) File(imagePath).delete()
-        return clip
+        return if (_items.value.any { it.id == clip.id }) clip else null
     }
 
     @Synchronized
@@ -107,6 +126,7 @@ class ClipboardStore(
         retention: ClipboardRetention,
         maxUnpinnedItems: Int
     ) {
+        syncClearGenerationIfNeeded()
         val clean = ocrText.trim()
         if (clean.isEmpty()) return
         val updated = _items.value.map { clip ->
@@ -117,6 +137,7 @@ class ClipboardStore(
 
     @Synchronized
     fun togglePin(id: String, retention: ClipboardRetention, maxUnpinnedItems: Int) {
+        syncClearGenerationIfNeeded()
         val now = clockMs()
         val updated = _items.value.map { clip ->
             if (clip.id == id) clip.copy(pinned = !clip.pinned, timestampMs = now) else clip
@@ -126,6 +147,7 @@ class ClipboardStore(
 
     @Synchronized
     fun deleteClip(id: String, retention: ClipboardRetention, maxUnpinnedItems: Int) {
+        syncClearGenerationIfNeeded()
         val now = clockMs()
         val target = _items.value.firstOrNull { it.id == id }
         val updated = _items.value.filterNot { it.id == id }
@@ -139,6 +161,7 @@ class ClipboardStore(
 
     @Synchronized
     fun clearUnpinned(retention: ClipboardRetention, maxUnpinnedItems: Int) {
+        syncClearGenerationIfNeeded()
         val now = clockMs()
         val kept = _items.value.filter { it.pinned }
         val removed = _items.value.filter { !it.pinned }
@@ -150,8 +173,35 @@ class ClipboardStore(
     }
 
     @Synchronized
+    fun clearAll() {
+        pendingFlush?.cancel(false)
+        pendingFlush = null
+        dirty = false
+        pendingSnapshot = null
+        val removedPaths = _items.value.mapNotNull { it.imagePath }.toSet()
+        _items.value = emptyList()
+        seenClearGeneration = clearGeneration.get()
+        saveToDisk(emptyList())
+        removedPaths.forEach { path -> runCatching { File(path).delete() } }
+        sweepOrphanImages(emptyList())
+    }
+
+    @Synchronized
     fun prune(retention: ClipboardRetention, maxUnpinnedItems: Int) {
+        if (syncClearGenerationIfNeeded()) return
         applyAndSave(_items.value, retention, maxUnpinnedItems, clockMs())
+    }
+
+    private fun syncClearGenerationIfNeeded(): Boolean {
+        val currentGen = clearGeneration.get()
+        if (seenClearGeneration == currentGen) return false
+        seenClearGeneration = currentGen
+        pendingFlush?.cancel(false)
+        pendingFlush = null
+        dirty = false
+        pendingSnapshot = null
+        _items.value = emptyList()
+        return true
     }
 
     private fun applyAndSave(
@@ -164,6 +214,7 @@ class ClipboardStore(
         val pinned = rawList
             .filter { it.pinned }
             .sortedByDescending { it.timestampMs }
+            .take(MAX_PINNED_ITEMS)
 
         val unpinned = rawList
             .filter { !it.pinned }
@@ -174,7 +225,7 @@ class ClipboardStore(
             .sortedByDescending { it.timestampMs }
             .take(limit)
 
-        val merged = pinned + unpinned
+        val merged = enforceImageQuota(pinned + unpinned)
         if (_items.value != merged) {
             if (synchronousPersistence) {
                 if (!saveToDisk(merged)) return false
@@ -189,6 +240,48 @@ class ClipboardStore(
 
         _items.value = merged
         return true
+    }
+
+    private fun enforceImageQuota(clips: List<ClipboardClip>): List<ClipboardClip> {
+        val sizeById = HashMap<String, Long>()
+        var totalBytes = 0L
+        for (clip in clips) {
+            val path = clip.imagePath ?: continue
+            val size = runCatching {
+                val f = File(path)
+                if (f.isFile) f.length() else 0L
+            }.getOrDefault(0L)
+            sizeById[clip.id] = size
+            totalBytes += size
+        }
+        if (totalBytes <= MAX_IMAGE_CACHE_BYTES) return clips
+
+        val mutable = clips.toMutableList()
+        // Delete oldest unpinned image clips first
+        val unpinnedOldestFirst = mutable
+            .filter { !it.pinned && it.isImage }
+            .sortedBy { it.timestampMs }
+        for (victim in unpinnedOldestFirst) {
+            if (totalBytes <= MAX_IMAGE_CACHE_BYTES) break
+            val freed = sizeById[victim.id] ?: 0L
+            if (freed > 0L && mutable.removeAll { it.id == victim.id }) {
+                totalBytes -= freed
+            }
+        }
+        // If pinned images alone exceed quota, drop oldest pinned image clips
+        if (totalBytes > MAX_IMAGE_CACHE_BYTES) {
+            val pinnedOldestFirst = mutable
+                .filter { it.pinned && it.isImage }
+                .sortedBy { it.timestampMs }
+            for (victim in pinnedOldestFirst) {
+                if (totalBytes <= MAX_IMAGE_CACHE_BYTES) break
+                val freed = sizeById[victim.id] ?: 0L
+                if (freed > 0L && mutable.removeAll { it.id == victim.id }) {
+                    totalBytes -= freed
+                }
+            }
+        }
+        return mutable
     }
 
     fun flush() {
@@ -225,7 +318,10 @@ class ClipboardStore(
 
     private fun loadFromDisk() {
         val file = storageFile ?: return
-        if (!file.isFile) return
+        if (!file.isFile) {
+            sweepOrphanImages(emptyList())
+            return
+        }
         runCatching {
             val arr = JSONArray(file.readText())
             val list = ArrayList<ClipboardClip>(arr.length())
@@ -250,21 +346,41 @@ class ClipboardStore(
                         ?: imgPath?.let { fingerprint(File(it)) }
                 )
             }
-            val merged = list.groupBy { clip ->
-                clip.isImage to (clip.imageDigest ?: clip.imagePath ?: clip.text)
-            }.values.map { copies ->
-                val primary = copies.maxWith(compareBy<ClipboardClip> { it.pinned }.thenBy { it.timestampMs })
-                primary.copy(
-                    timestampMs = copies.maxOf { it.timestampMs },
-                    ocrText = primary.ocrText ?: copies.firstNotNullOfOrNull { it.ocrText }
-                )
-            }.sortedWith(compareByDescending<ClipboardClip> { it.pinned }.thenByDescending { it.timestampMs })
+            val merged = enforceImageQuota(
+                list.groupBy { clip ->
+                    clip.isImage to (clip.imageDigest ?: clip.imagePath ?: clip.text)
+                }.values.map { copies ->
+                    val primary = copies.maxWith(compareBy<ClipboardClip> { it.pinned }.thenBy { it.timestampMs })
+                    primary.copy(
+                        timestampMs = copies.maxOf { it.timestampMs },
+                        ocrText = primary.ocrText ?: copies.firstNotNullOfOrNull { it.ocrText }
+                    )
+                }.sortedWith(compareByDescending<ClipboardClip> { it.pinned }.thenByDescending { it.timestampMs })
+            )
             _items.value = merged
-            if ((merged.size != list.size || needsMigration) &&
-                saveToDisk(merged)
-            ) {
+            if ((merged.size != list.size || needsMigration) && saveToDisk(merged)) {
                 val retainedPaths = merged.mapNotNull { it.imagePath }.toSet()
-                list.mapNotNull { it.imagePath }.distinct().filterNot { it in retainedPaths }.forEach { File(it).delete() }
+                list.mapNotNull { it.imagePath }.distinct().filterNot { it in retainedPaths }.forEach {
+                    runCatching { File(it).delete() }
+                }
+            }
+            sweepOrphanImages(merged)
+        }
+    }
+
+    private fun sweepOrphanImages(activeClips: List<ClipboardClip>) {
+        val parent = storageFile?.parentFile ?: return
+        val imagesDir = File(parent, IMAGES_DIR_NAME)
+        if (!imagesDir.isDirectory) return
+        val activePaths = activeClips.mapNotNull { it.imagePath }.flatMap { path ->
+            val file = File(path)
+            listOfNotNull(file.absolutePath, runCatching { file.canonicalPath }.getOrNull())
+        }.toSet()
+        imagesDir.listFiles()?.forEach { child ->
+            if (!child.isFile) return@forEach
+            val canonical = runCatching { child.canonicalPath }.getOrNull()
+            if (child.absolutePath !in activePaths && (canonical == null || canonical !in activePaths)) {
+                runCatching { child.delete() }
             }
         }
     }
@@ -297,10 +413,39 @@ class ClipboardStore(
     }
 
     companion object {
+        const val MAX_CLIP_CHARS = 16_384
+        const val MAX_PINNED_ITEMS = 50
+        const val MAX_IMAGE_CACHE_BYTES = 50L * 1024L * 1024L
+        internal const val IMAGES_DIR_NAME = "clipboard_images"
         private const val CLIPBOARD_FILE_NAME = "tapwing_clipboard_history.json"
         private const val PERSIST_DEBOUNCE_MS = 800L
+        private val clearGeneration = AtomicLong(0L)
         private val ioExecutor = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r ->
             Thread(r, "tapwing-clipboard-io").apply { isDaemon = true }
+        }
+
+        fun clearPersistedHistory(context: Context) {
+            val appCtx = context.applicationContext
+            clearGeneration.incrementAndGet()
+            if (!com.tapwing.keyboard.data.TapwingPreferencesRepository.isUserUnlocked(appCtx)) {
+                return
+            }
+            runCatching {
+                val ceFile = File(appCtx.filesDir, CLIPBOARD_FILE_NAME)
+                if (ceFile.parentFile != null) {
+                    com.tapwing.keyboard.data.AtomicFileWriter.writeTextAtomically(
+                        target = ceFile,
+                        content = "[]",
+                        tempPrefix = "clipboard-"
+                    )
+                }
+                val imagesDir = File(appCtx.filesDir, IMAGES_DIR_NAME)
+                if (imagesDir.isDirectory) {
+                    imagesDir.listFiles()?.forEach { child ->
+                        runCatching { child.deleteRecursively() }
+                    }
+                }
+            }
         }
 
         internal fun fingerprint(file: File): String? = runCatching {

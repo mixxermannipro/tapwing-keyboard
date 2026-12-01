@@ -74,6 +74,7 @@
     <string name="strip_customize_bar">Leiste anpassen</string>
     <string name="strip_paste_screenshot">Screenshot einfügen</string>
     <string name="strip_screenshot_ocr">OCR</string>
+    <string name="clipboard_title">Zwischenablage</string>
     <string name="clipboard_empty">Kopierte Texte &amp; Screenshots erscheinen hier automatisch.</string>
     <string name="clipboard_clear">Leeren</string>
     <string name="clipboard_paste_image">Bild einfügen</string>

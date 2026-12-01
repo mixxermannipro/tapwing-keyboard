@@ -4,6 +4,7 @@ package com.tapwing.keyboard.ui.keyboard
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.util.LruCache
 import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -78,6 +79,12 @@ fun ClipboardPanel(
     val view = LocalView.current
     val de = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
     var filterMode by remember { mutableStateOf(0) }
+    val thumbnailCache = remember {
+        val maxKb = 8 * 1024
+        object : LruCache<String, Bitmap>(maxKb) {
+            override fun sizeOf(key: String, value: Bitmap): Int = (value.byteCount / 1024).coerceAtLeast(1)
+        }
+    }
     val hasPinned = remember(clips) { clips.any { it.pinned } }
     val hasImages = remember(clips) { clips.any { it.isImage } }
     val filteredClips = remember(clips, filterMode) {
@@ -103,7 +110,7 @@ fun ClipboardPanel(
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back), tint = kbColors.keyText)
             }
             Text(
-                text = "${stringResource(R.string.cd_clipboard).substringBefore(' ')} (${clips.size}/${prefs.clipboardMaxItems})",
+                text = "${stringResource(R.string.clipboard_title)} (${clips.size}/${prefs.clipboardMaxItems})",
                 color = kbColors.keyText,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 15.sp,
@@ -180,48 +187,67 @@ fun ClipboardPanel(
                     .weight(1f)
             ) {
                 items(filteredClips, key = { it.id }) { clip ->
-                    val thumb by produceState<Bitmap?>(initialValue = null, clip.imagePath) {
+                    val thumb by produceState<Bitmap?>(
+                        initialValue = clip.imagePath?.let { thumbnailCache.get(it) },
+                        clip.imagePath
+                    ) {
                         val path = clip.imagePath
-                        value = if (path != null) {
-                            withContext(Dispatchers.IO) {
-                                runCatching {
-                                    val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
-                                    BitmapFactory.decodeFile(path, opts)
-                                }.getOrNull()
-                            }
-                        } else null
+                        if (path == null) {
+                            value = null
+                            return@produceState
+                        }
+                        val cached = thumbnailCache.get(path)
+                        if (cached != null) {
+                            value = cached
+                            return@produceState
+                        }
+                        value = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
+                                BitmapFactory.decodeFile(path, opts)?.also { bmp ->
+                                    thumbnailCache.put(path, bmp)
+                                }
+                            }.getOrNull()
+                        }
                     }
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = if (clip.pinned) kbColors.cardAltSurface else kbColors.cardSurface,
-                        modifier = Modifier.clickable {
-                            if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                            onPasteClip(clip)
-                        }
+                        color = if (clip.pinned) kbColors.cardAltSurface else kbColors.cardSurface
                     ) {
                         Column(
-                            modifier = Modifier.padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                            modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 10.dp, bottom = 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            val bmp = thumb
-                            if (clip.isImage && bmp != null) {
-                                Image(
-                                    bitmap = bmp.asImageBitmap(),
-                                    contentDescription = clip.text,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(64.dp)
-                                        .clip(RoundedCornerShape(10.dp))
-                                )
-                            } else {
-                                Text(
-                                    text = clip.text,
-                                    color = kbColors.keyText,
-                                    fontSize = 13.sp,
-                                    maxLines = 3,
-                                    overflow = TextOverflow.Ellipsis
-                                )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable {
+                                        if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                        onPasteClip(clip)
+                                    }
+                            ) {
+                                val bmp = thumb
+                                if (clip.isImage && bmp != null) {
+                                    Image(
+                                        bitmap = bmp.asImageBitmap(),
+                                        contentDescription = clip.text,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(64.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                    )
+                                } else {
+                                    Text(
+                                        text = clip.text,
+                                        color = kbColors.keyText,
+                                        fontSize = 13.sp,
+                                        maxLines = 3,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(end = 4.dp)
+                                    )
+                                }
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -242,7 +268,7 @@ fun ClipboardPanel(
                                             color = kbColors.keyText,
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.SemiBold,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
                                         )
                                     }
                                 } else {
@@ -251,7 +277,7 @@ fun ClipboardPanel(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Box(
                                         modifier = Modifier
-                                            .size(28.dp)
+                                            .size(44.dp)
                                             .clip(CircleShape)
                                             .clickable(role = androidx.compose.ui.semantics.Role.Button) {
                                                 if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -265,13 +291,12 @@ fun ClipboardPanel(
                                                 if (clip.pinned) R.string.cd_unpin else R.string.cd_pin
                                             ),
                                             tint = if (clip.pinned) kbColors.actionSurface else kbColors.keyHintText,
-                                            modifier = Modifier.size(16.dp)
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
-                                    Spacer(Modifier.width(4.dp))
                                     Box(
                                         modifier = Modifier
-                                            .size(28.dp)
+                                            .size(44.dp)
                                             .clip(CircleShape)
                                             .clickable(role = androidx.compose.ui.semantics.Role.Button) {
                                                 if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -283,7 +308,7 @@ fun ClipboardPanel(
                                             imageVector = Icons.Rounded.DeleteOutline,
                                             contentDescription = stringResource(R.string.cd_delete),
                                             tint = kbColors.keyHintText,
-                                            modifier = Modifier.size(16.dp)
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
                                 }
