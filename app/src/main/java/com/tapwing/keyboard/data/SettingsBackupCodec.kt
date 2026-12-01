@@ -49,7 +49,6 @@ object SettingsBackupCodec {
             put("proactiveUndo", prefs.proactiveUndo)
             put("glideTypingEnabled", prefs.glideTypingEnabled)
             put("swipeBackspaceDeleteWord", prefs.swipeBackspaceDeleteWord)
-            put("spacebarCursorTrackpad", prefs.spacebarCursorTrackpad)
             put("inlineMathEnabled", prefs.inlineMathEnabled)
             put("learningEnabled", prefs.learningEnabled)
             put("perAppLearningEnabled", prefs.perAppLearningEnabled)
@@ -125,7 +124,6 @@ object SettingsBackupCodec {
             proactiveUndo = obj.optBoolean("proactiveUndo", base.proactiveUndo),
             glideTypingEnabled = obj.optBoolean("glideTypingEnabled", base.glideTypingEnabled),
             swipeBackspaceDeleteWord = obj.optBoolean("swipeBackspaceDeleteWord", base.swipeBackspaceDeleteWord),
-            spacebarCursorTrackpad = obj.optBoolean("spacebarCursorTrackpad", base.spacebarCursorTrackpad),
             inlineMathEnabled = obj.optBoolean("inlineMathEnabled", base.inlineMathEnabled),
             learningEnabled = obj.optBoolean("learningEnabled", base.learningEnabled),
             perAppLearningEnabled = obj.optBoolean("perAppLearningEnabled", base.perAppLearningEnabled),
