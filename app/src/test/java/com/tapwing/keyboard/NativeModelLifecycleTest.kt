@@ -92,7 +92,7 @@ class NativeModelLifecycleTest {
     }
 
     @Test
-    fun blockingUnloadCancelsActiveInferenceAndWaitsBeforeReturning() = runBlocking {
+    fun blockingUnloadCancelsActiveInferenceAndWaitsBeforeReturning(): Unit = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {
             val inferenceStarted = CompletableDeferred<Unit>()
@@ -135,7 +135,7 @@ class NativeModelLifecycleTest {
             assertTrue("Model must be fully released before delete proceeds", released.get())
             assertNull(slot.loadedModelId)
             assertTrue("nativeCancelGenerate must have been invoked", cancelCalls.get() >= 1)
-            inferJob.await()
+            assertEquals("partial", inferJob.await())
         } finally {
             scope.cancel()
         }
