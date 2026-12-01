@@ -16,10 +16,7 @@
 
     <!-- Bedienungshilfen & Tasten -->
     <string name="cd_tools_hub">Werkzeugmenü öffnen</string>
-    <string name="cd_writing_tools">Schreibhilfe öffnen</string>
     <string name="cd_clipboard">Zwischenablage öffnen</string>
-    <string name="cd_scan_text">Text mit Kamera scannen</string>
-    <string name="cd_settings">Tapwing-Einstellungen öffnen</string>
     <string name="cd_voice_mic">Spracheingabe starten oder stoppen</string>
     <string name="cd_voice_done">Spracheingabe beenden und übernehmen</string>
     <string name="cd_voice_cancel">Spracheingabe abbrechen</string>
@@ -27,15 +24,12 @@
     <string name="cd_voice_resume">Spracheingabe fortsetzen</string>
     <string name="cd_voice_minimize">Tastatur minimieren oder erweitern</string>
     <string name="cd_backspace">Löschen</string>
-    <string name="cd_shift">Umschalttaste</string>
-    <string name="cd_emoji">Emoji-Bereich</string>
     <string name="cd_switch_language">Sprache wechseln</string>
     <string name="cd_back">Zurück</string>
     <string name="cd_hide_keyboard">Tastatur ausblenden</string>
 
     <!-- Spracheingabe & Schreibhilfe -->
     <string name="voice_hint_finish">Sprich frei — tippe ✓ oder Mikrofon zum Stoppen</string>
-    <string name="voice_listening">Ich höre zu… nochmal tippen zum Stoppen</string>
     <string name="voice_paused">Pausiert — tippe ▶ zum Fortsetzen</string>
     <string name="voice_processing_local">Transkribiere &amp; bereinige lokal…</string>
     <string name="voice_tidying_up">Wird bereinigt…</string>
@@ -77,35 +71,20 @@
     <string name="clipboard_title">Zwischenablage</string>
     <string name="clipboard_empty">Kopierte Texte &amp; Screenshots erscheinen hier automatisch.</string>
     <string name="clipboard_clear">Leeren</string>
-    <string name="clipboard_paste_image">Bild einfügen</string>
-    <string name="clipboard_paste_ocr">Text (OCR)</string>
     <string name="tools_title">Tapwing Werkzeuge</string>
     <string name="tools_edit_bar">Leiste</string>
 
     <!-- Einstellungen -->
-    <string name="settings_subtitle">Datenschutz-KI-Tastatur · v2.8</string>
     <string name="settings_search_placeholder">Einstellungen suchen</string>
     <string name="settings_test_placeholder">Hier Tastatur testen…</string>
-    <string name="nav_appearance">Design &amp; Größe</string>
     <string name="nav_quick_bar">Schnellleiste</string>
-    <string name="nav_languages">Sprachen &amp; Länder</string>
-    <string name="nav_dictionary">Wörterbuch &amp; Lernen</string>
-    <string name="nav_corrections">Tippen &amp; Autokorrektur</string>
-    <string name="nav_voice">Diktat</string>
     <string name="nav_writing_tools">Schreibhilfe und KI</string>
     <string name="nav_api_keys">API-Schlüssel</string>
-    <string name="nav_clipboard">Zwischenablage &amp; Screenshots</string>
-    <string name="nav_emoji">Emoji</string>
     <string name="nav_about">Über Tapwing</string>
     <string name="nav_privacy">Datenschutz &amp; Cloud-Einwilligung</string>
     <string name="nav_licenses">Open-Source- &amp; Modell-Lizenzen</string>
-    <string name="section_setup">Einrichtung</string>
-    <string name="section_keyboard">Tastatur</string>
-    <string name="section_smart_ai">KI &amp; Sprache</string>
-    <string name="section_privacy">Zwischenablage &amp; System</string>
     <string name="setup_enable_tapwing">Tapwing im System aktivieren</string>
     <string name="setup_select_tapwing">Zu Tapwing wechseln</string>
-    <string name="setup_ready">Tapwing aktiv ✓</string>
     <string name="clipboard_paste_suggestion">Kopierten Text einfügen</string>
     <string name="clipboard_dismiss_suggestion">Einfügevorschlag ausblenden</string>
     <string name="settings_expand">Aufklappen</string>
@@ -113,18 +92,10 @@
     <string name="clipboard_verification_code">Code %1$s</string>
     <string name="clipboard_copied_image">Kopiertes Bild</string>
     <string name="settings_title">Einstellungen</string>
-    <string name="settings_group_typing">Schreiben</string>
-    <string name="settings_group_tools">Werkzeuge</string>
-    <string name="settings_group_keyboard">Tastatur und App</string>
     <string name="settings_setup_title">Tapwing einrichten</string>
     <string name="settings_enable">Tastatur aktivieren</string>
     <string name="settings_select">Tapwing auswählen</string>
     <string name="settings_no_results">Keine passenden Einstellungen gefunden.</string>
-    <string name="settings_recommendation">Für dich</string>
-    <string name="settings_tip_learning">Tapwing kann deine häufigen Wörter lernen. Die Daten bleiben auf diesem Gerät.</string>
-    <string name="settings_tip_autofill">Zeige Anmeldedaten aus deinem Passwortmanager über den Tasten.</string>
-    <string name="settings_tip_voice">Lade Sherpa-ONNX oder Whisper herunter, um blitzschnell und ohne Internet zu diktieren.</string>
-    <string name="settings_tip_search">Lege fest, wo Tapwing deine Websuchen öffnet.</string>
     <string name="nav_quick_search">Schnellsuche</string>
     <string name="nav_autofill">Profil &amp; Autofill</string>
     <string name="nav_typing_stats">Schreibstatistik</string>
@@ -150,10 +121,6 @@
     <string name="ai_model_copy">Modell-ID kopieren</string>
     <string name="ai_model_copied">Modell-ID kopiert</string>
     <string name="settings_link_unavailable">Der Link konnte nicht geöffnet werden.</string>
-    <string name="settings_tab_start">Start</string>
-    <string name="settings_tab_writing">Schreiben</string>
-    <string name="settings_tab_keyboard">Tastatur</string>
-    <string name="settings_tab_tools">Werkzeuge</string>
     <string name="nav_languages_short">Sprachen</string>
     <string name="nav_preferences">Einstellungen</string>
     <string name="nav_theme_short">Design</string>

@@ -237,8 +237,9 @@ fun TapwingSettingsApp(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    val systemLang = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]?.language ?: "en"
     val effectiveLang = if (prefs.appUiLocale == "system") {
-        KeyboardLocales.baseLang(java.util.Locale.getDefault().language)
+        KeyboardLocales.baseLang(systemLang)
     } else {
         KeyboardLocales.baseLang(prefs.appUiLocale)
     }
