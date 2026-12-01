@@ -144,6 +144,11 @@ internal fun PreferencesScreen(
                         checked = prefs.soundOnKeypress
                     ) { v -> onUpdatePrefs { it.copy(soundOnKeypress = v) } }
                     AppleHairlineDivider(startIndent = 16.dp)
+                    MinimalToggleRow(
+                        title = if (de) "Tasten-Vorschau beim Tippen" else "Popup on keypress",
+                        checked = prefs.showKeyPopupPreview
+                    ) { v -> onUpdatePrefs { it.copy(showKeyPopupPreview = v) } }
+                    AppleHairlineDivider(startIndent = 16.dp)
                     Column(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)

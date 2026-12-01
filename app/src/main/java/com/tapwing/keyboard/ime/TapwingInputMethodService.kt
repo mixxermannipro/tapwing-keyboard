@@ -608,6 +608,7 @@ class TapwingInputMethodService :
                     layoutPage = layoutPage,
                     shiftState = shiftState,
                     imeActionLabel = imeActionLabel,
+                    isPasswordField = editorField == EditorField.PASSWORD,
                     suggestions = suggestions,
                     isTyping = isTyping,
                     proactiveUndo = proactiveUndoState,
