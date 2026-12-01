@@ -493,17 +493,6 @@
     </issue>
 
     <issue
-        id="AutoboxingStateCreation"
-        message="Prefer `mutableIntStateOf` instead of `mutableStateOf`"
-        errorLine1="    var filterMode by remember { mutableStateOf(0) }"
-        errorLine2="                                 ~~~~~~~~~~~~~~">
-        <location
-            file="src/main/java/com/tapwing/keyboard/ui/keyboard/ClipboardPanel.kt"
-            line="80"
-            column="34"/>
-    </issue>
-
-    <issue
         id="UnusedResources"
         message="The resource `R.string.cd_writing_tools` appears to be unused"
         errorLine1="    &lt;string name=&quot;cd_writing_tools&quot;>Open AI Writing Tools&lt;/string>"

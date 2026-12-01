@@ -23,6 +23,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -82,6 +83,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -807,14 +811,21 @@ private fun QuickBarRow(
     }
 }
 
+private val RAMBLER_BAR_MULTIPLIERS = floatArrayOf(0.45f, 0.72f, 0.96f, 0.68f, 1.0f, 0.76f, 0.48f)
+
 @Composable
 private fun RamblerWaveform(
     rmsDb: Float,
     isListening: Boolean
 ) {
-    val normalized = (rmsDb / 12f).coerceIn(0.08f, 1f)
+    val targetNormalized = (rmsDb / 12f).coerceIn(0.08f, 1f)
+    val smoothedNormalizedState = animateFloatAsState(
+        targetValue = targetNormalized,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "waveRms"
+    )
     val transition = rememberInfiniteTransition(label = "ramblerWave")
-    val shimmer by transition.animateFloat(
+    val shimmerState = transition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
@@ -823,34 +834,44 @@ private fun RamblerWaveform(
         ),
         label = "wavePulse"
     )
-    val multipliers = listOf(0.45f, 0.72f, 0.96f, 0.68f, 1.0f, 0.76f, 0.48f)
-    val waveBrush = Brush.verticalGradient(
-        listOf(Color(0xFF4285F4), Color(0xFF9B72CB), Color(0xFFD96570))
-    )
+    val waveBrush = remember {
+        Brush.verticalGradient(
+            listOf(Color(0xFF4285F4), Color(0xFF9B72CB), Color(0xFFD96570))
+        )
+    }
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.5.dp),
-        modifier = Modifier.height(22.dp)
+    val barCount = RAMBLER_BAR_MULTIPLIERS.size
+    val totalWidthDp = remember { (3f * barCount + 2.5f * (barCount - 1)).dp }
+
+    Canvas(
+        modifier = Modifier
+            .width(totalWidthDp)
+            .height(22.dp)
     ) {
-        multipliers.forEachIndexed { idx, mult ->
+        val shimmer = shimmerState.value
+        val normalized = smoothedNormalizedState.value
+        val barWidthPx = 3.dp.toPx()
+        val gapPx = 2.5.dp.toPx()
+        val cornerPx = 1.5.dp.toPx()
+        val cornerRadius = CornerRadius(cornerPx, cornerPx)
+        val maxHeightPx = size.height
+
+        for (idx in RAMBLER_BAR_MULTIPLIERS.indices) {
+            val mult = RAMBLER_BAR_MULTIPLIERS[idx]
             val phase = if (idx % 2 == 0) shimmer else 1f - shimmer
-            val rawHeight = if (isListening) {
+            val fraction = if (isListening) {
                 (0.22f + normalized * mult * (0.65f + 0.35f * phase)).coerceIn(0.2f, 1f)
             } else {
                 (0.28f + 0.42f * phase).coerceIn(0.22f, 0.8f)
             }
-            val barFraction by animateFloatAsState(
-                targetValue = rawHeight,
-                animationSpec = spring(stiffness = Spring.StiffnessMedium),
-                label = "waveBar$idx"
-            )
-            Box(
-                modifier = Modifier
-                    .width(3.dp)
-                    .fillMaxHeight(barFraction)
-                    .clip(RoundedCornerShape(1.5.dp))
-                    .background(waveBrush)
+            val barHeightPx = maxHeightPx * fraction
+            val leftPx = idx * (barWidthPx + gapPx)
+            val topPx = (maxHeightPx - barHeightPx) * 0.5f
+            drawRoundRect(
+                brush = waveBrush,
+                topLeft = Offset(leftPx, topPx),
+                size = Size(barWidthPx, barHeightPx),
+                cornerRadius = cornerRadius
             )
         }
     }

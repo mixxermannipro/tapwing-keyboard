@@ -64,8 +64,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -140,13 +142,11 @@ fun KeyboardGrid(
     }
 
     val gestureScope = rememberCoroutineScope()
-    var altPopup by remember { mutableStateOf<AlternatePopup?>(null) }
-    var lastAltPopup by remember { mutableStateOf<AlternatePopup?>(null) }
-    var activePreview by remember { mutableStateOf<KeyPreviewBubble?>(null) }
-    var lastPreview by remember { mutableStateOf<KeyPreviewBubble?>(null) }
+    val altPopupState = remember { mutableStateOf<AlternatePopup?>(null) }
+    val activePreviewState = remember { mutableStateOf<KeyPreviewBubble?>(null) }
     var trackpadModeActive by remember { mutableStateOf(false) }
     var trackpadLastDir by remember { mutableStateOf(0 to 0) }
-    var isSwipingActive by remember { mutableStateOf(false) }
+    val isSwipingActiveState = remember { mutableStateOf(false) }
     // Non-snapshot geometry holders so onGloballyPositioned NEVER triggers cascading recompositions
     val gridGeometry = remember { GridGeometry() }
     val keyCenterMap = remember { HashMap<String, KeyCenter>(36) }
@@ -165,8 +165,6 @@ fun KeyboardGrid(
     val cursorStepYPx = with(density) { 22.dp.toPx() }
     val cursorSlopPx = with(density) { 8.dp.toPx() }
     val backspaceSwipeWordPx = with(density) { 28.dp.toPx() }
-    if (altPopup != null) lastAltPopup = altPopup
-    if (activePreview != null) lastPreview = activePreview
 
     val currentLayoutPage by rememberUpdatedState(layoutPage)
     val currentShiftState by rememberUpdatedState(shiftState)
@@ -181,13 +179,11 @@ fun KeyboardGrid(
     )
 
     LaunchedEffect(layoutPage, prefs.activeLocale, prefs.showNumberRow, prefs.showGermanUmlautKeys, isPasswordField) {
-        activePreview = null
-        lastPreview = null
-        altPopup = null
-        lastAltPopup = null
+        activePreviewState.value = null
+        altPopupState.value = null
         trackpadModeActive = false
         trackpadLastDir = 0 to 0
-        isSwipingActive = false
+        isSwipingActiveState.value = false
         swipeTrail.clear()
         keyCenterMap.clear()
     }
@@ -298,14 +294,14 @@ fun KeyboardGrid(
                                             if (isDown && keySpec.type == KeyActionType.CHAR && !isNumpadPage &&
                                                 shouldShowKeyPreview(currentPrefs.showKeyPopupPreview, currentIsPasswordField)
                                             ) {
-                                                activePreview = KeyPreviewBubble(
+                                                activePreviewState.value = KeyPreviewBubble(
                                                     keyId = keyIdentity,
                                                     char = applyShiftCase(keySpec.label, currentShiftState, currentPrefs.activeLocale),
                                                     centerXRoot = cx,
                                                     topYRoot = topY
                                                 )
-                                            } else if (!isDown && activePreview?.keyId == keyIdentity) {
-                                                activePreview = null
+                                            } else if (!isDown && activePreviewState.value?.keyId == keyIdentity) {
+                                                activePreviewState.value = null
                                             }
                                         },
                                         onKeySound = {
@@ -314,8 +310,8 @@ fun KeyboardGrid(
                                             }
                                         },
                                         onPress = { resolvedOutput ->
-                                            activePreview = null
-                                            altPopup = null
+                                            activePreviewState.value = null
+                                            altPopupState.value = null
                                             onKeyPress(keySpec, resolvedOutput)
                                         },
                                         onLongPress = { centerX, topY ->
@@ -350,7 +346,7 @@ fun KeyboardGrid(
                                                         edgePx = edgePx,
                                                         isRightHalf = isRightHalf
                                                     )
-                                                    altPopup = AlternatePopup(
+                                                    altPopupState.value = AlternatePopup(
                                                         items = items,
                                                         origin = keySpec,
                                                         selected = defaultIndex,
@@ -364,7 +360,7 @@ fun KeyboardGrid(
                                             }
                                         },
                                         onAlternateDrag = { x ->
-                                            val p = altPopup
+                                            val p = altPopupState.value
                                             if (p != null) {
                                                 val (idx, leftDeadZone) = resolveAlternateDragIndex(
                                                     xRoot = x,
@@ -381,13 +377,13 @@ fun KeyboardGrid(
                                                     if (idx != p.selected && currentPrefs.hapticFeedback) {
                                                         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                                     }
-                                                    altPopup = p.copy(selected = idx, hasLeftDeadZone = leftDeadZone)
+                                                    altPopupState.value = p.copy(selected = idx, hasLeftDeadZone = leftDeadZone)
                                                 }
                                             }
                                         },
                                         onAlternateRelease = {
-                                            val p = altPopup
-                                            altPopup = null
+                                            val p = altPopupState.value
+                                            altPopupState.value = null
                                             if (p != null) {
                                                 onKeyPress(
                                                     p.origin,
@@ -400,8 +396,8 @@ fun KeyboardGrid(
                                             }
                                         },
                                         onSwipeStart = { rx, ry ->
-                                            activePreview = null
-                                            isSwipingActive = true
+                                            activePreviewState.value = null
+                                            isSwipingActiveState.value = true
                                             swipeTrail.clear()
                                             swipeTrail.add(SwipePoint(rx - gridGeometry.leftRoot, ry - gridGeometry.topRoot))
                                         },
@@ -416,14 +412,14 @@ fun KeyboardGrid(
                                         onSwipeFinish = {
                                             val pts = swipeTrail.toList()
                                             swipeTrail.clear()
-                                            isSwipingActive = false
+                                            isSwipingActiveState.value = false
                                             if (pts.size >= 2) {
                                                 currentOnSwipeWord(pts, keyCenterMap.values.toList())
                                             }
                                         },
                                         onSwipeCancel = {
                                             swipeTrail.clear()
-                                            isSwipingActive = false
+                                            isSwipingActiveState.value = false
                                         },
                                         onCursorMove = { dx, dy ->
                                             if (trackpadModeActive) trackpadLastDir = dx to dy
@@ -433,8 +429,8 @@ fun KeyboardGrid(
                                             trackpadModeActive = active
                                             if (!active) trackpadLastDir = 0 to 0
                                             if (active) {
-                                                activePreview = null
-                                                altPopup = null
+                                                activePreviewState.value = null
+                                                altPopupState.value = null
                                             }
                                         },
                                         onSwipeBackspaceWord = onDeletePreviousWord,
@@ -499,113 +495,26 @@ fun KeyboardGrid(
                 modifier = Modifier.matchParentSize()
             )
 
-            // Alternate-character popup (unclipped window Popup positioned directly over pressed key)
-            val altTransitionState = remember { MutableTransitionState(false) }
-            altTransitionState.targetState = altPopup != null
-            if (altTransitionState.currentState || altTransitionState.targetState) {
-                lastAltPopup?.let { pop ->
-                    val offsetX = (pop.leftRootPx - gridGeometry.leftRoot).roundToInt()
-                    val offsetY = (pop.topYRootPx - gridGeometry.topRoot).roundToInt()
-                    Popup(
-                        alignment = Alignment.TopStart,
-                        offset = IntOffset(offsetX, offsetY),
-                        properties = PopupProperties(focusable = false, clippingEnabled = false)
-                    ) {
-                        androidx.compose.animation.AnimatedVisibility(
-                            visibleState = altTransitionState,
-                            enter = fadeIn(tween(90)) + scaleIn(
-                                initialScale = 0.90f,
-                                animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium)
-                            ),
-                            exit = fadeOut(tween(80))
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(24.dp),
-                                color = kbColors.cardAltSurface,
-                                shadowElevation = 10.dp
-                            ) {
-                                Row(modifier = Modifier.padding(4.dp)) {
-                                    pop.items.forEachIndexed { i, alt ->
-                                        val sel = i == pop.selected
-                                        val bg by animateColorAsState(
-                                            if (sel) kbColors.actionSurface else Color.Transparent,
-                                            animationSpec = tween(110),
-                                            label = "altItemBg"
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .width(44.dp)
-                                                .height(40.dp)
-                                                .clip(CircleShape)
-                                                .background(bg),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text(
-                                                text = applyShiftCase(alt, shiftState, prefs.activeLocale),
-                                                color = if (sel) kbColors.actionText else kbColors.keyText,
-                                                fontSize = 20.sp,
-                                                fontWeight = if (sel) FontWeight.Medium else FontWeight.Normal
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            // Isolated sibling overlays: reading popup/preview state inside these scopes
+            // ensures pressing or releasing a key NEVER recomposes the 45 key caps.
+            AlternatePopupOverlay(
+                altPopupProvider = { altPopupState.value },
+                gridGeometry = gridGeometry,
+                shiftState = shiftState,
+                activeLocale = prefs.activeLocale,
+                kbColors = kbColors
+            )
 
-            // Per-key positioned floating preview bubble (unclipped Popup + smooth exit fade)
-            val showPreview = activePreview != null &&
-                altPopup == null &&
-                !isSwipingActive &&
-                !trackpadModeActive &&
-                shouldShowKeyPreview(prefs.showKeyPopupPreview, isPasswordField)
-            val previewTransitionState = remember { MutableTransitionState(false) }
-            previewTransitionState.targetState = showPreview
-            if (previewTransitionState.currentState || previewTransitionState.targetState) {
-                lastPreview?.let { preview ->
-                    val bubbleHalfPx = with(density) { 22.dp.toPx() }
-                    val bubbleRaisePx = with(density) { 46.dp.toPx() }
-                    val offsetX = (preview.centerXRoot - gridGeometry.leftRoot - bubbleHalfPx)
-                        .coerceIn(0f, (gridGeometry.widthPx - bubbleHalfPx * 2f).coerceAtLeast(0f))
-                        .roundToInt()
-                    val offsetY = (preview.topYRoot - gridGeometry.topRoot - bubbleRaisePx).roundToInt()
-                    Popup(
-                        alignment = Alignment.TopStart,
-                        offset = IntOffset(offsetX, offsetY),
-                        properties = PopupProperties(focusable = false, clippingEnabled = false)
-                    ) {
-                        androidx.compose.animation.AnimatedVisibility(
-                            visibleState = previewTransitionState,
-                            enter = fadeIn(tween(55)) + scaleIn(
-                                initialScale = 0.88f,
-                                animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessHigh)
-                            ),
-                            exit = fadeOut(tween(65))
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = kbColors.cardSurface,
-                                border = BorderStroke(0.8.dp, kbColors.keyGlassHighlight),
-                                shadowElevation = 8.dp
-                            ) {
-                                Box(
-                                    modifier = Modifier.width(44.dp).height(48.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = preview.char,
-                                        color = kbColors.keyText,
-                                        fontSize = 26.sp,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            KeyPreviewOverlay(
+                previewProvider = { activePreviewState.value },
+                altPopupProvider = { altPopupState.value },
+                isSwipingProvider = { isSwipingActiveState.value },
+                trackpadModeActive = trackpadModeActive,
+                showKeyPopupPreview = prefs.showKeyPopupPreview,
+                isPasswordField = isPasswordField,
+                gridGeometry = gridGeometry,
+                kbColors = kbColors
+            )
         }
 
         if (prefs.oneHandedMode == OneHandedMode.LEFT) {
@@ -690,15 +599,151 @@ private val MODIFIER_KEY_TYPES = setOf(
 )
 
 @Composable
+private fun AlternatePopupOverlay(
+    altPopupProvider: () -> AlternatePopup?,
+    gridGeometry: GridGeometry,
+    shiftState: ShiftState,
+    activeLocale: String,
+    kbColors: com.tapwing.keyboard.ui.theme.TapwingKeyboardColors
+) {
+    val altPopup = altPopupProvider()
+    var lastAltPopup by remember { mutableStateOf<AlternatePopup?>(null) }
+    if (altPopup != null) lastAltPopup = altPopup
+
+    val altTransitionState = remember { MutableTransitionState(false) }
+    altTransitionState.targetState = altPopup != null
+    if (altTransitionState.currentState || altTransitionState.targetState) {
+        lastAltPopup?.let { pop ->
+            val offsetX = (pop.leftRootPx - gridGeometry.leftRoot).roundToInt()
+            val offsetY = (pop.topYRootPx - gridGeometry.topRoot).roundToInt()
+            Popup(
+                alignment = Alignment.TopStart,
+                offset = IntOffset(offsetX, offsetY),
+                properties = PopupProperties(focusable = false, clippingEnabled = false)
+            ) {
+                AnimatedVisibility(
+                    visibleState = altTransitionState,
+                    enter = fadeIn(tween(90)) + scaleIn(
+                        initialScale = 0.90f,
+                        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium)
+                    ),
+                    exit = fadeOut(tween(80))
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = kbColors.cardAltSurface,
+                        shadowElevation = 10.dp
+                    ) {
+                        Row(modifier = Modifier.padding(4.dp)) {
+                            pop.items.forEachIndexed { i, alt ->
+                                val sel = i == pop.selected
+                                val bg by animateColorAsState(
+                                    if (sel) kbColors.actionSurface else Color.Transparent,
+                                    animationSpec = tween(110),
+                                    label = "altItemBg"
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .width(44.dp)
+                                        .height(40.dp)
+                                        .clip(CircleShape)
+                                        .background(bg),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = applyShiftCase(alt, shiftState, activeLocale),
+                                        color = if (sel) kbColors.actionText else kbColors.keyText,
+                                        fontSize = 20.sp,
+                                        fontWeight = if (sel) FontWeight.Medium else FontWeight.Normal
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun KeyPreviewOverlay(
+    previewProvider: () -> KeyPreviewBubble?,
+    altPopupProvider: () -> AlternatePopup?,
+    isSwipingProvider: () -> Boolean,
+    trackpadModeActive: Boolean,
+    showKeyPopupPreview: Boolean,
+    isPasswordField: Boolean,
+    gridGeometry: GridGeometry,
+    kbColors: com.tapwing.keyboard.ui.theme.TapwingKeyboardColors
+) {
+    val activePreview = previewProvider()
+    var lastPreview by remember { mutableStateOf<KeyPreviewBubble?>(null) }
+    if (activePreview != null) lastPreview = activePreview
+
+    val showPreview = activePreview != null &&
+        altPopupProvider() == null &&
+        !isSwipingProvider() &&
+        !trackpadModeActive &&
+        shouldShowKeyPreview(showKeyPopupPreview, isPasswordField)
+    val previewTransitionState = remember { MutableTransitionState(false) }
+    previewTransitionState.targetState = showPreview
+    if (previewTransitionState.currentState || previewTransitionState.targetState) {
+        val density = LocalDensity.current
+        lastPreview?.let { preview ->
+            val bubbleHalfPx = with(density) { 22.dp.toPx() }
+            val bubbleRaisePx = with(density) { 46.dp.toPx() }
+            val offsetX = (preview.centerXRoot - gridGeometry.leftRoot - bubbleHalfPx)
+                .coerceIn(0f, (gridGeometry.widthPx - bubbleHalfPx * 2f).coerceAtLeast(0f))
+                .roundToInt()
+            val offsetY = (preview.topYRoot - gridGeometry.topRoot - bubbleRaisePx).roundToInt()
+            Popup(
+                alignment = Alignment.TopStart,
+                offset = IntOffset(offsetX, offsetY),
+                properties = PopupProperties(focusable = false, clippingEnabled = false)
+            ) {
+                AnimatedVisibility(
+                    visibleState = previewTransitionState,
+                    enter = fadeIn(tween(55)) + scaleIn(
+                        initialScale = 0.88f,
+                        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessHigh)
+                    ),
+                    exit = fadeOut(tween(65))
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = kbColors.cardSurface,
+                        border = BorderStroke(0.8.dp, kbColors.keyGlassHighlight),
+                        shadowElevation = 8.dp
+                    ) {
+                        Box(
+                            modifier = Modifier.width(44.dp).height(48.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = preview.char,
+                                color = kbColors.keyText,
+                                fontSize = 26.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun SwipeTrailOverlay(
     swipeTrail: List<SwipePoint>,
     trailColor: Color,
     modifier: Modifier = Modifier
 ) {
-    if (swipeTrail.size < 2) return
     val reusablePath = remember { Path() }
     Canvas(modifier = modifier) {
         val count = swipeTrail.size
+        if (count < 2) return@Canvas
         // Draw tapered comet ribbon using quadratic Bezier midpoints for buttery Gboard-grade glide feel
         val tailStart = (count - 22).coerceAtLeast(0)
         val visibleCount = count - tailStart
@@ -1099,10 +1144,29 @@ private fun ExpressiveKeyCap(
         }
     }
 
-    val shadowMod = if (kbColors.appleLiquidGlass) {
-        Modifier.shadow(if (pressed) 1.dp else 3.dp, cornerShape, clip = false)
-    } else if (!isModifierKey && !isActionKey) {
-        Modifier.shadow(if (kbColors.isDark) 0.6.dp else 1.dp, cornerShape)
+    val keyCornerRadiusDp = when {
+        isNumpadKey -> 12.dp
+        kbColors.appleLiquidGlass || prefs.roundedExpressiveKeys -> 14.dp
+        else -> 7.dp
+    }
+    val shadowMod = if (kbColors.appleLiquidGlass || (!isModifierKey && !isActionKey)) {
+        val bevelAlpha = when {
+            kbColors.appleLiquidGlass && pressed -> 0.14f
+            kbColors.appleLiquidGlass -> 0.24f
+            kbColors.isDark -> 0.22f
+            else -> 0.16f
+        }
+        val bevelOffsetDp = if (kbColors.appleLiquidGlass && !pressed) 1.5.dp else 1.dp
+        Modifier.drawBehind {
+            val radiusPx = keyCornerRadiusDp.toPx()
+            val yOffsetPx = bevelOffsetDp.toPx()
+            drawRoundRect(
+                color = Color.Black.copy(alpha = bevelAlpha),
+                topLeft = Offset(0f, yOffsetPx),
+                size = Size(size.width, size.height),
+                cornerRadius = CornerRadius(radiusPx, radiusPx)
+            )
+        }
     } else Modifier
 
     val largeLabels = prefs.largeKeyLabels
