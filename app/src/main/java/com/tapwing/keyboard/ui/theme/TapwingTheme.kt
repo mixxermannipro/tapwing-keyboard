@@ -218,7 +218,7 @@ fun TapwingTheme(
     }
 
     val context = LocalContext.current
-    val colorScheme: ColorScheme = remember(context, themeMode, useDark, appleModeEnabled) {
+    val baseColorScheme: ColorScheme = remember(context, themeMode, useDark, appleModeEnabled) {
         if (appleModeEnabled) {
             if (useDark) AppleDarkScheme else AppleLightScheme
         } else {
@@ -233,9 +233,28 @@ fun TapwingTheme(
                 ThemeMode.SLATE -> if (useDark) SlateDarkScheme else SlateLightScheme
                 ThemeMode.EXPRESSIVE_LAVENDER -> if (useDark) LavenderDarkScheme else LavenderLightScheme
                 ThemeMode.COBALT -> if (useDark) CobaltDarkScheme else CobaltLightScheme
-                ThemeMode.AMOLED_DARK -> AmoledDarkScheme
+                ThemeMode.AMOLED_DARK -> if (useDark) AmoledDarkScheme else SlateLightScheme
             }
         }
+    }
+
+    val colorScheme: ColorScheme = remember(baseColorScheme, highContrast, useDark) {
+        if (!highContrast) baseColorScheme
+        else if (useDark) baseColorScheme.copy(
+            primary = Color(0xFF4DA3FF),
+            onPrimary = Color(0xFF000000),
+            surface = Color(0xFF000000),
+            onSurface = Color(0xFFFFFFFF),
+            surfaceVariant = Color(0xFF1A1A1A),
+            onSurfaceVariant = Color(0xFFE0E0E0)
+        ) else baseColorScheme.copy(
+            primary = Color(0xFF004BB5),
+            onPrimary = Color(0xFFFFFFFF),
+            surface = Color(0xFFFFFFFF),
+            onSurface = Color(0xFF000000),
+            surfaceVariant = Color(0xFFE6E6E6),
+            onSurfaceVariant = Color(0xFF1A1A1A)
+        )
     }
 
     val keyboardColors = remember(themeMode, useDark, appleModeEnabled, colorScheme, highContrast) {
@@ -268,7 +287,9 @@ private fun applyHighContrast(base: TapwingKeyboardColors): TapwingKeyboardColor
             actionSurface = Color(0xFF4DA3FF),
             actionText = Color(0xFF000000),
             stripChipSurface = Color(0xFF202020),
-            stripChipText = Color(0xFFFFFFFF)
+            stripChipText = Color(0xFFFFFFFF),
+            cardSurface = Color(0xFF121212),
+            cardAltSurface = Color(0xFF222222)
         )
     } else {
         base.copy(
@@ -286,7 +307,9 @@ private fun applyHighContrast(base: TapwingKeyboardColors): TapwingKeyboardColor
             actionSurface = Color(0xFF004BB5),
             actionText = Color(0xFFFFFFFF),
             stripChipSurface = Color(0xFFFFFFFF),
-            stripChipText = Color(0xFF000000)
+            stripChipText = Color(0xFF000000),
+            cardSurface = Color(0xFFFFFFFF),
+            cardAltSurface = Color(0xFFE0E0E0)
         )
     }
 }
@@ -327,7 +350,7 @@ private fun buildKeyboardColors(
                 boardBackground = Color(0xE8E5EAF3),
                 boardGradientBottom = Color(0xF5D7DFEC),
                 keySurface = Color(0xD9FFFFFF),
-                keyPressed = Color(0xFFF2F6FC),
+                keyPressed = Color(0xFFD4DFEE),
                 keyText = Color(0xFF111318),
                 keyHintText = Color(0xFF687082),
                 keyBorder = Color(0x66FFFFFF),
@@ -360,8 +383,8 @@ private fun buildKeyboardColors(
             modifierSurface = Color(0xFF222427),
             modifierText = Color(0xFFE8EAED),
             spacebarSurface = Color(0xFF2B2C2F),
-            actionSurface = Color(0xFF3B4046),
-            actionText = Color(0xFFF1F3F4),
+            actionSurface = Color(0xFF5B8DEF),
+            actionText = Color(0xFFFFFFFF),
             stripChipSurface = Color(0xFF222427),
             stripChipText = Color(0xFFF1F3F4),
             cardSurface = Color(0xFF1E1F22),
