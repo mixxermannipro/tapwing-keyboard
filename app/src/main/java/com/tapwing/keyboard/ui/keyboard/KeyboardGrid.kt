@@ -145,7 +145,9 @@ fun KeyboardGrid(
 
     val gestureScope = rememberCoroutineScope()
     val altPopupState = remember { mutableStateOf<AlternatePopup?>(null) }
-    val activePreviewState = remember { mutableStateOf<KeyPreviewBubble?>(null) }
+    val activePreviews = remember { mutableStateMapOf<Long, KeyPreviewBubble>() }
+    val touchCoordinator = remember { BoardTouchCoordinator() }
+    var shiftChordActive by remember { mutableStateOf(false) }
     var trackpadModeActive by remember { mutableStateOf(false) }
     var trackpadLastDir by remember { mutableStateOf(0 to 0) }
     val isSwipingActiveState = remember { mutableStateOf(false) }
@@ -168,8 +170,9 @@ fun KeyboardGrid(
     val cursorSlopPx = with(density) { 8.dp.toPx() }
     val backspaceSwipeWordPx = with(density) { 28.dp.toPx() }
 
+    val effectiveShiftState = if (shiftChordActive && shiftState == ShiftState.OFF) ShiftState.ONCE else shiftState
     val currentLayoutPage by rememberUpdatedState(layoutPage)
-    val currentShiftState by rememberUpdatedState(shiftState)
+    val currentShiftState by rememberUpdatedState(effectiveShiftState)
     val currentPrefs by rememberUpdatedState(prefs)
     val currentIsPasswordField by rememberUpdatedState(isPasswordField)
     val currentOnSwipeWord by rememberUpdatedState(onSwipeWord)
@@ -183,8 +186,11 @@ fun KeyboardGrid(
     )
 
     LaunchedEffect(layoutPage, prefs.activeLocale, prefs.showNumberRow, prefs.showGermanUmlautKeys, isPasswordField) {
-        activePreviewState.value = null
+        activePreviews.clear()
         altPopupState.value = null
+        touchCoordinator.reset()
+        touchCoordinator.clearHitboxes()
+        shiftChordActive = false
         trackpadModeActive = false
         trackpadLastDir = 0 to 0
         isSwipingActiveState.value = false
@@ -252,11 +258,50 @@ fun KeyboardGrid(
                         if (isSplitActive) splitKeyboardRow(row) else listOf(row)
                     }
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = if (isIndentedAlphaRow) 16.dp else 0.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val dispatchActions: (List<BoardTouchAction>) -> Unit = { actions ->
+                            for (action in actions) {
+                                when (action) {
+                                    is BoardTouchAction.CommitKey -> {
+                                        val commitShift = if (action.forceShifted) ShiftState.ONCE else currentShiftState
+                                        val output = if (action.key.type == KeyActionType.CHAR) {
+                                            applyShiftCase(action.key.output, commitShift, currentPrefs.activeLocale)
+                                        } else {
+                                            action.key.output
+                                        }
+                                        altPopupState.value = null
+                                        onKeyPress(action.key, output)
+                                    }
+                                    is BoardTouchAction.ModifierChordStarted -> {
+                                        if (action.key.type == KeyActionType.SHIFT) {
+                                            shiftChordActive = true
+                                        }
+                                    }
+                                    is BoardTouchAction.ModifierChordEnded -> {
+                                        if (action.key.type == KeyActionType.SHIFT) {
+                                            shiftChordActive = false
+                                        }
+                                    }
+                                    is BoardTouchAction.ShowPreview -> {
+                                        if (action.key.type == KeyActionType.CHAR && !isNumpadPage &&
+                                            shouldShowKeyPreview(currentPrefs.showKeyPopupPreview, currentIsPasswordField)
+                                        ) {
+                                            activePreviews[action.pointerId] = KeyPreviewBubble(
+                                                keyId = action.keyId,
+                                                char = applyShiftCase(action.key.label, currentShiftState, currentPrefs.activeLocale),
+                                                centerXRoot = action.centerX,
+                                                topYRoot = action.topY
+                                            )
+                                        }
+                                    }
+                                    is BoardTouchAction.HidePreview -> {
+                                        activePreviews.remove(action.pointerId)
+                                    }
+                                }
+                            }
+                        }
                         renderRowKeys.forEachIndexed { halfIdx, halfKeys ->
                             if (halfIdx > 0) {
                                 Spacer(Modifier.width(splitCenterGap))
@@ -274,19 +319,28 @@ fun KeyboardGrid(
                                         keySpec.label.length == 1 &&
                                         keySpec.label[0].isLetter()
                                     val keyIdentity = "${layoutPage.name}_${rowIndex}_${halfIdx}_${keyIdx}_${keySpec.type.name}_${keySpec.label}"
+                                    val isLeftIndentedEdge = isIndentedAlphaRow && halfIdx == 0 && keyIdx == 0
+                                    val isRightIndentedEdge = isIndentedAlphaRow && halfIdx == renderRowKeys.lastIndex && keyIdx == halfKeys.lastIndex
+                                    val effectiveKeyWeight = keySpec.weight +
+                                        (if (isLeftIndentedEdge) 0.45f else 0f) +
+                                        (if (isRightIndentedEdge) 0.45f else 0f)
 
                                     composeKey(keyIdentity) {
                                     ExpressiveKeyCap(
                                         modifier = Modifier
-                                            .weight(keySpec.weight)
+                                            .weight(effectiveKeyWeight)
                                             .height(rowHeight + rowGap),
                                         innerPaddingHorizontal = 2.5.dp,
                                         innerPaddingVertical = if (prefs.roundedExpressiveKeys) 3.dp else halfRowGap,
+                                        extraStartPadding = if (isLeftIndentedEdge) 16.dp else 0.dp,
+                                        extraEndPadding = if (isRightIndentedEdge) 16.dp else 0.dp,
                                         gestureScope = gestureScope,
+                                        touchCoordinator = touchCoordinator,
+                                        onCoordinatorActions = dispatchActions,
                                         keyIdentity = keyIdentity,
                                         key = keySpec,
                                         prefs = prefs,
-                                        shiftState = shiftState,
+                                        shiftState = effectiveShiftState,
                                         imeActionLabel = imeActionLabel,
                                         canSwipeFromKey = isLetterCharKey && prefs.glideTypingEnabled,
                                         swipeSlopPx = swipeSlopPx,
@@ -304,27 +358,13 @@ fun KeyboardGrid(
                                                 )
                                             }
                                         },
-                                        onPressStateChanged = { isDown, cx, topY ->
-                                            if (isDown && keySpec.type == KeyActionType.CHAR && !isNumpadPage &&
-                                                shouldShowKeyPreview(currentPrefs.showKeyPopupPreview, currentIsPasswordField)
-                                            ) {
-                                                activePreviewState.value = KeyPreviewBubble(
-                                                    keyId = keyIdentity,
-                                                    char = applyShiftCase(keySpec.label, currentShiftState, currentPrefs.activeLocale),
-                                                    centerXRoot = cx,
-                                                    topYRoot = topY
-                                                )
-                                            } else if (!isDown && activePreviewState.value?.keyId == keyIdentity) {
-                                                activePreviewState.value = null
-                                            }
-                                        },
+                                        onPressStateChanged = { _, _, _ -> },
                                         onKeySound = {
                                             if (currentPrefs.soundOnKeypress) {
                                                 audioManager?.playSoundEffect(AudioManager.FX_KEYPRESS_STANDARD, -1f)
                                             }
                                         },
                                         onPress = { resolvedOutput ->
-                                            activePreviewState.value = null
                                             altPopupState.value = null
                                             onKeyPress(keySpec, resolvedOutput)
                                         },
@@ -410,7 +450,7 @@ fun KeyboardGrid(
                                             }
                                         },
                                         onSwipeStart = { rx, ry ->
-                                            activePreviewState.value = null
+                                            activePreviews.clear()
                                             isSwipingActiveState.value = true
                                             lastSwipePreviewMsHolder[0] = 0L
                                             swipeTrail.clear()
@@ -456,7 +496,7 @@ fun KeyboardGrid(
                                             trackpadModeActive = active
                                             if (!active) trackpadLastDir = 0 to 0
                                             if (active) {
-                                                activePreviewState.value = null
+                                                activePreviews.clear()
                                                 altPopupState.value = null
                                             }
                                         },
@@ -533,7 +573,7 @@ fun KeyboardGrid(
             )
 
             KeyPreviewOverlay(
-                previewProvider = { activePreviewState.value },
+                previewProvider = { activePreviews.values.lastOrNull() },
                 altPopupProvider = { altPopupState.value },
                 isSwipingProvider = { isSwipingActiveState.value },
                 trackpadModeActive = trackpadModeActive,
@@ -814,7 +854,11 @@ private fun ExpressiveKeyCap(
     modifier: Modifier,
     innerPaddingHorizontal: androidx.compose.ui.unit.Dp,
     innerPaddingVertical: androidx.compose.ui.unit.Dp,
+    extraStartPadding: androidx.compose.ui.unit.Dp = 0.dp,
+    extraEndPadding: androidx.compose.ui.unit.Dp = 0.dp,
     gestureScope: kotlinx.coroutines.CoroutineScope,
+    touchCoordinator: BoardTouchCoordinator,
+    onCoordinatorActions: (List<BoardTouchAction>) -> Unit,
     keyIdentity: String,
     key: KeySpec,
     prefs: TapwingPrefs,
@@ -854,6 +898,7 @@ private fun ExpressiveKeyCap(
     val currentPrefs by rememberUpdatedState(prefs)
     val currentShift by rememberUpdatedState(shiftState)
     val currentCanSwipe by rememberUpdatedState(canSwipeFromKey)
+    val currentOnCoordinatorActions by rememberUpdatedState(onCoordinatorActions)
     val currentOnPress by rememberUpdatedState(onPress)
     val currentOnLongPress by rememberUpdatedState(onLongPress)
     val currentOnAltDrag by rememberUpdatedState(onAlternateDrag)
@@ -1111,8 +1156,12 @@ private fun ExpressiveKeyCap(
                 val pid: PointerId = down.id
                 val startRootX = bounds.leftRoot + down.position.x
                 val startRootY = bounds.topRoot + down.position.y
+                var lastRootX = startRootX
+                var lastRootY = startRootY
                 pressed = true
-                currentOnPressChanged(true, bounds.leftRoot + bounds.widthPx / 2f, bounds.topRoot)
+                currentOnCoordinatorActions(
+                    touchCoordinator.onPointerDown(pid.value, keyIdentity, currentKey, startRootX, startRootY)
+                )
                 if (currentPrefs.hapticFeedback) {
                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 }
@@ -1121,12 +1170,14 @@ private fun ExpressiveKeyCap(
                 var triggeredLong = false
                 var isSwiping = false
                 var swipeFinished = false
+                var upHandled = false
                 val holdJob: Job = scope.launch {
                     if (currentKey.alternates.isNotEmpty()) {
                         delay(currentPrefs.longPressDelayMs.toLong())
                         if (!isSwiping) {
                             triggeredLong = true
-                            currentOnPressChanged(false, 0f, 0f)
+                            touchCoordinator.markPointerAltPopup(pid.value)
+                            currentOnCoordinatorActions(listOf(BoardTouchAction.HidePreview(pid.value)))
                             if (currentPrefs.hapticFeedback) {
                                 view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                             }
@@ -1138,9 +1189,11 @@ private fun ExpressiveKeyCap(
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == pid } ?: break
-                        if (!change.pressed) break
                         val curRootX = bounds.leftRoot + change.position.x
                         val curRootY = bounds.topRoot + change.position.y
+                        lastRootX = curRootX
+                        lastRootY = curRootY
+                        if (!change.pressed) break
 
                         if (triggeredLong) {
                             currentOnAltDrag(curRootX)
@@ -1150,34 +1203,43 @@ private fun ExpressiveKeyCap(
                             if (!isSwiping && dist > swipeSlopPx) {
                                 isSwiping = true
                                 holdJob.cancel()
-                                currentOnPressChanged(false, 0f, 0f)
+                                touchCoordinator.markPointerSwiping(pid.value)
+                                currentOnCoordinatorActions(listOf(BoardTouchAction.HidePreview(pid.value)))
                                 currentOnSwipeStart(startRootX, startRootY)
                             }
                             if (isSwiping) {
                                 currentOnSwipeMove(curRootX, curRootY)
                                 change.consume()
                             }
+                        } else {
+                            currentOnCoordinatorActions(
+                                touchCoordinator.onPointerMove(pid.value, curRootX, curRootY, canSwipe = false)
+                            )
                         }
                     }
+                    upHandled = true
                     when {
                         isSwiping -> {
                             swipeFinished = true
+                            touchCoordinator.onPointerUp(pid.value, lastRootX, lastRootY)
                             currentOnSwipeFinish()
                         }
-                        triggeredLong -> currentOnAltRelease()
+                        triggeredLong -> {
+                            touchCoordinator.onPointerUp(pid.value, lastRootX, lastRootY)
+                            currentOnAltRelease()
+                        }
                         else -> {
-                            val output = if (currentKey.type == KeyActionType.CHAR) {
-                                applyShiftCase(currentKey.output, currentShift, currentPrefs.activeLocale)
-                            } else {
-                                currentKey.output
-                            }
-                            currentOnPress(output)
+                            currentOnCoordinatorActions(
+                                touchCoordinator.onPointerUp(pid.value, lastRootX, lastRootY)
+                            )
                         }
                     }
                 } finally {
                     holdJob.cancel()
                     pressed = false
-                    currentOnPressChanged(false, 0f, 0f)
+                    if (!upHandled) {
+                        currentOnCoordinatorActions(touchCoordinator.onPointerCancel(pid.value))
+                    }
                     if (isSwiping && !swipeFinished) {
                         currentOnSwipeCancel()
                     }
@@ -1243,10 +1305,25 @@ private fun ExpressiveKeyCap(
                 bounds.topRoot = pos.y
                 bounds.widthPx = it.size.width.toFloat()
                 bounds.heightPx = it.size.height.toFloat()
+                touchCoordinator.registerHitbox(
+                    KeyHitbox(
+                        keyId = keyIdentity,
+                        key = currentKey,
+                        left = pos.x,
+                        top = pos.y,
+                        right = pos.x + it.size.width.toFloat(),
+                        bottom = pos.y + it.size.height.toFloat()
+                    )
+                )
                 onCenterMeasured(pos.x + it.size.width / 2f, pos.y + it.size.height / 2f)
             }
             .then(touchModifier)
-            .padding(horizontal = innerPaddingHorizontal, vertical = innerPaddingVertical)
+            .padding(
+                start = innerPaddingHorizontal + extraStartPadding,
+                end = innerPaddingHorizontal + extraEndPadding,
+                top = innerPaddingVertical,
+                bottom = innerPaddingVertical
+            )
     ) {
         Surface(
             modifier = Modifier

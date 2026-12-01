@@ -247,6 +247,8 @@ class TapwingInputMethodService :
 
     private var lastSpaceTapMs: Long = 0L
     private var manualShiftActive: Boolean = false
+    private var lastManualShiftTapUptimeMs: Long = 0L
+    private var shiftActivatedByAutoCap: Boolean = true
 
     // Smart typing trackers: 1-tap Backspace reverts autocorrect, and punctuation cleans chip space.
     private var pendingSmartUndoPair: Pair<String, String>? = null
@@ -1258,11 +1260,15 @@ class TapwingInputMethodService :
         when (key.type) {
             KeyActionType.SHIFT -> {
                 if (tryCycleSelectedTextCase(ic)) return
-                shiftState = when (shiftState) {
-                    ShiftState.OFF -> ShiftState.ONCE
-                    ShiftState.ONCE -> ShiftState.CAPS_LOCK
-                    ShiftState.CAPS_LOCK -> ShiftState.OFF
-                }
+                val res = com.tapwing.keyboard.ui.keyboard.resolveShiftTap(
+                    currentState = shiftState,
+                    activatedByAutoCap = shiftActivatedByAutoCap,
+                    lastManualTapUptimeMs = lastManualShiftTapUptimeMs,
+                    nowUptimeMs = SystemClock.uptimeMillis()
+                )
+                shiftState = res.nextState
+                shiftActivatedByAutoCap = res.activatedByAutoCap
+                lastManualShiftTapUptimeMs = res.lastManualTapUptimeMs
                 manualShiftActive = shiftState == ShiftState.ONCE
             }
             KeyActionType.BACKSPACE -> handleBackspace()
@@ -1916,8 +1922,9 @@ class TapwingInputMethodService :
             } else 0
             val fieldWantsAllCaps = (capsMode and InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS) != 0
             val fieldWantsCap = (capsMode and (InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)) != 0
+            val preservedManual = manualShiftActive && shiftState == ShiftState.ONCE
             val shouldCap = when {
-                manualShiftActive && shiftState == ShiftState.ONCE -> true
+                preservedManual -> true
                 !currentPrefs.autoCapitalize -> false
                 fieldWantsAllCaps -> true
                 trailing.isNotEmpty() -> false
@@ -1926,7 +1933,14 @@ class TapwingInputMethodService :
                     (hasSmartField && smartFieldType.prefersLeadingCapitalization() && before.isBlank())
             }
             shiftState = if (shouldCap) ShiftState.ONCE else ShiftState.OFF
-            if (!shouldCap) manualShiftActive = false
+            if (shouldCap && !preservedManual) {
+                shiftActivatedByAutoCap = true
+                lastManualShiftTapUptimeMs = 0L
+            } else if (!shouldCap) {
+                manualShiftActive = false
+                shiftActivatedByAutoCap = false
+                lastManualShiftTapUptimeMs = 0L
+            }
         }
 
         val gen = suggestionGeneration.incrementAndGet()

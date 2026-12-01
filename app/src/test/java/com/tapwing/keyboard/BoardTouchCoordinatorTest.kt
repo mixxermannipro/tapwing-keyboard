@@ -1,0 +1,150 @@
+package com.tapwing.keyboard
+
+import com.tapwing.keyboard.ui.keyboard.KeyActionType
+import com.tapwing.keyboard.ui.keyboard.KeySpec
+import com.tapwing.keyboard.ui.keyboard.ShiftState
+import com.tapwing.keyboard.ui.keyboard.BoardTouchAction
+import com.tapwing.keyboard.ui.keyboard.BoardTouchCoordinator
+import com.tapwing.keyboard.ui.keyboard.KeyHitbox
+import com.tapwing.keyboard.ui.keyboard.resolveShiftTap
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class BoardTouchCoordinatorTest {
+
+    private val keyA = KeySpec(label = "a", output = "a", type = KeyActionType.CHAR)
+    private val keyB = KeySpec(label = "b", output = "b", type = KeyActionType.CHAR)
+    private val keyShift = KeySpec(label = "⇧", output = "", type = KeyActionType.SHIFT)
+
+    private fun setupCoordinator(): BoardTouchCoordinator {
+        val coord = BoardTouchCoordinator()
+        coord.registerHitbox(KeyHitbox("shift", keyShift, 0f, 100f, 60f, 160f))
+        coord.registerHitbox(KeyHitbox("a", keyA, 60f, 100f, 120f, 160f))
+        coord.registerHitbox(KeyHitbox("b", keyB, 120f, 100f, 180f, 160f))
+        return coord
+    }
+
+    @Test
+    fun rolloverAutoCommitsInExactPressOrder() {
+        val coord = setupCoordinator()
+        val committed = mutableListOf<String>()
+
+        // a↓ b↓ b↑ a↑ must produce "ab", NOT "ba"
+        coord.onPointerDown(1L, "a", keyA, 90f, 130f)
+            .filterIsInstance<BoardTouchAction.CommitKey>()
+            .forEach { committed += it.key.output }
+        assertTrue("First key should wait until rollover or up", committed.isEmpty())
+
+        coord.onPointerDown(2L, "b", keyB, 150f, 130f)
+            .filterIsInstance<BoardTouchAction.CommitKey>()
+            .forEach { committed += it.key.output }
+        assertEquals(listOf("a"), committed)
+
+        coord.onPointerUp(2L, 150f, 130f)
+            .filterIsInstance<BoardTouchAction.CommitKey>()
+            .forEach { committed += it.key.output }
+        assertEquals(listOf("a", "b"), committed)
+
+        coord.onPointerUp(1L, 90f, 130f)
+            .filterIsInstance<BoardTouchAction.CommitKey>()
+            .forEach { committed += it.key.output }
+        assertEquals(listOf("a", "b"), committed)
+    }
+
+    @Test
+    fun shiftHoldChordProducesUppercaseAndSnapsBackOnRelease() {
+        val coord = setupCoordinator()
+
+        val downShift = coord.onPointerDown(1L, "shift", keyShift, 30f, 130f)
+        assertTrue(downShift.any { it is BoardTouchAction.ModifierChordStarted })
+        assertTrue(coord.isShiftChordHeld())
+
+        coord.onPointerDown(2L, "a", keyA, 90f, 130f)
+        val upA = coord.onPointerUp(2L, 90f, 130f)
+        val commitA = upA.filterIsInstance<BoardTouchAction.CommitKey>().single()
+        assertEquals("a", commitA.key.output)
+        assertTrue("Expected forceShifted=true during Shift chord", commitA.forceShifted)
+
+        val upShift = coord.onPointerUp(1L, 30f, 130f)
+        assertTrue("Releasing Shift after chord should NOT emit normal Shift tap", upShift.none { it is BoardTouchAction.CommitKey })
+        assertTrue(upShift.any { it is BoardTouchAction.ModifierChordEnded })
+        assertFalse(coord.isShiftChordHeld())
+    }
+
+    @Test
+    fun shiftSlideToKeyCommitsShiftedTargetAndEndsChord() {
+        val coord = setupCoordinator()
+
+        coord.onPointerDown(1L, "shift", keyShift, 30f, 130f)
+        coord.onPointerMove(1L, 90f, 130f)
+        val up = coord.onPointerUp(1L, 90f, 130f)
+
+        val commit = up.filterIsInstance<BoardTouchAction.CommitKey>().single()
+        assertEquals("a", commit.key.output)
+        assertTrue("Slide from Shift to 'a' must commit shifted 'A'", commit.forceShifted)
+        assertTrue(up.any { it is BoardTouchAction.ModifierChordEnded })
+    }
+
+    @Test
+    fun driftBeyondOnePointFiveKeyWidthsCancelsNonSwipeCommit() {
+        val coord = setupCoordinator()
+
+        coord.onPointerDown(1L, "a", keyA, 90f, 130f)
+        // Key 'a' is 60px wide -> 1.5x = 90px outside right edge (120 + 95 = 215)
+        val moveActions = coord.onPointerMove(1L, 220f, 130f, canSwipe = false)
+        assertTrue(moveActions.any { it is BoardTouchAction.HidePreview })
+
+        val upActions = coord.onPointerUp(1L, 220f, 130f)
+        assertTrue("Drifted touch must not commit key", upActions.none { it is BoardTouchAction.CommitKey })
+    }
+
+    @Test
+    fun shiftDoubleTapTimeoutAndAutoCapSingleTapBehavior() {
+        // Single tap on Shift while auto-cap is active -> OFF (never CAPS_LOCK)
+        val fromAutoCap = resolveShiftTap(
+            currentState = ShiftState.ONCE,
+            activatedByAutoCap = true,
+            lastManualTapUptimeMs = 0L,
+            nowUptimeMs = 1_000L
+        )
+        assertEquals(ShiftState.OFF, fromAutoCap.nextState)
+
+        // Manual tap 1 -> ONCE
+        val tap1 = resolveShiftTap(
+            currentState = ShiftState.OFF,
+            activatedByAutoCap = false,
+            lastManualTapUptimeMs = 0L,
+            nowUptimeMs = 2_000L
+        )
+        assertEquals(ShiftState.ONCE, tap1.nextState)
+
+        // Manual tap 2 within 350ms -> CAPS_LOCK
+        val tap2Fast = resolveShiftTap(
+            currentState = tap1.nextState,
+            activatedByAutoCap = tap1.activatedByAutoCap,
+            lastManualTapUptimeMs = tap1.lastManualTapUptimeMs,
+            nowUptimeMs = 2_250L
+        )
+        assertEquals(ShiftState.CAPS_LOCK, tap2Fast.nextState)
+
+        // Manual tap 2 after > 350ms -> OFF
+        val tap2Slow = resolveShiftTap(
+            currentState = tap1.nextState,
+            activatedByAutoCap = tap1.activatedByAutoCap,
+            lastManualTapUptimeMs = tap1.lastManualTapUptimeMs,
+            nowUptimeMs = 2_500L
+        )
+        assertEquals(ShiftState.OFF, tap2Slow.nextState)
+
+        // Tap from CAPS_LOCK -> OFF
+        val fromCaps = resolveShiftTap(
+            currentState = ShiftState.CAPS_LOCK,
+            activatedByAutoCap = false,
+            lastManualTapUptimeMs = 0L,
+            nowUptimeMs = 3_000L
+        )
+        assertEquals(ShiftState.OFF, fromCaps.nextState)
+    }
+}
