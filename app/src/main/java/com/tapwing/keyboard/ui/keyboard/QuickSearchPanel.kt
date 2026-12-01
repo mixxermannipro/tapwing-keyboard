@@ -99,6 +99,7 @@ fun QuickSearchPanel(
         val searchGridPrefs = remember(prefs) {
             prefs.copy(showNumberRow = false, oneHandedMode = OneHandedMode.OFF, glideTypingEnabled = false)
         }
+        val lastShiftTapMsHolder = remember { longArrayOf(0L) }
         KeyboardGrid(
             prefs = searchGridPrefs,
             layoutPage = page,
@@ -106,10 +107,15 @@ fun QuickSearchPanel(
             imeActionLabel = KeyActionLabel.SEARCH,
             onKeyPress = { key, output ->
                 when (key.type) {
-                    KeyActionType.SHIFT -> shift = when (shift) {
-                        ShiftState.OFF -> ShiftState.ONCE
-                        ShiftState.ONCE -> ShiftState.CAPS_LOCK
-                        ShiftState.CAPS_LOCK -> ShiftState.OFF
+                    KeyActionType.SHIFT -> {
+                        val res = resolveShiftTap(
+                            currentState = shift,
+                            activatedByAutoCap = false,
+                            lastManualTapUptimeMs = lastShiftTapMsHolder[0],
+                            nowUptimeMs = android.os.SystemClock.uptimeMillis()
+                        )
+                        shift = res.nextState
+                        lastShiftTapMsHolder[0] = res.lastManualTapUptimeMs
                     }
                     KeyActionType.BACKSPACE -> backspace()
                     KeyActionType.SYMBOLS_TOGGLE -> page = if (page == KeyboardLayoutPage.LETTERS) {
