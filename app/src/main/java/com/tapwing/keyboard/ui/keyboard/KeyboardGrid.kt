@@ -6,6 +6,7 @@ import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -90,6 +91,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import com.tapwing.keyboard.data.KeyboardLocales
 import com.tapwing.keyboard.data.OneHandedMode
 import com.tapwing.keyboard.data.SplitKeyboardMode
@@ -109,6 +112,7 @@ fun KeyboardGrid(
     layoutPage: KeyboardLayoutPage,
     shiftState: ShiftState,
     imeActionLabel: KeyActionLabel,
+    isPasswordField: Boolean = false,
     onKeyPress: (KeySpec, String) -> Unit,
     onSwipeWord: (List<SwipePoint>, List<KeyCenter>) -> Unit = { _, _ -> },
     onCursorMove: (Int, Int) -> Unit,
@@ -137,6 +141,7 @@ fun KeyboardGrid(
     var altPopup by remember { mutableStateOf<AlternatePopup?>(null) }
     var lastAltPopup by remember { mutableStateOf<AlternatePopup?>(null) }
     var activePreview by remember { mutableStateOf<KeyPreviewBubble?>(null) }
+    var lastPreview by remember { mutableStateOf<KeyPreviewBubble?>(null) }
     var trackpadModeActive by remember { mutableStateOf(false) }
     var trackpadLastDir by remember { mutableStateOf(0 to 0) }
     var isSwipingActive by remember { mutableStateOf(false) }
@@ -148,19 +153,23 @@ fun KeyboardGrid(
     val view = LocalView.current
     val density = LocalDensity.current
     val itemWidthPx = with(density) { 44.dp.toPx() }
+    val containerPaddingPx = with(density) { 4.dp.toPx() }
+    val popupHeightPx = with(density) { 48.dp.toPx() }
+    val popupGapPx = with(density) { 4.dp.toPx() }
     val edgePx = with(density) { 6.dp.toPx() }
     val deadZonePx = with(density) { 14.dp.toPx() }
-    val popupRaisePx = with(density) { 48.dp.roundToPx() }
     val swipeSlopPx = with(density) { 26.dp.toPx() }
     val cursorStepXPx = with(density) { 10.dp.toPx() }
     val cursorStepYPx = with(density) { 22.dp.toPx() }
     val cursorSlopPx = with(density) { 8.dp.toPx() }
     val backspaceSwipeWordPx = with(density) { 28.dp.toPx() }
     if (altPopup != null) lastAltPopup = altPopup
+    if (activePreview != null) lastPreview = activePreview
 
     val currentLayoutPage by rememberUpdatedState(layoutPage)
     val currentShiftState by rememberUpdatedState(shiftState)
     val currentPrefs by rememberUpdatedState(prefs)
+    val currentIsPasswordField by rememberUpdatedState(isPasswordField)
     val currentOnSwipeWord by rememberUpdatedState(onSwipeWord)
 
     val gridKeysAlpha by animateFloatAsState(
@@ -169,8 +178,9 @@ fun KeyboardGrid(
         label = "trackpadKeysAlpha"
     )
 
-    LaunchedEffect(layoutPage, prefs.activeLocale, prefs.showNumberRow, prefs.showGermanUmlautKeys) {
+    LaunchedEffect(layoutPage, prefs.activeLocale, prefs.showNumberRow, prefs.showGermanUmlautKeys, isPasswordField) {
         activePreview = null
+        lastPreview = null
         altPopup = null
         lastAltPopup = null
         trackpadModeActive = false
@@ -283,7 +293,9 @@ fun KeyboardGrid(
                                             }
                                         },
                                         onPressStateChanged = { isDown, cx, topY ->
-                                            if (isDown && keySpec.type == KeyActionType.CHAR && !isNumpadPage) {
+                                            if (isDown && keySpec.type == KeyActionType.CHAR && !isNumpadPage &&
+                                                shouldShowKeyPreview(currentPrefs.showKeyPopupPreview, currentIsPasswordField)
+                                            ) {
                                                 activePreview = KeyPreviewBubble(
                                                     keyId = keyIdentity,
                                                     char = applyShiftCase(keySpec.label, currentShiftState, currentPrefs.activeLocale),
@@ -304,7 +316,7 @@ fun KeyboardGrid(
                                             altPopup = null
                                             onKeyPress(keySpec, resolvedOutput)
                                         },
-                                        onLongPress = { centerX ->
+                                        onLongPress = { centerX, topY ->
                                             when {
                                                 keySpec.alternates.size == 1 -> {
                                                     onKeyPress(
@@ -317,27 +329,34 @@ fun KeyboardGrid(
                                                     )
                                                 }
                                                 keySpec.alternates.size > 1 -> {
-                                                    val sorted = keySpec.alternates.sortedBy { alt ->
-                                                        if (alt.firstOrNull()?.isLetter() == true) 0 else 1
-                                                    }
                                                     val isRightHalf = centerX > gridGeometry.leftRoot + gridGeometry.widthPx * 0.55f
-                                                    val items = if (isRightHalf) sorted.reversed() else sorted
-                                                    val defaultIndex = if (isRightHalf) items.lastIndex else 0
-                                                    val total = items.size * itemWidthPx
-                                                    val minLeft = gridGeometry.leftRoot + edgePx
-                                                    val maxLeft = (gridGeometry.leftRoot + gridGeometry.widthPx - total - edgePx).coerceAtLeast(minLeft)
-                                                    val rawLeft = if (isRightHalf) {
-                                                        centerX - total + itemWidthPx / 2f
-                                                    } else {
-                                                        centerX - itemWidthPx / 2f
-                                                    }
-                                                    val left = rawLeft.coerceIn(minLeft, maxLeft)
+                                                    val (items, defaultIndex) = orderAlternatesForPopup(
+                                                        alternates = keySpec.alternates,
+                                                        hint = keySpec.hint,
+                                                        isRightHalf = isRightHalf
+                                                    )
+                                                    val (left, popupTop) = computeAlternatePopupPosition(
+                                                        centerXRoot = centerX,
+                                                        topYRoot = topY,
+                                                        gridLeftRoot = gridGeometry.leftRoot,
+                                                        gridWidthPx = gridGeometry.widthPx,
+                                                        itemCount = items.size,
+                                                        itemWidthPx = itemWidthPx,
+                                                        containerPaddingPx = containerPaddingPx,
+                                                        popupHeightPx = popupHeightPx,
+                                                        gapPx = popupGapPx,
+                                                        edgePx = edgePx,
+                                                        isRightHalf = isRightHalf
+                                                    )
                                                     altPopup = AlternatePopup(
                                                         items = items,
                                                         origin = keySpec,
                                                         selected = defaultIndex,
+                                                        defaultIndex = defaultIndex,
                                                         leftRootPx = left,
-                                                        startXPx = centerX
+                                                        topYRootPx = popupTop,
+                                                        startXPx = centerX,
+                                                        hasLeftDeadZone = false
                                                     )
                                                 }
                                             }
@@ -345,16 +364,22 @@ fun KeyboardGrid(
                                         onAlternateDrag = { x ->
                                             val p = altPopup
                                             if (p != null) {
-                                                val idx = if (kotlin.math.abs(x - p.startXPx) < deadZonePx) {
-                                                    p.selected
-                                                } else {
-                                                    ((x - p.leftRootPx) / itemWidthPx).toInt().coerceIn(0, p.items.lastIndex)
-                                                }
-                                                if (idx != p.selected) {
-                                                    if (currentPrefs.hapticFeedback) {
+                                                val (idx, leftDeadZone) = resolveAlternateDragIndex(
+                                                    xRoot = x,
+                                                    startXRoot = p.startXPx,
+                                                    leftRootPx = p.leftRootPx,
+                                                    itemCount = p.items.size,
+                                                    itemWidthPx = itemWidthPx,
+                                                    containerPaddingPx = containerPaddingPx,
+                                                    deadZonePx = deadZonePx,
+                                                    defaultIndex = p.defaultIndex,
+                                                    hasLeftDeadZone = p.hasLeftDeadZone
+                                                )
+                                                if (idx != p.selected || leftDeadZone != p.hasLeftDeadZone) {
+                                                    if (idx != p.selected && currentPrefs.hapticFeedback) {
                                                         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                                     }
-                                                    altPopup = p.copy(selected = idx)
+                                                    altPopup = p.copy(selected = idx, hasLeftDeadZone = leftDeadZone)
                                                 }
                                             }
                                         },
@@ -472,49 +497,55 @@ fun KeyboardGrid(
                 modifier = Modifier.matchParentSize()
             )
 
-            // Alternate-character popup
-            androidx.compose.animation.AnimatedVisibility(
-                visible = altPopup != null,
-                enter = fadeIn(tween(90)) + scaleIn(
-                    initialScale = 0.90f,
-                    animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium)
-                ),
-                exit = fadeOut(tween(80)),
-                modifier = Modifier.offset {
-                    IntOffset(
-                        ((lastAltPopup?.leftRootPx ?: 0f) - gridGeometry.leftRoot).roundToInt(),
-                        -popupRaisePx
-                    )
-                }
-            ) {
+            // Alternate-character popup (unclipped window Popup positioned directly over pressed key)
+            val altTransitionState = remember { MutableTransitionState(false) }
+            altTransitionState.targetState = altPopup != null
+            if (altTransitionState.currentState || altTransitionState.targetState) {
                 lastAltPopup?.let { pop ->
-                    Surface(
-                        shape = RoundedCornerShape(24.dp),
-                        color = kbColors.cardAltSurface,
-                        shadowElevation = 10.dp
+                    val offsetX = (pop.leftRootPx - gridGeometry.leftRoot).roundToInt()
+                    val offsetY = (pop.topYRootPx - gridGeometry.topRoot).roundToInt()
+                    Popup(
+                        alignment = Alignment.TopStart,
+                        offset = IntOffset(offsetX, offsetY),
+                        properties = PopupProperties(focusable = false, clippingEnabled = false)
                     ) {
-                        Row(modifier = Modifier.padding(4.dp)) {
-                            pop.items.forEachIndexed { i, alt ->
-                                val sel = i == pop.selected
-                                val bg by animateColorAsState(
-                                    if (sel) kbColors.actionSurface else Color.Transparent,
-                                    animationSpec = tween(110),
-                                    label = "altItemBg"
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .width(44.dp)
-                                        .height(40.dp)
-                                        .clip(CircleShape)
-                                        .background(bg),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = applyShiftCase(alt, shiftState, prefs.activeLocale),
-                                        color = if (sel) kbColors.actionText else kbColors.keyText,
-                                        fontSize = 20.sp,
-                                        fontWeight = if (sel) FontWeight.Medium else FontWeight.Normal
-                                    )
+                        androidx.compose.animation.AnimatedVisibility(
+                            visibleState = altTransitionState,
+                            enter = fadeIn(tween(90)) + scaleIn(
+                                initialScale = 0.90f,
+                                animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium)
+                            ),
+                            exit = fadeOut(tween(80))
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(24.dp),
+                                color = kbColors.cardAltSurface,
+                                shadowElevation = 10.dp
+                            ) {
+                                Row(modifier = Modifier.padding(4.dp)) {
+                                    pop.items.forEachIndexed { i, alt ->
+                                        val sel = i == pop.selected
+                                        val bg by animateColorAsState(
+                                            if (sel) kbColors.actionSurface else Color.Transparent,
+                                            animationSpec = tween(110),
+                                            label = "altItemBg"
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .width(44.dp)
+                                                .height(40.dp)
+                                                .clip(CircleShape)
+                                                .background(bg),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = applyShiftCase(alt, shiftState, prefs.activeLocale),
+                                                color = if (sel) kbColors.actionText else kbColors.keyText,
+                                                fontSize = 20.sp,
+                                                fontWeight = if (sel) FontWeight.Medium else FontWeight.Normal
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -522,41 +553,53 @@ fun KeyboardGrid(
                 }
             }
 
-            // Per-key positioned floating preview bubble
-            val preview = activePreview
-            androidx.compose.animation.AnimatedVisibility(
-                visible = preview != null && altPopup == null && !isSwipingActive && !trackpadModeActive,
-                enter = fadeIn(tween(55)) + scaleIn(
-                    initialScale = 0.88f,
-                    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessHigh)
-                ),
-                exit = fadeOut(tween(65)),
-                modifier = Modifier.offset {
-                    val bubbleHalfPx = 22.dp.toPx()
-                    val x = ((preview?.centerXRoot ?: gridGeometry.leftRoot) - gridGeometry.leftRoot - bubbleHalfPx)
+            // Per-key positioned floating preview bubble (unclipped Popup + smooth exit fade)
+            val showPreview = activePreview != null &&
+                altPopup == null &&
+                !isSwipingActive &&
+                !trackpadModeActive &&
+                shouldShowKeyPreview(prefs.showKeyPopupPreview, isPasswordField)
+            val previewTransitionState = remember { MutableTransitionState(false) }
+            previewTransitionState.targetState = showPreview
+            if (previewTransitionState.currentState || previewTransitionState.targetState) {
+                lastPreview?.let { preview ->
+                    val bubbleHalfPx = with(density) { 22.dp.toPx() }
+                    val bubbleRaisePx = with(density) { 46.dp.toPx() }
+                    val offsetX = (preview.centerXRoot - gridGeometry.leftRoot - bubbleHalfPx)
                         .coerceIn(0f, (gridGeometry.widthPx - bubbleHalfPx * 2f).coerceAtLeast(0f))
                         .roundToInt()
-                    val y = ((preview?.topYRoot ?: gridGeometry.topRoot) - gridGeometry.topRoot - 46.dp.toPx()).roundToInt()
-                    IntOffset(x, y)
-                }
-            ) {
-                if (preview != null) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = kbColors.cardSurface,
-                        border = BorderStroke(0.8.dp, kbColors.keyGlassHighlight),
-                        shadowElevation = 8.dp
+                    val offsetY = (preview.topYRoot - gridGeometry.topRoot - bubbleRaisePx).roundToInt()
+                    Popup(
+                        alignment = Alignment.TopStart,
+                        offset = IntOffset(offsetX, offsetY),
+                        properties = PopupProperties(focusable = false, clippingEnabled = false)
                     ) {
-                        Box(
-                            modifier = Modifier.width(44.dp).height(48.dp),
-                            contentAlignment = Alignment.Center
+                        androidx.compose.animation.AnimatedVisibility(
+                            visibleState = previewTransitionState,
+                            enter = fadeIn(tween(55)) + scaleIn(
+                                initialScale = 0.88f,
+                                animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessHigh)
+                            ),
+                            exit = fadeOut(tween(65))
                         ) {
-                            Text(
-                                text = preview.char,
-                                color = kbColors.keyText,
-                                fontSize = 26.sp,
-                                fontWeight = FontWeight.Medium
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = kbColors.cardSurface,
+                                border = BorderStroke(0.8.dp, kbColors.keyGlassHighlight),
+                                shadowElevation = 8.dp
+                            ) {
+                                Box(
+                                    modifier = Modifier.width(44.dp).height(48.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = preview.char,
+                                        color = kbColors.keyText,
+                                        fontSize = 26.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -714,7 +757,7 @@ private fun ExpressiveKeyCap(
     onPressStateChanged: (Boolean, Float, Float) -> Unit,
     onKeySound: () -> Unit,
     onPress: (String) -> Unit,
-    onLongPress: (Float) -> Unit,
+    onLongPress: (Float, Float) -> Unit,
     onAlternateDrag: (Float) -> Unit,
     onAlternateRelease: () -> Unit,
     onSwipeStart: (Float, Float) -> Unit,
@@ -998,7 +1041,7 @@ private fun ExpressiveKeyCap(
                             if (currentPrefs.hapticFeedback) {
                                 view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                             }
-                            currentOnLongPress(bounds.leftRoot + bounds.widthPx / 2f)
+                            currentOnLongPress(bounds.leftRoot + bounds.widthPx / 2f, bounds.topRoot)
                         }
                     }
                 }
@@ -1248,8 +1291,11 @@ private data class AlternatePopup(
     val items: List<String>,
     val origin: KeySpec,
     val selected: Int,
+    val defaultIndex: Int,
     val leftRootPx: Float,
-    val startXPx: Float
+    val topYRootPx: Float,
+    val startXPx: Float,
+    val hasLeftDeadZone: Boolean = false
 )
 
 private data class KeyPreviewBubble(
@@ -1258,3 +1304,70 @@ private data class KeyPreviewBubble(
     val centerXRoot: Float,
     val topYRoot: Float
 )
+
+internal fun shouldShowKeyPreview(showKeyPopupPreviewPref: Boolean, isPasswordField: Boolean): Boolean =
+    showKeyPopupPreviewPref && !isPasswordField
+
+internal fun orderAlternatesForPopup(
+    alternates: List<String>,
+    hint: String?,
+    isRightHalf: Boolean
+): Pair<List<String>, Int> {
+    if (alternates.isEmpty()) return emptyList<String>() to 0
+    val ordered = if (!hint.isNullOrEmpty() && hint in alternates) {
+        listOf(hint) + alternates.filter { it != hint }
+    } else {
+        alternates.sortedBy { alt -> if (alt.firstOrNull()?.isLetter() == true) 0 else 1 }
+    }
+    val items = if (isRightHalf) ordered.reversed() else ordered
+    val defaultIndex = if (isRightHalf) items.lastIndex else 0
+    return items to defaultIndex
+}
+
+internal fun computeAlternatePopupPosition(
+    centerXRoot: Float,
+    topYRoot: Float,
+    gridLeftRoot: Float,
+    gridWidthPx: Float,
+    itemCount: Int,
+    itemWidthPx: Float,
+    containerPaddingPx: Float,
+    popupHeightPx: Float,
+    gapPx: Float,
+    edgePx: Float,
+    isRightHalf: Boolean
+): Pair<Float, Float> {
+    val totalWidth = itemCount * itemWidthPx + containerPaddingPx * 2f
+    val minLeft = gridLeftRoot + edgePx
+    val maxLeft = (gridLeftRoot + gridWidthPx - totalWidth - edgePx).coerceAtLeast(minLeft)
+    val defaultItemCenterOffset = if (isRightHalf) {
+        containerPaddingPx + (itemCount - 0.5f) * itemWidthPx
+    } else {
+        containerPaddingPx + 0.5f * itemWidthPx
+    }
+    val rawLeft = centerXRoot - defaultItemCenterOffset
+    val leftRoot = rawLeft.coerceIn(minLeft, maxLeft)
+    val topPopupRoot = topYRoot - popupHeightPx - gapPx
+    return leftRoot to topPopupRoot
+}
+
+internal fun resolveAlternateDragIndex(
+    xRoot: Float,
+    startXRoot: Float,
+    leftRootPx: Float,
+    itemCount: Int,
+    itemWidthPx: Float,
+    containerPaddingPx: Float,
+    deadZonePx: Float,
+    defaultIndex: Int,
+    hasLeftDeadZone: Boolean
+): Pair<Int, Boolean> {
+    if (itemCount <= 0) return 0 to false
+    val inDeadZone = kotlin.math.abs(xRoot - startXRoot) < deadZonePx
+    if (inDeadZone) {
+        return defaultIndex to hasLeftDeadZone
+    }
+    val contentX = xRoot - (leftRootPx + containerPaddingPx)
+    val idx = (contentX / itemWidthPx).toInt().coerceIn(0, itemCount - 1)
+    return idx to true
+}
