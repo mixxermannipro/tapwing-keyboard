@@ -227,6 +227,17 @@ class TapwingInputMethodService :
     private var voiceEditGeneration = 0
     private var lastVoiceInsertedWords: Set<String> = emptySet()
 
+    private data class EditorFingerprint(
+        val packageName: String,
+        val fieldId: Int,
+        val inputType: Int,
+        val imeOptions: Int,
+        val hintText: String,
+        val initialSelStart: Int,
+        val initialSelEnd: Int
+    )
+    private var lastEditorFingerprint: EditorFingerprint? = null
+
     private data class CopiedText(val text: String, val timestamp: Long, val verificationCode: Boolean)
 
     private var lastSpaceTapMs: Long = 0L
@@ -401,14 +412,13 @@ class TapwingInputMethodService :
         )
     }
 
-    private fun refreshPendingProfileSnapshot(before: String, ic: android.view.inputmethod.InputConnection?) {
+    private fun refreshPendingProfileSnapshot(before: String, after: String) {
         if (privateEditor || smartFieldType == SmartFieldType.NONE ||
             !currentPrefs.smartProfileAutoLearn || !currentPrefs.learningEnabled || currentPrefs.incognitoMode
         ) {
             profileLearningController.clear()
             return
         }
-        val after = runCatching { ic?.getTextAfterCursor(32, 0)?.toString().orEmpty() }.getOrDefault("")
         profileLearningController.updateActiveFieldText(
             fieldType = smartFieldType,
             rawText = before + after,
@@ -715,7 +725,7 @@ class TapwingInputMethodService :
                             incognito = currentPrefs.incognitoMode
                         )
                         recentEmojisSnapshot = dictionaryStore.listRecentEmojis()
-                        currentInputConnection?.commitText(emoji, 1)
+                        currentInputConnection?.safeCommitText(emoji, 1)
                         pendingSmartUndoPair = null
                         pendingSuggestionSpace = null
                         refreshContextAndSuggestions()
@@ -760,12 +770,37 @@ class TapwingInputMethodService :
         return composeView
     }
 
+    override fun onEvaluateFullscreenMode(): Boolean = false
+
+    private fun editorFingerprintFor(info: EditorInfo?): EditorFingerprint = EditorFingerprint(
+        packageName = info?.packageName.orEmpty(),
+        fieldId = info?.fieldId ?: 0,
+        inputType = info?.inputType ?: 0,
+        imeOptions = info?.imeOptions ?: 0,
+        hintText = info?.hintText?.toString().orEmpty(),
+        initialSelStart = info?.initialSelStart ?: -1,
+        initialSelEnd = info?.initialSelEnd ?: -1
+    )
+
+    private fun updateEditorClassification(info: EditorInfo?) {
+        val nextField = editorFieldFor(info)
+        val nextPrivate = SensitiveEditorGuard.isSensitiveEditor(info) || nextField.isPrivate(info?.imeOptions ?: 0)
+        currentEditorInfo = info
+        currentTargetPackage = info?.packageName.orEmpty()
+        editorField = nextField
+        privateEditor = nextPrivate
+        smartFieldType = detectSmartField(info, nextPrivate)
+    }
+
     override fun onStartInput(info: EditorInfo?, restarting: Boolean) {
         super.onStartInput(info, restarting)
         val nextField = editorFieldFor(info)
         val nextPrivate = SensitiveEditorGuard.isSensitiveEditor(info) || nextField.isPrivate(info?.imeOptions ?: 0)
-        val changedEditor = !restarting || currentEditorInfo?.packageName != info?.packageName ||
-            currentEditorInfo?.fieldId != info?.fieldId || privateEditor != nextPrivate
+        val nextFingerprint = editorFingerprintFor(info)
+        val changedEditor = !restarting ||
+            lastEditorFingerprint != nextFingerprint ||
+            privateEditor != nextPrivate
+        lastEditorFingerprint = nextFingerprint
         if (changedEditor) {
             commitPendingProfileSnapshot()
             editorGeneration++
@@ -778,11 +813,7 @@ class TapwingInputMethodService :
             lastVoiceInsertedWords = emptySet()
             clearAutofillSuggestions()
         }
-        currentEditorInfo = info
-        currentTargetPackage = info?.packageName.orEmpty()
-        editorField = nextField
-        privateEditor = nextPrivate
-        smartFieldType = detectSmartField(info, nextPrivate)
+        updateEditorClassification(info)
         if (inputViewActive) {
             updatePasteSuggestion()
             refreshContextAndSuggestions()
@@ -830,11 +861,8 @@ class TapwingInputMethodService :
             )
         }
 
-        currentEditorInfo = info
-        currentTargetPackage = info?.packageName.orEmpty()
-        editorField = editorFieldFor(info)
-        privateEditor = SensitiveEditorGuard.isSensitiveEditor(info) || editorField.isPrivate(info?.imeOptions ?: 0)
-        smartFieldType = detectSmartField(info, privateEditor)
+        updateEditorClassification(info)
+        lastEditorFingerprint = editorFingerprintFor(info)
         inputViewActive = true
         if (clipboardReady && prefsLoaded) {
             clipboardStore.prune(currentPrefs.clipboardRetention, currentPrefs.clipboardMaxItems)
@@ -871,9 +899,14 @@ class TapwingInputMethodService :
         inputViewActive = false
         pasteExpiryJob?.cancel()
         pasteSuggestion = null
-        if (::dictionaryStore.isInitialized) dictionaryStore.flush()
-        if (::statsStore.isInitialized) statsStore.flush()
-        if (clipboardReady) clipboardStore.flush()
+        val dictToFlush = if (::dictionaryStore.isInitialized) dictionaryStore else null
+        val statsToFlush = if (::statsStore.isInitialized) statsStore else null
+        val clipToFlush = if (clipboardReady) clipboardStore else null
+        serviceScope.launch(Dispatchers.IO) {
+            dictToFlush?.flush()
+            statsToFlush?.flush()
+            clipToFlush?.flush()
+        }
         if (finishingInput) clearAutofillSuggestions()
         cancelVoice(keepRotationResume = !finishingInput)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
@@ -1026,14 +1059,18 @@ class TapwingInputMethodService :
         candidatesEnd: Int
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
-        if (panelMode == KeyboardPanelMode.KEYS && (oldSelStart != newSelStart || oldSelEnd != newSelEnd)) {
+        if (oldSelStart != newSelStart || oldSelEnd != newSelEnd) {
+            pendingSmartUndoPair = null
+            pendingSuggestionSpace = null
             if (proactiveUndoState != null &&
                 currentInputConnection?.readUndoAnchor()?.let(undoManager::matchingUndo) == null
             ) {
                 undoManager.dismissBanner()
                 proactiveUndoState = null
             }
-            refreshContextAndSuggestions()
+            if (panelMode == KeyboardPanelMode.KEYS) {
+                refreshContextAndSuggestions()
+            }
         }
     }
 
@@ -1121,7 +1158,7 @@ class TapwingInputMethodService :
             }
             KeyActionType.BACKSPACE -> handleBackspace()
             KeyActionType.SYMBOLS_TOGGLE -> {
-                ic.finishComposingText()
+                ic.safeFinishComposingText()
                 pendingSmartUndoPair = null
                 pendingSuggestionSpace = null
                 layoutPage = if (layoutPage == KeyboardLayoutPage.LETTERS) {
@@ -1134,7 +1171,7 @@ class TapwingInputMethodService :
                 }
             }
             KeyActionType.SYMBOLS_EXT_TOGGLE -> {
-                ic.finishComposingText()
+                ic.safeFinishComposingText()
                 pendingSmartUndoPair = null
                 pendingSuggestionSpace = null
                 layoutPage = if (layoutPage == KeyboardLayoutPage.SYMBOLS_EXT) {
@@ -1161,26 +1198,34 @@ class TapwingInputMethodService :
             KeyActionType.COMMA, KeyActionType.PERIOD, KeyActionType.CHAR -> {
                 pendingSmartUndoPair = null
                 var correction: Pair<String, String>? = null
+                var committed = false
                 if (key.type == KeyActionType.PERIOD || key.type == KeyActionType.COMMA ||
                     output in PUNCTUATION_OUTPUTS
                 ) {
-                    // Remove only the space inserted by Tapwing at this caret position.
                     val spaceAnchor = pendingSuggestionSpace
-                    if (spaceAnchor != null && spaceAnchor == ic.readUndoAnchor() && spaceAnchor.before.endsWith(" ")) {
-                        runCatching { ic.deleteSurroundingText(1, 0) }
-                    }
+                    val shouldDeletePendingSpace =
+                        spaceAnchor != null && spaceAnchor == ic.readUndoAnchor() && spaceAnchor.before.endsWith(" ")
                     pendingSuggestionSpace = null
-                    val before = ic.safeGetTextBeforeCursor(140)
-                    correction = maybeAutoCorrectTrailingWord(before)
-                    val learningBefore = if (correction != null) {
-                        before.dropLast(correction.first.length) + correction.second
-                    } else before
-                    learnCompletedTrailingWord(learningBefore)
+                    ic.safeBatchEdit {
+                        // Remove only the space inserted by Tapwing at this caret position.
+                        if (shouldDeletePendingSpace) {
+                            ic.safeDeleteSurroundingCodePoints(1, 0)
+                        }
+                        val before = ic.safeGetTextBeforeCursor(140)
+                        val activeCorrection = maybeAutoCorrectTrailingWord(before)
+                        correction = activeCorrection
+                        val learningBefore = if (activeCorrection != null) {
+                            before.dropLast(activeCorrection.first.length) + activeCorrection.second
+                        } else before
+                        learnCompletedTrailingWord(learningBefore)
+                        committed = ic.safeCommitText(output, 1)
+                    }
                 } else {
                     pendingSuggestionSpace = null
+                    committed = ic.safeCommitText(output, 1)
                 }
-                val committed = runCatching { ic.commitText(output, 1) }.getOrDefault(false)
-                if (correction != null) recordAutocorrection(correction, if (committed) output else "")
+                val finalCorrection = correction
+                if (finalCorrection != null) recordAutocorrection(finalCorrection, if (committed) output else "")
                 else undoManager.dismissBanner()
                 statsStore.recordKeystroke(output.length, privateEditor || currentPrefs.incognitoMode)
                 proactiveUndoState = undoManager.activeBanner()
@@ -1194,16 +1239,16 @@ class TapwingInputMethodService :
 
     private fun performEditorEnterAction(ic: android.view.inputmethod.InputConnection) {
         if (resolvedImeAction.insertNewlineDirectly) {
-            runCatching { ic.commitText("\n", 1) }
+            ic.safeCommitText("\n", 1)
         } else {
             val performed = (resolvedImeAction.editorActionId != EditorInfo.IME_ACTION_UNSPECIFIED &&
-                runCatching { ic.performEditorAction(resolvedImeAction.editorActionId) }.getOrDefault(false)) ||
+                ic.safePerformEditorAction(resolvedImeAction.editorActionId)) ||
                 sendDefaultEditorAction(true)
             if (!performed) {
                 if (resolvedImeAction.sendEnterKeyFallback) {
                     sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
                 } else {
-                    runCatching { ic.commitText("\n", 1) }
+                    ic.safeCommitText("\n", 1)
                 }
             }
         }
@@ -1221,16 +1266,16 @@ class TapwingInputMethodService :
             }
         } else null
 
-        runCatching { ic.beginBatchEdit() }
-        try {
-            if (!runCatching { ic.commitText(cycled, 1) }.getOrDefault(false)) return false
-            if (selectionStart != null) {
-                runCatching { ic.setSelection(selectionStart, selectionStart + cycled.length) }
+        var applied = false
+        ic.safeBatchEdit {
+            if (ic.safeCommitText(cycled, 1)) {
+                applied = true
+                if (selectionStart != null) {
+                    ic.safeSetSelection(selectionStart, selectionStart + cycled.length)
+                }
             }
-        } finally {
-            runCatching { ic.endBatchEdit() }
         }
-        return true
+        return applied
     }
 
     private fun handleSwipeWord(points: List<SwipePoint>, keyCenters: List<KeyCenter>) {
@@ -1321,12 +1366,17 @@ class TapwingInputMethodService :
         }
 
         lastSpaceTapMs = now
-        val correctedPair = maybeAutoCorrectTrailingWord(before)
-        val learningBefore = if (correctedPair != null) {
-            before.dropLast(correctedPair.first.length) + correctedPair.second
-        } else before
-        learnCompletedTrailingWord(learningBefore)
-        val committed = runCatching { ic.commitText(" ", 1) }.getOrDefault(false)
+        var correctedPair: Pair<String, String>? = null
+        var committed = false
+        ic.safeBatchEdit {
+            val activeCorrection = maybeAutoCorrectTrailingWord(before)
+            correctedPair = activeCorrection
+            val learningBefore = if (activeCorrection != null) {
+                before.dropLast(activeCorrection.first.length) + activeCorrection.second
+            } else before
+            learnCompletedTrailingWord(learningBefore)
+            committed = ic.safeCommitText(" ", 1)
+        }
         if (committed && SmartLayoutBehavior.shouldAutoReturnToLettersAfterSpace(layoutPage, before)) {
             layoutPage = KeyboardLayoutPage.LETTERS
         }
@@ -1416,10 +1466,10 @@ class TapwingInputMethodService :
         val ic = currentInputConnection ?: return
         pendingSuggestionSpace = null
 
-        val selected = runCatching { ic.getSelectedText(0) }.getOrNull()
-        if (!selected.isNullOrEmpty()) {
+        val selected = ic.safeGetSelectedText()
+        if (selected.isNotEmpty()) {
             pendingSmartUndoPair = null
-            runCatching { ic.commitText("", 1) }
+            ic.safeCommitText("", 1)
             refreshContextAndSuggestions()
             return
         }
@@ -1427,10 +1477,10 @@ class TapwingInputMethodService :
         if (currentPrefs.smartBackspaceUndo && performUndo(smartBackspace = true)) return
         pendingSmartUndoPair = null
 
-        val now = SystemClock.uptimeMillis()
-        runCatching {
-            ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL, 0, 0))
-            ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL, 0, 0))
+        if (!ic.safeDeleteLastGrapheme()) {
+            val now = SystemClock.uptimeMillis()
+            ic.safeSendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL, 0, 0))
+            ic.safeSendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL, 0, 0))
         }
         refreshContextAndSuggestions()
     }
@@ -1439,10 +1489,11 @@ class TapwingInputMethodService :
         pendingSmartUndoPair = null
         pendingSuggestionSpace = null
         val ic = currentInputConnection ?: return
-        val before = runCatching { ic.getTextBeforeCursor(60, 0)?.toString().orEmpty() }.getOrDefault("")
-        val match = WORD_DELETE_REGEX.find(before) ?: return
+        val snapshot = ic.safeGetSurroundingSnapshot(beforeChars = 60, afterChars = 0)
+        if (snapshot.selected.isNotEmpty()) return
+        val match = WORD_DELETE_REGEX.find(snapshot.before) ?: return
         val deleted = match.value
-        if (!ic.getSelectedText(0).isNullOrEmpty() || !runCatching { ic.deleteSurroundingText(deleted.length, 0) }.getOrDefault(false)) return
+        if (!ic.safeDeleteBeforeText(deleted)) return
         pendingSwipeDeletedChunks.add(0, deleted)
     }
 
@@ -1472,10 +1523,11 @@ class TapwingInputMethodService :
         pendingSmartUndoPair = null
         pendingSuggestionSpace = null
         val ic = currentInputConnection ?: return
-        val before = runCatching { ic.getTextBeforeCursor(60, 0)?.toString().orEmpty() }.getOrDefault("")
-        val match = WORD_DELETE_REGEX.find(before) ?: return
+        val snapshot = ic.safeGetSurroundingSnapshot(beforeChars = 60, afterChars = 0)
+        if (snapshot.selected.isNotEmpty()) return
+        val match = WORD_DELETE_REGEX.find(snapshot.before) ?: return
         val deleted = match.value
-        if (!ic.getSelectedText(0).isNullOrEmpty() || !runCatching { ic.deleteSurroundingText(deleted.length, 0) }.getOrDefault(false)) return
+        if (!ic.safeDeleteBeforeText(deleted)) return
         val de = KeyboardLocales.baseLang(currentPrefs.activeLocale) == "de"
         recordEditorUndo(
             beforeText = deleted,
@@ -1516,8 +1568,8 @@ class TapwingInputMethodService :
         val metaShift = if (textEditSelectionActive) KeyEvent.META_SHIFT_ON else 0
         fun sendNav(code: Int, meta: Int = metaShift) {
             val now = SystemClock.uptimeMillis()
-            ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, meta))
-            ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0, meta))
+            ic.safeSendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, meta))
+            ic.safeSendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0, meta))
         }
 
         when (action) {
@@ -1527,10 +1579,10 @@ class TapwingInputMethodService :
             TextEditAction.DOWN -> sendNav(KeyEvent.KEYCODE_DPAD_DOWN)
             TextEditAction.LINE_START -> sendNav(KeyEvent.KEYCODE_MOVE_HOME)
             TextEditAction.LINE_END -> sendNav(KeyEvent.KEYCODE_MOVE_END)
-            TextEditAction.SELECT_ALL -> ic.performContextMenuAction(android.R.id.selectAll)
-            TextEditAction.COPY -> ic.performContextMenuAction(android.R.id.copy)
-            TextEditAction.CUT -> ic.performContextMenuAction(android.R.id.cut)
-            TextEditAction.PASTE -> ic.performContextMenuAction(android.R.id.paste)
+            TextEditAction.SELECT_ALL -> ic.safePerformContextMenuAction(android.R.id.selectAll)
+            TextEditAction.COPY -> ic.safePerformContextMenuAction(android.R.id.copy)
+            TextEditAction.CUT -> ic.safePerformContextMenuAction(android.R.id.cut)
+            TextEditAction.PASTE -> ic.safePerformContextMenuAction(android.R.id.paste)
         }
         refreshContextAndSuggestions()
     }
@@ -1662,9 +1714,12 @@ class TapwingInputMethodService :
 
     private fun refreshContextAndSuggestions(force: Boolean = false) {
         val ic = currentInputConnection
-        if (privateEditor || (!languageToolsAllowed && !isEmailField && !isUrlField && !hasSmartField) ||
-            ic?.safeGetSelectedText()?.isNotEmpty() == true
-        ) {
+        val snapshot = if (privateEditor || (!languageToolsAllowed && !isEmailField && !isUrlField && !hasSmartField)) {
+            null
+        } else {
+            ic?.safeGetSurroundingSnapshot(160, 32)
+        }
+        if (snapshot == null || snapshot.selected.isNotEmpty()) {
             profileLearningController.clear()
             lastSuggestionKey = ""
             if (shiftState == ShiftState.ONCE) shiftState = ShiftState.OFF
@@ -1672,8 +1727,8 @@ class TapwingInputMethodService :
             suggestions = emptyList()
             return
         }
-        val before = ic?.safeGetTextBeforeCursor(160).orEmpty()
-        refreshPendingProfileSnapshot(before, ic)
+        val before = snapshot.before
+        refreshPendingProfileSnapshot(before, snapshot.after)
         val contextKey = "${currentPrefs.activeLocale}|${currentPrefs.incognitoMode}|$isEmailField|$isUrlField|$smartFieldType|${currentPrefs.smartFillEnabled}|${currentPrefs.personalProfile.hashCode()}|$before"
         if (!force && contextKey == lastSuggestionKey) return
         lastSuggestionKey = contextKey
@@ -2001,16 +2056,16 @@ class TapwingInputMethodService :
             VoiceCommandResult.ClearAll -> clearWholeFieldWithUndo(de)
             VoiceCommandResult.UndoLast -> { performUndo() }
             VoiceCommandResult.SelectAll -> {
-                currentInputConnection?.performContextMenuAction(android.R.id.selectAll)
+                currentInputConnection?.safePerformContextMenuAction(android.R.id.selectAll)
             }
             VoiceCommandResult.CopyAll -> {
                 currentInputConnection?.let { ic ->
-                    ic.performContextMenuAction(android.R.id.selectAll)
-                    ic.performContextMenuAction(android.R.id.copy)
+                    ic.safePerformContextMenuAction(android.R.id.selectAll)
+                    ic.safePerformContextMenuAction(android.R.id.copy)
                 }
             }
             VoiceCommandResult.PasteClipboard -> {
-                currentInputConnection?.performContextMenuAction(android.R.id.paste)
+                currentInputConnection?.safePerformContextMenuAction(android.R.id.paste)
                 refreshContextAndSuggestions()
             }
             VoiceCommandResult.SendAction -> {
@@ -2106,7 +2161,9 @@ class TapwingInputMethodService :
 
     private fun deletePreviousSentence(de: Boolean) {
         val ic = currentInputConnection ?: return
-        val before = ic.getTextBeforeCursor(600, 0)?.toString().orEmpty()
+        val snapshot = ic.safeGetSurroundingSnapshot(beforeChars = 600, afterChars = 0)
+        if (snapshot.selected.isNotEmpty()) return
+        val before = snapshot.before
         if (before.isBlank()) return
         val trimmedEnd = before.trimEnd()
         if (trimmedEnd.isEmpty()) return
@@ -2122,7 +2179,7 @@ class TapwingInputMethodService :
         val deleteFrom = if (cutIdx >= 0) cutIdx else 0
         val deleted = before.substring(deleteFrom)
         if (deleted.isEmpty()) return
-        if (!ic.getSelectedText(0).isNullOrEmpty() || !ic.deleteSurroundingText(deleted.length, 0)) return
+        if (!ic.safeDeleteBeforeText(deleted)) return
         recordEditorUndo(
             beforeText = deleted,
             afterText = "",
@@ -2233,12 +2290,13 @@ class TapwingInputMethodService :
     ): Boolean {
         if (text.isEmpty()) return false
         val connection = currentInputConnection ?: return false
-        val selected = connection.getSelectedText(0)?.toString().orEmpty()
-        val before = connection.getTextBeforeCursor(1, 0)?.toString().orEmpty()
+        val snapshot = connection.safeGetSurroundingSnapshot(beforeChars = 1, afterChars = 0)
+        val selected = snapshot.selected
+        val before = snapshot.before
         val needsSpace = addSpace && selected.isEmpty() && before.isNotEmpty() &&
             !before.last().isWhitespace() && !text.first().isWhitespace()
         val insertion = if (needsSpace) " $text" else text
-        if (!connection.commitText(insertion, 1)) return false
+        if (!connection.safeCommitText(insertion, 1)) return false
         recordEditorUndo(selected, insertion, reason, label)
         refreshContextAndSuggestions()
         return true
@@ -2415,7 +2473,7 @@ class TapwingInputMethodService :
 
     private fun openQuickSearchPanel() {
         quickSearchInitial = if (privateEditor || currentPrefs.incognitoMode) "" else {
-            currentInputConnection?.getSelectedText(0)?.toString().orEmpty().take(120)
+            currentInputConnection?.safeGetSelectedText().orEmpty().take(120)
         }
         panelMode = KeyboardPanelMode.QUICK_SEARCH
     }
