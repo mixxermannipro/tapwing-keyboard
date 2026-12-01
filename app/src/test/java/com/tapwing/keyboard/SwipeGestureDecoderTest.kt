@@ -78,4 +78,61 @@ class SwipeGestureDecoderTest {
         val candidates = SwipeGestureDecoder.decodeSwipe(points, centers, locale = "de")
         assertTrue("Expected 'heute' in $candidates", candidates.any { it.equals("heute", ignoreCase = true) })
     }
+
+    @Test
+    fun decodesUmlautWordWhenSwipingBaseLettersOnDirectUmlautLayout() {
+        val row1 = "qwertzuiopü"
+        val row2 = "asdfghjklöä"
+        val row3 = "yxcvbnm"
+        val centers = buildList {
+            row1.forEachIndexed { idx, ch -> add(KeyCenter(ch, 45f + idx * 90f, 50f)) }
+            row2.forEachIndexed { idx, ch -> add(KeyCenter(ch, 45f + idx * 90f, 150f)) }
+            row3.forEachIndexed { idx, ch -> add(KeyCenter(ch, 160f + idx * 90f, 250f)) }
+        }
+        val byChar = centers.associateBy { it.char }
+
+        // User intuitively swipes u -> b -> e -> r even though dedicated 'ü' key is present
+        val points = listOf('u', 'b', 'e', 'r').map { ch ->
+            val kc = byChar.getValue(ch)
+            SwipePoint(kc.x, kc.y)
+        }
+        val candidates = SwipeGestureDecoder.decodeSwipe(points, centers, locale = "de")
+        assertTrue("Expected 'über' when swiping u-b-e-r on direct-umlaut layout: $candidates", candidates.any { it.equals("über", ignoreCase = true) })
+    }
+
+    @Test
+    fun estimateKeyWidthIsDeterministicRegardlessOfKeyOrder() {
+        val row1 = "qwertzuiop"
+        val row2 = "asdfghjkl"
+        val row3 = "yxcvbnm"
+        val ordered = buildList {
+            row1.forEachIndexed { idx, ch -> add(KeyCenter(ch, 50f + idx * 100f, 50f)) }
+            row2.forEachIndexed { idx, ch -> add(KeyCenter(ch, 100f + idx * 100f, 150f)) }
+            row3.forEachIndexed { idx, ch -> add(KeyCenter(ch, 180f + idx * 100f, 250f)) }
+        }
+        val reversed = ordered.reversed()
+        val w1 = SwipeGestureDecoder.estimateKeyWidth(ordered)
+        val w2 = SwipeGestureDecoder.estimateKeyWidth(reversed)
+        assertTrue("Expected identical key width, got $w1 vs $w2", kotlin.math.abs(w1 - w2) < 0.01f)
+        assertTrue("Expected ~100f key width, got $w1", kotlin.math.abs(w1 - 100f) < 1f)
+    }
+
+    @Test
+    fun swissGermanSwipeNeverOutputsEszett() {
+        val row1 = "qwertzuiopü"
+        val row2 = "asdfghjklöä"
+        val row3 = "yxcvbnm"
+        val centers = buildList {
+            row1.forEachIndexed { idx, ch -> add(KeyCenter(ch, 45f + idx * 90f, 50f)) }
+            row2.forEachIndexed { idx, ch -> add(KeyCenter(ch, 45f + idx * 90f, 150f)) }
+            row3.forEachIndexed { idx, ch -> add(KeyCenter(ch, 160f + idx * 90f, 250f)) }
+        }
+        val byChar = centers.associateBy { it.char }
+        val points = listOf('s', 't', 'r', 'a', 's', 'e').map { ch ->
+            val kc = byChar.getValue(ch)
+            SwipePoint(kc.x, kc.y)
+        }
+        val candidates = SwipeGestureDecoder.decodeSwipe(points, centers, locale = "de_CH")
+        assertTrue("de_CH swipe must never emit ß: $candidates", candidates.none { it.contains('ß') })
+    }
 }

@@ -664,6 +664,7 @@ class TapwingInputMethodService :
                     quickSearchInitial = quickSearchInitial,
                     onKeyPress = ::handleKeyPress,
                     onSwipeWord = ::handleSwipeWord,
+                    onSwipePreview = ::handleSwipePreview,
                     onCursorMove = ::moveCursor2D,
                     onDeletePreviousWord = ::deletePreviousWordSwipeStep,
                     onSwipeBackspaceEnd = ::finishBackspaceSwipe,
@@ -1383,6 +1384,35 @@ class TapwingInputMethodService :
         return applied
     }
 
+    private fun handleSwipePreview(points: List<SwipePoint>, keyCenters: List<KeyCenter>) {
+        if (!interactiveTypingAllowed || !currentPrefs.glideTypingEnabled) return
+        val prefsSnapshot = currentPrefs
+        val dictSnapshot = dictionaryStore.takeUnless { prefsSnapshot.incognitoMode }
+        val secondarySnapshot = secondaryLocales()
+        val offlinePackSnapshot = offlinePackManager.getCachedPack(prefsSnapshot.activeLocale)
+        val appPkg = if (prefsSnapshot.perAppLearningEnabled) currentTargetPackage else null
+        val gen = suggestionGeneration.incrementAndGet()
+        serviceScope.launch {
+            val candidates = withContext(Dispatchers.Default) {
+                SwipeGestureDecoder.decodeSwipe(
+                    points = points,
+                    keyCenters = keyCenters,
+                    locale = prefsSnapshot.activeLocale,
+                    dictionaryStore = dictSnapshot,
+                    secondaryLocales = secondarySnapshot,
+                    atSentenceStart = shiftState != ShiftState.OFF,
+                    offlinePack = offlinePackSnapshot,
+                    appPackage = appPkg,
+                    blockOffensiveWords = prefsSnapshot.blockOffensiveWords
+                )
+            }
+            if (suggestionGeneration.get() == gen && candidates.isNotEmpty()) {
+                suggestions = candidates.map { SuggestionChip(text = it, isNextWord = false, replaceCharCount = 0) }
+                isTyping = true
+            }
+        }
+    }
+
     private fun handleSwipeWord(points: List<SwipePoint>, keyCenters: List<KeyCenter>) {
         if (!interactiveTypingAllowed || !currentPrefs.glideTypingEnabled) return
         val ic = currentInputConnection ?: return
@@ -1401,7 +1431,8 @@ class TapwingInputMethodService :
             atSentenceStart = atStart,
             offlinePack = offlinePackManager.getCachedPack(currentPrefs.activeLocale),
             previousTwoWord = p2.takeIf { it.isNotEmpty() },
-            appPackage = appPkg
+            appPackage = appPkg,
+            blockOffensiveWords = currentPrefs.blockOffensiveWords
         )
         val top = candidates.firstOrNull() ?: return
         val needsSpace = before.isNotEmpty() && !before.last().isWhitespace()

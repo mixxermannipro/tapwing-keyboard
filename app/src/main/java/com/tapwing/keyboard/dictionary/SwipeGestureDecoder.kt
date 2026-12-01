@@ -1,7 +1,8 @@
 package com.tapwing.keyboard.dictionary
 
+import com.tapwing.keyboard.data.KeyboardLocales
+import kotlin.math.abs
 import kotlin.math.hypot
-import kotlin.math.min
 
 data class KeyCenter(
     val char: Char,
@@ -11,7 +12,8 @@ data class KeyCenter(
 
 data class SwipePoint(
     val x: Float,
-    val y: Float
+    val y: Float,
+    val timestampMs: Long = 0L
 )
 
 /**
@@ -40,10 +42,16 @@ object SwipeGestureDecoder {
     )
 
     private fun candidateRank(candidates: List<Pair<Char, Float>>, target: Char): Int {
+        val folded = LanguageVocabularies.foldCharBase(target)
+        var fallbackRank = -1
         for (i in candidates.indices) {
-            if (candidates[i].first == target) return i
+            val c = candidates[i].first
+            if (c == target) return i
+            if (fallbackRank == -1 && LanguageVocabularies.foldCharBase(c) == folded) {
+                fallbackRank = i
+            }
         }
-        return -1
+        return fallbackRank
     }
 
     fun decodeSwipe(
@@ -56,7 +64,8 @@ object SwipeGestureDecoder {
         atSentenceStart: Boolean = false,
         offlinePack: LoadedDictionaryPack? = null,
         previousTwoWord: String? = null,
-        appPackage: String? = null
+        appPackage: String? = null,
+        blockOffensiveWords: Boolean = true
     ): List<String> {
         if (points.size < 2 || keyCenters.isEmpty()) return emptyList()
 
@@ -67,12 +76,18 @@ object SwipeGestureDecoder {
         if (startCandidates.isEmpty() || endCandidates.isEmpty()) return emptyList()
 
         val centerByChar = buildEffectiveKeyMap(keyCenters)
+        val foldedCenterByChar = buildFoldedKeyMap(keyCenters)
         val resampled = resamplePath(points, targetCount = RESAMPLE_COUNT)
         val pathLength = computePathLength(resampled).coerceAtLeast(1f)
 
         val avgKeyGap = estimateKeyWidth(keyCenters).coerceAtLeast(40f)
+        val dwelledKeys = detectDwelledKeys(points, keyCenters, avgKeyGap)
+        val baseLang = KeyboardLocales.baseLang(locale)
         val primaryIndex = LanguageVocabularies.indexFor(locale)
         val primaryRankMap = primaryIndex.frequencyRank
+        val secondaryIndices = secondaryLocales
+            .filter { KeyboardLocales.baseLang(it) != baseLang }
+            .map { it to LanguageVocabularies.indexFor(it) }
 
         // Compute the 3x3 = 9 spatial bucket keys matching (startCandidates x endCandidates)
         val bucketKeys = IntArray(startCandidates.size * endCandidates.size)
@@ -90,6 +105,8 @@ object SwipeGestureDecoder {
         fun addIfMatches(word: String) {
             if (word.length < 2) return
             val lower = word.lowercase()
+            if (dictionaryStore?.isBlockedWord(lower) == true) return
+            if (blockOffensiveWords && LanguageVocabularies.isOffensiveWord(lower)) return
             if (seenLower.add(lower)) candidatesPool += word
         }
 
@@ -105,8 +122,8 @@ object SwipeGestureDecoder {
         for (key in bucketKeys) {
             primaryIndex.swipeBuckets[key]?.forEach(::addIfMatches)
             offlinePack?.swipeBuckets?.get(key)?.forEach(::addIfMatches)
-            for (sec in secondaryLocales) {
-                LanguageVocabularies.indexFor(sec).swipeBuckets[key]?.forEach(::addIfMatches)
+            for ((_, secIndex) in secondaryIndices) {
+                secIndex.swipeBuckets[key]?.forEach(::addIfMatches)
             }
         }
         // Fallback when offlinePack was constructed without precomputed swipeBuckets (e.g. unit test mocks)
@@ -132,6 +149,10 @@ object SwipeGestureDecoder {
             )?.forEach { contextNext += it.lowercase() }
             LanguageVocabularies.commonNextWords(locale, previousWord, previousTwoWord.orEmpty())
                 .forEach { contextNext += it.lowercase() }
+            for ((secLoc, _) in secondaryIndices) {
+                LanguageVocabularies.commonNextWords(secLoc, previousWord, previousTwoWord.orEmpty())
+                    .forEach { contextNext += it.lowercase() }
+            }
         }
 
         val scored = ArrayList<Pair<String, Double>>(32)
@@ -148,23 +169,21 @@ object SwipeGestureDecoder {
             val endRank = candidateRank(endCandidates, lastChar)
             if (endRank == -1) continue
 
-            var allOnBoard = true
-            for (ci in 1 until lower.length - 1) {
-                if (!centerByChar.containsKey(lower[ci])) {
-                    allOnBoard = false
-                    break
-                }
-            }
-            if (!allOnBoard || !centerByChar.containsKey(lower[0]) || !centerByChar.containsKey(lower[lower.length - 1])) {
-                continue
-            }
+            val idealNative = buildIdealWordPath(lower, centerByChar, resampled.size)
+            val idealFolded = if (LanguageVocabularies.hasSpecialDiacritic(lower)) {
+                buildIdealWordPath(lower, foldedCenterByChar, resampled.size)
+            } else null
+            if (idealNative == null && idealFolded == null) continue
 
-            val idealPoints = buildIdealWordPath(lower, centerByChar, resampled.size) ?: continue
-            val dtwDist = bandedDtwDistance(resampled, idealPoints) / avgKeyGap
+            val nativeDtw = if (idealNative != null) bandedDtwDistance(resampled, idealNative) / avgKeyGap else Double.MAX_VALUE
+            val foldedDtw = if (idealFolded != null) bandedDtwDistance(resampled, idealFolded) / avgKeyGap else Double.MAX_VALUE
+            val useFolded = foldedDtw < nativeDtw
+            val dtwDist = if (useFolded) foldedDtw else nativeDtw
+            val idealPoints = if (useFolded) idealFolded!! else idealNative!!
             if (dtwDist > 1.75) continue
 
             val idealLen = computePathLength(idealPoints)
-            val lenRatioPenalty = kotlin.math.abs(pathLength - idealLen) / maxOf(pathLength, idealLen, 1f)
+            val lenRatioPenalty = abs(pathLength - idealLen) / maxOf(pathLength, idealLen, 1f)
 
             val startEndPenalty = startCandidates[startRank].second / avgKeyGap +
                 endCandidates[endRank].second / avgKeyGap
@@ -172,17 +191,20 @@ object SwipeGestureDecoder {
             val personalScore = (dictionaryStore?.wordScore(clean) ?: 0).coerceAtMost(200)
             val contextBonus = if (lower in contextNext) 0.48 else 0.0
             val personalBonus = (personalScore / 200.0) * 0.35
-            val freqBonus = frequencyPriorBonus(lower, primaryRankMap, offlinePack)
+            val freqBonus = frequencyPriorBonus(lower, primaryRankMap, offlinePack, secondaryIndices)
+            val doubleLetterBonus = doubleLetterDwellBonus(lower, dwelledKeys)
 
             val totalCost = dtwDist * 1.0 + startEndPenalty * 0.55 + lenRatioPenalty * 0.30 -
-                contextBonus - personalBonus - freqBonus
-            val finalWord = if (atSentenceStart) {
-                clean.replaceFirstChar { it.uppercaseChar() }
-            } else if (LanguageVocabularies.isNeverAutoCapitalizeMidSentence(clean, locale)) {
-                clean.lowercase()
-            } else {
-                clean
-            }
+                contextBonus - personalBonus - freqBonus - doubleLetterBonus
+            val casedWord = resolveSwipeWordCase(
+                clean = clean,
+                lower = lower,
+                locale = locale,
+                baseLang = baseLang,
+                atSentenceStart = atSentenceStart,
+                primaryIndex = primaryIndex
+            )
+            val finalWord = LanguageVocabularies.applySwissGermanOrthography(casedWord, locale)
             scored += finalWord to totalCost
         }
 
@@ -193,17 +215,95 @@ object SwipeGestureDecoder {
             .take(3)
     }
 
+    private fun resolveSwipeWordCase(
+        clean: String,
+        lower: String,
+        locale: String,
+        baseLang: String,
+        atSentenceStart: Boolean,
+        primaryIndex: LanguageVocabularies.VocabIndex
+    ): String {
+        if (atSentenceStart) {
+            return clean.replaceFirstChar { it.uppercaseChar() }
+        }
+        if (LanguageVocabularies.isNeverAutoCapitalizeMidSentence(clean, locale)) {
+            return clean.lowercase()
+        }
+        if (baseLang == "de") {
+            val stockCanonical = primaryIndex.lowerToCanonical[lower]
+            if (stockCanonical != null && stockCanonical.firstOrNull()?.isUpperCase() == true) {
+                return stockCanonical
+            }
+            if (lower in LanguageVocabularies.germanCapitalNouns || LanguageVocabularies.isLikelyGermanNounBySuffix(lower)) {
+                return clean.replaceFirstChar { it.uppercaseChar() }
+            }
+        }
+        return clean
+    }
+
     private fun frequencyPriorBonus(
         lower: String,
         primaryRankMap: Map<String, Int>,
-        offlinePack: LoadedDictionaryPack?
+        offlinePack: LoadedDictionaryPack?,
+        secondaryIndices: List<Pair<String, LanguageVocabularies.VocabIndex>>
     ): Double {
         val primaryRank = primaryRankMap[lower]
         if (primaryRank != null) {
             return (0.22 * (1.0 - (primaryRank.toDouble() / (primaryRankMap.size + 1)))).coerceIn(0.04, 0.22)
         }
-        val freq = offlinePack?.wordFreq?.get(lower) ?: return 0.0
-        return (kotlin.math.ln1p(freq.toDouble()) / 20.0).coerceIn(0.0, 0.14)
+        val freq = offlinePack?.wordFreq?.get(lower)
+        if (freq != null) {
+            return (kotlin.math.ln1p(freq.toDouble()) / 20.0).coerceIn(0.0, 0.14)
+        }
+        for ((_, secIndex) in secondaryIndices) {
+            val secRank = secIndex.frequencyRank[lower]
+            if (secRank != null) {
+                return (0.14 * (1.0 - (secRank.toDouble() / (secIndex.frequencyRank.size + 1)))).coerceIn(0.03, 0.14)
+            }
+        }
+        return 0.0
+    }
+
+    private fun detectDwelledKeys(
+        points: List<SwipePoint>,
+        centers: List<KeyCenter>,
+        avgKeyGap: Float
+    ): Set<Char> {
+        if (points.size < 3 || centers.isEmpty()) return emptySet()
+        val hasTimestamps = points.last().timestampMs > points.first().timestampMs
+        if (!hasTimestamps) return emptySet()
+        val radius = avgKeyGap * 0.45f
+        val dwelled = HashSet<Char>(4)
+        var anchorIdx = 0
+        for (i in 1 until points.size) {
+            val dist = hypot(points[i].x - points[anchorIdx].x, points[i].y - points[anchorIdx].y)
+            if (dist <= radius) {
+                val dt = points[i].timestampMs - points[anchorIdx].timestampMs
+                if (dt >= 65L) {
+                    val nearest = nearestKeys(points[anchorIdx], centers, count = 1).firstOrNull()?.first
+                    if (nearest != null) {
+                        dwelled += nearest
+                        dwelled += LanguageVocabularies.foldCharBase(nearest)
+                    }
+                }
+            } else {
+                anchorIdx = i
+            }
+        }
+        return dwelled
+    }
+
+    private fun doubleLetterDwellBonus(lower: String, dwelledKeys: Set<Char>): Double {
+        if (dwelledKeys.isEmpty() || lower.length < 3) return 0.0
+        for (i in 1 until lower.length) {
+            if (lower[i] == lower[i - 1]) {
+                val ch = lower[i]
+                if (ch in dwelledKeys || LanguageVocabularies.foldCharBase(ch) in dwelledKeys) {
+                    return 0.14
+                }
+            }
+        }
+        return 0.0
     }
 
     private fun buildEffectiveKeyMap(centers: List<KeyCenter>): Map<Char, KeyCenter> {
@@ -219,6 +319,17 @@ object SwipeGestureDecoder {
         return map
     }
 
+    private fun buildFoldedKeyMap(centers: List<KeyCenter>): Map<Char, KeyCenter> {
+        val map = HashMap<Char, KeyCenter>(centers.size + 16)
+        for (kc in centers) {
+            map[kc.char.lowercaseChar()] = kc
+        }
+        for ((accented, base) in ACCENT_FALLBACKS) {
+            map[base]?.let { map[accented] = it }
+        }
+        return map
+    }
+
     private fun baseSwipeChar(ch: Char, centerByChar: Map<Char, KeyCenter>): Char {
         return centerByChar[ch]?.char?.lowercaseChar() ?: ch
     }
@@ -230,17 +341,35 @@ object SwipeGestureDecoder {
             .take(count)
     }
 
-    private fun estimateKeyWidth(centers: List<KeyCenter>): Float {
+    /**
+     * Deterministic key-width estimator: computes the median nearest-same-row neighbor distance
+     * across ALL rendered keys, completely independent of HashMap iteration order.
+     */
+    internal fun estimateKeyWidth(centers: List<KeyCenter>): Float {
         if (centers.size < 2) return 80f
-        var minGap = Float.MAX_VALUE
-        val limit = min(centers.size, 10)
-        for (i in 0 until limit) {
-            for (j in i + 1 until limit) {
-                val d = hypot(centers[i].x - centers[j].x, centers[i].y - centers[j].y)
-                if (d > 10f && d < minGap) minGap = d
+        val rowNeighborGaps = ArrayList<Float>(centers.size)
+        val fallbackGaps = ArrayList<Float>(centers.size)
+        for (i in centers.indices) {
+            val a = centers[i]
+            var minRowGap = Float.MAX_VALUE
+            var minAnyGap = Float.MAX_VALUE
+            for (j in centers.indices) {
+                if (i == j) continue
+                val b = centers[j]
+                val d = hypot(a.x - b.x, a.y - b.y)
+                if (d <= 10f) continue
+                if (d < minAnyGap) minAnyGap = d
+                if (abs(a.y - b.y) <= 24f && d < minRowGap) {
+                    minRowGap = d
+                }
             }
+            if (minRowGap < Float.MAX_VALUE) rowNeighborGaps += minRowGap
+            if (minAnyGap < Float.MAX_VALUE) fallbackGaps += minAnyGap
         }
-        return if (minGap == Float.MAX_VALUE) 80f else minGap
+        val gaps = if (rowNeighborGaps.isNotEmpty()) rowNeighborGaps else fallbackGaps
+        if (gaps.isEmpty()) return 80f
+        gaps.sort()
+        return gaps[gaps.size / 2]
     }
 
     private fun buildIdealWordPath(
