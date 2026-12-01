@@ -175,7 +175,7 @@ fun TapwingKeyboardRoot(
             val kbColors = LocalTapwingKeyboardColors.current
             val view = LocalView.current
             val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            val footerHeight = maxOf(navBarBottom, 44.dp)
+            val footerHeight = KEYBOARD_FOOTER_HEIGHT_DP.dp
             val density = LocalDensity.current
             var keysHeightPx by remember { mutableIntStateOf(0) }
             val panelHeight = if (keysHeightPx > 0) with(density) { keysHeightPx.toDp() } else 270.dp
@@ -194,6 +194,7 @@ fun TapwingKeyboardRoot(
                 modifier = Modifier
                     .fillMaxWidth()
                     .then(backgroundModifier)
+                    .padding(bottom = navBarBottom)
             ) {
                 if (kbColors.appleLiquidGlass) {
                     Box(
@@ -490,3 +491,11 @@ fun TapwingKeyboardRoot(
         }
     }
 }
+
+internal const val KEYBOARD_FOOTER_HEIGHT_DP: Float = 44f
+
+internal fun computeKeyboardFooterTotalHeightDp(
+    navBarBottomDp: Float,
+    footerRowDp: Float = KEYBOARD_FOOTER_HEIGHT_DP
+): Float = navBarBottomDp.coerceAtLeast(0f) + footerRowDp
+
