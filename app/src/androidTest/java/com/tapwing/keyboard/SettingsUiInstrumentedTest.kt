@@ -2,6 +2,7 @@
 
 package com.tapwing.keyboard
 
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -21,7 +22,8 @@ class SettingsUiInstrumentedTest {
     fun privacyAndLicensesScreensAreReachableFromSettingsHome() {
         val context = composeRule.activity
         val privacyLabel = context.getString(R.string.nav_privacy)
-        composeRule.onNodeWithText(privacyLabel).performClick()
+        composeRule.onNodeWithText(privacyLabel).assertIsDisplayed().performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithText(privacyLabel).assertIsDisplayed()
     }
 }
