@@ -140,7 +140,8 @@ private val PASTE_DISMISS_KEYS = setOf(
     KeyActionType.COMMA,
     KeyActionType.PERIOD
 )
-private val PUNCTUATION_OUTPUTS = setOf(".", ",", "!", "?", ":", ";")
+private val PUNCTUATION_OUTPUTS = setOf(".", ",", "!", "?", ":", ";", ")", "]", "}", "…")
+private val FRENCH_SPACE_PUNCTUATION = setOf("!", "?", ":", ";")
 private val WORD_DELETE_REGEX = Regex("""\s*\S+\s*$""")
 private val WHITESPACE_COLLAPSE_REGEX = Regex("""\s+""")
 private val VOICE_WORD_REGEX = Regex("""[\p{L}]{2,}""")
@@ -245,6 +246,7 @@ class TapwingInputMethodService :
     private data class CopiedText(val text: String, val timestamp: Long, val verificationCode: Boolean)
 
     private var lastSpaceTapMs: Long = 0L
+    private var manualShiftActive: Boolean = false
 
     // Smart typing trackers: 1-tap Backspace reverts autocorrect, and punctuation cleans chip space.
     private var pendingSmartUndoPair: Pair<String, String>? = null
@@ -1261,6 +1263,7 @@ class TapwingInputMethodService :
                     ShiftState.ONCE -> ShiftState.CAPS_LOCK
                     ShiftState.CAPS_LOCK -> ShiftState.OFF
                 }
+                manualShiftActive = shiftState == ShiftState.ONCE
             }
             KeyActionType.BACKSPACE -> handleBackspace()
             KeyActionType.SYMBOLS_TOGGLE -> {
@@ -1309,7 +1312,9 @@ class TapwingInputMethodService :
                     output in PUNCTUATION_OUTPUTS
                 ) {
                     val spaceAnchor = pendingSuggestionSpace
-                    val shouldDeletePendingSpace =
+                    val keepFrenchSpace = KeyboardLocales.baseLang(currentPrefs.activeLocale) == "fr" &&
+                        output in FRENCH_SPACE_PUNCTUATION
+                    val shouldDeletePendingSpace = !keepFrenchSpace &&
                         spaceAnchor != null && spaceAnchor == ic.readUndoAnchor() && spaceAnchor.before.endsWith(" ")
                     pendingSuggestionSpace = null
                     ic.safeBatchEdit {
@@ -1337,6 +1342,7 @@ class TapwingInputMethodService :
                 proactiveUndoState = undoManager.activeBanner()
                 if (shiftState == ShiftState.ONCE) {
                     shiftState = ShiftState.OFF
+                    manualShiftActive = false
                 }
                 refreshContextAndSuggestions()
             }
@@ -1485,18 +1491,18 @@ class TapwingInputMethodService :
 
     private fun handleSpaceKey() {
         val ic = currentInputConnection ?: return
-        val now = System.currentTimeMillis()
+        val now = SystemClock.uptimeMillis()
         // Single consolidated Binder IPC read reused across double-space, autocorrect, and learning!
         val before = ic.safeGetTextBeforeCursor(140)
         pendingSuggestionSpace = null
 
-        if (languageToolsAllowed && currentPrefs.doubleSpacePeriod && (now - lastSpaceTapMs) <= 320L &&
+        if (languageToolsAllowed && currentPrefs.doubleSpacePeriod && (now - lastSpaceTapMs) <= 420L &&
             before.endsWith(" ") && before.length >= 2 && before[before.length - 2].isLetterOrDigit() &&
             ic.safeGetSelectedText().isEmpty() && ic.replaceEditorText(1, 0, " ", ". ")
         ) {
             lastSpaceTapMs = 0L
-            pendingSmartUndoPair = null
-            recordEditorUndo("  ", ". ", UndoReason.INSERT, getString(R.string.btn_undo))
+            pendingSmartUndoPair = " " to ". "
+            recordEditorUndo("  ", ". ", UndoReason.AUTOCORRECT, getString(R.string.btn_undo))
             refreshContextAndSuggestions()
             return
         }
@@ -1615,7 +1621,16 @@ class TapwingInputMethodService :
         val selected = ic.safeGetSelectedText()
         if (selected.isNotEmpty()) {
             pendingSmartUndoPair = null
-            ic.safeCommitText("", 1)
+            if (ic.safeCommitText("", 1)) {
+                val de = KeyboardLocales.baseLang(currentPrefs.activeLocale) == "de"
+                recordEditorUndo(
+                    beforeText = selected,
+                    afterText = "",
+                    reason = UndoReason.BULK_DELETE,
+                    label = if (de) "Auswahl wiederherstellen" else "Restore selection"
+                )
+                proactiveUndoState = undoManager.activeBanner()
+            }
             refreshContextAndSuggestions()
             return
         }
@@ -1739,19 +1754,29 @@ class TapwingInputMethodService :
         if (ic.safeGetSelectedText().isNotEmpty()) return
         pendingSmartUndoPair = null
         val fullBefore = ic.safeGetTextBeforeCursor(160)
+        val fullAfter = ic.safeGetTextAfterCursor(32)
         val before = if (chip.replaceCharCount > 0) {
             if (fullBefore.length < chip.replaceCharCount) return
             fullBefore.takeLast(chip.replaceCharCount)
         } else ""
         if (before.length != chip.replaceCharCount) return
+        val afterWord = if (chip.replaceCharCount > 0 && !chip.isEmoji && !chip.isMath && !chip.isGrammarFix) {
+            fullAfter.takeWhile { it.isLetterOrDigit() || it == '\'' || it == '-' || it == '_' }
+        } else ""
+        val remainingAfter = fullAfter.drop(afterWord.length)
+        val nextCharSuppressesSpace = remainingAfter.firstOrNull()?.let { ch ->
+            ch.isWhitespace() || ch.toString() in PUNCTUATION_OUTPUTS
+        } == true
         val contextBefore = if (languageToolsAllowed) {
             fullBefore.dropLast(before.length)
         } else ""
-        val insertion = if (chip.appendSpace && !chip.isEmoji && !chip.isMath) "${chip.text} " else chip.text
-        if (!ic.replaceEditorText(before.length, 0, before, insertion)) return
+        val shouldAppendSpace = chip.appendSpace && !chip.isEmoji && !chip.isMath && !nextCharSuppressesSpace
+        val insertion = if (shouldAppendSpace) "${chip.text} " else chip.text
+        val originalReplaced = before + afterWord
+        if (!ic.replaceEditorText(before.length, afterWord.length, originalReplaced, insertion)) return
 
         pendingSuggestionSpace = if (insertion.endsWith(" ") && !chip.isEmoji && !chip.isMath) ic.readUndoAnchor() else null
-        val saved = (chip.text.length - before.length).coerceAtLeast(0)
+        val saved = (chip.text.length - originalReplaced.length).coerceAtLeast(0)
         if (chip.isShortcut) {
             statsStore.recordSnippetInserted(chip.text.length, privateEditor || currentPrefs.incognitoMode)
         } else if (!chip.isEmoji && !chip.isMath) {
@@ -1800,7 +1825,7 @@ class TapwingInputMethodService :
         }
 
         val de = KeyboardLocales.baseLang(currentPrefs.activeLocale) == "de"
-        recordEditorUndo(before, insertion, if (chip.isCorrection) UndoReason.AUTOCORRECT else UndoReason.INSERT,
+        recordEditorUndo(originalReplaced, insertion, if (chip.isCorrection) UndoReason.AUTOCORRECT else UndoReason.INSERT,
             if (de) "Vorschlag rückgängig" else "Undo suggestion")
         refreshContextAndSuggestions()
     }
@@ -1847,11 +1872,14 @@ class TapwingInputMethodService :
         pendingSuggestionSpace = null
         lastSpaceTapMs = 0L
         if (snapshot.reason == UndoReason.AUTOCORRECT && languageToolsAllowed) {
-            dictionaryStore.recordCorrectionRejected(
-                originalWord = snapshot.originalCorrectionWord ?: snapshot.beforeText.trim(),
-                learningEnabled = currentPrefs.learningEnabled,
-                incognito = currentPrefs.incognitoMode
-            )
+            val rejectedWord = snapshot.originalCorrectionWord ?: snapshot.beforeText.trim()
+            if (rejectedWord.isNotEmpty()) {
+                dictionaryStore.recordCorrectionRejected(
+                    originalWord = rejectedWord,
+                    learningEnabled = currentPrefs.learningEnabled,
+                    incognito = currentPrefs.incognitoMode
+                )
+            }
         }
         if (snapshot.reason == UndoReason.AI_REWRITE) resetWritingRequest()
         refreshContextAndSuggestions()
@@ -1869,24 +1897,36 @@ class TapwingInputMethodService :
             suggestionGeneration.incrementAndGet()
             profileLearningController.clear()
             lastSuggestionKey = ""
-            if (shiftState == ShiftState.ONCE) shiftState = ShiftState.OFF
+            if (shiftState == ShiftState.ONCE && !manualShiftActive) shiftState = ShiftState.OFF
             isTyping = false
             suggestions = emptyList()
             return
         }
         val before = snapshot.before
         refreshPendingProfileSnapshot(before, snapshot.after)
-        val contextKey = "${currentPrefs.activeLocale}|${currentPrefs.incognitoMode}|$isEmailField|$isUrlField|$smartFieldType|${currentPrefs.smartFillEnabled}|${currentPrefs.personalProfile.hashCode()}|$before"
+        val contextKey = "${currentPrefs.activeLocale}|${currentPrefs.incognitoMode}|$isEmailField|$isUrlField|$smartFieldType|${currentPrefs.smartFillEnabled}|${currentPrefs.autoCapitalize}|${currentPrefs.personalProfile.hashCode()}|$before"
         if (!force && contextKey == lastSuggestionKey) return
         lastSuggestionKey = contextKey
 
         val trailing = SuggestionEngine.extractTrailingWord(before)
         if (layoutPage == KeyboardLayoutPage.LETTERS && shiftState != ShiftState.CAPS_LOCK) {
-            val shouldCap = trailing.isEmpty() && (
-                (languageToolsAllowed && SuggestionEngine.isAtSentenceStart(before)) ||
-                (hasSmartField && smartFieldType.prefersLeadingCapitalization() && before.isBlank())
-            )
+            val inputType = currentEditorInfo?.inputType ?: 0
+            val capsMode = if (currentPrefs.autoCapitalize && inputType != 0 && ic != null) {
+                runCatching { ic.getCursorCapsMode(inputType) }.getOrDefault(0)
+            } else 0
+            val fieldWantsAllCaps = (capsMode and InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS) != 0
+            val fieldWantsCap = (capsMode and (InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)) != 0
+            val shouldCap = when {
+                manualShiftActive && shiftState == ShiftState.ONCE -> true
+                !currentPrefs.autoCapitalize -> false
+                fieldWantsAllCaps -> true
+                trailing.isNotEmpty() -> false
+                fieldWantsCap -> true
+                else -> (languageToolsAllowed && SuggestionEngine.isAtSentenceStart(before)) ||
+                    (hasSmartField && smartFieldType.prefersLeadingCapitalization() && before.isBlank())
+            }
             shiftState = if (shouldCap) ShiftState.ONCE else ShiftState.OFF
+            if (!shouldCap) manualShiftActive = false
         }
 
         val gen = suggestionGeneration.incrementAndGet()

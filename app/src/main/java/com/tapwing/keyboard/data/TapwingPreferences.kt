@@ -115,6 +115,7 @@ data class TapwingPrefs(
     val appleModeEnabled: Boolean = false,
 
     val autoCorrect: Boolean = true,
+    val autoCapitalize: Boolean = true,
     val blockOffensiveWords: Boolean = true,
     val spellGrammarChips: Boolean = true,
     val proactiveUndo: Boolean = true,
@@ -241,6 +242,7 @@ class TapwingPreferencesRepository private constructor(
         val LARGE_KEY_LABELS = booleanPreferencesKey("large_key_labels")
 
         val AUTO_CORRECT = booleanPreferencesKey("auto_correct")
+        val AUTO_CAPITALIZE = booleanPreferencesKey("auto_capitalize")
         val BLOCK_OFFENSIVE_WORDS = booleanPreferencesKey("block_offensive_words")
         val SPELL_GRAMMAR_CHIPS = booleanPreferencesKey("spell_grammar_chips")
         val PROACTIVE_UNDO = booleanPreferencesKey("proactive_undo")
@@ -412,6 +414,7 @@ class TapwingPreferencesRepository private constructor(
             appleModeEnabled = p[Keys.APPLE_MODE_ENABLED] ?: false,
 
             autoCorrect = p[Keys.AUTO_CORRECT] ?: true,
+            autoCapitalize = p[Keys.AUTO_CAPITALIZE] ?: true,
             blockOffensiveWords = p[Keys.BLOCK_OFFENSIVE_WORDS] ?: true,
             spellGrammarChips = p[Keys.SPELL_GRAMMAR_CHIPS] ?: true,
             proactiveUndo = p[Keys.PROACTIVE_UNDO] ?: true,
@@ -527,6 +530,7 @@ class TapwingPreferencesRepository private constructor(
         mutable[Keys.HIGH_CONTRAST_KEYS] = next.highContrastKeys
         mutable[Keys.LARGE_KEY_LABELS] = next.largeKeyLabels
         mutable[Keys.AUTO_CORRECT] = next.autoCorrect
+        mutable[Keys.AUTO_CAPITALIZE] = next.autoCapitalize
         mutable[Keys.BLOCK_OFFENSIVE_WORDS] = next.blockOffensiveWords
         mutable[Keys.SPELL_GRAMMAR_CHIPS] = next.spellGrammarChips
         mutable[Keys.PROACTIVE_UNDO] = next.proactiveUndo
