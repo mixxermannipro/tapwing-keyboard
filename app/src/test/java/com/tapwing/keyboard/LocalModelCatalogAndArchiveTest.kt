@@ -111,6 +111,39 @@ class LocalModelCatalogAndArchiveTest {
     }
 
     @Test
+    fun tarBz2ExtractorExtractsConcatenatedBzip2Streams() {
+        val dir = Files.createTempDirectory("tar-bz2-concat-test").toFile()
+        try {
+            val tarBytes = ByteArrayOutputStream().use { rawTar ->
+                TarArchiveOutputStream(rawTar).use { tar ->
+                    tar.setLongFileMode(TarArchiveOutputStream.LONGFILE_POSIX)
+                    val data = "hello-concat".toByteArray()
+                    val entry = TarArchiveEntry("model/tokens.txt").apply { size = data.size.toLong() }
+                    tar.putArchiveEntry(entry)
+                    tar.write(data)
+                    tar.closeArchiveEntry()
+                }
+                rawTar.toByteArray()
+            }
+            val split = tarBytes.size / 2
+            val part1 = ByteArrayOutputStream().also { out ->
+                BZip2CompressorOutputStream(out).use { it.write(tarBytes, 0, split) }
+            }.toByteArray()
+            val part2 = ByteArrayOutputStream().also { out ->
+                BZip2CompressorOutputStream(out).use { it.write(tarBytes, split, tarBytes.size - split) }
+            }.toByteArray()
+
+            val archive = File(dir, "concat.tar.bz2").apply { writeBytes(part1 + part2) }
+            val outDir = File(dir, "extracted")
+            val result = TarBz2Extractor.extract(archive, outDir)
+            assertEquals(1, result.extractedFiles)
+            assertEquals("hello-concat", File(outDir, "tokens.txt").readText())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun tarBz2ExtractorBlocksPathTraversalZipSlipAttempts() {
         val dir = Files.createTempDirectory("tar-bz2-slip-test").toFile()
         try {

@@ -442,7 +442,7 @@ class TapwingInputMethodService :
         dictionaryStore = AdaptiveDictionaryStore.createForContext(this)
         offlinePackManager = OfflineDictionaryPackManager(this)
         statsStore = TypingStatsStore.createForContext(this)
-        modelManager = LocalModelManager(this)
+        modelManager = LocalModelManager.getInstance(this)
         writingToolsEngine = WritingToolsEngine(
             secureKeyStorage = secureKeyStorage,
             dictionaryStoreProvider = { dictionaryStore },
@@ -1056,7 +1056,6 @@ class TapwingInputMethodService :
         if (::statsStore.isInitialized) statsStore.flush()
         if (clipboardReady) clipboardStore.flush()
         if (::offlinePackManager.isInitialized) offlinePackManager.close()
-        if (::modelManager.isInitialized) modelManager.close()
         runCatching {
             val cm = getSystemService(ClipboardManager::class.java)
             cm?.removePrimaryClipChangedListener(clipboardListener)

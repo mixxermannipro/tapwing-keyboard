@@ -33,7 +33,7 @@ class SettingsActivity : ComponentActivity() {
         val prefsRepo = TapwingPreferencesRepository.getInstance(this)
         val secureKeyStorage = SecureKeyStorage.getInstance(this)
         val dictionaryStore = AdaptiveDictionaryStore.createForContext(this)
-        modelManager = LocalModelManager(this)
+        modelManager = LocalModelManager.getInstance(this)
         packManager = OfflineDictionaryPackManager(this)
         val statsStore = TypingStatsStore.createForContext(this)
 
@@ -71,7 +71,6 @@ class SettingsActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        if (::modelManager.isInitialized) modelManager.close()
         if (::packManager.isInitialized) packManager.close()
         super.onDestroy()
     }

@@ -22,7 +22,7 @@ class StabilityPerformanceAndA11yTest {
         val sherpaRequiredMb = LocalModelManager.requiredSpaceMbFor(sherpa)
         val ggufRequiredMb = LocalModelManager.requiredSpaceMbFor(gguf)
 
-        // Archives need ~2.2x space for download + tar.bz2 extraction; GGUF needs ~1.15x
+        // Archives need ~2.8x space for download + tar.bz2 extraction; GGUF needs ~1.15x
         assertTrue(sherpaRequiredMb >= (sherpa.approxSizeMb * 2L))
         assertTrue(ggufRequiredMb >= gguf.approxSizeMb)
         assertTrue(ggufRequiredMb < gguf.approxSizeMb * 2L)
@@ -30,8 +30,9 @@ class StabilityPerformanceAndA11yTest {
         // Reject when disk has less than required bytes; allow when generous headroom exists
         assertFalse(LocalModelManager.hasEnoughStorageForDownload(100_000_000L, sherpa))
         assertTrue(LocalModelManager.hasEnoughStorageForDownload(sherpaRequiredMb * 1_500_000L, sherpa))
-        // When usableSpace reports 0 (unmounted/emulated edge case), do not hard-block download
-        assertTrue(LocalModelManager.hasEnoughStorageForDownload(0L, sherpa))
+        // Zero usableSpace must be rejected unless explicit test override is enabled
+        assertFalse(LocalModelManager.hasEnoughStorageForDownload(0L, sherpa))
+        assertTrue(LocalModelManager.hasEnoughStorageForDownload(0L, sherpa, allowUnknownZeroSpace = true))
     }
 
     @Test
