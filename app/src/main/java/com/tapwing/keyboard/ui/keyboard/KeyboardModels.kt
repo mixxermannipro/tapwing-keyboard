@@ -10,6 +10,12 @@ enum class KeyboardLayoutPage {
     PHONE_PAD
 }
 
+enum class KeyboardFieldContext {
+    DEFAULT,
+    EMAIL,
+    URL
+}
+
 enum class ShiftState {
     OFF,
     ONCE,
@@ -347,14 +353,71 @@ object KeyboardLayouts {
         bottomRow("Türkçe")
     )
 
-    private fun bottomRow(spaceLabel: String): List<KeySpec> = listOf(
-        KeySpec("?123", weight = 1.42f, type = KeyActionType.SYMBOLS_TOGGLE),
-        KeySpec(",", weight = 0.95f, type = KeyActionType.COMMA),
-        KeySpec("☺", weight = 0.95f, type = KeyActionType.EMOJI_PANEL),
-        KeySpec(spaceLabel, output = " ", weight = 4.18f, type = KeyActionType.SPACE),
-        KeySpec(".", weight = 0.95f, type = KeyActionType.PERIOD, alternates = listOf("?", "!", ",", ":", ";", "-", "'")),
-        KeySpec("↵", weight = 1.55f, type = KeyActionType.ENTER)
-    )
+    private fun bottomRow(
+        spaceLabel: String,
+        locale: String = "en",
+        fieldContext: KeyboardFieldContext = KeyboardFieldContext.DEFAULT
+    ): List<KeySpec> {
+        val baseLang = KeyboardLocales.baseLang(locale)
+        val domainAlts = when (baseLang) {
+            "de" -> listOf(".de", ".com", ".net", ".org", ".at", ".ch", ".eu")
+            "fr" -> listOf(".fr", ".com", ".net", ".org", ".eu")
+            "es" -> listOf(".es", ".com", ".net", ".org", ".eu")
+            "it" -> listOf(".it", ".com", ".net", ".org", ".eu")
+            "nl" -> listOf(".nl", ".com", ".net", ".org", ".eu")
+            "pl" -> listOf(".pl", ".com", ".net", ".org", ".eu")
+            "pt" -> listOf(".pt", ".com", ".br", ".net", ".org")
+            "tr" -> listOf(".com.tr", ".tr", ".com", ".net", ".org")
+            else -> listOf(".com", ".de", ".net", ".org", ".co.uk", ".io", ".eu")
+        }
+        val secondKey = when (fieldContext) {
+            KeyboardFieldContext.EMAIL -> KeySpec(
+                "@",
+                output = "@",
+                hint = domainAlts.first(),
+                weight = 0.95f,
+                type = KeyActionType.CHAR,
+                alternates = domainAlts
+            )
+            KeyboardFieldContext.URL -> KeySpec(
+                "/",
+                output = "/",
+                hint = "www.",
+                weight = 0.95f,
+                type = KeyActionType.CHAR,
+                alternates = listOf("https://", "www.") + domainAlts
+            )
+            KeyboardFieldContext.DEFAULT -> KeySpec(",", weight = 0.95f, type = KeyActionType.COMMA)
+        }
+        val periodKey = when (fieldContext) {
+            KeyboardFieldContext.EMAIL -> KeySpec(
+                ".",
+                weight = 0.95f,
+                type = KeyActionType.PERIOD,
+                alternates = domainAlts + listOf("_", "-")
+            )
+            KeyboardFieldContext.URL -> KeySpec(
+                ".",
+                weight = 0.95f,
+                type = KeyActionType.PERIOD,
+                alternates = domainAlts + listOf(".io", ".dev", "www.", "https://")
+            )
+            KeyboardFieldContext.DEFAULT -> KeySpec(
+                ".",
+                weight = 0.95f,
+                type = KeyActionType.PERIOD,
+                alternates = listOf("?", "!", ",", ":", ";", "-", "'")
+            )
+        }
+        return listOf(
+            KeySpec("?123", weight = 1.42f, type = KeyActionType.SYMBOLS_TOGGLE),
+            secondKey,
+            KeySpec("☺", weight = 0.95f, type = KeyActionType.EMOJI_PANEL),
+            KeySpec(spaceLabel, output = " ", weight = 4.18f, type = KeyActionType.SPACE),
+            periodKey,
+            KeySpec("↵", weight = 1.55f, type = KeyActionType.ENTER)
+        )
+    }
 
     val numberRow: List<KeySpec> = (1..9).map { KeySpec(it.toString()) } + KeySpec("0")
 
@@ -499,12 +562,13 @@ object KeyboardLayouts {
         page: KeyboardLayoutPage,
         locale: String,
         showGermanUmlauts: Boolean,
-        showNumberRow: Boolean
+        showNumberRow: Boolean,
+        fieldContext: KeyboardFieldContext = KeyboardFieldContext.DEFAULT
     ): List<List<KeySpec>> {
         val normalizedLocale = KeyboardLocales.normalizeLocaleCode(locale)
         return when (page) {
             KeyboardLayoutPage.LETTERS -> {
-                val base = when (normalizedLocale) {
+                val baseRaw = when (normalizedLocale) {
                     "de_CH" -> if (showGermanUmlauts) swissGermanRowsWithDirectUmlauts else swissGermanRows
                     "en_GB" -> qwertyRows(spaceLabel = "English (UK)", currencyHint = "£")
                     "fr" -> frenchAzertyRows
@@ -552,6 +616,12 @@ object KeyboardLayouts {
                     "tr" -> turkishRows
                     "de" -> if (showGermanUmlauts) germanRowsWithDirectUmlauts else germanPixelRows
                     else -> qwertyRows(spaceLabel = "English", currencyHint = "$")
+                }
+                val base = if (fieldContext == KeyboardFieldContext.DEFAULT || baseRaw.isEmpty()) {
+                    baseRaw
+                } else {
+                    val spaceLabel = baseRaw.last().firstOrNull { it.type == KeyActionType.SPACE }?.label ?: " "
+                    baseRaw.dropLast(1) + listOf(bottomRow(spaceLabel, normalizedLocale, fieldContext))
                 }
                 val rowsWithTopHints = if (showNumberRow) {
                     base

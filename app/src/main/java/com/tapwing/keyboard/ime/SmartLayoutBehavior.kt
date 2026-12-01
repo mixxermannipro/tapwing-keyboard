@@ -12,7 +12,9 @@ import com.tapwing.keyboard.ui.keyboard.KeyboardLayoutPage
  */
 object SmartLayoutBehavior {
 
-    private val AUTO_RETURN_SYMBOLS = setOf('!', '?', ')', ']', '}', ':', ';', '"', '\'', ',', '.')
+    private val AUTO_RETURN_SYMBOLS = setOf(
+        '!', '?', ')', ']', '}', ':', ';', '"', '\'', ',', '.', '%', '@', '#', '$', '€'
+    )
 
     fun initialPageForInputType(inputType: Int): KeyboardLayoutPage {
         return when (inputType and InputType.TYPE_MASK_CLASS) {

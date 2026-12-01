@@ -93,4 +93,26 @@ class SensitiveEditorGuardTest {
         assertFalse(SensitiveEditorGuard.shouldPersistClipboardEntry(false, false, "sk_live_1234567890abcdef"))
         assertTrue(SensitiveEditorGuard.shouldPersistClipboardEntry(false, false, "Hallo Tapwing"))
     }
+
+    @Test
+    fun detectsMultilingualPasswordsAndCryptoKeywordsWithoutPinFalsePositives() {
+        val textType = InputType.TYPE_CLASS_TEXT
+        assertTrue(SensitiveEditorGuard.isSensitiveEditor(textType, 0, hint = "Mot de passe"))
+        assertTrue(SensitiveEditorGuard.isSensitiveEditor(textType, 0, hint = "Contraseña"))
+        assertTrue(SensitiveEditorGuard.isSensitiveEditor(textType, 0, hint = "Senha"))
+        assertTrue(SensitiveEditorGuard.isSensitiveEditor(textType, 0, hint = "Wachtwoord"))
+        assertTrue(SensitiveEditorGuard.isSensitiveEditor(textType, 0, hint = "Hasło"))
+        assertTrue(SensitiveEditorGuard.isSensitiveEditor(textType, 0, hint = "Şifre"))
+        assertTrue(SensitiveEditorGuard.isSensitiveEditor(textType, 0, hint = "Parola"))
+        assertTrue(SensitiveEditorGuard.isSensitiveEditor(textType, 0, hint = "Seed phrase"))
+        assertTrue(SensitiveEditorGuard.isSensitiveEditor(textType, 0, fieldName = "totp_code"))
+        assertTrue(SensitiveEditorGuard.isSensitiveEditor(textType, 0, label = "BIC / SWIFT"))
+
+        // "Pin a message" must NOT trigger private mode false positive
+        assertFalse(SensitiveEditorGuard.isSensitiveEditor(textType, 0, hint = "Pin a message"))
+        assertFalse(SensitiveEditorGuard.isSensitiveEditor(InputType.TYPE_NULL, 0, hint = "Search"))
+        // Numeric PIN or explicit PIN code prompt MUST still trigger
+        assertTrue(SensitiveEditorGuard.isSensitiveEditor(InputType.TYPE_CLASS_NUMBER, 0, hint = "PIN"))
+        assertTrue(SensitiveEditorGuard.isSensitiveEditor(textType, 0, hint = "PIN eingeben"))
+    }
 }

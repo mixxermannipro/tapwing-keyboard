@@ -1,6 +1,7 @@
 package com.tapwing.keyboard.ime
 
 import android.text.InputType
+import com.tapwing.keyboard.ui.keyboard.KeyboardFieldContext
 import com.tapwing.keyboard.ui.keyboard.KeyboardLayoutPage
 import com.tapwing.keyboard.ui.keyboard.KeyboardLayouts
 import org.junit.Assert.assertEquals
@@ -60,5 +61,37 @@ class SmartLayoutBehaviorTest {
         assertFalse(SmartLayoutBehavior.shouldAutoReturnToLettersAfterSpace(KeyboardLayoutPage.SYMBOLS, "24+"))
         assertFalse(SmartLayoutBehavior.shouldAutoReturnToLettersAfterSpace(KeyboardLayoutPage.LETTERS, "Hallo!"))
         assertFalse(SmartLayoutBehavior.shouldAutoReturnToLettersAfterSpace(KeyboardLayoutPage.NUMPAD, "12."))
+        assertTrue(SmartLayoutBehavior.shouldAutoReturnToLettersAfterSpace(KeyboardLayoutPage.SYMBOLS, "50%"))
+        assertTrue(SmartLayoutBehavior.shouldAutoReturnToLettersAfterSpace(KeyboardLayoutPage.SYMBOLS, "10€"))
+        assertTrue(SmartLayoutBehavior.shouldAutoReturnToLettersAfterSpace(KeyboardLayoutPage.SYMBOLS, "@"))
+        assertTrue(SmartLayoutBehavior.shouldAutoReturnToLettersAfterSpace(KeyboardLayoutPage.SYMBOLS, "#"))
+        assertTrue(SmartLayoutBehavior.shouldAutoReturnToLettersAfterSpace(KeyboardLayoutPage.SYMBOLS, "$"))
+    }
+
+    @Test
+    fun emailAndUrlFieldContextsProvideDedicatedKeysAndDomainAlternates() {
+        val emailBottom = KeyboardLayouts.rowsFor(
+            page = KeyboardLayoutPage.LETTERS,
+            locale = "de",
+            showGermanUmlauts = false,
+            showNumberRow = false,
+            fieldContext = KeyboardFieldContext.EMAIL
+        ).last()
+        val atKey = emailBottom.firstOrNull { it.label == "@" }
+        assertTrue("Expected '@' key in EMAIL bottom row", atKey != null)
+        assertTrue(".de" in atKey!!.alternates)
+        assertTrue(".com" in atKey.alternates)
+
+        val urlBottom = KeyboardLayouts.rowsFor(
+            page = KeyboardLayoutPage.LETTERS,
+            locale = "de",
+            showGermanUmlauts = false,
+            showNumberRow = false,
+            fieldContext = KeyboardFieldContext.URL
+        ).last()
+        val slashKey = urlBottom.firstOrNull { it.label == "/" }
+        assertTrue("Expected '/' key in URL bottom row", slashKey != null)
+        assertTrue("https://" in slashKey!!.alternates)
+        assertTrue(".de" in slashKey.alternates)
     }
 }
