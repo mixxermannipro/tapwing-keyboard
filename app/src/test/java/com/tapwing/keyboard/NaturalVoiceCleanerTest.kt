@@ -126,4 +126,40 @@ class NaturalVoiceCleanerTest {
             NaturalVoiceCleaner.parseCommandOrClean("rephrase that", "en")
         )
     }
+
+    @Test
+    fun protectsNormalWordsFromSpokenPunctuationAndPreservesBilingualAndDecimals() {
+        assertEquals("Guter Punkt.", NaturalVoiceCleaner.clean("guter Punkt", "de"))
+        assertEquals("Punkt 7.", NaturalVoiceCleaner.clean("Punkt 7", "de"))
+        assertEquals("During this period.", NaturalVoiceCleaner.clean("during this period", "en"))
+        assertEquals("Slash the budget.", NaturalVoiceCleaner.clean("slash the budget", "en"))
+        assertEquals("Bon point.", NaturalVoiceCleaner.clean("bon point", "fr"))
+        assertEquals("En punto.", NaturalVoiceCleaner.clean("en punto", "es"))
+
+        // Bilingual EN+DE preserves "um" and "er"
+        assertEquals(
+            "Ich komme um 8 Uhr wenn er fertig ist.",
+            NaturalVoiceCleaner.clean("ich komme um 8 Uhr wenn er fertig ist", "en", multilingual = true)
+        )
+
+        // List split does not break decimal comma
+        assertEquals(
+            "Einkaufsliste:\n• 1,5 kg Äpfel\n• 2 Liter Milch\n• Brot",
+            NaturalVoiceCleaner.clean("Einkaufsliste: 1,5 kg Äpfel, 2 Liter Milch, Brot", "de")
+        )
+
+        // Question mark inspects last sentence and multi-word question starters
+        assertEquals(
+            "Hallo. Wann kommst du?",
+            NaturalVoiceCleaner.clean("Hallo. Wann kommst du", "de")
+        )
+        assertEquals(
+            "Por qué vienes?",
+            NaturalVoiceCleaner.clean("por qué vienes", "es")
+        )
+        assertEquals(
+            "Ne zaman geliyorsun?",
+            NaturalVoiceCleaner.clean("ne zaman geliyorsun", "tr")
+        )
+    }
 }

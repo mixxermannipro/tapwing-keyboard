@@ -43,11 +43,11 @@ object NaturalVoiceCleaner {
     private val bilingualSafeEnglishFillers = setOf("umm", "uh", "uhh", "erm", "uhm")
 
     private val germanDiscardClause = Regex(
-        """(?:^|(?<=[.!?]\s))[^.!?\n]{1,140}?\s*,?\s*\b(?:nein\s*,?\s*vergiss\s+das|vergiss\s+das|streich\s+das|alles\s+zurück)\b\s*,?\s*(?=\S)""",
+        """(?:^|(?<=[.!?]\s))[^.!?\n]{1,140}?\s*,?\s*\b(?:nein\s*,?\s*vergiss\s+das(?!\s+(?:bitte\s+)?nicht\b)|vergiss\s+das(?!\s+(?:bitte\s+)?nicht\b)|streich\s+das(?!\s+nicht\b)|alles\s+zurück)\b\s*,?\s*(?=\S)""",
         RegexOption.IGNORE_CASE
     )
     private val englishDiscardClause = Regex(
-        """(?:^|(?<=[.!?]\s))[^.!?\n]{1,140}?\s*,?\s*\b(?:never\s*mind|forget\s+that|scratch\s+all\s+that|disregard\s+that)\b\s*,?\s*(?=\S)""",
+        """(?:^|(?<=[.!?]\s))[^.!?\n]{1,140}?\s*,?\s*(?<!\b(?:do\s+not|don't|don’t|please\s+do\s+not|please\s+don't)\s)\b(?:never\s*mind|forget\s+that(?!\s+not\b)|scratch\s+all\s+that|disregard\s+that)\b\s*,?\s*(?=\S)""",
         RegexOption.IGNORE_CASE
     )
 
@@ -88,9 +88,10 @@ object NaturalVoiceCleaner {
     )
 
     private val intentionalRepeatedWords = setOf(
-        "sehr", "ganz", "ja", "so", "ha", "haha", "na", "nein",
-        "very", "really", "bye", "no", "so", "ha", "oh"
+        "sehr", "ganz", "ja", "so", "ha", "haha", "na", "nein", "die", "der",
+        "very", "really", "bye", "no", "so", "ha", "oh", "that", "had"
     )
+    private val midSentenceGrammaticalRepeats = setOf("das")
     private val prefixStutterRegex = Regex("""(?<=\s|^)\p{L}{1,3}-\s+(?=\p{L}{2,})""")
     private val commaDuplicateWord = Regex("""\b(\p{L}+),\s+\1(?=\s|[,!?.]|$)""", RegexOption.IGNORE_CASE)
     private val consecutiveDuplicateWord = Regex("""\b(\p{L}+)[ \t]+\1(?=\s|[,!?.]|$)""", RegexOption.IGNORE_CASE)
@@ -161,7 +162,7 @@ object NaturalVoiceCleaner {
         RegexOption.IGNORE_CASE
     )
     private val listItemSplitRegex = Regex(
-        """\s*(?:;|,(?:\s*(?:und|sowie|and)\b)?|\s+(?:und|sowie|and)\s+)\s*""",
+        """\s*(?:;|(?<!\d),(?!\d)(?:\s*(?:und|sowie|and)\b)?|\s+(?:und|sowie|and)\s+)\s*""",
         RegexOption.IGNORE_CASE
     )
 
@@ -194,7 +195,10 @@ object NaturalVoiceCleaner {
             Regex("""\bdoppelpunkt\b""", RegexOption.IGNORE_CASE) to ":",
             Regex("""\bsemikolon\b""", RegexOption.IGNORE_CASE) to ";",
             Regex("""\bkomma\b""", RegexOption.IGNORE_CASE) to ",",
-            Regex("""\bpunkt\b(?!\s+(?:[1-9]|eins|zwei|drei|vier|fünf|sechs)\b)""", RegexOption.IGNORE_CASE) to ".",
+            Regex(
+                """(?:,\s*\bpunkt\b|(?<!\b(?:guter|guten|gute|ein|einen|einem|einer|kein|keinen|keinem|der|die|das|den|dem|des|dieser|diesen|diesem|jeder|jeden|wichtiger|wichtigen|letzter|erster|zweiter|dritter|weiterer|zusätzlicher|kritischer|wesentlicher|zentraler|schwacher|starker|schöner|toller|interessanter|wunder|toter|auf|am|zum|vom|im|als)\s)\bpunkt\b(?=\s*(?:$|\n))(?!\s+(?:\d+|eins|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn)\b))""",
+                RegexOption.IGNORE_CASE
+            ) to ".",
             Regex("""\bgedankenstrich\b""", RegexOption.IGNORE_CASE) to " – ",
             Regex("""\bbindestrich\b""", RegexOption.IGNORE_CASE) to "-",
             Regex("""\bschrägstrich\b""", RegexOption.IGNORE_CASE) to "/",
@@ -220,13 +224,13 @@ object NaturalVoiceCleaner {
             Regex("""\bpoint d'interrogation\b""", RegexOption.IGNORE_CASE) to "?",
             Regex("""\bpoint d'exclamation\b""", RegexOption.IGNORE_CASE) to "!",
             Regex("""\bvirgule\b""", RegexOption.IGNORE_CASE) to ",",
-            Regex("""\bpoint\b""", RegexOption.IGNORE_CASE) to "."
+            Regex("""(?:,\s*\bpoint\b|\bpoint final\b)""", RegexOption.IGNORE_CASE) to "."
         ),
         "es" to listOf(
             Regex("""\bnuevo párrafo\b""", RegexOption.IGNORE_CASE) to "\n\n",
             Regex("""\bnueva línea\b""", RegexOption.IGNORE_CASE) to "\n",
             Regex("""\bcoma\b""", RegexOption.IGNORE_CASE) to ",",
-            Regex("""\bpunto\b""", RegexOption.IGNORE_CASE) to "."
+            Regex("""(?:,\s*\bpunto\b|\bpunto final\b)""", RegexOption.IGNORE_CASE) to "."
         ),
         "en" to listOf(
             Regex("""\bnew paragraph\b""", RegexOption.IGNORE_CASE) to "\n\n",
@@ -235,13 +239,17 @@ object NaturalVoiceCleaner {
             Regex("""\bquestion mark\b""", RegexOption.IGNORE_CASE) to "?",
             Regex("""\bexclamation mark\b""", RegexOption.IGNORE_CASE) to "!",
             Regex("""\bexclamation point\b""", RegexOption.IGNORE_CASE) to "!",
-            Regex("""\bcolon\b""", RegexOption.IGNORE_CASE) to ":",
+            Regex("""\bfull stop\b""", RegexOption.IGNORE_CASE) to ".",
+            Regex("""(?:,\s*\bcolon\b)""", RegexOption.IGNORE_CASE) to ":",
             Regex("""\bsemicolon\b""", RegexOption.IGNORE_CASE) to ";",
             Regex("""\bcomma\b""", RegexOption.IGNORE_CASE) to ",",
-            Regex("""\bperiod\b""", RegexOption.IGNORE_CASE) to ".",
-            Regex("""\bdash\b""", RegexOption.IGNORE_CASE) to " – ",
+            Regex(
+                """(?:,\s*\bperiod\b|(?<!\b(?:this|that|a|an|the|my|your|our|their|some|any|one|same|each|every|long|short|brief|entire|whole|certain|given|current|next|last|first|second|third|grace|trial|waiting|probation|time|pay|school|class)\s)\bperiod\b(?=\s*(?:$|\n)))""",
+                RegexOption.IGNORE_CASE
+            ) to ".",
+            Regex("""(?:,\s*\bdash\b)""", RegexOption.IGNORE_CASE) to " – ",
             Regex("""\bhyphen\b""", RegexOption.IGNORE_CASE) to "-",
-            Regex("""\bslash\b""", RegexOption.IGNORE_CASE) to "/",
+            Regex("""(?:,\s*\bslash\b|\bforward slash\b)""", RegexOption.IGNORE_CASE) to "/",
             Regex("""\bat sign\b""", RegexOption.IGNORE_CASE) to "@",
             Regex("""\bopen parenthesis\b""", RegexOption.IGNORE_CASE) to "(",
             Regex("""\bclose parenthesis\b""", RegexOption.IGNORE_CASE) to ")",
@@ -451,7 +459,7 @@ object NaturalVoiceCleaner {
         val fillers = when {
             !multilingual -> primaryFillers
             baseLang == "de" -> primaryFillers + bilingualSafeEnglishFillers
-            baseLang == "en" -> primaryFillers + fillersByLang["de"].orEmpty()
+            baseLang == "en" -> bilingualSafeEnglishFillers + fillersByLang["de"].orEmpty() + setOf("ah")
             else -> primaryFillers + bilingualSafeEnglishFillers
         }
         val withoutFillers = nonWhitespaceRegex.replace(withoutPrefixStutters) { match ->
@@ -463,8 +471,24 @@ object NaturalVoiceCleaner {
         }
         return consecutiveDuplicateWord.replace(withoutCommaDups) { match ->
             val word = match.groupValues[1]
-            if (word.lowercase() in intentionalRepeatedWords) match.value else word
+            val lower = word.lowercase()
+            val atSentenceStart = isSentenceStartBefore(withoutCommaDups, match.range.first)
+            when {
+                lower in intentionalRepeatedWords -> match.value
+                lower in midSentenceGrammaticalRepeats && !atSentenceStart -> match.value
+                else -> word
+            }
         }
+    }
+
+    private fun isSentenceStartBefore(text: String, index: Int): Boolean {
+        var i = index - 1
+        while (i >= 0 && text[i].isWhitespace()) {
+            if (text[i] == '\n') return true
+            i--
+        }
+        if (i < 0) return true
+        return text[i] == '.' || text[i] == '!' || text[i] == '?'
     }
 
     private fun formatSmartEntities(input: String, baseLang: String): String {
@@ -724,11 +748,26 @@ object NaturalVoiceCleaner {
         }
         if (tagQuestion) return "$input?"
 
-        val firstWord = input.trimStart().substringBefore(' ').lowercase().trim(',', '.')
-        val starters = questionStartersByLang[baseLang] ?: questionStartersByLang["en"].orEmpty()
-        val isQuestion = firstWord in starters ||
-            (multilingual && firstWord in questionStartersByLang["en"].orEmpty()) ||
-            (multilingual && baseLang != "de" && firstWord in questionStartersByLang["de"].orEmpty())
+        val lastSentence = input
+            .substringAfterLast('.')
+            .substringAfterLast('!')
+            .substringAfterLast('?')
+            .substringAfterLast('\n')
+            .trimStart()
+        val lastSentenceLower = lastSentence.lowercase()
+        val firstWord = lastSentenceLower.substringBefore(' ').trim(',', '.')
+        val startersToCheck = buildSet {
+            addAll(questionStartersByLang[baseLang] ?: questionStartersByLang["en"].orEmpty())
+            if (multilingual) {
+                addAll(questionStartersByLang["en"].orEmpty())
+                if (baseLang != "de") addAll(questionStartersByLang["de"].orEmpty())
+            }
+        }
+        val isQuestion = firstWord in startersToCheck ||
+            startersToCheck.any { starter ->
+                starter.contains(' ') &&
+                    (lastSentenceLower == starter || lastSentenceLower.startsWith("$starter "))
+            }
         val suffix = if (isQuestion) "?" else "."
         return "$input$suffix"
     }
