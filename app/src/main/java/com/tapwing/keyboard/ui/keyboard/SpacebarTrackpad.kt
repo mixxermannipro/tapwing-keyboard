@@ -46,7 +46,7 @@ class SpacebarTrackpadTracker(
         totalDxFromDown = 0f
     }
 
-    fun onDragDelta(dx: Float, dy: Float): CursorStepDelta {
+    fun onDragDelta(dx: Float, dy: Float, dtMs: Long = 16L): CursorStepDelta {
         if (horizontalStepPx <= 0f || verticalStepPx <= 0f) return CursorStepDelta()
 
         if (!is2DTrackpadActive) {
@@ -57,7 +57,7 @@ class SpacebarTrackpadTracker(
             }
             if (!isQuickHorizontalSwiping) return CursorStepDelta()
 
-            val boostedDx = applyAcceleration(dx, fastVelocityPxPerMove)
+            val boostedDx = applyAcceleration(dx, fastVelocityPxPerMove, dtMs)
             accumX += boostedDx
             var stepsX = 0
             while (accumX >= horizontalStepPx) {
@@ -76,7 +76,7 @@ class SpacebarTrackpadTracker(
         val absDy = abs(dy)
         val effectiveDx = when {
             absDy > absDx * 2.2f -> dx * 0.25f
-            else -> applyAcceleration(dx, fastVelocityPxPerMove)
+            else -> applyAcceleration(dx, fastVelocityPxPerMove, dtMs)
         }
         val effectiveDy = when {
             absDx > absDy * 2.2f -> dy * 0.25f
@@ -109,11 +109,13 @@ class SpacebarTrackpadTracker(
         return CursorStepDelta(dx = stepsX, dy = stepsY)
     }
 
-    private fun applyAcceleration(delta: Float, fastThreshold: Float): Float {
-        val mag = abs(delta)
+    private fun applyAcceleration(delta: Float, fastThreshold: Float, dtMs: Long): Float {
+        // Normalize event delta to 60Hz (16ms) equivalent velocity so 90Hz/120Hz/144Hz screens accelerate identically
+        val safeDt = dtMs.coerceIn(1L, 64L).toFloat()
+        val normalizedMag = abs(delta) * (16f / safeDt)
         return when {
-            mag >= fastThreshold * 1.6f -> delta * 1.85f
-            mag >= fastThreshold -> delta * 1.35f
+            normalizedMag >= fastThreshold * 1.6f -> delta * 1.85f
+            normalizedMag >= fastThreshold -> delta * 1.35f
             else -> delta
         }
     }
