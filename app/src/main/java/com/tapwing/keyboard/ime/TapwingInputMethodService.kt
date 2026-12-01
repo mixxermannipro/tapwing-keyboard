@@ -1053,6 +1053,21 @@ class TapwingInputMethodService :
         super.onConfigurationChanged(newConfig)
     }
 
+    override fun onCurrentInputMethodSubtypeChanged(newSubtype: android.view.inputmethod.InputMethodSubtype?) {
+        super.onCurrentInputMethodSubtypeChanged(newSubtype)
+        @Suppress("DEPRECATION")
+        val rawTag = newSubtype?.languageTag?.takeIf { it.isNotBlank() }
+            ?: newSubtype?.locale?.takeIf { it.isNotBlank() }
+            ?: return
+        val mapped = KeyboardLocales.normalizeLocaleCode(rawTag)
+        if (mapped != currentPrefs.activeLocale) {
+            updatePref { prefs ->
+                val nextEnabled = if (mapped in prefs.enabledLocales) prefs.enabledLocales else prefs.enabledLocales + mapped
+                prefs.copy(activeLocale = mapped, enabledLocales = nextEnabled)
+            }
+        }
+    }
+
     override fun onUpdateSelection(
         oldSelStart: Int,
         oldSelEnd: Int,
@@ -2423,7 +2438,19 @@ class TapwingInputMethodService :
     }
 
     private fun toggleLocale() {
-        val next = KeyboardLocales.nextEnabledLocale(currentPrefs.activeLocale, currentPrefs.enabledLocales)
+        val pool = currentPrefs.enabledLocales.ifEmpty { listOf(currentPrefs.activeLocale) }.distinct()
+        if (pool.size <= 1) {
+            val shouldOffer = runCatching { shouldOfferSwitchingToNextInputMethod() }.getOrDefault(false)
+            val switched = if (shouldOffer) runCatching { switchToNextInputMethod(false) }.getOrDefault(false) else false
+            if (!switched) {
+                runCatching {
+                    (getSystemService(INPUT_METHOD_SERVICE) as? android.view.inputmethod.InputMethodManager)
+                        ?.showInputMethodPicker()
+                }
+            }
+            return
+        }
+        val next = KeyboardLocales.nextEnabledLocale(currentPrefs.activeLocale, pool)
         updatePref { it.copy(activeLocale = next) }
     }
 
