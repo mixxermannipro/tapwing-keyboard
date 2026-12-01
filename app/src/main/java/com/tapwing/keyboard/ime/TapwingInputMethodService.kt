@@ -251,6 +251,7 @@ class TapwingInputMethodService :
     private var writingTarget: WritingTarget? = null
     private var lastWordBeforeEmoji: String = ""
     private var lastSuggestionKey: String = ""
+    private val suggestionGeneration = java.util.concurrent.atomic.AtomicLong(0L)
     private val pendingSwipeDeletedChunks = mutableListOf<String>()
 
     private val clipboardListener = ClipboardManager.OnPrimaryClipChangedListener {
@@ -1757,6 +1758,7 @@ class TapwingInputMethodService :
             ic?.safeGetSurroundingSnapshot(160, 120)
         }
         if (snapshot == null || snapshot.selected.isNotEmpty()) {
+            suggestionGeneration.incrementAndGet()
             profileLearningController.clear()
             lastSuggestionKey = ""
             if (shiftState == ShiftState.ONCE) shiftState = ShiftState.OFF
@@ -1771,37 +1773,53 @@ class TapwingInputMethodService :
         lastSuggestionKey = contextKey
 
         val trailing = SuggestionEngine.extractTrailingWord(before)
-        val latestClipText = if (clipboardAllowed()) {
-            clipboardStore.items.value.firstOrNull { !it.isImage }?.text.orEmpty()
-        } else ""
-        val nextSuggestions = SuggestionEngine.suggestionsFor(
-            textBeforeCursor = before,
-            locale = currentPrefs.activeLocale,
-            includeEmoji = currentPrefs.candidateEmojiSuggestions,
-            includeGrammarChips = currentPrefs.spellGrammarChips,
-            includeMath = currentPrefs.inlineMathEnabled,
-            dictionaryStore = dictionaryStore.takeUnless { currentPrefs.incognitoMode },
-            secondaryLocales = secondaryLocales(),
-            isEmailField = isEmailField,
-            isUrlField = isUrlField,
-            offlinePack = offlinePackManager.getCachedPack(currentPrefs.activeLocale),
-            appPackage = if (currentPrefs.perAppLearningEnabled) currentTargetPackage else null,
-            latestClipboardText = latestClipText,
-            userName = currentPrefs.snippetUserName,
-            userEmail = currentPrefs.snippetUserEmail,
-            smartFieldType = smartFieldType,
-            personalProfile = currentPrefs.personalProfile,
-            smartFillEnabled = currentPrefs.smartFillEnabled
-        )
-        suggestions = nextSuggestions
-        isTyping = trailing.isNotEmpty() || isEmailField || isUrlField || nextSuggestions.any { it.isSmartFill }
-
         if (layoutPage == KeyboardLayoutPage.LETTERS && shiftState != ShiftState.CAPS_LOCK) {
             val shouldCap = trailing.isEmpty() && (
                 (languageToolsAllowed && SuggestionEngine.isAtSentenceStart(before)) ||
                 (hasSmartField && smartFieldType.prefersLeadingCapitalization() && before.isBlank())
             )
             shiftState = if (shouldCap) ShiftState.ONCE else ShiftState.OFF
+        }
+
+        val gen = suggestionGeneration.incrementAndGet()
+        val prefsSnapshot = currentPrefs
+        val emailSnapshot = isEmailField
+        val urlSnapshot = isUrlField
+        val smartFieldSnapshot = smartFieldType
+        val dictSnapshot = dictionaryStore.takeUnless { prefsSnapshot.incognitoMode }
+        val secondarySnapshot = secondaryLocales()
+        val offlinePackSnapshot = offlinePackManager.getCachedPack(prefsSnapshot.activeLocale)
+        val appPkgSnapshot = if (prefsSnapshot.perAppLearningEnabled) currentTargetPackage else null
+        val latestClipText = if (clipboardAllowed()) {
+            clipboardStore.items.value.firstOrNull { !it.isImage }?.text.orEmpty()
+        } else ""
+
+        serviceScope.launch {
+            val nextSuggestions = withContext(Dispatchers.Default) {
+                SuggestionEngine.suggestionsFor(
+                    textBeforeCursor = before,
+                    locale = prefsSnapshot.activeLocale,
+                    includeEmoji = prefsSnapshot.candidateEmojiSuggestions,
+                    includeGrammarChips = prefsSnapshot.spellGrammarChips,
+                    includeMath = prefsSnapshot.inlineMathEnabled,
+                    dictionaryStore = dictSnapshot,
+                    secondaryLocales = secondarySnapshot,
+                    isEmailField = emailSnapshot,
+                    isUrlField = urlSnapshot,
+                    offlinePack = offlinePackSnapshot,
+                    appPackage = appPkgSnapshot,
+                    latestClipboardText = latestClipText,
+                    userName = prefsSnapshot.snippetUserName,
+                    userEmail = prefsSnapshot.snippetUserEmail,
+                    smartFieldType = smartFieldSnapshot,
+                    personalProfile = prefsSnapshot.personalProfile,
+                    smartFillEnabled = prefsSnapshot.smartFillEnabled
+                )
+            }
+            if (suggestionGeneration.get() == gen) {
+                suggestions = nextSuggestions
+                isTyping = trailing.isNotEmpty() || emailSnapshot || urlSnapshot || nextSuggestions.any { it.isSmartFill }
+            }
         }
     }
 

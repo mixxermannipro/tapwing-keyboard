@@ -571,13 +571,9 @@ object SuggestionEngine {
                     considerCandidate(cand, 25)
                 }
             }
-            // 3. User's learned vocabulary (bounded scan)
-            dictionaryStore?.allKnownVocabularyWords()?.let { userWords ->
-                var count = 0
-                for (w in userWords) {
-                    if (count++ >= 1_200) break
-                    considerCandidate(w, 30)
-                }
+            // 3. User's learned vocabulary via O(1) SymSpell 1-delete index (no 8,000-word set copy)
+            dictionaryStore?.symSpellCandidates(lower, limit = 32)?.forEach { w ->
+                considerCandidate(w, 30)
             }
             // 4. Primary built-in vocab fallback for distance ~2 typos not caught by 1-delete SymSpell
             for (w in primaryIndex.words) {
@@ -886,9 +882,9 @@ object SuggestionEngine {
                 .forEach { contextNext += it.lowercase() }
         }
 
-        // Check high-confidence keyboard-proximity / transposition typo in user's learned words
+        // Check high-confidence keyboard-proximity / transposition typo in user's learned words via O(1) SymSpell index
         if (word.length >= 4 && dictionaryStore != null && !atSentenceStart) {
-            val learnedMatch = dictionaryStore.allKnownVocabularyWords()
+            val learnedMatch = dictionaryStore.symSpellCandidates(lower, limit = 32)
                 .asSequence()
                 .filter { abs(it.length - word.length) <= 1 && dictionaryStore.wordScore(it) >= 15 }
                 .map { cand ->
