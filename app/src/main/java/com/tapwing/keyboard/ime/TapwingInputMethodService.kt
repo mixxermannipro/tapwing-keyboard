@@ -420,6 +420,7 @@ class TapwingInputMethodService :
 
     override fun onFinishInput() {
         super.onFinishInput()
+        textCoordinator.finishComposing(currentTarget())
         textCoordinator.commitPendingProfileSnapshot(textInputHost)
         editorController.reset()
         syncEditorUiState()
@@ -489,6 +490,7 @@ class TapwingInputMethodService :
 
     override fun onFinishInputView(finishingInput: Boolean) {
         super.onFinishInputView(finishingInput)
+        textCoordinator.finishComposing(currentTarget())
         textCoordinator.commitPendingProfileSnapshot(textInputHost)
         inputViewActive = false
         clipboardController.clearTransientOnViewFinish()
@@ -550,7 +552,16 @@ class TapwingInputMethodService :
         candidatesEnd: Int
     ) {
         super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
-        textCoordinator.onSelectionChanged(textInputHost, currentTarget(), oldSelStart, oldSelEnd, newSelStart, newSelEnd)
+        textCoordinator.onSelectionChanged(
+            host = textInputHost,
+            target = currentTarget(),
+            oldSelStart = oldSelStart,
+            oldSelEnd = oldSelEnd,
+            newSelStart = newSelStart,
+            newSelEnd = newSelEnd,
+            candidatesStart = candidatesStart,
+            candidatesEnd = candidatesEnd
+        )
     }
 
     override fun onTrimMemory(level: Int) {

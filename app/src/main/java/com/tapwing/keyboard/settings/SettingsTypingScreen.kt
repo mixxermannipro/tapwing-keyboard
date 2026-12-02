@@ -476,6 +476,10 @@ internal fun CorrectionsScreen(
             Column {
                 AppleSectionHeader(if (de) "Korrekturen" else "Corrections")
                 AppleGroupedSurface {
+                    MinimalToggleRow(if (de) "Automatische Großschreibung" else "Auto-capitalization", prefs.autoCapitalize) { v ->
+                        onUpdatePrefs { it.copy(autoCapitalize = v) }
+                    }
+                    AppleHairlineDivider(startIndent = 16.dp)
                     MinimalToggleRow(if (de) "Autokorrektur" else "Auto-correction", prefs.autoCorrect) { v ->
                         onUpdatePrefs { it.copy(autoCorrect = v) }
                     }

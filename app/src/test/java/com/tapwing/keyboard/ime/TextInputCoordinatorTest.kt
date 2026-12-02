@@ -2,6 +2,19 @@
 
 package com.tapwing.keyboard.ime
 
+import android.text.InputType
+import com.tapwing.keyboard.data.TapwingPrefs
+import com.tapwing.keyboard.dictionary.AdaptiveDictionaryStore
+import com.tapwing.keyboard.dictionary.LoadedDictionaryPack
+import com.tapwing.keyboard.dictionary.SuggestionChip
+import com.tapwing.keyboard.data.TypingStatsStore
+import com.tapwing.keyboard.ui.keyboard.KeyActionType
+import com.tapwing.keyboard.ui.keyboard.KeySpec
+import com.tapwing.keyboard.ui.keyboard.TextEditAction
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -10,6 +23,41 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TextInputCoordinatorTest {
+
+    private class FakeTextInputHost(
+        override var currentPrefs: TapwingPrefs = TapwingPrefs(autoCorrect = false, activeLocale = "en"),
+        override var editorSnapshot: EditorSessionSnapshot = EditorSessionSnapshot(
+            generation = 1L,
+            packageName = "com.example.notes",
+            inputType = InputType.TYPE_CLASS_TEXT,
+            privateEditor = false,
+            languageToolsAllowed = true,
+            interactiveTypingAllowed = true
+        )
+    ) : TextInputHost {
+        override val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        override val resolvedImeAction: ResolvedImeAction = ResolvedImeAction(
+            label = editorSnapshot.imeActionLabel,
+            insertNewlineDirectly = true
+        )
+        override var uiState: ImeUiState = ImeUiState()
+        override fun updateUiState(transform: (ImeUiState) -> ImeUiState) {
+            uiState = transform(uiState)
+        }
+        override fun dictionaryStoreOrNull(): AdaptiveDictionaryStore? = null
+        override fun offlinePack(locale: String): LoadedDictionaryPack? = null
+        override fun statsStoreOrNull(): TypingStatsStore? = null
+        override fun latestClipboardText(): String = ""
+        override fun lastVoiceInsertedWords(): Set<String> = emptySet()
+        override fun isUserUnlocked(): Boolean = false
+        override fun onClearVoiceError() {}
+        override fun onDismissRegularPasteChip() {}
+        override fun onToggleLocale() {}
+        override fun onResetWritingRequest() {}
+        override fun defaultUndoLabel(): String = "Undo"
+        override fun ocrUndoLabel(): String = "Undo OCR"
+        fun close() = scope.cancel()
+    }
 
     @Test
     fun doubleSpacePeriodInsertsPeriodAndSmartBackspaceRevertsToSingleSpace() {
@@ -80,5 +128,109 @@ class TextInputCoordinatorTest {
         assertFalse(clip.expireIfNeeded(nowMs = 50_000L))
         assertTrue(clip.expireIfNeeded(nowMs = 100_000L))
         assertNull(clip.activeChip)
+    }
+
+    @Test
+    fun composingEngineUsesComposingSpanAndFinishesOnSpace() {
+        var now = 1_000L
+        val host = FakeTextInputHost()
+        val coord = TextInputCoordinator(uptimeMsProvider = { now })
+        val target = FakeTextTarget()
+
+        try {
+            coord.handleKeyPress(host, target, KeySpec("h"), "h")
+            coord.handleKeyPress(host, target, KeySpec("e"), "e")
+            coord.handleKeyPress(host, target, KeySpec("l"), "l")
+            assertEquals("hel", target.text)
+            assertEquals("hel", target.composingText)
+            assertEquals(0, target.composingStart)
+            assertEquals(3, target.composingEnd)
+
+            // Backspace trims composing word cleanly
+            coord.handleKeyPress(host, target, KeySpec("⌫", type = KeyActionType.BACKSPACE), "")
+            assertEquals("he", target.text)
+            assertEquals("he", target.composingText)
+
+            coord.handleKeyPress(host, target, KeySpec("y"), "y")
+            assertEquals("hey", target.composingText)
+
+            // Space commits composing text and inserts space
+            now = 2_000L
+            coord.handleKeyPress(host, target, KeySpec(" ", type = KeyActionType.SPACE), " ")
+            assertEquals("hey ", target.text)
+            assertEquals(-1, target.composingStart)
+            assertEquals("", target.composingText)
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun passwordFieldCommitsDirectlyWithoutComposingSpan() {
+        val controller = EditorSessionController()
+        controller.updateFromRaw(
+            packageName = "com.example.auth",
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD,
+            imeOptions = 0
+        )
+        val host = FakeTextInputHost(editorSnapshot = controller.snapshot)
+        val coord = TextInputCoordinator()
+        val target = FakeTextTarget()
+
+        try {
+            coord.handleKeyPress(host, target, KeySpec("p"), "p")
+            coord.handleKeyPress(host, target, KeySpec("w"), "w")
+            assertEquals("pw", target.text)
+            assertEquals(-1, target.composingStart)
+            assertEquals("", target.composingText)
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun midWordCursorSetsComposingRegionAndSuggestionReplacesWholeWord() {
+        val host = FakeTextInputHost()
+        val coord = TextInputCoordinator()
+        val target = FakeTextTarget("computar", initialCursor = 8)
+
+        try {
+            // User taps between 't' and 'a' -> "comput|ar"
+            target.setSelection(6, 6)
+            coord.onSelectionChanged(host, target, oldSelStart = 8, oldSelEnd = 8, newSelStart = 6, newSelEnd = 6)
+            assertEquals(0, target.composingStart)
+            assertEquals(8, target.composingEnd)
+            assertEquals("computar", target.composingText)
+
+            val chip = SuggestionChip(text = "computer", replaceCharCount = 6, appendSpace = true, isCorrection = true)
+            host.updateUiState { it.copy(suggestions = listOf(chip)) }
+            coord.applySuggestionChip(host, target, chip)
+
+            assertEquals("computer ", target.text)
+            assertEquals(-1, target.composingStart)
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun textEditRedoActionRestoresUndoneDeletion() {
+        val host = FakeTextInputHost()
+        val coord = TextInputCoordinator()
+        val target = FakeTextTarget("Hallo Welt")
+        target.setSelection(6, 10)
+
+        try {
+            coord.handleKeyPress(host, target, KeySpec("⌫", type = KeyActionType.BACKSPACE), "")
+            assertEquals("Hallo ", target.text)
+
+            assertTrue(coord.performUndoWithSideEffects(host, target))
+            assertEquals("Hallo Welt", target.text)
+
+            coord.performTextEditAction(host, target, TextEditAction.REDO)
+            assertEquals("Hallo ", target.text)
+        } finally {
+            host.close()
+        }
     }
 }

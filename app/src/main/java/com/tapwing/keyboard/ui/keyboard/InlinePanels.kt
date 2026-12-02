@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -86,7 +87,8 @@ enum class TextEditAction {
     SELECT_ALL,
     COPY,
     CUT,
-    PASTE
+    PASTE,
+    REDO
 }
 
 /**
@@ -354,6 +356,9 @@ fun TextEditPanel(
                         onAction(TextEditAction.LINE_START)
                     }
                     EditActionTile(Modifier.weight(1f), Icons.AutoMirrored.Rounded.Undo, if (de) "Zurück" else "Undo", onClick = onUndo)
+                    EditActionTile(Modifier.weight(1f), Icons.AutoMirrored.Rounded.Redo, if (de) "Vor" else "Redo") {
+                        onAction(TextEditAction.REDO)
+                    }
                     EditActionTile(Modifier.weight(1f), Icons.AutoMirrored.Rounded.KeyboardArrowRight, if (de) "Ende" else "End") {
                         onAction(TextEditAction.LINE_END)
                     }

@@ -93,6 +93,8 @@ class TextInputCoordinator(
     private var lastSuggestionKey: String = ""
     private val suggestionGeneration = AtomicLong(0L)
     private val profileLearningController = ImeProfileLearningController()
+    private val composingWord = StringBuilder()
+    private var composingActive: Boolean = false
 
     fun clearTransientState() {
         pendingSmartUndoPair = null
@@ -103,6 +105,8 @@ class TextInputCoordinator(
 
     fun resetForNewEditor() {
         clearTransientState()
+        composingWord.clear()
+        composingActive = false
         undoManager.clear()
         lastSuggestionKey = ""
         lastWordBeforeEmoji = ""
@@ -112,7 +116,31 @@ class TextInputCoordinator(
 
     fun resetForInputViewStart() {
         clearTransientState()
+        composingWord.clear()
+        composingActive = false
         lastSuggestionKey = ""
+    }
+
+    internal fun finishComposing(target: TextTarget?) {
+        if (composingActive) {
+            target?.finishComposingText()
+            composingWord.clear()
+            composingActive = false
+        }
+    }
+
+    private fun shouldUseComposing(editor: EditorSessionSnapshot): Boolean =
+        !editor.privateEditor &&
+            !editor.isPasswordField &&
+            (editor.inputType and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) == 0
+
+    private fun isWordChar(ch: Char): Boolean =
+        ch.isLetterOrDigit() || ch == '\'' || ch == '-' || ch == '_'
+
+    private fun isComposingInputChar(output: String): Boolean {
+        if (output.isEmpty() || output in PUNCTUATION_OUTPUTS) return false
+        if (output == "-") return composingWord.isNotEmpty()
+        return output.all { it.isLetterOrDigit() || it == '\'' }
     }
 
     fun handleSpace(
@@ -172,6 +200,7 @@ class TextInputCoordinator(
 
     /** Deduplicated word deletion shared by Backspace-swipe steps and single word-delete actions. */
     fun deletePreviousWordStep(target: TextTarget): String? {
+        finishComposing(target)
         pendingSmartUndoPair = null
         pendingSuggestionSpace = null
         if (target.getSelectedText().isNotEmpty()) return null
@@ -200,6 +229,7 @@ class TextInputCoordinator(
     }
 
     fun performUndo(target: TextTarget, smartBackspace: Boolean = false): Boolean {
+        finishComposing(target)
         if (smartBackspace && pendingSmartUndoPair == null) return false
         val snapshot = if (undoManager.canUndo()) target.readUndoAnchor()?.let(undoManager::matchingUndo) else null
         if (snapshot == null) return false
@@ -218,6 +248,7 @@ class TextInputCoordinator(
     }
 
     fun performRedo(target: TextTarget): Boolean {
+        finishComposing(target)
         val snapshot = undoManager.popRedo() ?: return false
         val actual = if (snapshot.beforeText.isEmpty()) "" else target.getTextBeforeCursor(snapshot.beforeText.length)
         if (actual != snapshot.beforeText) return false
@@ -288,7 +319,7 @@ class TextInputCoordinator(
             }
             KeyActionType.BACKSPACE -> handleBackspaceKey(host, target)
             KeyActionType.SYMBOLS_TOGGLE -> {
-                target.finishComposingText()
+                finishComposing(target)
                 pendingSmartUndoPair = null
                 pendingSuggestionSpace = null
                 val nextPage = if (host.uiState.layoutPage == KeyboardLayoutPage.LETTERS) {
@@ -302,7 +333,7 @@ class TextInputCoordinator(
                 }
             }
             KeyActionType.SYMBOLS_EXT_TOGGLE -> {
-                target.finishComposingText()
+                finishComposing(target)
                 pendingSmartUndoPair = null
                 pendingSuggestionSpace = null
                 val nextPage = if (host.uiState.layoutPage == KeyboardLayoutPage.SYMBOLS_EXT) {
@@ -313,12 +344,17 @@ class TextInputCoordinator(
                 host.updateUiState { it.copy(layoutPage = nextPage) }
             }
             KeyActionType.EMOJI_PANEL -> {
+                finishComposing(target)
                 val before = target.getTextBeforeCursor(40)
                 lastWordBeforeEmoji = SuggestionEngine.extractPreviousWord(before)
                 host.updateUiState { it.copy(panelMode = KeyboardPanelMode.EMOJI) }
             }
-            KeyActionType.LANGUAGE_SWITCH -> host.onToggleLocale()
+            KeyActionType.LANGUAGE_SWITCH -> {
+                finishComposing(target)
+                host.onToggleLocale()
+            }
             KeyActionType.ENTER -> {
+                finishComposing(target)
                 pendingSmartUndoPair = null
                 pendingSuggestionSpace = null
                 commitPendingProfileSnapshot(host)
@@ -334,6 +370,7 @@ class TextInputCoordinator(
                 if (key.type == KeyActionType.PERIOD || key.type == KeyActionType.COMMA ||
                     output in PUNCTUATION_OUTPUTS
                 ) {
+                    finishComposing(target)
                     val spaceAnchor = pendingSuggestionSpace
                     val keepFrenchSpace = KeyboardLocales.baseLang(prefs.activeLocale) == "fr" &&
                         output in FRENCH_SPACE_PUNCTUATION
@@ -355,7 +392,37 @@ class TextInputCoordinator(
                     }
                 } else {
                     pendingSuggestionSpace = null
-                    committed = target.commitText(output, 1)
+                    val useComposing = shouldUseComposing(host.editorSnapshot) && isComposingInputChar(output)
+                    val hasTrailingWord = useComposing &&
+                        target.getTextAfterCursor(1).firstOrNull()?.let(::isWordChar) == true
+                    if (useComposing && !hasTrailingWord) {
+                        if (!composingActive) {
+                            val beforeWord = target.getTextBeforeCursor(64).takeLastWhile(::isWordChar)
+                            composingWord.clear()
+                            composingWord.append(beforeWord)
+                            if (beforeWord.isNotEmpty()) {
+                                val start = target.getSelectionStart()
+                                if (start != null && start >= beforeWord.length) {
+                                    target.setComposingRegion(start - beforeWord.length, start)
+                                } else {
+                                    target.deleteBeforeText(beforeWord)
+                                }
+                            }
+                            composingActive = true
+                        }
+                        composingWord.append(output)
+                        committed = target.setComposingText(composingWord.toString(), 1)
+                        if (!committed) {
+                            composingWord.clear()
+                            composingActive = false
+                            committed = target.commitText(output, 1)
+                        }
+                    } else {
+                        target.finishComposingText()
+                        composingWord.clear()
+                        composingActive = false
+                        committed = target.commitText(output, 1)
+                    }
                 }
                 val finalCorrection = correction
                 if (finalCorrection != null) {
@@ -460,6 +527,7 @@ class TextInputCoordinator(
         val prefs = host.currentPrefs
         val editor = host.editorSnapshot
         if (!editor.interactiveTypingAllowed || !prefs.glideTypingEnabled) return
+        finishComposing(target)
         val before = target.getTextBeforeCursor(80)
         val atStart = SuggestionEngine.isAtSentenceStart(before, "")
         val (p1, p2) = SuggestionEngine.extractPreviousTwoWords(before)
@@ -540,6 +608,7 @@ class TextInputCoordinator(
         val prefs = host.currentPrefs
         val editor = host.editorSnapshot
         val now = uptimeMsProvider()
+        finishComposing(target)
         val before = target.getTextBeforeCursor(140)
         pendingSuggestionSpace = null
 
@@ -684,6 +753,7 @@ class TextInputCoordinator(
         val prefs = host.currentPrefs
         val selected = target.getSelectedText()
         if (selected.isNotEmpty()) {
+            finishComposing(target)
             pendingSmartUndoPair = null
             if (target.commitText("", 1)) {
                 val de = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
@@ -700,6 +770,22 @@ class TextInputCoordinator(
             return
         }
 
+        if (composingActive && composingWord.isNotEmpty()) {
+            pendingSmartUndoPair = null
+            val graphemeLen = lastGraphemeClusterLength(composingWord.toString()).coerceAtLeast(1)
+            composingWord.delete((composingWord.length - graphemeLen).coerceAtLeast(0), composingWord.length)
+            if (composingWord.isNotEmpty()) {
+                target.setComposingText(composingWord.toString(), 1)
+            } else {
+                composingActive = false
+                target.setComposingText("", 1)
+                target.finishComposingText()
+            }
+            refreshContextAndSuggestions(host, target)
+            return
+        }
+
+        finishComposing(target)
         if (prefs.smartBackspaceUndo && performUndoWithSideEffects(host, target, smartBackspace = true)) return
         pendingSmartUndoPair = null
 
@@ -726,6 +812,7 @@ class TextInputCoordinator(
 
     internal fun moveCursor2D(target: TextTarget, dx: Int, dy: Int) {
         if (dx == 0 && dy == 0) return
+        finishComposing(target)
         pendingSmartUndoPair = null
         pendingSuggestionSpace = null
         fun sendDpad(code: Int, count: Int) {
@@ -746,6 +833,7 @@ class TextInputCoordinator(
     }
 
     internal fun performTextEditAction(host: TextInputHost, target: TextTarget, action: TextEditAction) {
+        finishComposing(target)
         val metaShift = if (host.uiState.textEditSelectionActive) KeyEvent.META_SHIFT_ON else 0
         fun sendNav(code: Int, meta: Int = metaShift) {
             val now = uptimeMsProvider()
@@ -764,8 +852,19 @@ class TextInputCoordinator(
             TextEditAction.COPY -> target.performContextMenuAction(android.R.id.copy)
             TextEditAction.CUT -> target.performContextMenuAction(android.R.id.cut)
             TextEditAction.PASTE -> target.performContextMenuAction(android.R.id.paste)
+            TextEditAction.REDO -> performRedoWithSideEffects(host, target)
         }
         refreshContextAndSuggestions(host, target)
+    }
+
+    internal fun performRedoWithSideEffects(host: TextInputHost, target: TextTarget?): Boolean {
+        if (host.editorSnapshot.privateEditor || target == null) return false
+        val redone = performRedo(target) || target.performContextMenuAction(android.R.id.redo)
+        if (redone) {
+            host.updateUiState { it.copy(proactiveUndo = undoManager.activeBanner()) }
+            refreshContextAndSuggestions(host, target)
+        }
+        return redone
     }
 
     internal fun applySuggestionChip(host: TextInputHost, target: TextTarget, chip: SuggestionChip) {
@@ -773,6 +872,7 @@ class TextInputCoordinator(
         val prefs = host.currentPrefs
         if (editor.privateEditor || chip !in host.uiState.suggestions) return
         if (target.getSelectedText().isNotEmpty()) return
+        finishComposing(target)
         pendingSmartUndoPair = null
         val fullBefore = target.getTextBeforeCursor(160)
         val fullAfter = target.getTextAfterCursor(32)
@@ -950,6 +1050,7 @@ class TextInputCoordinator(
         host.updateUiState {
             it.copy(recentEmojis = dict?.listRecentEmojis() ?: it.recentEmojis)
         }
+        finishComposing(target)
         target?.commitText(emoji, 1)
         pendingSmartUndoPair = null
         pendingSuggestionSpace = null
@@ -978,6 +1079,7 @@ class TextInputCoordinator(
         addSpace: Boolean = true
     ): Boolean {
         if (text.isEmpty() || target == null) return false
+        finishComposing(target)
         val snapshot = target.getSurroundingSnapshot(beforeChars = 1, afterChars = 0)
         val selected = snapshot.selected
         val before = snapshot.before
@@ -1002,9 +1104,31 @@ class TextInputCoordinator(
         oldSelStart: Int,
         oldSelEnd: Int,
         newSelStart: Int,
-        newSelEnd: Int
+        newSelEnd: Int,
+        candidatesStart: Int = -1,
+        candidatesEnd: Int = -1
     ) {
         if (oldSelStart == newSelStart && oldSelEnd == newSelEnd) return
+        val isActiveComposingUpdate = composingActive &&
+            candidatesStart >= 0 &&
+            candidatesEnd >= candidatesStart &&
+            newSelStart == candidatesEnd &&
+            newSelEnd == candidatesEnd
+        if (!isActiveComposingUpdate) {
+            composingWord.clear()
+            composingActive = false
+            if (newSelStart == newSelEnd && newSelStart >= 0 && target != null && shouldUseComposing(host.editorSnapshot)) {
+                val beforeWord = target.getTextBeforeCursor(64).takeLastWhile(::isWordChar)
+                val afterWord = target.getTextAfterCursor(64).takeWhile(::isWordChar)
+                if (beforeWord.isNotEmpty() || afterWord.isNotEmpty()) {
+                    val wordStart = (newSelStart - beforeWord.length).coerceAtLeast(0)
+                    val wordEnd = newSelStart + afterWord.length
+                    if (wordEnd > wordStart) {
+                        target.setComposingRegion(wordStart, wordEnd)
+                    }
+                }
+            }
+        }
         pendingSmartUndoPair = null
         pendingSuggestionSpace = null
         if (host.uiState.proactiveUndo != null &&
@@ -1045,8 +1169,9 @@ class TextInputCoordinator(
             return
         }
         val before = snapshot.before
+        val afterWordSuffix = snapshot.after.takeWhile(::isWordChar)
         refreshPendingProfileSnapshot(host, before, snapshot.after)
-        val contextKey = "${prefs.activeLocale}|${prefs.incognitoMode}|${editor.isEmailField}|${editor.isUrlField}|${editor.smartFieldType}|${prefs.smartFillEnabled}|${prefs.autoCapitalize}|${prefs.personalProfile.hashCode()}|$before"
+        val contextKey = "${prefs.activeLocale}|${prefs.incognitoMode}|${editor.isEmailField}|${editor.isUrlField}|${editor.smartFieldType}|${prefs.smartFillEnabled}|${prefs.autoCapitalize}|${prefs.personalProfile.hashCode()}|$before|$afterWordSuffix"
         if (!force && contextKey == lastSuggestionKey) return
         lastSuggestionKey = contextKey
 
