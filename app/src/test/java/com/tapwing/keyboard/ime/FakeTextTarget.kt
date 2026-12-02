@@ -2,11 +2,13 @@
 
 package com.tapwing.keyboard.ime
 
+import android.text.InputType
 import android.view.KeyEvent
 import com.tapwing.keyboard.undo.UndoAnchor
 
 /**
- * Deterministic in-memory [TextTarget] for pure JVM end-to-end IME tests.
+ * Deterministic in-memory [TextTarget] for pure JVM end-to-end IME tests,
+ * including composing-span tracking (`setComposingText`, `setComposingRegion`, `finishComposingText`).
  */
 class FakeTextTarget(initialText: String = "", initialCursor: Int = initialText.length) : TextTarget {
     private val buffer = StringBuilder(initialText)
@@ -14,28 +16,69 @@ class FakeTextTarget(initialText: String = "", initialCursor: Int = initialText.
         private set
     var selEnd: Int = selStart
         private set
+    var composingStart: Int = -1
+        private set
+    var composingEnd: Int = -1
+        private set
     val sentKeyEvents = mutableListOf<KeyEvent>()
+    val sentDownUpKeyCodes = mutableListOf<Int>()
     val performedEditorActions = mutableListOf<Int>()
+    val performedContextMenuActions = mutableListOf<Int>()
+    var defaultEditorActionResult: Boolean = true
 
     val text: String get() = buffer.toString()
-
-    fun setSelection(start: Int, end: Int = start) {
-        selStart = start.coerceIn(0, buffer.length)
-        selEnd = end.coerceIn(selStart, buffer.length)
-    }
+    val composingText: String
+        get() = if (composingStart in 0..composingEnd && composingEnd <= buffer.length) {
+            buffer.substring(composingStart, composingEnd)
+        } else ""
 
     override fun commitText(text: String, newCursorPosition: Int): Boolean {
-        buffer.replace(selStart, selEnd, text)
-        val pos = if (newCursorPosition > 0) selStart + text.length else selStart
+        val (replaceStart, replaceEnd) = if (composingStart in 0..composingEnd && composingEnd <= buffer.length) {
+            composingStart to composingEnd
+        } else {
+            selStart to selEnd
+        }
+        buffer.replace(replaceStart, replaceEnd, text)
+        composingStart = -1
+        composingEnd = -1
+        val pos = if (newCursorPosition > 0) replaceStart + text.length else replaceStart
         selStart = pos.coerceIn(0, buffer.length)
         selEnd = selStart
         return true
     }
 
-    override fun setComposingText(text: String, newCursorPosition: Int): Boolean =
-        commitText(text, newCursorPosition)
+    override fun setComposingText(text: String, newCursorPosition: Int): Boolean {
+        val (replaceStart, replaceEnd) = if (composingStart in 0..composingEnd && composingEnd <= buffer.length) {
+            composingStart to composingEnd
+        } else {
+            selStart to selEnd
+        }
+        buffer.replace(replaceStart, replaceEnd, text)
+        if (text.isEmpty()) {
+            composingStart = -1
+            composingEnd = -1
+        } else {
+            composingStart = replaceStart
+            composingEnd = replaceStart + text.length
+        }
+        val pos = if (newCursorPosition > 0) replaceStart + text.length else replaceStart
+        selStart = pos.coerceIn(0, buffer.length)
+        selEnd = selStart
+        return true
+    }
 
-    override fun finishComposingText(): Boolean = true
+    override fun setComposingRegion(start: Int, end: Int): Boolean {
+        if (start < 0 || end < start || end > buffer.length) return false
+        composingStart = start
+        composingEnd = end
+        return true
+    }
+
+    override fun finishComposingText(): Boolean {
+        composingStart = -1
+        composingEnd = -1
+        return true
+    }
 
     override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int): Boolean {
         val delStart = runCatching {
@@ -46,6 +89,8 @@ class FakeTextTarget(initialText: String = "", initialCursor: Int = initialText.
         }.getOrElse { buffer.length }.coerceIn(selEnd, buffer.length)
         buffer.delete(selEnd, delEnd)
         buffer.delete(delStart, selStart)
+        composingStart = -1
+        composingEnd = -1
         selStart = delStart
         selEnd = delStart
         return true
@@ -64,11 +109,35 @@ class FakeTextTarget(initialText: String = "", initialCursor: Int = initialText.
     override fun getSelectedText(): String =
         if (selStart < selEnd) buffer.substring(selStart, selEnd) else ""
 
+    override fun getSurroundingSnapshot(beforeChars: Int, afterChars: Int): SurroundingSnapshot =
+        SurroundingSnapshot(
+            before = getTextBeforeCursor(beforeChars),
+            selected = getSelectedText(),
+            after = getTextAfterCursor(afterChars)
+        )
+
+    override fun getCursorCapsMode(reqModes: Int): Int {
+        if ((reqModes and InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS) != 0) {
+            return InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+        }
+        return 0
+    }
+
+    override fun getSelectionStart(): Int = selStart
+
+    override fun setSelection(start: Int, end: Int): Boolean {
+        selStart = start.coerceIn(0, buffer.length)
+        selEnd = end.coerceIn(selStart, buffer.length)
+        return true
+    }
+
     override fun replaceText(beforeLength: Int, afterLength: Int, original: String, replacement: String): Boolean {
         val start = (selStart - beforeLength).coerceAtLeast(0)
         val end = (selEnd + afterLength).coerceAtMost(buffer.length)
         if (buffer.substring(start, end) != original) return false
         buffer.replace(start, end, replacement)
+        composingStart = -1
+        composingEnd = -1
         selStart = start + replacement.length
         selEnd = selStart
         return true
@@ -79,6 +148,13 @@ class FakeTextTarget(initialText: String = "", initialCursor: Int = initialText.
         if (selStart == 0) return false
         val prev = Character.offsetByCodePoints(buffer, selStart, -1)
         buffer.delete(prev, selStart)
+        if (composingStart >= 0 && selStart <= composingEnd) {
+            composingEnd = (composingEnd - (selStart - prev)).coerceAtLeast(composingStart)
+            if (composingEnd <= composingStart) {
+                composingStart = -1
+                composingEnd = -1
+            }
+        }
         selStart = prev
         selEnd = prev
         return true
@@ -89,6 +165,8 @@ class FakeTextTarget(initialText: String = "", initialCursor: Int = initialText.
         val start = selStart - expected.length
         if (buffer.substring(start, selStart) != expected) return false
         buffer.delete(start, selStart)
+        composingStart = -1
+        composingEnd = -1
         selStart = start
         selEnd = start
         return true
@@ -106,8 +184,20 @@ class FakeTextTarget(initialText: String = "", initialCursor: Int = initialText.
         return true
     }
 
+    override fun sendDownUpKeyEvents(keyCode: Int): Boolean {
+        sentDownUpKeyCodes += keyCode
+        return true
+    }
+
     override fun performEditorAction(actionCode: Int): Boolean {
         performedEditorActions += actionCode
+        return true
+    }
+
+    override fun sendDefaultEditorAction(fromEnterKey: Boolean): Boolean = defaultEditorActionResult
+
+    override fun performContextMenuAction(id: Int): Boolean {
+        performedContextMenuActions += id
         return true
     }
 

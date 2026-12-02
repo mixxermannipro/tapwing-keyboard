@@ -113,29 +113,28 @@ fun ToolsHubPanel(
     onSwitchLanguage: () -> Unit
 ) {
     val kbColors = LocalTapwingKeyboardColors.current
-    val de = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
 
     val oneHandedLabel = when (prefs.oneHandedMode) {
-        OneHandedMode.OFF -> if (de) "Einhändig" else "One-hand"
-        OneHandedMode.RIGHT -> if (de) "Rechts" else "Right"
-        OneHandedMode.LEFT -> if (de) "Links" else "Left"
+        OneHandedMode.OFF -> stringResource(R.string.qb_short_one_hand)
+        OneHandedMode.RIGHT -> stringResource(R.string.qb_short_right)
+        OneHandedMode.LEFT -> stringResource(R.string.qb_short_left)
     }
 
     val items = listOf(
-        ToolTileSpec(if (de) "Schreibhilfe" else "Writing", Icons.Rounded.AutoAwesome, onClick = onOpenWritingTools),
-        ToolTileSpec(if (de) "Ablage" else "Clipboard", Icons.Rounded.ContentPaste, onClick = onOpenClipboard),
-        ToolTileSpec(if (de) "Bausteine" else "Snippets", Icons.Rounded.Description, onClick = onOpenSnippets),
-        ToolTileSpec(if (de) "Größe" else "Resize", Icons.Rounded.Height, onClick = onOpenResize),
-        ToolTileSpec(if (de) "Text-Edit" else "Text edit", Icons.Rounded.OpenWith, onClick = onOpenTextEdit),
-        ToolTileSpec(if (de) "Scannen" else "Scan OCR", Icons.Rounded.DocumentScanner, onClick = onOpenScanText),
-        ToolTileSpec(if (de) "Diktat" else "Voice", Icons.Rounded.Mic, onClick = onStartVoice),
+        ToolTileSpec(stringResource(R.string.qb_short_writing), Icons.Rounded.AutoAwesome, onClick = onOpenWritingTools),
+        ToolTileSpec(stringResource(R.string.qb_short_clipboard), Icons.Rounded.ContentPaste, onClick = onOpenClipboard),
+        ToolTileSpec(stringResource(R.string.qb_short_snippets), Icons.Rounded.Description, onClick = onOpenSnippets),
+        ToolTileSpec(stringResource(R.string.qb_short_resize), Icons.Rounded.Height, onClick = onOpenResize),
+        ToolTileSpec(stringResource(R.string.qb_short_text_edit), Icons.Rounded.OpenWith, onClick = onOpenTextEdit),
+        ToolTileSpec(stringResource(R.string.qb_short_scan_ocr), Icons.Rounded.DocumentScanner, onClick = onOpenScanText),
+        ToolTileSpec(stringResource(R.string.tools_short_voice), Icons.Rounded.Mic, onClick = onStartVoice),
         ToolTileSpec("Emoji", Icons.Rounded.EmojiEmotions, onClick = onOpenEmoji),
         ToolTileSpec(oneHandedLabel, Icons.Rounded.PhoneAndroid, active = prefs.oneHandedMode != OneHandedMode.OFF, onClick = onCycleOneHanded),
-        ToolTileSpec(if (de) "Inkognito" else "Incognito", Icons.Rounded.VisibilityOff, active = prefs.incognitoMode, onClick = onToggleIncognito),
-        ToolTileSpec(if (de) "Websuche" else "Search", Icons.Rounded.Search, onClick = onOpenQuickSearch),
-        ToolTileSpec(if (de) "Glas" else "Glass", Icons.Rounded.Smartphone, active = prefs.appleModeEnabled, onClick = onToggleAppleMode),
-        ToolTileSpec(if (de) "Optionen" else "Settings", Icons.Rounded.Settings, onClick = onOpenSettings),
-        ToolTileSpec(if (de) "Sprache (${prefs.activeLocale.uppercase()})" else "Lang (${prefs.activeLocale.uppercase()})", Icons.Rounded.Language, onClick = onSwitchLanguage)
+        ToolTileSpec(stringResource(R.string.qb_short_incognito), Icons.Rounded.VisibilityOff, active = prefs.incognitoMode, onClick = onToggleIncognito),
+        ToolTileSpec(stringResource(R.string.qb_short_search), Icons.Rounded.Search, onClick = onOpenQuickSearch),
+        ToolTileSpec(stringResource(R.string.qb_short_glass), Icons.Rounded.Smartphone, active = prefs.appleModeEnabled, onClick = onToggleAppleMode),
+        ToolTileSpec(stringResource(R.string.qb_short_settings), Icons.Rounded.Settings, onClick = onOpenSettings),
+        ToolTileSpec(stringResource(R.string.tools_short_lang, prefs.activeLocale.uppercase()), Icons.Rounded.Language, onClick = onSwitchLanguage)
     )
 
     Column(
@@ -241,7 +240,6 @@ fun QuickBarCustomizePanel(
     onDone: () -> Unit
 ) {
     val kbColors = LocalTapwingKeyboardColors.current
-    val de = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
     val view = LocalView.current
     val density = LocalDensity.current
     val swapStepPx = remember(density) { with(density) { 42.dp.toPx() } }
@@ -271,7 +269,7 @@ fun QuickBarCustomizePanel(
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back), tint = kbColors.keyText)
             }
             Text(
-                text = if (de) "Schnellleiste anpassen" else "Customize toolbar",
+                text = stringResource(R.string.tools_customize_bar_title),
                 color = kbColors.keyText,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 15.sp,
@@ -290,7 +288,7 @@ fun QuickBarCustomizePanel(
             ) {
                 Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(15.dp))
                 Spacer(Modifier.width(4.dp))
-                Text(if (de) "Fertig" else "Done", fontSize = 12.sp)
+                Text(stringResource(R.string.btn_done), fontSize = 12.sp)
             }
         }
 
@@ -324,7 +322,7 @@ fun QuickBarCustomizePanel(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = if (de) "Tippe unten auf Werkzeuge zum Anheften" else "Tap tools below to pin",
+                            text = stringResource(R.string.tools_tap_to_pin),
                             color = kbColors.keyHintText,
                             fontSize = 12.sp
                         )
@@ -375,7 +373,7 @@ fun QuickBarCustomizePanel(
                                 Box(contentAlignment = Alignment.Center) {
                                     Icon(
                                         imageVector = action.icon(),
-                                        contentDescription = action.title(de),
+                                        contentDescription = action.title(),
                                         tint = kbColors.keyText,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -408,7 +406,7 @@ fun QuickBarCustomizePanel(
         ) {
             if (activeSelected != null && selectedIdx >= 0) {
                 Text(
-                    text = "${selectedIdx + 1}. ${activeSelected.shortLabel(de, prefs)} (${actions.size}/${QuickBarAction.MAX_PINNED_ACTIONS})",
+                    text = "${selectedIdx + 1}. ${activeSelected.shortLabel(prefs)} (${actions.size}/${QuickBarAction.MAX_PINNED_ACTIONS})",
                     color = kbColors.keyText,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
@@ -429,7 +427,7 @@ fun QuickBarCustomizePanel(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
-                            contentDescription = if (de) "Nach links" else "Move left",
+                            contentDescription = stringResource(R.string.cd_move_left),
                             tint = if (selectedIdx > 0) kbColors.keyText else kbColors.keyHintText.copy(alpha = 0.35f),
                             modifier = Modifier.size(18.dp)
                         )
@@ -448,7 +446,7 @@ fun QuickBarCustomizePanel(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = if (de) "Nach rechts" else "Move right",
+                            contentDescription = stringResource(R.string.cd_move_right),
                             tint = if (selectedIdx < actions.lastIndex) kbColors.keyText else kbColors.keyHintText.copy(alpha = 0.35f),
                             modifier = Modifier.size(18.dp)
                         )
@@ -468,7 +466,7 @@ fun QuickBarCustomizePanel(
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
-                            contentDescription = if (de) "Entfernen" else "Remove",
+                            contentDescription = stringResource(R.string.cd_remove),
                             tint = kbColors.keyText,
                             modifier = Modifier.size(16.dp)
                         )
@@ -476,8 +474,7 @@ fun QuickBarCustomizePanel(
                 }
             } else {
                 Text(
-                    text = if (de) "Ziehen oder antippen zum Sortieren (${actions.size}/${QuickBarAction.MAX_PINNED_ACTIONS})"
-                    else "Drag or tap items to reorder (${actions.size}/${QuickBarAction.MAX_PINNED_ACTIONS})",
+                    text = stringResource(R.string.tools_reorder_hint, actions.size, QuickBarAction.MAX_PINNED_ACTIONS),
                     color = kbColors.keyHintText,
                     fontSize = 12.sp,
                     modifier = Modifier.weight(1f)
@@ -541,7 +538,7 @@ fun QuickBarCustomizePanel(
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
-                                text = action.shortLabel(de, prefs),
+                                text = action.shortLabel(prefs),
                                 color = kbColors.keyText,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Medium,

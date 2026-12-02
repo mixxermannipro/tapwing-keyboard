@@ -5,9 +5,12 @@ package com.tapwing.keyboard.ime
 import androidx.compose.runtime.Immutable
 import com.tapwing.keyboard.ai.WritingAction
 import com.tapwing.keyboard.ai.WritingToolsOutput
+import com.tapwing.keyboard.clipboard.RecentScreenshot
 import com.tapwing.keyboard.data.SmartFieldType
 import com.tapwing.keyboard.dictionary.SuggestionChip
+import com.tapwing.keyboard.dictionary.TextSnippet
 import com.tapwing.keyboard.ui.keyboard.KeyActionLabel
+import com.tapwing.keyboard.ui.keyboard.KeyboardFieldContext
 import com.tapwing.keyboard.ui.keyboard.KeyboardLayoutPage
 import com.tapwing.keyboard.ui.keyboard.KeyboardPanelMode
 import com.tapwing.keyboard.ui.keyboard.ShiftState
@@ -27,10 +30,19 @@ data class ImeUiState(
     val proactiveUndo: UndoSnapshot? = null,
     val privateEditor: Boolean = true,
     val smartFieldType: SmartFieldType = SmartFieldType.NONE,
+    val isPasswordField: Boolean = false,
+    val fieldContext: KeyboardFieldContext = KeyboardFieldContext.DEFAULT,
     val textEditSelectionActive: Boolean = false,
     val writingSourceText: String = "",
     val writingOutput: WritingToolsOutput? = null,
     val writingLoading: Boolean = false,
     val writingAction: WritingAction? = null,
-    val activeCloudLabel: String? = null
+    val activeCloudLabel: String? = null,
+    val recentScreenshot: RecentScreenshot? = null,
+    val clipboardPreview: String? = null,
+    val clipboardTimestamp: Long? = null,
+    val clipboardVerificationCode: Boolean = false,
+    val snippets: List<TextSnippet> = emptyList(),
+    val recentEmojis: List<String> = emptyList(),
+    val quickSearchInitial: String = ""
 )

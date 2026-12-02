@@ -27,10 +27,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tapwing.keyboard.R
 import com.tapwing.keyboard.data.DarkModePreference
 import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.data.ThemeMode
@@ -39,14 +41,13 @@ import com.tapwing.keyboard.ui.keyboard.title
 @Composable
 internal fun AppearanceScreen(
     prefs: TapwingPrefs,
-    de: Boolean,
     onUpdatePrefs: ((TapwingPrefs) -> TapwingPrefs) -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
     val themeCards = listOf(
         Triple(
             ThemeMode.SLATE,
-            if (de) "Schiefer" else "Slate",
+            stringResource(R.string.theme_slate),
             Triple(Color(0xFF1F2124), Color(0xFF33363B), Color(0xFF8AB4F8))
         ),
         Triple(
@@ -56,12 +57,12 @@ internal fun AppearanceScreen(
         ),
         Triple(
             ThemeMode.COBALT,
-            if (de) "Kobaltblau" else "Cobalt Blue",
+            stringResource(R.string.theme_cobalt),
             Triple(Color(0xFF11151C), Color(0xFF232934), Color(0xFF8AB4F8))
         ),
         Triple(
             ThemeMode.EXPRESSIVE_LAVENDER,
-            if (de) "Lavendel" else "Lavender",
+            stringResource(R.string.theme_lavender),
             Triple(Color(0xFF1E1A26), Color(0xFF302A3C), Color(0xFFD0BCFF))
         ),
         Triple(
@@ -79,7 +80,7 @@ internal fun AppearanceScreen(
         // Visual Gboard-inspired Theme Gallery
         item {
             Column {
-                AppleSectionHeader(if (de) "Farbschema" else "Colors")
+                AppleSectionHeader(stringResource(R.string.appearance_colors))
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     themeCards.chunked(2).forEach { rowItems ->
                         Row(
@@ -109,15 +110,15 @@ internal fun AppearanceScreen(
         // Light / Dark / System
         item {
             Column {
-                AppleSectionHeader(if (de) "Erscheinungsbild" else "Appearance")
+                AppleSectionHeader(stringResource(R.string.appearance_header))
                 AppleGroupedSurface {
                     val darkOptions = listOf(
-                        DropdownOption(DarkModePreference.SYSTEM, if (de) "Systemstandard" else "System auto"),
-                        DropdownOption(DarkModePreference.LIGHT, if (de) "Hell" else "Light"),
-                        DropdownOption(DarkModePreference.DARK, if (de) "Dunkel" else "Dark")
+                        DropdownOption(DarkModePreference.SYSTEM, stringResource(R.string.appearance_dark_system)),
+                        DropdownOption(DarkModePreference.LIGHT, stringResource(R.string.appearance_dark_light)),
+                        DropdownOption(DarkModePreference.DARK, stringResource(R.string.appearance_dark_dark))
                     )
                     MinimalDropdownRow(
-                        title = if (de) "Modus" else "Mode",
+                        title = stringResource(R.string.appearance_mode),
                         selectedValue = prefs.darkMode,
                         options = darkOptions,
                         onSelect = { mode -> onUpdatePrefs { it.copy(darkMode = mode) } }
@@ -129,37 +130,34 @@ internal fun AppearanceScreen(
         // Key borders, Pill keys, Accessibility contrast, and Tapwing's signature Liquid Glass mode
         item {
             Column {
-                AppleSectionHeader(if (de) "Tasten, Stil & Kontrast" else "Key style & contrast")
+                AppleSectionHeader(stringResource(R.string.appearance_key_style))
                 AppleGroupedSurface {
                     MinimalToggleRow(
-                        title = if (de) "Tastenumrandung" else "Key borders",
+                        title = stringResource(R.string.appearance_key_borders),
                         checked = prefs.showKeyBorders
                     ) { v -> onUpdatePrefs { it.copy(showKeyBorders = v) } }
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalToggleRow(
-                        title = if (de) "Abgerundete Pill-Tasten" else "Expressive pill keycaps",
+                        title = stringResource(R.string.appearance_pill_keys),
                         checked = prefs.roundedExpressiveKeys
                     ) { v -> onUpdatePrefs { it.copy(roundedExpressiveKeys = v) } }
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalToggleRow(
-                        title = if (de) "Glas-Modus (Durchscheinend)" else "Glass mode (Translucent)",
+                        title = stringResource(R.string.qb_title_glass_mode),
                         checked = prefs.appleModeEnabled
                     ) { v -> onUpdatePrefs { it.copy(appleModeEnabled = v) } }
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalToggleRow(
-                        title = if (de) "Hoher Kontrast (WCAG AAA)" else "High-contrast keys (WCAG AAA)",
+                        title = stringResource(R.string.appearance_high_contrast),
                         checked = prefs.highContrastKeys
                     ) { v -> onUpdatePrefs { it.copy(highContrastKeys = v) } }
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalToggleRow(
-                        title = if (de) "Große Tastenbeschriftung" else "Large key labels",
+                        title = stringResource(R.string.appearance_large_labels),
                         checked = prefs.largeKeyLabels
                     ) { v -> onUpdatePrefs { it.copy(largeKeyLabels = v) } }
                 }
-                AppleSectionFooter(
-                    if (de) "Der Glas-Modus aktiviert durchscheinende Tasten. Hoher Kontrast & große Beschriftung verbessern die Lesbarkeit bei Sonne und Sehschwäche."
-                    else "Glass mode enables translucent glass keycaps. High contrast & large labels improve outdoor and low-vision readability."
-                )
+                AppleSectionFooter(stringResource(R.string.appearance_footer))
             }
         }
     }

@@ -167,7 +167,6 @@ fun SuggestionStrip(
 ) {
     val kbColors = LocalTapwingKeyboardColors.current
     val view = LocalView.current
-    val de = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
 
     val voiceActive = voiceState.isListening || voiceState.isProcessing
     val undoAvailable = proactiveUndo != null && prefs.proactiveUndo
@@ -392,7 +391,7 @@ fun SuggestionStrip(
                                         )
                                         Icon(
                                             imageVector = Icons.Rounded.Close,
-                                            contentDescription = if (de) "Meldung schließen" else "Dismiss message",
+                                            contentDescription = stringResource(R.string.cd_dismiss_message),
                                             tint = MaterialTheme.colorScheme.onErrorContainer,
                                             modifier = Modifier.size(14.dp)
                                         )
@@ -429,7 +428,7 @@ fun SuggestionStrip(
                                         )
                                         Icon(
                                             imageVector = Icons.Rounded.Close,
-                                            contentDescription = if (de) "Rückgängig ausblenden" else "Dismiss undo",
+                                            contentDescription = stringResource(R.string.cd_dismiss_undo),
                                             tint = kbColors.keyHintText,
                                             modifier = Modifier
                                                 .size(15.dp)
@@ -442,9 +441,9 @@ fun SuggestionStrip(
                                 }
                                 if (proactiveUndo.reason == UndoReason.VOICE_INSERT && prefs.aiWritingToolsEnabled) {
                                     val quickActions = listOf(
-                                        WritingAction.BULLET_LIST to (if (de) "• Liste" else "• Bullets"),
-                                        WritingAction.CONCISE to (if (de) "Kürzer" else "Shorter"),
-                                        WritingAction.PROFESSIONAL to (if (de) "Formell" else "Formal")
+                                        WritingAction.BULLET_LIST to stringResource(R.string.voice_quick_bullets),
+                                        WritingAction.CONCISE to stringResource(R.string.voice_quick_shorter),
+                                        WritingAction.PROFESSIONAL to stringResource(R.string.voice_quick_formal)
                                     )
                                     quickActions.forEach { (action, label) ->
                                         Surface(
@@ -478,7 +477,6 @@ fun SuggestionStrip(
                         }
                         else -> QuickBarRow(
                             prefs = prefs,
-                            de = de,
                             onQuickAction = { action ->
                                 view.tapHaptic(prefs.hapticFeedback)
                                 onQuickAction(action)
@@ -753,7 +751,6 @@ private fun SuggestionCells(
 @Composable
 private fun QuickBarRow(
     prefs: TapwingPrefs,
-    de: Boolean,
     onQuickAction: (QuickBarAction) -> Unit,
     onLongPressQuickBar: () -> Unit,
     onHaptic: () -> Unit
@@ -805,7 +802,7 @@ private fun QuickBarRow(
         pinned.forEach { action ->
             QuickIconPill(
                 icon = action.icon(),
-                contentDescription = action.title(de),
+                contentDescription = action.title(),
                 highlighted = action.isHighlighted(prefs),
                 onClick = { onQuickAction(action) },
                 onLongClick = {
@@ -896,7 +893,6 @@ private fun VoiceToolbarRow(
 ) {
     val kbColors = LocalTapwingKeyboardColors.current
     val view = LocalView.current
-    val de = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
     val pulseBg by animateColorAsState(
         targetValue = if (voiceState.isListening && !voiceState.isPaused) kbColors.actionSurface else kbColors.modifierSurface,
         animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
@@ -923,7 +919,7 @@ private fun VoiceToolbarRow(
     val doneInteraction = remember { MutableInteractionSource() }
     val previewScroll = rememberScrollState()
     val badgeText = voiceState.engineLabel?.takeIf { it.isNotBlank() }
-        ?: if (voiceState.isCloud) "Cloud" else if (de) "Lokal" else "Local"
+        ?: if (voiceState.isCloud) "Cloud" else stringResource(R.string.voice_badge_local)
 
     val timerText = if (voiceState.isListening) {
         val m = voiceState.elapsedSeconds / 60
@@ -1019,12 +1015,10 @@ private fun VoiceToolbarRow(
         } else {
             KeyboardLocales.baseLang(prefs.activeLocale).uppercase()
         }
-        val langPillLabel = if (de) {
-            if (prefs.voiceMultilingualCodeSwitching) "Mehrsprachiges Diktat aktiv: $langPillText"
-            else "Einsprachiges Diktat: $langPillText"
+        val langPillLabel = if (prefs.voiceMultilingualCodeSwitching) {
+            stringResource(R.string.voice_lang_multilingual_on, langPillText)
         } else {
-            if (prefs.voiceMultilingualCodeSwitching) "Multilingual dictation on: $langPillText"
-            else "Single-language dictation: $langPillText"
+            stringResource(R.string.voice_lang_single, langPillText)
         }
         Surface(
             shape = RoundedCornerShape(10.dp),

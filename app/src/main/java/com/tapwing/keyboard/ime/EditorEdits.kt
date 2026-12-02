@@ -9,7 +9,7 @@ import com.tapwing.keyboard.undo.UndoAnchor
 private const val ANCHOR_WINDOW = 24
 private const val WRITING_LIMIT = 8_000
 
-internal data class SurroundingSnapshot(
+data class SurroundingSnapshot(
     val before: String = "",
     val selected: String = "",
     val after: String = ""

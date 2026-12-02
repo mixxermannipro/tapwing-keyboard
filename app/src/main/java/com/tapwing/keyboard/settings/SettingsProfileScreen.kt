@@ -69,7 +69,6 @@ import com.tapwing.keyboard.ui.keyboard.title
 @Composable
 internal fun AutofillSettingsScreen(
     prefs: TapwingPrefs,
-    de: Boolean,
     hasAutofillProvider: Boolean,
     dictionaryStore: AdaptiveDictionaryStore,
     onUpdatePrefs: ((TapwingPrefs) -> TapwingPrefs) -> Unit
@@ -110,17 +109,13 @@ internal fun AutofillSettingsScreen(
             onDismissRequest = { showAutoLearnOptInDialog = false },
             title = {
                 Text(
-                    text = if (de) "Automatische Profilerkennung aktivieren?" else "Enable automatic profile learning?",
+                    text = stringResource(R.string.profile_autolearn_dialog_title),
                     fontWeight = FontWeight.SemiBold
                 )
             },
             text = {
                 Text(
-                    text = if (de) {
-                        "Wenn aktiviert, lernt Tapwing erkannte Profilfelder (z. B. Name, E-Mail, Telefon, Adresse) lokal beim Tippen und schlägt sie in Formularen vor. Passwort-, Kreditkarten-, OTP- und Inkognito-Felder bleiben jederzeit ausgeschlossen. Du kannst gelernte Werte jederzeit hier einsehen oder löschen."
-                    } else {
-                        "When enabled, Tapwing detects personal profile fields (such as name, email, phone, and address) locally on-device while typing and offers them in matching forms. Password, card, OTP, and incognito fields are always excluded. You can inspect or clear learned entries here anytime."
-                    },
+                    text = stringResource(R.string.profile_autolearn_dialog_body),
                     fontSize = 13.sp,
                     lineHeight = 18.sp
                 )
@@ -130,12 +125,12 @@ internal fun AutofillSettingsScreen(
                     showAutoLearnOptInDialog = false
                     onUpdatePrefs { it.copy(smartProfileAutoLearn = true, profileAutoLearnNoticeSeen = true) }
                 }) {
-                    Text(if (de) "Aktivieren" else "Enable")
+                    Text(stringResource(R.string.profile_enable_btn))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showAutoLearnOptInDialog = false }) {
-                    Text(if (de) "Abbrechen" else "Cancel")
+                    Text(stringResource(R.string.btn_cancel))
                 }
             }
         )
@@ -151,18 +146,14 @@ internal fun AutofillSettingsScreen(
         if (!prefs.profileAutoLearnNoticeSeen && learnedValues.isNotEmpty()) {
             item {
                 Column {
-                    AppleSectionHeader(if (de) "Hinweis zu erkannten Profildaten" else "Learned Profile Data Notice")
+                    AppleSectionHeader(stringResource(R.string.profile_notice_header))
                     AppleGroupedSurface {
                         Column(
                             modifier = Modifier.padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Text(
-                                text = if (de) {
-                                    "Es wurden bereits automatisch erkannte Profilwerte lokal gespeichert. In dieser Version ist die automatische Erkennung standardmäßig deaktiviert (Opt-in)."
-                                } else {
-                                    "Previously auto-detected profile values are stored locally on this device. Automatic profile learning now defaults to off (opt-in)."
-                                },
+                                text = stringResource(R.string.profile_notice_body),
                                 fontSize = 13.sp,
                                 lineHeight = 18.sp
                             )
@@ -172,12 +163,12 @@ internal fun AutofillSettingsScreen(
                                     learnedRevision++
                                     onUpdatePrefs { it.copy(profileAutoLearnNoticeSeen = true) }
                                 }) {
-                                    Text(if (de) "Alle löschen" else "Clear all")
+                                    Text(stringResource(R.string.profile_clear_all))
                                 }
                                 TextButton(onClick = {
                                     onUpdatePrefs { it.copy(profileAutoLearnNoticeSeen = true) }
                                 }) {
-                                    Text(if (de) "Behalten & ausblenden" else "Keep & dismiss")
+                                    Text(stringResource(R.string.profile_keep_dismiss))
                                 }
                             }
                         }
@@ -189,17 +180,17 @@ internal fun AutofillSettingsScreen(
         // 1. Smart-Fill & Dynamic Auto-Detection controls
         item {
             Column {
-                AppleSectionHeader(if (de) "Smart-Fill & Erkennung" else "Smart Fill & Auto-Detect")
+                AppleSectionHeader(stringResource(R.string.profile_smartfill_header))
                 AppleGroupedSurface {
                     MinimalToggleRow(
-                        title = if (de) "Persönliche Vorschläge in der Leiste" else "Personal suggestions in strip",
+                        title = stringResource(R.string.profile_suggestions_strip),
                         checked = prefs.smartFillEnabled
                     ) { enabled ->
                         onUpdatePrefs { it.copy(smartFillEnabled = enabled) }
                     }
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalToggleRow(
-                        title = if (de) "Dynamisch erkennen & aktualisieren (Opt-in)" else "Auto-detect & update (Opt-in)",
+                        title = stringResource(R.string.profile_autodetect_optin),
                         checked = prefs.smartProfileAutoLearn
                     ) { enabled ->
                         if (enabled) {
@@ -209,17 +200,14 @@ internal fun AutofillSettingsScreen(
                         }
                     }
                 }
-                AppleSectionFooter(
-                    if (de) "Optional: Erkennt Name, E-Mail, Telefon, Adresse & Geburtsdatum lokal beim Tippen (z. B. „Meine Nummer ist …“) und merkt sich App-Zuordnungen auf dem Gerät. Passwort-, Zahlungs- und Inkognito-Felder sind immer ausgenommen."
-                    else "Optional: Detects name, email, phone, address, and birthdate locally on-device while typing and remembers per-app preferences. Password, payment, and incognito fields are always excluded."
-                )
+                AppleSectionFooter(stringResource(R.string.profile_smartfill_footer))
             }
         }
 
         // 2. Core Personal Profile (Name, Birthday + live Age, Emails, Phones)
         item {
             Column {
-                AppleSectionHeader(if (de) "Persönliches Profil" else "Personal Profile")
+                AppleSectionHeader(stringResource(R.string.profile_personal_header))
                 AppleGroupedSurface {
                     Column(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -228,7 +216,7 @@ internal fun AutofillSettingsScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    text = if (de) "Vorname" else "First name",
+                                    text = stringResource(R.string.profile_first_name),
                                     fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -238,12 +226,12 @@ internal fun AutofillSettingsScreen(
                                         firstName = v
                                         saveProfile { it.copy(firstName = v) }
                                     },
-                                    placeholder = if (de) "z. B. Max" else "e.g. Alex"
+                                    placeholder = stringResource(R.string.profile_first_name_hint)
                                 )
                             }
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Text(
-                                    text = if (de) "Nachname" else "Last name",
+                                    text = stringResource(R.string.profile_last_name),
                                     fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -253,7 +241,7 @@ internal fun AutofillSettingsScreen(
                                         lastName = v
                                         saveProfile { it.copy(lastName = v) }
                                     },
-                                    placeholder = if (de) "z. B. Mustermann" else "e.g. Miller"
+                                    placeholder = stringResource(R.string.profile_last_name_hint)
                                 )
                             }
                         }
@@ -265,7 +253,7 @@ internal fun AutofillSettingsScreen(
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Text(
-                                    text = if (de) "Geburtsdatum" else "Birthdate",
+                                    text = stringResource(R.string.profile_birthdate),
                                     fontSize = 12.sp,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -275,7 +263,7 @@ internal fun AutofillSettingsScreen(
                                         color = MaterialTheme.colorScheme.primaryContainer
                                     ) {
                                         Text(
-                                            text = if (de) "Alter: $liveAge Jahre (auto)" else "Age: $liveAge yrs (auto)",
+                                            text = stringResource(R.string.profile_age_auto_fmt, liveAge),
                                             fontSize = 11.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -290,7 +278,7 @@ internal fun AutofillSettingsScreen(
                                     birthDate = v
                                     saveProfile { it.copy(birthDate = v) }
                                 },
-                                placeholder = if (de) "TT.MM.JJJJ (z. B. 14.05.1995)" else "YYYY-MM-DD (e.g. 1995-05-14)"
+                                placeholder = stringResource(R.string.profile_birthdate_hint)
                             )
                         }
 
@@ -298,7 +286,7 @@ internal fun AutofillSettingsScreen(
 
                         // Multiple Email Addresses
                         Text(
-                            text = if (de) "E-Mail-Adressen" else "Email addresses",
+                            text = stringResource(R.string.profile_emails),
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -341,7 +329,7 @@ internal fun AutofillSettingsScreen(
                                 AppleInlineField(
                                     value = newEmail,
                                     onValueChange = { newEmail = it },
-                                    placeholder = if (de) "name@beispiel.de hinzufügen" else "Add name@example.com"
+                                    placeholder = stringResource(R.string.profile_email_hint)
                                 )
                             }
                             FilledTonalButton(
@@ -364,7 +352,7 @@ internal fun AutofillSettingsScreen(
 
                         // Multiple Phone Numbers
                         Text(
-                            text = if (de) "Telefonnummern" else "Phone numbers",
+                            text = stringResource(R.string.profile_phones),
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -407,7 +395,7 @@ internal fun AutofillSettingsScreen(
                                 AppleInlineField(
                                     value = newPhone,
                                     onValueChange = { newPhone = it },
-                                    placeholder = if (de) "+49 170 1234567 hinzufügen" else "Add +1 555 123 4567"
+                                    placeholder = stringResource(R.string.profile_phone_hint)
                                 )
                             }
                             FilledTonalButton(
@@ -434,7 +422,7 @@ internal fun AutofillSettingsScreen(
         item {
             AppleGroupedSurface {
                 SettingsDisclosure(
-                    title = if (de) "Adresse, Firma & Website" else "Address, company & website",
+                    title = stringResource(R.string.profile_address_disclosure),
                     expanded = addressExpanded
                 ) {
                     addressExpanded = !addressExpanded
@@ -450,51 +438,51 @@ internal fun AutofillSettingsScreen(
                     ) {
                         AppleHairlineDivider(startIndent = 0.dp)
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(if (de) "Straße & Hausnummer" else "Street address", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.profile_street), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             AppleInlineField(
                                 value = street,
                                 onValueChange = { v -> street = v; saveProfile { it.copy(street = v) } },
-                                placeholder = if (de) "Musterstraße 12" else "123 Main St"
+                                placeholder = stringResource(R.string.profile_street_hint)
                             )
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Column(modifier = Modifier.weight(0.42f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(if (de) "PLZ" else "Postal code", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(stringResource(R.string.profile_postal), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 AppleInlineField(
                                     value = postalCode,
                                     onValueChange = { v -> postalCode = v; saveProfile { it.copy(postalCode = v) } },
-                                    placeholder = if (de) "10115" else "94105"
+                                    placeholder = "10115"
                                 )
                             }
                             Column(modifier = Modifier.weight(0.58f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(if (de) "Stadt" else "City", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(stringResource(R.string.profile_city), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 AppleInlineField(
                                     value = city,
                                     onValueChange = { v -> city = v; saveProfile { it.copy(city = v) } },
-                                    placeholder = if (de) "Berlin" else "San Francisco"
+                                    placeholder = "Berlin"
                                 )
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(if (de) "Land" else "Country", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(stringResource(R.string.profile_country), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 AppleInlineField(
                                     value = country,
                                     onValueChange = { v -> country = v; saveProfile { it.copy(country = v) } },
-                                    placeholder = if (de) "Deutschland" else "Germany"
+                                    placeholder = stringResource(R.string.profile_country_hint)
                                 )
                             }
                             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(if (de) "Firma" else "Company", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(stringResource(R.string.profile_company), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 AppleInlineField(
                                     value = company,
                                     onValueChange = { v -> company = v; saveProfile { it.copy(company = v) } },
-                                    placeholder = if (de) "Optional" else "Optional"
+                                    placeholder = stringResource(R.string.profile_optional)
                                 )
                             }
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(if (de) "Website" else "Website", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.profile_website), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             AppleInlineField(
                                 value = website,
                                 onValueChange = { v -> website = v; saveProfile { it.copy(website = v) } },
@@ -510,22 +498,22 @@ internal fun AutofillSettingsScreen(
         if (learnedValues.isNotEmpty()) {
             item {
                 Column {
-                    AppleSectionHeader(if (de) "Automatisch erkannt" else "Auto-detected")
+                    AppleSectionHeader(stringResource(R.string.profile_autodetected_header))
                     AppleGroupedSurface {
                         val entries = learnedValues.entries.flatMap { (type, vals) -> vals.map { type to it } }.take(12)
                         entries.forEachIndexed { index, (fieldType, value) ->
                             if (index > 0) AppleHairlineDivider(startIndent = 16.dp)
                             val typeLabel = when (fieldType) {
-                                SmartFieldType.FIRST_NAME -> if (de) "Vorname" else "First name"
-                                SmartFieldType.LAST_NAME -> if (de) "Nachname" else "Last name"
-                                SmartFieldType.FULL_NAME -> if (de) "Name" else "Name"
+                                SmartFieldType.FIRST_NAME -> stringResource(R.string.profile_first_name)
+                                SmartFieldType.LAST_NAME -> stringResource(R.string.profile_last_name)
+                                SmartFieldType.FULL_NAME -> stringResource(R.string.profile_type_name)
                                 SmartFieldType.EMAIL -> "E-Mail"
-                                SmartFieldType.PHONE -> if (de) "Telefon" else "Phone"
-                                SmartFieldType.STREET_ADDRESS -> if (de) "Adresse" else "Address"
-                                SmartFieldType.POSTAL_CODE -> if (de) "PLZ" else "ZIP"
-                                SmartFieldType.CITY -> if (de) "Stadt" else "City"
-                                SmartFieldType.BIRTHDATE -> if (de) "Geburtsdatum" else "Birthdate"
-                                SmartFieldType.COMPANY -> if (de) "Firma" else "Company"
+                                SmartFieldType.PHONE -> stringResource(R.string.profile_type_phone)
+                                SmartFieldType.STREET_ADDRESS -> stringResource(R.string.profile_type_address)
+                                SmartFieldType.POSTAL_CODE -> stringResource(R.string.profile_type_zip)
+                                SmartFieldType.CITY -> stringResource(R.string.profile_city)
+                                SmartFieldType.BIRTHDATE -> stringResource(R.string.profile_birthdate)
+                                SmartFieldType.COMPANY -> stringResource(R.string.profile_company)
                                 else -> fieldType.name
                             }
                             Row(
@@ -565,7 +553,7 @@ internal fun AutofillSettingsScreen(
                                     },
                                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
                                 ) {
-                                    Text(if (de) "Übernehmen" else "Save", fontSize = 12.sp)
+                                    Text(stringResource(R.string.btn_save), fontSize = 12.sp)
                                 }
                                 IconButton(
                                     onClick = {
@@ -585,17 +573,14 @@ internal fun AutofillSettingsScreen(
                         }
                         AppleHairlineDivider(startIndent = 16.dp)
                         MinimalActionRow(
-                            title = if (de) "Alle gelernten Profilwerte löschen" else "Clear all learned profile values",
+                            title = stringResource(R.string.profile_clear_learned),
                             textColor = MaterialTheme.colorScheme.error
                         ) {
                             dictionaryStore.clearAllLearnedProfileValues()
                             learnedRevision++
                         }
                     }
-                    AppleSectionFooter(
-                        if (de) "Beim Tippen erkannt. Übernehme Einträge dauerhaft ins Profil oder entferne sie mit einem Tipp."
-                        else "Detected while typing. Save entries into your profile or dismiss with one tap."
-                    )
+                    AppleSectionFooter(stringResource(R.string.profile_learned_footer))
                 }
             }
         }
