@@ -36,7 +36,6 @@ import com.tapwing.keyboard.data.TypingStats
 
 @Composable
 internal fun AboutSettingsScreen(
-    de: Boolean,
     onOpenImeSystemSettings: () -> Unit,
     onShowImePicker: () -> Unit,
     onOpenPrivacy: () -> Unit,
@@ -75,12 +74,12 @@ internal fun AboutSettingsScreen(
             Column {
                 AppleSectionHeader("Details")
                 AppleGroupedSurface {
-                    MinimalValueRow(if (de) "Paket-ID" else "Package", "com.tapwing.keyboard")
+                    MinimalValueRow(stringResource(R.string.about_package), "com.tapwing.keyboard")
                     AppleHairlineDivider(startIndent = 16.dp)
-                    MinimalValueRow(if (de) "Verarbeitung" else "Processing", if (de) "Lokal auf Gerät" else "On-device")
+                    MinimalValueRow(stringResource(R.string.about_processing), stringResource(R.string.about_on_device))
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalValueRow(
-                        if (de) "Lizenz" else "License",
+                        stringResource(R.string.about_license),
                         "Open Source (GPL-3.0-or-later)"
                     )
                 }
@@ -89,16 +88,16 @@ internal fun AboutSettingsScreen(
 
         item {
             Column {
-                AppleSectionHeader(if (de) "Rechtliches & Datenschutz" else "Legal & Privacy")
+                AppleSectionHeader(stringResource(R.string.about_legal_privacy))
                 AppleGroupedSurface {
                     MinimalActionRow(
-                        title = if (de) "Datenschutz & Cloud-Einwilligung" else "Privacy & Cloud Consent",
+                        title = stringResource(R.string.nav_privacy),
                         textColor = MaterialTheme.colorScheme.primary,
                         onClick = onOpenPrivacy
                     )
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalActionRow(
-                        title = if (de) "Open-Source- & Modell-Lizenzen" else "Open-source & Model Licenses",
+                        title = stringResource(R.string.nav_licenses),
                         textColor = MaterialTheme.colorScheme.primary,
                         onClick = onOpenLicenses
                     )
@@ -111,13 +110,13 @@ internal fun AboutSettingsScreen(
                 AppleSectionHeader("System")
                 AppleGroupedSurface {
                     MinimalActionRow(
-                        title = if (de) "Tastatur in System aktivieren" else "Enable in system settings",
+                        title = stringResource(R.string.about_enable_system),
                         textColor = MaterialTheme.colorScheme.primary,
                         onClick = onOpenImeSystemSettings
                     )
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalActionRow(
-                        title = if (de) "Eingabemethode wählen" else "Choose input method",
+                        title = stringResource(R.string.about_choose_ime),
                         textColor = MaterialTheme.colorScheme.primary,
                         onClick = onShowImePicker
                     )
@@ -128,7 +127,7 @@ internal fun AboutSettingsScreen(
 }
 
 @Composable
-internal fun LicensesScreen(de: Boolean) {
+internal fun LicensesScreen() {
     val context = LocalContext.current
     val tapwingNotice = OpenSourceNotice(
         name = stringResource(R.string.license_tapwing_name),
@@ -151,21 +150,21 @@ internal fun LicensesScreen(de: Boolean) {
         }
         item {
             LicenseNoticeSection(
-                title = if (de) "Eingebundene Bibliotheken" else "Bundled Libraries",
+                title = stringResource(R.string.licenses_bundled_libs),
                 notices = OpenSourceLicensesCatalog.libraries,
                 onOpenUrl = { context.openSettingsLink(it) }
             )
         }
         item {
             LicenseNoticeSection(
-                title = if (de) "Lokal nachladbare KI- & Sprachmodelle" else "Downloadable On-Device Models",
+                title = stringResource(R.string.licenses_downloadable_models),
                 notices = OpenSourceLicensesCatalog.downloadableModels,
                 onOpenUrl = { context.openSettingsLink(it) }
             )
         }
         item {
             LicenseNoticeSection(
-                title = if (de) "Offline-Wörterbuchpakete" else "Offline Dictionary Packs",
+                title = stringResource(R.string.licenses_dictionary_packs),
                 notices = OpenSourceLicensesCatalog.dictionaryPacks,
                 onOpenUrl = { context.openSettingsLink(it) }
             )
@@ -219,7 +218,6 @@ private fun LicenseNoticeSection(
 @Composable
 internal fun TypingStatsScreen(
     stats: TypingStats,
-    de: Boolean,
     onReset: () -> Unit
 ) {
     LazyColumn(
@@ -229,7 +227,7 @@ internal fun TypingStatsScreen(
     ) {
         item {
             Column {
-                AppleSectionHeader(if (de) "Geschwindigkeit & Leistung" else "Speed & Productivity")
+                AppleSectionHeader(stringResource(R.string.stats_section_speed))
                 AppleGroupedSurface {
                     androidx.compose.foundation.layout.Row(
                         modifier = Modifier
@@ -237,52 +235,49 @@ internal fun TypingStatsScreen(
                             .padding(horizontal = 16.dp, vertical = 14.dp),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        StatBadge(if (de) "Tempo" else "Speed", if (stats.estimatedWpm > 0) "${stats.estimatedWpm} WPM" else "—")
-                        StatBadge(if (de) "Wörter" else "Words", stats.wordsTyped.toString())
-                        StatBadge(if (de) "Gespart" else "Saved", "${stats.charactersSaved}")
+                        StatBadge(stringResource(R.string.stats_speed), if (stats.estimatedWpm > 0) "${stats.estimatedWpm} WPM" else "—")
+                        StatBadge(stringResource(R.string.stats_words), stats.wordsTyped.toString())
+                        StatBadge(stringResource(R.string.stats_saved), "${stats.charactersSaved}")
                     }
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalValueRow(
-                        if (de) "Getippte Zeichen" else "Characters typed",
+                        stringResource(R.string.stats_chars_typed),
                         stats.charactersTyped.toString()
                     )
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalValueRow(
-                        if (de) "Angenommene Vorschläge" else "Suggestions accepted",
+                        stringResource(R.string.stats_suggestions_accepted),
                         stats.suggestionsAccepted.toString()
                     )
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalValueRow(
-                        if (de) "Autokorrekturen" else "Autocorrections applied",
+                        stringResource(R.string.stats_autocorrections),
                         stats.autocorrectionsApplied.toString()
                     )
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalValueRow(
-                        if (de) "Wisch-Wörter (Glide)" else "Swipe-typed words",
+                        stringResource(R.string.stats_swipes),
                         stats.swipesDecoded.toString()
                     )
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalValueRow(
-                        if (de) "Spracheingaben" else "Voice dictations",
+                        stringResource(R.string.stats_voice),
                         stats.voiceDictations.toString()
                     )
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalValueRow(
-                        if (de) "Textbausteine eingefügt" else "Snippets inserted",
+                        stringResource(R.string.stats_snippets),
                         stats.snippetsInserted.toString()
                     )
                 }
-                AppleSectionFooter(
-                    if (de) "100% lokal auf deinem Gerät gespeichert. Im Inkognito-Modus pausiert die Zählung automatisch."
-                    else "Stored 100% locally on your device. Automatically pauses in Incognito mode."
-                )
+                AppleSectionFooter(stringResource(R.string.stats_footer))
             }
         }
 
         item {
             AppleGroupedSurface {
                 MinimalActionRow(
-                    title = if (de) "Statistik zurücksetzen" else "Reset statistics",
+                    title = stringResource(R.string.stats_reset),
                     textColor = MaterialTheme.colorScheme.error,
                     onClick = onReset
                 )

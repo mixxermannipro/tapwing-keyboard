@@ -77,7 +77,6 @@ fun ClipboardPanel(
 ) {
     val kbColors = LocalTapwingKeyboardColors.current
     val view = LocalView.current
-    val de = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
     var filterMode by remember { mutableIntStateOf(0) }
     val thumbnailCache = remember {
         val maxKb = 8 * 1024
@@ -134,10 +133,13 @@ fun ClipboardPanel(
                     .padding(bottom = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
+                val filterAll = stringResource(R.string.clipboard_filter_all)
+                val filterPinned = stringResource(R.string.clipboard_filter_pinned)
+                val filterImages = stringResource(R.string.clipboard_filter_images)
                 val tabs = buildList {
-                    add(0 to if (de) "Alle" else "All")
-                    if (hasPinned) add(1 to if (de) "Angepinnt" else "Pinned")
-                    if (hasImages) add(2 to if (de) "Bilder" else "Images")
+                    add(0 to filterAll)
+                    if (hasPinned) add(1 to filterPinned)
+                    if (hasImages) add(2 to filterImages)
                     if (hasImages) add(3 to "Text")
                 }
                 tabs.forEach { (id, label) ->
@@ -330,7 +332,6 @@ fun SnippetsPanel(
     onInsertSnippet: (TextSnippet, String) -> Unit
 ) {
     val kbColors = LocalTapwingKeyboardColors.current
-    val de = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
 
     Column(
         modifier = Modifier
@@ -346,7 +347,7 @@ fun SnippetsPanel(
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back), tint = kbColors.keyText)
             }
             Text(
-                text = if (de) "Textbausteine (${snippets.size})" else "Text Snippets (${snippets.size})",
+                text = stringResource(R.string.snippets_panel_title, snippets.size),
                 color = kbColors.keyText,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 15.sp,
@@ -362,8 +363,7 @@ fun SnippetsPanel(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = if (de) "Erstelle Bausteine in Einstellungen → Wörterbuch."
-                    else "Create snippets in Settings → Dictionary.",
+                    text = stringResource(R.string.snippets_panel_empty),
                     color = kbColors.keyHintText,
                     fontSize = 13.sp,
                     textAlign = TextAlign.Center

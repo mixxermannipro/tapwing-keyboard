@@ -23,9 +23,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.tapwing.keyboard.R
 import com.tapwing.keyboard.ai.CloudProviderPolicy
 import com.tapwing.keyboard.data.AiProviderType
 import com.tapwing.keyboard.data.SettingsBackupCodec
@@ -36,11 +39,11 @@ private const val ONLINE_PRIVACY_URL = "https://github.com/mixxermannipro/tapwin
 @Composable
 internal fun PrivacySettingsScreen(
     prefs: TapwingPrefs,
-    de: Boolean,
     onUpdatePrefs: ((TapwingPrefs) -> TapwingPrefs) -> Unit,
     onOpenLicenses: () -> Unit
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     var backupStatus by remember { mutableStateOf<String?>(null) }
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
@@ -53,9 +56,9 @@ internal fun PrivacySettingsScreen(
                 true
             }.getOrDefault(false)
             backupStatus = if (ok) {
-                if (de) "Einstellungen ohne API-Schlüssel exportiert." else "Settings exported (API keys excluded)."
+                resources.getString(R.string.privacy_export_ok)
             } else {
-                if (de) "Export fehlgeschlagen." else "Export failed."
+                resources.getString(R.string.privacy_export_failed)
             }
         }
     }
@@ -69,9 +72,9 @@ internal fun PrivacySettingsScreen(
             }.getOrNull()
             if (restored != null) {
                 onUpdatePrefs { restored }
-                backupStatus = if (de) "Einstellungen erfolgreich wiederhergestellt." else "Settings restored successfully."
+                backupStatus = resources.getString(R.string.privacy_restore_ok)
             } else {
-                backupStatus = if (de) "Ungültige Backup-Datei." else "Invalid backup file."
+                backupStatus = resources.getString(R.string.privacy_restore_invalid)
             }
         }
     }
@@ -88,64 +91,52 @@ internal fun PrivacySettingsScreen(
     ) {
         item {
             Column {
-                AppleSectionHeader(if (de) "Schutz & Lernmodus" else "Protection & Learning")
+                AppleSectionHeader(stringResource(R.string.privacy_protection_header))
                 AppleGroupedSurface {
                     MinimalToggleRow(
-                        title = if (de) "Inkognito-Modus (kein Lernen, keine Zwischenablage)" else "Incognito mode (no learning, no clipboard)",
+                        title = stringResource(R.string.privacy_incognito_toggle),
                         checked = prefs.incognitoMode
                     ) { v -> onUpdatePrefs { it.copy(incognitoMode = v) } }
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalToggleRow(
-                        title = if (de) "Wortvorschläge lokal lernen" else "Learn word suggestions locally",
+                        title = stringResource(R.string.privacy_learning_toggle),
                         checked = prefs.learningEnabled
                     ) { v -> onUpdatePrefs { it.copy(learningEnabled = v) } }
                 }
-                AppleSectionFooter(
-                    if (de) {
-                        "Passwort-, Kreditkarten-, OTP-/TAN- und Als-Privat-markierte Felder (No Personalized Learning) werden automatisch ignoriert. Persönliche Profildaten, Zwischenablage und adaptive Wörterbücher liegen ausschließlich im benutzer-entsperrten Gerätespeicher (CE-Storage); API-Schlüssel werden zusätzlich über den Android Keystore verschlüsselt."
-                    } else {
-                        "Password, credit card, OTP/PIN, and No-Personalized-Learning fields are always ignored. Personal profile data, clipboard history, adaptive dictionaries, and API keys are stored only in user-unlocked Credential-Encrypted (CE) storage."
-                    }
-                )
+                AppleSectionFooter(stringResource(R.string.privacy_protection_footer))
             }
         }
 
         item {
             Column {
-                AppleSectionHeader(if (de) "Einstellungen sichern & übertragen" else "Backup & Restore Settings")
+                AppleSectionHeader(stringResource(R.string.privacy_backup_header))
                 AppleGroupedSurface {
                     MinimalActionRow(
-                        title = if (de) "Einstellungen als JSON exportieren" else "Export settings as JSON",
+                        title = stringResource(R.string.privacy_export_json),
                         textColor = MaterialTheme.colorScheme.primary
                     ) {
                         exportLauncher.launch("tapwing-settings-backup.json")
                     }
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalActionRow(
-                        title = if (de) "Einstellungen aus JSON importieren" else "Import settings from JSON",
+                        title = stringResource(R.string.privacy_import_json),
                         textColor = MaterialTheme.colorScheme.primary
                     ) {
                         importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                     }
                 }
-                AppleSectionFooter(
-                    backupStatus ?: if (de) {
-                        "Sichert Layout-, Design-, Schnellleisten- und Tipp-Einstellungen lokal als JSON. API-Schlüssel und Profildaten werden niemals exportiert."
-                    } else {
-                        "Backs up layout, theme, quick bar, and typing preferences locally as JSON. API keys and personal profile data are never exported."
-                    }
-                )
+                AppleSectionFooter(backupStatus ?: stringResource(R.string.privacy_backup_footer))
             }
         }
 
         item {
             Column {
-                AppleSectionHeader(if (de) "Cloud-KI Einwilligungen" else "Cloud AI Consents")
+                AppleSectionHeader(stringResource(R.string.privacy_consents_header))
                 if (consentedList.isEmpty()) {
                     AppleGroupedSurface {
                         MinimalValueRow(
-                            title = if (de) "Aktive Cloud-Freigaben" else "Active cloud permissions",
-                            value = if (de) "Keine (100 % Offline)" else "None (100% offline)"
+                            title = stringResource(R.string.privacy_active_permissions),
+                            value = stringResource(R.string.privacy_none_offline)
                         )
                     }
                 } else {
@@ -167,7 +158,7 @@ internal fun PrivacySettingsScreen(
                                         fontWeight = FontWeight.Medium
                                     )
                                     Text(
-                                        text = if (de) "Cloud-Übertragung bei aktivem Abruf erlaubt" else "Cloud transmission consented on explicit use",
+                                        text = stringResource(R.string.privacy_consented_use),
                                         fontSize = 12.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -177,42 +168,36 @@ internal fun PrivacySettingsScreen(
                                         current.copy(consentedCloudProviders = current.consentedCloudProviders - provider.name)
                                     }
                                 }) {
-                                    Text(if (de) "Widerrufen" else "Revoke", color = MaterialTheme.colorScheme.error)
+                                    Text(stringResource(R.string.privacy_revoke), color = MaterialTheme.colorScheme.error)
                                 }
                             }
                         }
                         AppleHairlineDivider(startIndent = 16.dp)
                         MinimalActionRow(
-                            title = if (de) "Alle Cloud-Einwilligungen widerrufen" else "Revoke all cloud consents",
+                            title = stringResource(R.string.privacy_revoke_all),
                             textColor = MaterialTheme.colorScheme.error
                         ) {
                             onUpdatePrefs { it.copy(consentedCloudProviders = emptySet()) }
                         }
                     }
                 }
-                AppleSectionFooter(
-                    if (de) {
-                        "Cloud-Diktat und Cloud-Schreibhilfe bleiben gesperrt, bis du dem jeweiligen Anbieter ausdrücklich zustimmst. Ein Widerruf wirkt sofort."
-                    } else {
-                        "Cloud dictation and Cloud writing tools stay blocked until you explicitly consent per provider. Revocation takes effect immediately."
-                    }
-                )
+                AppleSectionFooter(stringResource(R.string.privacy_consents_footer))
             }
         }
 
         item {
             Column {
-                AppleSectionHeader(if (de) "Dokumentation" else "Documentation")
+                AppleSectionHeader(stringResource(R.string.privacy_docs_header))
                 AppleGroupedSurface {
                     MinimalActionRow(
-                        title = if (de) "Datenschutzerklärung online öffnen" else "Open Privacy Policy online",
+                        title = stringResource(R.string.privacy_open_online),
                         textColor = MaterialTheme.colorScheme.primary
                     ) {
                         context.openSettingsLink(ONLINE_PRIVACY_URL)
                     }
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalActionRow(
-                        title = if (de) "Open-Source- & Modell-Lizenzen anzeigen" else "View Open-Source & Model Licenses",
+                        title = stringResource(R.string.privacy_view_licenses),
                         textColor = MaterialTheme.colorScheme.primary,
                         onClick = onOpenLicenses
                     )

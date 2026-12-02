@@ -237,14 +237,6 @@ fun TapwingSettingsApp(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    val systemLang = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]?.language ?: "en"
-    val effectiveLang = if (prefs.appUiLocale == "system") {
-        KeyboardLocales.baseLang(systemLang)
-    } else {
-        KeyboardLocales.baseLang(prefs.appUiLocale)
-    }
-    val de = effectiveLang == "de"
-
     val liveStats by statsStore.stats.collectAsState()
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -271,7 +263,6 @@ fun TapwingSettingsApp(
                         when (activeRoute) {
                             SettingsRoute.HOME -> HomeSettingsScreen(
                                 prefs = prefs,
-                                de = de,
                                 stats = liveStats,
                                 imeEnabled = imeEnabled,
                                 imeSelected = imeSelected,
@@ -291,24 +282,21 @@ fun TapwingSettingsApp(
                             )
                             SettingsRoute.PREFERENCES -> PreferencesScreen(
                                 prefs = prefs,
-                                de = de,
                                 onOpenQuickBar = { navigateTo(SettingsRoute.QUICK_BAR) },
                                 onUpdatePrefs = onUpdatePrefs
                             )
-                            SettingsRoute.APPEARANCE -> AppearanceScreen(prefs, de, onUpdatePrefs)
-                            SettingsRoute.GLIDE_TYPING -> GlideTypingScreen(prefs, de, onUpdatePrefs)
-                            SettingsRoute.QUICK_BAR -> QuickBarSettingsScreen(prefs, de, onUpdatePrefs)
+                            SettingsRoute.APPEARANCE -> AppearanceScreen(prefs, onUpdatePrefs)
+                            SettingsRoute.GLIDE_TYPING -> GlideTypingScreen(prefs, onUpdatePrefs)
+                            SettingsRoute.QUICK_BAR -> QuickBarSettingsScreen(prefs, onUpdatePrefs)
                             SettingsRoute.QUICK_SEARCH -> QuickSearchSettingsScreen(prefs, installedSearchApp, onUpdatePrefs)
                             SettingsRoute.AUTOFILL -> AutofillSettingsScreen(
                                 prefs = prefs,
-                                de = de,
                                 hasAutofillProvider = hasAutofillProvider,
                                 dictionaryStore = dictionaryStore,
                                 onUpdatePrefs = onUpdatePrefs
                             )
                             SettingsRoute.LANGUAGES -> LanguagesScreen(
                                 prefs = prefs,
-                                de = de,
                                 onOpenImeSystemSettings = {
                                     context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
                                 },
@@ -320,7 +308,6 @@ fun TapwingSettingsApp(
                             )
                             SettingsRoute.DICTIONARY -> DictionaryLearningScreen(
                                 prefs = prefs,
-                                de = de,
                                 dictionaryStore = dictionaryStore,
                                 packManager = packManager,
                                 onDictionaryChanged = { dictRevision++ },
@@ -328,19 +315,17 @@ fun TapwingSettingsApp(
                             )
                             SettingsRoute.CORRECTIONS -> CorrectionsScreen(
                                 prefs = prefs,
-                                de = de,
                                 onOpenQuickBar = { navigateTo(SettingsRoute.QUICK_BAR) },
                                 onUpdatePrefs = onUpdatePrefs
                             )
                             SettingsRoute.VOICE -> VoiceSettingsScreen(
-                                prefs, de, modelManager, secureKeyStorage,
+                                prefs, modelManager, secureKeyStorage,
                                 onOpenWritingTools = { navigateTo(SettingsRoute.WRITING_TOOLS) },
                                 onOpenApiKeys = { navigateTo(SettingsRoute.API_KEYS) },
                                 onUpdatePrefs = onUpdatePrefs
                             )
                             SettingsRoute.WRITING_TOOLS -> WritingToolsSettingsScreen(
                                 prefs = prefs,
-                                de = de,
                                 secureKeyStorage = secureKeyStorage,
                                 modelManager = modelManager,
                                 onOpenApiKeys = { navigateTo(SettingsRoute.API_KEYS) },
@@ -348,26 +333,22 @@ fun TapwingSettingsApp(
                             )
                             SettingsRoute.API_KEYS -> ApiKeysVaultScreen(
                                 prefs = prefs,
-                                de = de,
                                 secureKeyStorage = secureKeyStorage,
                                 onUpdatePrefs = onUpdatePrefs
                             )
-                            SettingsRoute.CLIPBOARD -> ClipboardSettingsScreen(prefs, de, onUpdatePrefs)
-                            SettingsRoute.EMOJI -> EmojiSettingsScreen(prefs, de, onUpdatePrefs)
+                            SettingsRoute.CLIPBOARD -> ClipboardSettingsScreen(prefs, onUpdatePrefs)
+                            SettingsRoute.EMOJI -> EmojiSettingsScreen(prefs, onUpdatePrefs)
                             SettingsRoute.STATS -> TypingStatsScreen(
                                 stats = liveStats,
-                                de = de,
                                 onReset = { statsStore.reset() }
                             )
                             SettingsRoute.PRIVACY -> PrivacySettingsScreen(
                                 prefs = prefs,
-                                de = de,
                                 onUpdatePrefs = onUpdatePrefs,
                                 onOpenLicenses = { navigateTo(SettingsRoute.LICENSES) }
                             )
-                            SettingsRoute.LICENSES -> LicensesScreen(de = de)
+                            SettingsRoute.LICENSES -> LicensesScreen()
                             SettingsRoute.ABOUT -> AboutSettingsScreen(
-                                de = de,
                                 onOpenImeSystemSettings = {
                                     context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
                                 },
@@ -472,9 +453,9 @@ private fun themePreviewAccent(mode: ThemeMode, fallback: Color): Color = when (
     ThemeMode.COBALT -> Color(0xFF1A73E8)
     ThemeMode.AMOLED_DARK -> Color(0xFF2B2B33)
 }
+@Composable
 private fun SettingsRoute.liveSummary(
     prefs: TapwingPrefs,
-    de: Boolean,
     stats: TypingStats,
     hasAutofillProvider: Boolean
 ): String = when (this) {
@@ -484,126 +465,113 @@ private fun SettingsRoute.liveSummary(
         if (count > 1) "$active · +${count - 1}" else active
     }
     SettingsRoute.PREFERENCES -> {
-        val haptic = if (prefs.hapticFeedback) (if (de) "Haptik an" else "Haptics on") else (if (de) "Haptik aus" else "Haptics off")
+        val haptic = stringResource(if (prefs.hapticFeedback) R.string.summary_haptics_on else R.string.summary_haptics_off)
         "${prefs.keyboardScalePercent}% · $haptic"
     }
     SettingsRoute.APPEARANCE -> {
         val themeName = when (prefs.themeMode) {
-            ThemeMode.SLATE -> if (de) "Schiefer" else "Slate"
-            ThemeMode.EXPRESSIVE_LAVENDER -> if (de) "Lavendel" else "Lavender"
+            ThemeMode.SLATE -> stringResource(R.string.theme_slate)
+            ThemeMode.EXPRESSIVE_LAVENDER -> stringResource(R.string.theme_lavender)
             ThemeMode.DYNAMIC -> "Material You"
-            ThemeMode.COBALT -> if (de) "Kobaltblau" else "Cobalt Blue"
+            ThemeMode.COBALT -> stringResource(R.string.theme_cobalt)
             ThemeMode.AMOLED_DARK -> "AMOLED Dark"
         }
         val mode = when (prefs.darkMode) {
-            DarkModePreference.SYSTEM -> if (de) "System" else "Auto"
-            DarkModePreference.LIGHT -> if (de) "Hell" else "Light"
-            DarkModePreference.DARK -> if (de) "Dunkel" else "Dark"
+            DarkModePreference.SYSTEM -> stringResource(R.string.summary_mode_auto)
+            DarkModePreference.LIGHT -> stringResource(R.string.appearance_dark_light)
+            DarkModePreference.DARK -> stringResource(R.string.appearance_dark_dark)
         }
-        if (prefs.appleModeEnabled) "$themeName · ${if (de) "Glas" else "Glass"}" else "$themeName · $mode"
+        if (prefs.appleModeEnabled) "$themeName · ${stringResource(R.string.summary_glass)}" else "$themeName · $mode"
     }
     SettingsRoute.CORRECTIONS -> {
         val parts = buildList {
-            if (prefs.autoCorrect) add(if (de) "Autokorrektur" else "Auto-correct")
-            if (prefs.smartBackspaceUndo) add(if (de) "Rückgängig" else "Undo")
-            if (prefs.incognitoMode) add(if (de) "Inkognito" else "Incognito")
+            if (prefs.autoCorrect) add(stringResource(R.string.summary_autocorrect))
+            if (prefs.smartBackspaceUndo) add(stringResource(R.string.summary_undo))
+            if (prefs.incognitoMode) add(stringResource(R.string.summary_incognito))
         }
-        if (parts.isEmpty()) (if (de) "Manuell" else "Manual") else parts.joinToString(" · ")
+        if (parts.isEmpty()) stringResource(R.string.summary_manual) else parts.joinToString(" · ")
     }
     SettingsRoute.GLIDE_TYPING -> {
-        if (prefs.glideTypingEnabled) {
-            if (de) "Aktiv · 2D-Cursor & Wisch-Löschen" else "On · 2D cursor & swipe delete"
-        } else {
-            if (de) "Aus · 2D-Cursor aktiv" else "Off · 2D cursor active"
-        }
+        stringResource(if (prefs.glideTypingEnabled) R.string.summary_glide_on else R.string.summary_glide_off)
     }
     SettingsRoute.VOICE -> {
         val modelShort = LocalModelCatalog.findById(prefs.selectedWhisperModelId)?.shortEngineLabel ?: "Sherpa"
         when (prefs.voiceEngine) {
-            VoiceEngineMode.AUTO_LOCAL_FIRST -> if (de) "Automatisch · $modelShort" else "Auto · $modelShort"
-            VoiceEngineMode.LOCAL_WHISPER -> if (de) "Lokal · $modelShort" else "On-device · $modelShort"
+            VoiceEngineMode.AUTO_LOCAL_FIRST -> stringResource(R.string.summary_voice_auto_fmt, modelShort)
+            VoiceEngineMode.LOCAL_WHISPER -> stringResource(R.string.summary_voice_local_fmt, modelShort)
             VoiceEngineMode.ON_DEVICE_SPEECH -> "Android On-Device"
-            VoiceEngineMode.CLOUD -> if (de) "Cloud-Diktat" else "Cloud speech"
+            VoiceEngineMode.CLOUD -> stringResource(R.string.summary_voice_cloud)
             VoiceEngineMode.GEMINI_LIVE -> "Gemini Live"
-            VoiceEngineMode.SYSTEM_SPEECH -> if (de) "System-Spracheingabe" else "System speech"
+            VoiceEngineMode.SYSTEM_SPEECH -> stringResource(R.string.summary_voice_system)
         }
     }
     SettingsRoute.DICTIONARY -> {
-        if (prefs.learningEnabled) {
-            if (de) "Adaptives Lernen · Offline-Pakete" else "Adaptive learning · Offline packs"
-        } else {
-            if (de) "Persönliches Wörterbuch" else "Personal dictionary"
-        }
+        stringResource(if (prefs.learningEnabled) R.string.summary_dict_adaptive else R.string.summary_dict_personal)
     }
     SettingsRoute.CLIPBOARD -> {
-        if (prefs.clipboardEnabled) {
-            if (de) "Verlauf aktiv · OCR & Screenshots" else "History on · OCR & screenshots"
-        } else {
-            if (de) "Deaktiviert" else "Off"
-        }
+        stringResource(if (prefs.clipboardEnabled) R.string.summary_clipboard_on else R.string.summary_clipboard_off)
     }
     SettingsRoute.EMOJI -> {
         if (prefs.candidateEmojiSuggestions) {
-            if (de) "Vorschläge an · Größe ${prefs.emojiScale}" else "Suggestions on · Size ${prefs.emojiScale}"
+            stringResource(R.string.summary_emoji_on_fmt, prefs.emojiScale)
         } else {
-            if (de) "Größe ${prefs.emojiScale}" else "Size ${prefs.emojiScale}"
+            stringResource(R.string.summary_emoji_size_fmt, prefs.emojiScale)
         }
     }
     SettingsRoute.QUICK_BAR -> {
-        if (de) "${prefs.quickBarActions.size} Aktionen in der Leiste" else "${prefs.quickBarActions.size} toolbar shortcuts"
+        stringResource(R.string.summary_quickbar_fmt, prefs.quickBarActions.size)
     }
     SettingsRoute.WRITING_TOOLS -> {
         if (!prefs.aiWritingToolsEnabled) {
-            if (de) "Aus" else "Off"
+            stringResource(R.string.basics_off)
         } else {
             when (prefs.aiProvider) {
                 AiProviderType.LOCAL_LLM -> {
                     val spec = LocalModelCatalog.findById(prefs.selectedLlmModelId)
-                    val label = spec?.shortEngineLabel ?: "Lokal-KI"
-                    if (de) "Lokal-KI · $label" else "Local AI · $label"
+                    val label = spec?.shortEngineLabel ?: "Local AI"
+                    stringResource(R.string.summary_local_ai_fmt, label)
                 }
-                AiProviderType.LOCAL_RULES -> if (de) "Sofort (Offline)" else "Instant (Offline)"
+                AiProviderType.LOCAL_RULES -> stringResource(R.string.wa_mode_instant)
                 AiProviderType.GEMINI_NANO -> "Gemini Nano"
-                else -> "${AiModelCatalog.displayName(prefs.aiProvider, de)} · Cloud"
+                else -> stringResource(R.string.summary_cloud_fmt, prefs.aiProvider.localizedLabel())
             }
         }
     }
     SettingsRoute.API_KEYS -> {
-        if (de) "Verschlüsselter Schlüssel-Tresor" else "Encrypted provider vault"
+        stringResource(R.string.summary_apikeys)
     }
     SettingsRoute.QUICK_SEARCH -> prefs.quickSearchEngine.label
     SettingsRoute.AUTOFILL -> {
         val count = prefs.personalProfile.filledFieldCount
         when {
-            count > 0 && prefs.smartFillEnabled -> if (de) "Profil aktiv ($count Felder) · Smart-Fill" else "Profile active ($count fields) · Smart Fill"
-            prefs.smartFillEnabled && prefs.smartProfileAutoLearn -> if (de) "Auto-Erkennung aktiv" else "Auto-detect active"
-            hasAutofillProvider && prefs.inlineAutofillEnabled -> if (de) "Passwortmanager aktiv" else "Password manager on"
-            else -> if (de) "Profil & Passwörter einrichten" else "Set up profile & passwords"
+            count > 0 && prefs.smartFillEnabled -> stringResource(R.string.summary_autofill_profile_fmt, count)
+            prefs.smartFillEnabled && prefs.smartProfileAutoLearn -> stringResource(R.string.summary_autofill_autodetect)
+            hasAutofillProvider && prefs.inlineAutofillEnabled -> stringResource(R.string.summary_autofill_pwman)
+            else -> stringResource(R.string.summary_autofill_setup)
         }
     }
     SettingsRoute.STATS -> {
         if (stats.estimatedWpm > 0) {
-            "${stats.estimatedWpm} WPM · ${stats.wordsTyped} ${if (de) "Wörter" else "words"}"
+            stringResource(R.string.summary_stats_wpm_fmt, stats.estimatedWpm, stats.wordsTyped)
         } else {
-            if (de) "100% lokal auf deinem Gerät" else "100% on-device insights"
+            stringResource(R.string.summary_stats_default)
         }
     }
     SettingsRoute.PRIVACY -> {
         val cloudCount = prefs.consentedCloudProviders.size
         if (cloudCount == 0) {
-            if (de) "100 % lokal · Keine Cloud-Freigaben" else "100% offline · No cloud consents"
+            stringResource(R.string.summary_privacy_offline)
         } else {
-            if (de) "$cloudCount Cloud-Anbieter freigegeben" else "$cloudCount cloud provider(s) consented"
+            stringResource(R.string.summary_privacy_cloud_fmt, cloudCount)
         }
     }
-    SettingsRoute.LICENSES -> if (de) "Bibliotheken, Modelle & Wörterbücher" else "Libraries, models & dictionaries"
+    SettingsRoute.LICENSES -> stringResource(R.string.summary_licenses)
     SettingsRoute.ABOUT -> "Version ${BuildConfig.VERSION_NAME} · Tapwing"
     SettingsRoute.HOME -> ""
 }
 @Composable
 private fun HomeSettingsScreen(
     prefs: TapwingPrefs,
-    de: Boolean,
     stats: TypingStats,
     imeEnabled: Boolean,
     imeSelected: Boolean,
@@ -618,7 +586,7 @@ private fun HomeSettingsScreen(
 ) {
     val context = LocalContext.current
     val search = searchQuery.trim()
-    val searchMatches = remember(search, de) {
+    val searchMatches = remember(search) {
         if (search.isEmpty()) emptyList()
         else SettingsCatalog.search(search) { r -> context.getString(r.label()) }
     }
@@ -690,7 +658,7 @@ private fun HomeSettingsScreen(
                                 icon = target.icon(),
                                 iconTint = target.iconTint(),
                                 title = stringResource(target.label()),
-                                subtitle = target.liveSummary(prefs, de, stats, hasAutofillProvider),
+                                subtitle = target.liveSummary(prefs, stats, hasAutofillProvider),
                                 shape = expressiveItemShape(index, searchMatches.size),
                                 swatchColor = if (target == SettingsRoute.APPEARANCE) {
                                     themePreviewAccent(prefs.themeMode, MaterialTheme.colorScheme.primary)
@@ -754,8 +722,9 @@ private fun HomeSettingsScreen(
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.onPrimaryContainer
                                         )
+                                        val stepAction = stringResource(if (currentStep == 1) R.string.setup_step_enable else R.string.setup_step_select)
                                         Text(
-                                            text = if (de) "Schritt $currentStep von 3 · ${if (currentStep == 1) "Aktivieren" else "Auswählen"}" else "Step $currentStep of 3 · ${if (currentStep == 1) "Enable" else "Select"}",
+                                            text = stringResource(R.string.setup_step_fmt, currentStep, stepAction),
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
                                         )
@@ -770,11 +739,7 @@ private fun HomeSettingsScreen(
                                 )
                                 if (!enabled) {
                                     Text(
-                                        text = if (de) {
-                                            "Hinweis: Android zeigt für jede Tastatur eine Standard-Warnung an. Tapwing arbeitet standardmäßig zu 100 % lokal auf deinem Gerät — ohne Tracking und ohne Passwort-Protokollierung."
-                                        } else {
-                                            "Note: Android displays a standard system warning for every third-party keyboard. Tapwing works 100% locally on your device by default — with zero tracking and no password logging."
-                                        },
+                                        text = stringResource(R.string.setup_android_warning_note),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
                                     )
@@ -802,7 +767,7 @@ private fun HomeSettingsScreen(
                                     icon = target.icon(),
                                     iconTint = target.iconTint(),
                                     title = stringResource(target.label()),
-                                    subtitle = target.liveSummary(prefs, de, stats, hasAutofillProvider),
+                                    subtitle = target.liveSummary(prefs, stats, hasAutofillProvider),
                                     shape = expressiveItemShape(index, section.routes.size),
                                     swatchColor = if (target == SettingsRoute.APPEARANCE) {
                                         themePreviewAccent(prefs.themeMode, MaterialTheme.colorScheme.primary)

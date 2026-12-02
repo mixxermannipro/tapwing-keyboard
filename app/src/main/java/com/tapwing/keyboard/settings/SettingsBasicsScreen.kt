@@ -35,12 +35,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.semantics
+import com.tapwing.keyboard.R
 import com.tapwing.keyboard.data.KeyboardLocales
 import com.tapwing.keyboard.data.OneHandedMode
 import com.tapwing.keyboard.data.SplitKeyboardMode
@@ -53,7 +55,6 @@ import kotlin.math.roundToInt
 @Composable
 internal fun PreferencesScreen(
     prefs: TapwingPrefs,
-    de: Boolean,
     onOpenQuickBar: () -> Unit,
     onUpdatePrefs: ((TapwingPrefs) -> TapwingPrefs) -> Unit
 ) {
@@ -66,8 +67,8 @@ internal fun PreferencesScreen(
         item {
             Column {
                 AppleSectionHeader(
-                    text = if (de) "Layout & Größe" else "Layout",
-                    trailingActionText = if (de) "Zurücksetzen" else "Reset",
+                    text = stringResource(R.string.basics_layout),
+                    trailingActionText = stringResource(R.string.basics_reset),
                     onTrailingAction = {
                         onUpdatePrefs { it.copy(keyboardScalePercent = 100, keyboardBottomLiftDp = 0) }
                     }
@@ -81,7 +82,7 @@ internal fun PreferencesScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(if (de) "Tastaturhöhe" else "Keyboard height", fontSize = 15.sp)
+                            Text(stringResource(R.string.basics_keyboard_height), fontSize = 15.sp)
                             Text("${prefs.keyboardScalePercent}%", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
                         }
                         Slider(
@@ -99,7 +100,7 @@ internal fun PreferencesScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(if (de) "Abstand unten" else "Bottom offset", fontSize = 15.sp)
+                            Text(stringResource(R.string.basics_bottom_offset), fontSize = 15.sp)
                             Text("${prefs.keyboardBottomLiftDp} dp", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
                         }
                         Slider(
@@ -110,42 +111,39 @@ internal fun PreferencesScreen(
                     }
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalToggleRow(
-                        title = if (de) "Unten rechts immer neue Zeile" else "Always insert newline on bottom-right",
+                        title = stringResource(R.string.basics_always_newline),
                         checked = prefs.enterKeyAlwaysNewline
                     ) { v -> onUpdatePrefs { it.copy(enterKeyAlwaysNewline = v) } }
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalNavRow(
                         icon = Icons.Rounded.DashboardCustomize,
                         badgeColor = MaterialTheme.colorScheme.primary,
-                        title = if (de) "Schnellleiste anpassen" else "Customize Quick Bar",
+                        title = stringResource(R.string.basics_customize_quickbar),
                         value = "${prefs.quickBarActions.size}",
                         onClick = onOpenQuickBar
                     )
                 }
-                AppleSectionFooter(
-                    if (de) "Aus (Empfohlen): Passt die Enter-Taste automatisch an (Suchen, Go oder Zeilenumbruch)."
-                    else "Off (Recommended): Adapts the bottom-right key automatically (Search, Go, or newline)."
-                )
+                AppleSectionFooter(stringResource(R.string.basics_enter_footer))
             }
         }
 
         // Gboard Preferences → Key press section
         item {
             Column {
-                AppleSectionHeader(if (de) "Tastendruck" else "Key press")
+                AppleSectionHeader(stringResource(R.string.basics_keypress_header))
                 AppleGroupedSurface {
                     MinimalToggleRow(
-                        title = if (de) "Haptisches Feedback bei Tastendruck" else "Haptic feedback on keypress",
+                        title = stringResource(R.string.basics_haptic),
                         checked = prefs.hapticFeedback
                     ) { v -> onUpdatePrefs { it.copy(hapticFeedback = v) } }
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalToggleRow(
-                        title = if (de) "Ton bei Tastendruck" else "Sound on keypress",
+                        title = stringResource(R.string.basics_sound),
                         checked = prefs.soundOnKeypress
                     ) { v -> onUpdatePrefs { it.copy(soundOnKeypress = v) } }
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalToggleRow(
-                        title = if (de) "Tasten-Vorschau beim Tippen" else "Popup on keypress",
+                        title = stringResource(R.string.basics_popup),
                         checked = prefs.showKeyPopupPreview
                     ) { v -> onUpdatePrefs { it.copy(showKeyPopupPreview = v) } }
                     AppleHairlineDivider(startIndent = 16.dp)
@@ -157,7 +155,7 @@ internal fun PreferencesScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(if (de) "Verzögerung bei Gedrückthalten" else "Key long press delay", fontSize = 15.sp)
+                            Text(stringResource(R.string.basics_longpress_delay), fontSize = 15.sp)
                             Text("${prefs.longPressDelayMs} ms", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
                         }
                         Slider(
@@ -173,18 +171,18 @@ internal fun PreferencesScreen(
         // Ergonomics: One-handed & Split keyboard dropdowns
         item {
             Column {
-                AppleSectionHeader(if (de) "Ergonomie & Modus" else "Ergonomics & layout modes")
+                AppleSectionHeader(stringResource(R.string.basics_ergonomics_header))
                 AppleGroupedSurface {
                     val oneHandedOptions = OneHandedMode.entries.map { mode ->
                         val label = when (mode) {
-                            OneHandedMode.OFF -> if (de) "Aus" else "Off"
-                            OneHandedMode.RIGHT -> if (de) "Rechtshändig" else "Right-handed"
-                            OneHandedMode.LEFT -> if (de) "Linkshändig" else "Left-handed"
+                            OneHandedMode.OFF -> stringResource(R.string.basics_off)
+                            OneHandedMode.RIGHT -> stringResource(R.string.basics_right_handed)
+                            OneHandedMode.LEFT -> stringResource(R.string.basics_left_handed)
                         }
                         DropdownOption(mode, label)
                     }
                     MinimalDropdownRow(
-                        title = if (de) "Einhandmodus" else "One-handed mode",
+                        title = stringResource(R.string.basics_one_handed),
                         selectedValue = prefs.oneHandedMode,
                         options = oneHandedOptions,
                         onSelect = { mode -> onUpdatePrefs { it.copy(oneHandedMode = mode) } }
@@ -192,24 +190,21 @@ internal fun PreferencesScreen(
                     AppleHairlineDivider(startIndent = 16.dp)
                     val splitOptions = SplitKeyboardMode.entries.map { mode ->
                         val (label, sub) = when (mode) {
-                            SplitKeyboardMode.OFF -> (if (de) "Aus" else "Off") to null
-                            SplitKeyboardMode.AUTO -> (if (de) "Automatisch" else "Auto") to
-                                (if (de) "Tablets & Foldables ab 600dp" else "Tablets & foldables ≥ 600dp")
-                            SplitKeyboardMode.ALWAYS -> (if (de) "Immer geteilt" else "Always split") to null
+                            SplitKeyboardMode.OFF -> stringResource(R.string.basics_off) to null
+                            SplitKeyboardMode.AUTO -> stringResource(R.string.basics_split_auto) to
+                                stringResource(R.string.basics_split_tablet)
+                            SplitKeyboardMode.ALWAYS -> stringResource(R.string.basics_split_always) to null
                         }
                         DropdownOption(mode, label, sub)
                     }
                     MinimalDropdownRow(
-                        title = if (de) "Geteilte Tastatur" else "Split keyboard",
+                        title = stringResource(R.string.basics_split_keyboard),
                         selectedValue = prefs.splitKeyboardMode,
                         options = splitOptions,
                         onSelect = { mode -> onUpdatePrefs { it.copy(splitKeyboardMode = mode) } }
                     )
                 }
-                AppleSectionFooter(
-                    if (de) "Teilt die Tastenreihen ergonomisch für Daumen auf Tablets, Foldables oder im Querformat."
-                    else "Splits key rows ergonomically for thumbs on tablets, foldables, or landscape screens."
-                )
+                AppleSectionFooter(stringResource(R.string.basics_split_footer))
             }
         }
     }
@@ -217,7 +212,6 @@ internal fun PreferencesScreen(
 @Composable
 internal fun LanguagesScreen(
     prefs: TapwingPrefs,
-    de: Boolean,
     onOpenImeSystemSettings: () -> Unit,
     onShowImePicker: () -> Unit,
     onUpdatePrefs: ((TapwingPrefs) -> TapwingPrefs) -> Unit
@@ -229,12 +223,12 @@ internal fun LanguagesScreen(
     ) {
         item {
             Column {
-                AppleSectionHeader(if (de) "Aktive Sprache & Menü" else "Active language & UI")
+                AppleSectionHeader(stringResource(R.string.lang_active_header))
                 AppleGroupedSurface {
                     val activeCandidates = KeyboardLocales.allTypingLocales.filter { it.code in prefs.enabledLocales }
                         .ifEmpty { listOf(KeyboardLocales.allTypingLocales.first()) }
                     MinimalDropdownRow(
-                        title = if (de) "Aktive Tastatur-Sprache" else "Active keyboard language",
+                        title = stringResource(R.string.lang_active_keyboard),
                         selectedValue = prefs.activeLocale,
                         options = activeCandidates.map { spec ->
                             DropdownOption(
@@ -248,15 +242,14 @@ internal fun LanguagesScreen(
                     AppleHairlineDivider(startIndent = 16.dp)
                     val appUiOptions = KeyboardLocales.appUiLanguages.map { lang ->
                         val label = if (lang.code == "system") {
-                            if (de) "System (${KeyboardLocales.systemLanguageDisplayName()})"
-                            else "System (${KeyboardLocales.systemLanguageDisplayName()})"
+                            stringResource(R.string.lang_system_fmt, KeyboardLocales.systemLanguageDisplayName())
                         } else {
                             lang.nativeLabel
                         }
                         DropdownOption(lang.code, label)
                     }
                     MinimalDropdownRow(
-                        title = if (de) "App-Sprache (Menü)" else "App UI language",
+                        title = stringResource(R.string.lang_app_ui),
                         selectedValue = prefs.appUiLocale,
                         options = appUiOptions,
                         onSelect = { code -> onUpdatePrefs { it.copy(appUiLocale = code) } }
@@ -267,7 +260,7 @@ internal fun LanguagesScreen(
 
         item {
             Column {
-                AppleSectionHeader(if (de) "Aktivierte Sprachen & Länder" else "Enabled languages & countries")
+                AppleSectionHeader(stringResource(R.string.lang_enabled_header))
                 AppleGroupedSurface {
                     KeyboardLocales.allTypingLocales.forEachIndexed { idx, spec ->
                         val enabled = spec.code in prefs.enabledLocales
@@ -289,41 +282,35 @@ internal fun LanguagesScreen(
                         if (idx < KeyboardLocales.allTypingLocales.lastIndex) AppleHairlineDivider(startIndent = 16.dp)
                     }
                 }
-                AppleSectionFooter(
-                    if (de) "Die Globus-Taste und Leertaste (gedrückt halten) wechseln zwischen deinen aktivierten Sprachen."
-                    else "The globe key and spacebar long-press cycle through your enabled languages."
-                )
+                AppleSectionFooter(stringResource(R.string.lang_enabled_footer))
             }
         }
 
         item {
             Column {
-                AppleSectionHeader(if (de) "Tastenbelegung & Mehrsprachigkeit" else "Layout & Multilingual")
+                AppleSectionHeader(stringResource(R.string.lang_layout_header))
                 AppleGroupedSurface {
                     MinimalToggleRow(
-                        title = if (de) "Mehrsprachige Vorschläge" else "Multilingual predictions",
+                        title = stringResource(R.string.lang_multilingual_predictions),
                         checked = prefs.multilingualPredictions
                     ) { v -> onUpdatePrefs { it.copy(multilingualPredictions = v) } }
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalToggleRow(
-                        title = if (de) "Zahlenreihe anzeigen" else "Number row",
+                        title = stringResource(R.string.lang_number_row),
                         checked = prefs.showNumberRow
                     ) { v -> onUpdatePrefs { it.copy(showNumberRow = v) } }
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalToggleRow(
-                        title = if (de) "Direkte Umlaut-Tasten (Ä, Ö, Ü)" else "Direct German umlauts",
+                        title = stringResource(R.string.lang_direct_umlauts),
                         checked = prefs.showGermanUmlautKeys
                     ) { v -> onUpdatePrefs { it.copy(showGermanUmlautKeys = v) } }
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalToggleRow(
-                        title = if (de) "Sprache auf Leertaste" else "Language label on spacebar",
+                        title = stringResource(R.string.lang_spacebar_label),
                         checked = prefs.showSpacebarLanguageLabel
                     ) { v -> onUpdatePrefs { it.copy(showSpacebarLanguageLabel = v) } }
                 }
-                AppleSectionFooter(
-                    if (de) "Mehrsprachige Vorschläge erkennen Wörter aus deinen anderen aktivierten Sprachen ohne manuelles Umschalten."
-                    else "Multilingual predictions recognize words from your other enabled languages without manual switching."
-                )
+                AppleSectionFooter(stringResource(R.string.lang_multilingual_footer))
             }
         }
 
@@ -332,13 +319,13 @@ internal fun LanguagesScreen(
                 AppleSectionHeader("System")
                 AppleGroupedSurface {
                     MinimalActionRow(
-                        title = if (de) "Android Tastatur-Einstellungen" else "Android keyboard settings",
+                        title = stringResource(R.string.lang_android_settings),
                         textColor = MaterialTheme.colorScheme.primary,
                         onClick = onOpenImeSystemSettings
                     )
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalActionRow(
-                        title = if (de) "Standard-Tastatur wählen" else "Choose input method",
+                        title = stringResource(R.string.lang_choose_ime),
                         textColor = MaterialTheme.colorScheme.primary,
                         onClick = onShowImePicker
                     )
@@ -350,7 +337,6 @@ internal fun LanguagesScreen(
 @Composable
 internal fun EmojiSettingsScreen(
     prefs: TapwingPrefs,
-    de: Boolean,
     onUpdatePrefs: ((TapwingPrefs) -> TapwingPrefs) -> Unit
 ) {
     LazyColumn(
@@ -360,7 +346,7 @@ internal fun EmojiSettingsScreen(
     ) {
         item {
             Column {
-                AppleSectionHeader(if (de) "Größe" else "Size")
+                AppleSectionHeader(stringResource(R.string.emoji_size_header))
                 AppleGroupedSurface {
                     Column(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
@@ -371,7 +357,7 @@ internal fun EmojiSettingsScreen(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(if (de) "Emoji-Größe" else "Emoji size", fontSize = 15.sp)
+                            Text(stringResource(R.string.emoji_size_label), fontSize = 15.sp)
                             Text("${prefs.emojiScale} sp", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
                         }
                         Text(
@@ -393,7 +379,7 @@ internal fun EmojiSettingsScreen(
         item {
             AppleGroupedSurface {
                 MinimalToggleRow(
-                    title = if (de) "Emoji-Vorschläge beim Tippen" else "Emoji suggestions while typing",
+                    title = stringResource(R.string.emoji_suggestions_toggle),
                     checked = prefs.candidateEmojiSuggestions
                 ) { v -> onUpdatePrefs { it.copy(candidateEmojiSuggestions = v) } }
             }

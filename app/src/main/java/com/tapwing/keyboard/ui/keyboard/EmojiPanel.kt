@@ -79,7 +79,6 @@ fun EmojiPanel(
     val kbColors = LocalTapwingKeyboardColors.current
     val view = LocalView.current
     val scope = rememberCoroutineScope()
-    val de = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
     val allCategories = remember(recentEmojis) {
         if (recentEmojis.isNotEmpty()) {
             listOf(
@@ -111,7 +110,16 @@ fun EmojiPanel(
             EmojiCatalog.search(q)
         }
     }
-    val quickTags = if (de) EmojiCatalog.quickSearchTagsDe else EmojiCatalog.quickSearchTagsEn
+    val quickTags = listOf(
+        Triple("❤️", stringResource(R.string.emoji_tag_love), "love"),
+        Triple("😂", stringResource(R.string.emoji_tag_happy), "happy"),
+        Triple("👍", stringResource(R.string.emoji_tag_ok), "ok"),
+        Triple("🎉", stringResource(R.string.emoji_tag_party), "party"),
+        Triple("🔥", stringResource(R.string.emoji_tag_fire), "fire"),
+        Triple("🙏", stringResource(R.string.emoji_tag_thanks), "thanks"),
+        Triple("☕", stringResource(R.string.emoji_tag_coffee), "coffee"),
+        Triple("✈️", stringResource(R.string.emoji_tag_travel), "travel")
+    )
     val currentOnBackspace by rememberUpdatedState(onBackspace)
     val currentHaptic by rememberUpdatedState(prefs.hapticFeedback)
 
@@ -136,7 +144,21 @@ fun EmojiPanel(
             ) {
                 allCategories.forEach { cat ->
                     val selected = searchQuery.isBlank() && cat.id == activeCategory.id
-                    val tabTitle = if (de) cat.titleDe else cat.titleEn
+                    val tabTitle = stringResource(
+                        when (cat.id) {
+                            "recent" -> R.string.emoji_cat_recent
+                            "smileys" -> R.string.emoji_cat_smileys
+                            "people" -> R.string.emoji_cat_people
+                            "animals" -> R.string.emoji_cat_animals
+                            "food" -> R.string.emoji_cat_food
+                            "travel" -> R.string.emoji_cat_travel
+                            "activities" -> R.string.emoji_cat_activities
+                            "objects" -> R.string.emoji_cat_objects
+                            "symbols" -> R.string.emoji_cat_symbols
+                            "flags" -> R.string.emoji_cat_flags
+                            else -> R.string.emoji_cat_smileys
+                        }
+                    )
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = if (selected) kbColors.actionSurface.copy(alpha = 0.30f) else kbColors.boardBackground,
@@ -239,7 +261,7 @@ fun EmojiPanel(
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                         if (searchQuery.isEmpty()) {
                             Text(
-                                text = if (de) "Suchen…" else "Search…",
+                                text = stringResource(R.string.emoji_search_placeholder),
                                 color = kbColors.keyHintText,
                                 fontSize = 11.sp,
                                 maxLines = 1
@@ -282,7 +304,7 @@ fun EmojiPanel(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                quickTags.forEach { (icon, keyword) ->
+                quickTags.forEach { (icon, label, keyword) ->
                     val isSelected = searchQuery.equals(keyword, ignoreCase = true)
                     Surface(
                         shape = RoundedCornerShape(12.dp),
@@ -295,7 +317,7 @@ fun EmojiPanel(
                         }
                     ) {
                         Text(
-                            text = "$icon $keyword",
+                            text = "$icon $label",
                             color = kbColors.keyText,
                             fontSize = 11.sp,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
