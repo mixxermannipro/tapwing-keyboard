@@ -2,28 +2,117 @@
 
 package com.tapwing.keyboard.ime
 
+import android.os.SystemClock
+import android.text.InputType
+import android.view.KeyEvent
+import android.view.inputmethod.EditorInfo
+import com.tapwing.keyboard.data.KeyboardLocales
+import com.tapwing.keyboard.data.SmartFieldType
+import com.tapwing.keyboard.data.TapwingPrefs
+import com.tapwing.keyboard.data.TypingStatsStore
+import com.tapwing.keyboard.dictionary.AdaptiveDictionaryStore
+import com.tapwing.keyboard.dictionary.KeyCenter
+import com.tapwing.keyboard.dictionary.LoadedDictionaryPack
+import com.tapwing.keyboard.dictionary.SuggestionChip
+import com.tapwing.keyboard.dictionary.SuggestionEngine
+import com.tapwing.keyboard.dictionary.SwipeGestureDecoder
+import com.tapwing.keyboard.dictionary.SwipePoint
+import com.tapwing.keyboard.ocr.OcrResultBus
+import com.tapwing.keyboard.ui.keyboard.KeyActionType
+import com.tapwing.keyboard.ui.keyboard.KeySpec
+import com.tapwing.keyboard.ui.keyboard.KeyboardLayoutPage
+import com.tapwing.keyboard.ui.keyboard.KeyboardPanelMode
+import com.tapwing.keyboard.ui.keyboard.ShiftState
+import com.tapwing.keyboard.ui.keyboard.TextEditAction
+import com.tapwing.keyboard.ui.keyboard.resolveShiftTap
+import com.tapwing.keyboard.undo.UndoAnchor
 import com.tapwing.keyboard.undo.UndoManager
 import com.tapwing.keyboard.undo.UndoReason
 import com.tapwing.keyboard.undo.UndoSnapshot
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.abs
+
+private val PASTE_DISMISS_KEYS = setOf(
+    KeyActionType.CHAR,
+    KeyActionType.SPACE,
+    KeyActionType.ENTER,
+    KeyActionType.BACKSPACE,
+    KeyActionType.COMMA,
+    KeyActionType.PERIOD
+)
+private val PUNCTUATION_OUTPUTS = setOf(".", ",", "!", "?", ":", ";", ")", "]", "}", "…")
+private val FRENCH_SPACE_PUNCTUATION = setOf("!", "?", ":", ";")
+
+/**
+ * Host contract providing environment dependencies for [TextInputCoordinator].
+ */
+internal interface TextInputHost {
+    val scope: CoroutineScope
+    val currentPrefs: TapwingPrefs
+    val editorSnapshot: EditorSessionSnapshot
+    val resolvedImeAction: ResolvedImeAction
+    val uiState: ImeUiState
+    fun updateUiState(transform: (ImeUiState) -> ImeUiState)
+    fun dictionaryStoreOrNull(): AdaptiveDictionaryStore?
+    fun offlinePack(locale: String): LoadedDictionaryPack?
+    fun statsStoreOrNull(): TypingStatsStore?
+    fun latestClipboardText(): String
+    fun lastVoiceInsertedWords(): Set<String>
+    fun isUserUnlocked(): Boolean
+    fun onClearVoiceError()
+    fun onDismissRegularPasteChip()
+    fun onToggleLocale()
+    fun onResetWritingRequest()
+    fun defaultUndoLabel(): String
+    fun ocrUndoLabel(): String
+}
 
 /**
  * Pure, JVM-testable text editing coordinator operating on [TextTarget] and [UndoManager].
  * Handles double-space period, 1-tap Backspace undo, selection-delete undo, deduplicated
- * word-delete / swipe-delete undo, and Undo/Redo execution.
+ * word-delete / swipe-delete undo, composing/typing, autocorrect, suggestions, and Undo/Redo.
  */
 class TextInputCoordinator(
     val undoManager: UndoManager = UndoManager(),
-    private val doubleSpaceWindowMs: Long = 420L
+    private val doubleSpaceWindowMs: Long = 420L,
+    private val uptimeMsProvider: () -> Long = { SystemClock.uptimeMillis() }
 ) {
     private val wordDeleteRegex = Regex("""\s*\S+\s*$""")
     private val pendingSwipeDeletedChunks = mutableListOf<String>()
     private var lastSpaceTapUptimeMs: Long = 0L
     private var pendingSmartUndoPair: Pair<String, String>? = null
+    private var pendingSuggestionSpace: UndoAnchor? = null
+    private var manualShiftActive: Boolean = false
+    private var lastManualShiftTapUptimeMs: Long = 0L
+    private var shiftActivatedByAutoCap: Boolean = true
+    private var lastWordBeforeEmoji: String = ""
+    private var lastSuggestionKey: String = ""
+    private val suggestionGeneration = AtomicLong(0L)
+    private val profileLearningController = ImeProfileLearningController()
 
     fun clearTransientState() {
         pendingSmartUndoPair = null
+        pendingSuggestionSpace = null
         pendingSwipeDeletedChunks.clear()
         lastSpaceTapUptimeMs = 0L
+    }
+
+    fun resetForNewEditor() {
+        clearTransientState()
+        undoManager.clear()
+        lastSuggestionKey = ""
+        lastWordBeforeEmoji = ""
+        manualShiftActive = false
+        lastManualShiftTapUptimeMs = 0L
+    }
+
+    fun resetForInputViewStart() {
+        clearTransientState()
+        lastSuggestionKey = ""
     }
 
     fun handleSpace(
@@ -84,6 +173,7 @@ class TextInputCoordinator(
     /** Deduplicated word deletion shared by Backspace-swipe steps and single word-delete actions. */
     fun deletePreviousWordStep(target: TextTarget): String? {
         pendingSmartUndoPair = null
+        pendingSuggestionSpace = null
         if (target.getSelectedText().isNotEmpty()) return null
         val before = target.getTextBeforeCursor(60)
         val deleted = wordDeleteRegex.find(before)?.value ?: return null
@@ -122,6 +212,7 @@ class TextInputCoordinator(
         if (!target.replaceText(snapshot.afterText.length, 0, snapshot.afterText, original)) return false
         undoManager.popUndo()
         pendingSmartUndoPair = null
+        pendingSuggestionSpace = null
         lastSpaceTapUptimeMs = 0L
         return true
     }
@@ -131,5 +222,903 @@ class TextInputCoordinator(
         val actual = if (snapshot.beforeText.isEmpty()) "" else target.getTextBeforeCursor(snapshot.beforeText.length)
         if (actual != snapshot.beforeText) return false
         return target.replaceText(snapshot.beforeText.length, 0, snapshot.beforeText, snapshot.afterText)
+    }
+
+    internal fun commitPendingProfileSnapshot(host: TextInputHost) {
+        val snapshot = profileLearningController.consumePending() ?: return
+        if (!host.isUserUnlocked()) return
+        val prefs = host.currentPrefs
+        if (!prefs.smartProfileAutoLearn || !prefs.learningEnabled || prefs.incognitoMode) return
+        host.dictionaryStoreOrNull()?.recordLearnedProfileValue(
+            fieldType = snapshot.fieldType,
+            rawValue = snapshot.text,
+            appPackage = if (prefs.perAppLearningEnabled) snapshot.appPackage else null,
+            learningEnabled = true,
+            incognito = false
+        )
+    }
+
+    private fun refreshPendingProfileSnapshot(host: TextInputHost, before: String, after: String) {
+        val editor = host.editorSnapshot
+        val prefs = host.currentPrefs
+        if (editor.privateEditor || editor.smartFieldType == SmartFieldType.NONE ||
+            !prefs.smartProfileAutoLearn || !prefs.learningEnabled || prefs.incognitoMode
+        ) {
+            profileLearningController.clear()
+            return
+        }
+        profileLearningController.updateActiveFieldText(
+            fieldType = editor.smartFieldType,
+            rawText = before + after,
+            appPackage = editor.packageName,
+            editorGeneration = editor.generation,
+            privateEditor = editor.privateEditor,
+            autoLearnEnabled = prefs.smartProfileAutoLearn,
+            learningEnabled = prefs.learningEnabled,
+            incognitoMode = prefs.incognitoMode
+        )
+    }
+
+    private fun secondaryLocales(prefs: TapwingPrefs): List<String> =
+        if (prefs.multilingualPredictions) {
+            prefs.enabledLocales.filter { it != prefs.activeLocale }
+        } else {
+            emptyList()
+        }
+
+    internal fun handleKeyPress(host: TextInputHost, target: TextTarget, key: KeySpec, output: String) {
+        host.onClearVoiceError()
+        if (key.type in PASTE_DISMISS_KEYS) {
+            host.onDismissRegularPasteChip()
+        }
+        val prefs = host.currentPrefs
+        when (key.type) {
+            KeyActionType.SHIFT -> {
+                if (tryCycleSelectedTextCase(host, target)) return
+                val res = resolveShiftTap(
+                    currentState = host.uiState.shiftState,
+                    activatedByAutoCap = shiftActivatedByAutoCap,
+                    lastManualTapUptimeMs = lastManualShiftTapUptimeMs,
+                    nowUptimeMs = uptimeMsProvider()
+                )
+                shiftActivatedByAutoCap = res.activatedByAutoCap
+                lastManualShiftTapUptimeMs = res.lastManualTapUptimeMs
+                manualShiftActive = res.nextState == ShiftState.ONCE
+                host.updateUiState { it.copy(shiftState = res.nextState) }
+            }
+            KeyActionType.BACKSPACE -> handleBackspaceKey(host, target)
+            KeyActionType.SYMBOLS_TOGGLE -> {
+                target.finishComposingText()
+                pendingSmartUndoPair = null
+                pendingSuggestionSpace = null
+                val nextPage = if (host.uiState.layoutPage == KeyboardLayoutPage.LETTERS) {
+                    KeyboardLayoutPage.SYMBOLS
+                } else {
+                    KeyboardLayoutPage.LETTERS
+                }
+                host.updateUiState { it.copy(layoutPage = nextPage) }
+                if (nextPage == KeyboardLayoutPage.LETTERS) {
+                    refreshContextAndSuggestions(host, target, force = true)
+                }
+            }
+            KeyActionType.SYMBOLS_EXT_TOGGLE -> {
+                target.finishComposingText()
+                pendingSmartUndoPair = null
+                pendingSuggestionSpace = null
+                val nextPage = if (host.uiState.layoutPage == KeyboardLayoutPage.SYMBOLS_EXT) {
+                    KeyboardLayoutPage.SYMBOLS
+                } else {
+                    KeyboardLayoutPage.SYMBOLS_EXT
+                }
+                host.updateUiState { it.copy(layoutPage = nextPage) }
+            }
+            KeyActionType.EMOJI_PANEL -> {
+                val before = target.getTextBeforeCursor(40)
+                lastWordBeforeEmoji = SuggestionEngine.extractPreviousWord(before)
+                host.updateUiState { it.copy(panelMode = KeyboardPanelMode.EMOJI) }
+            }
+            KeyActionType.LANGUAGE_SWITCH -> host.onToggleLocale()
+            KeyActionType.ENTER -> {
+                pendingSmartUndoPair = null
+                pendingSuggestionSpace = null
+                commitPendingProfileSnapshot(host)
+                learnCompletedTrailingWord(host, target)
+                performEditorEnterAction(host, target)
+                refreshContextAndSuggestions(host, target)
+            }
+            KeyActionType.SPACE -> handleSpaceKey(host, target)
+            KeyActionType.COMMA, KeyActionType.PERIOD, KeyActionType.CHAR -> {
+                pendingSmartUndoPair = null
+                var correction: Pair<String, String>? = null
+                var committed = false
+                if (key.type == KeyActionType.PERIOD || key.type == KeyActionType.COMMA ||
+                    output in PUNCTUATION_OUTPUTS
+                ) {
+                    val spaceAnchor = pendingSuggestionSpace
+                    val keepFrenchSpace = KeyboardLocales.baseLang(prefs.activeLocale) == "fr" &&
+                        output in FRENCH_SPACE_PUNCTUATION
+                    val shouldDeletePendingSpace = !keepFrenchSpace &&
+                        spaceAnchor != null && spaceAnchor == target.readUndoAnchor() && spaceAnchor.before.endsWith(" ")
+                    pendingSuggestionSpace = null
+                    target.batchEdit {
+                        if (shouldDeletePendingSpace) {
+                            target.deleteSurroundingTextInCodePoints(1, 0)
+                        }
+                        val before = target.getTextBeforeCursor(140)
+                        val activeCorrection = maybeAutoCorrectTrailingWord(host, target, before)
+                        correction = activeCorrection
+                        val learningBefore = if (activeCorrection != null) {
+                            before.dropLast(activeCorrection.first.length) + activeCorrection.second
+                        } else before
+                        learnCompletedTrailingWord(host, target, learningBefore)
+                        committed = target.commitText(output, 1)
+                    }
+                } else {
+                    pendingSuggestionSpace = null
+                    committed = target.commitText(output, 1)
+                }
+                val finalCorrection = correction
+                if (finalCorrection != null) {
+                    recordAutocorrection(host, target, finalCorrection, if (committed) output else "")
+                } else {
+                    undoManager.dismissBanner()
+                }
+                host.statsStoreOrNull()?.recordKeystroke(
+                    output.length,
+                    host.editorSnapshot.privateEditor || prefs.incognitoMode
+                )
+                val nextShift = if (host.uiState.shiftState == ShiftState.ONCE) {
+                    manualShiftActive = false
+                    ShiftState.OFF
+                } else {
+                    host.uiState.shiftState
+                }
+                host.updateUiState {
+                    it.copy(
+                        proactiveUndo = undoManager.activeBanner(),
+                        shiftState = nextShift
+                    )
+                }
+                refreshContextAndSuggestions(host, target)
+            }
+        }
+    }
+
+    internal fun performEditorEnterAction(host: TextInputHost, target: TextTarget) {
+        val resolved = host.resolvedImeAction
+        if (resolved.insertNewlineDirectly) {
+            target.commitText("\n", 1)
+            return
+        }
+        val performed = (resolved.editorActionId != EditorInfo.IME_ACTION_UNSPECIFIED &&
+            target.performEditorAction(resolved.editorActionId)) ||
+            target.sendDefaultEditorAction(true)
+        if (!performed) {
+            if (resolved.sendEnterKeyFallback) {
+                target.sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
+            } else {
+                target.commitText("\n", 1)
+            }
+        }
+    }
+
+    internal fun tryCycleSelectedTextCase(host: TextInputHost, target: TextTarget): Boolean {
+        val selected = target.getSelectedText()
+        if (selected.isEmpty() || selected.none(Char::isLetter)) return false
+        val cycled = SelectedTextCaseCycler.cycle(selected, host.currentPrefs.activeLocale)
+        if (cycled == selected) return false
+        val selectionStart = target.getSelectionStart()
+        var applied = false
+        target.batchEdit {
+            if (target.commitText(cycled, 1)) {
+                applied = true
+                if (selectionStart != null) {
+                    target.setSelection(selectionStart, selectionStart + cycled.length)
+                }
+            }
+        }
+        return applied
+    }
+
+    internal fun handleSwipePreview(host: TextInputHost, points: List<SwipePoint>, keyCenters: List<KeyCenter>) {
+        val prefs = host.currentPrefs
+        if (!host.editorSnapshot.interactiveTypingAllowed || !prefs.glideTypingEnabled) return
+        val dictSnapshot = host.dictionaryStoreOrNull()?.takeUnless { prefs.incognitoMode }
+        val secondarySnapshot = secondaryLocales(prefs)
+        val offlinePackSnapshot = host.offlinePack(prefs.activeLocale)
+        val appPkg = if (prefs.perAppLearningEnabled) host.editorSnapshot.packageName else null
+        val gen = suggestionGeneration.incrementAndGet()
+        val atStart = host.uiState.shiftState != ShiftState.OFF
+        host.scope.launch {
+            val candidates = withContext(Dispatchers.Default) {
+                SwipeGestureDecoder.decodeSwipe(
+                    points = points,
+                    keyCenters = keyCenters,
+                    locale = prefs.activeLocale,
+                    dictionaryStore = dictSnapshot,
+                    secondaryLocales = secondarySnapshot,
+                    atSentenceStart = atStart,
+                    offlinePack = offlinePackSnapshot,
+                    appPackage = appPkg,
+                    blockOffensiveWords = prefs.blockOffensiveWords
+                )
+            }
+            if (suggestionGeneration.get() == gen && candidates.isNotEmpty()) {
+                host.updateUiState {
+                    it.copy(
+                        suggestions = candidates.map { word ->
+                            SuggestionChip(text = word, isNextWord = false, replaceCharCount = 0)
+                        },
+                        isTyping = true
+                    )
+                }
+            }
+        }
+    }
+
+    internal fun handleSwipeWord(host: TextInputHost, target: TextTarget, points: List<SwipePoint>, keyCenters: List<KeyCenter>) {
+        val prefs = host.currentPrefs
+        val editor = host.editorSnapshot
+        if (!editor.interactiveTypingAllowed || !prefs.glideTypingEnabled) return
+        val before = target.getTextBeforeCursor(80)
+        val atStart = SuggestionEngine.isAtSentenceStart(before, "")
+        val (p1, p2) = SuggestionEngine.extractPreviousTwoWords(before)
+        val appPkg = if (prefs.perAppLearningEnabled) editor.packageName else null
+
+        val candidates = SwipeGestureDecoder.decodeSwipe(
+            points = points,
+            keyCenters = keyCenters,
+            locale = prefs.activeLocale,
+            previousWord = p1,
+            dictionaryStore = host.dictionaryStoreOrNull()?.takeUnless { prefs.incognitoMode },
+            secondaryLocales = secondaryLocales(prefs),
+            atSentenceStart = atStart,
+            offlinePack = host.offlinePack(prefs.activeLocale),
+            previousTwoWord = p2.takeIf { it.isNotEmpty() },
+            appPackage = appPkg,
+            blockOffensiveWords = prefs.blockOffensiveWords
+        )
+        val top = candidates.firstOrNull() ?: return
+        val needsSpace = before.isNotEmpty() && !before.last().isWhitespace()
+        val insertion = (if (needsSpace) " " else "") + top + " "
+        val selected = target.getSelectedText()
+        if (!target.commitText(insertion, 1)) return
+        host.statsStoreOrNull()?.recordSwipeWord(top.length, editor.privateEditor || prefs.incognitoMode)
+        pendingSuggestionSpace = target.readUndoAnchor()
+        pendingSmartUndoPair = null
+
+        if (editor.languageToolsAllowed) {
+            host.dictionaryStoreOrNull()?.recordTypedWord(
+                word = top,
+                previousWord = p1.takeIf { it.isNotEmpty() },
+                learningEnabled = prefs.learningEnabled,
+                incognito = prefs.incognitoMode,
+                previousTwoWord = p2.takeIf { it.isNotEmpty() },
+                wasSentenceStart = atStart,
+                locale = prefs.activeLocale,
+                appPackage = appPkg
+            )
+        }
+
+        recordEditorUndo(
+            host = host,
+            target = target,
+            beforeText = selected,
+            afterText = insertion,
+            reason = UndoReason.INSERT,
+            label = if (KeyboardLocales.baseLang(prefs.activeLocale) == "de") {
+                "Wischwort rückgängig"
+            } else {
+                "Undo swipe"
+            }
+        )
+        host.updateUiState {
+            it.copy(
+                proactiveUndo = undoManager.activeBanner(),
+                shiftState = if (it.shiftState == ShiftState.ONCE) ShiftState.OFF else it.shiftState
+            )
+        }
+
+        refreshContextAndSuggestions(host, target)
+        if (candidates.size > 1) {
+            host.updateUiState {
+                it.copy(
+                    suggestions = candidates.drop(1).map { alt ->
+                        SuggestionChip(
+                            text = alt,
+                            isCorrection = false,
+                            replaceCharCount = top.length + 1
+                        )
+                    },
+                    isTyping = true
+                )
+            }
+        }
+    }
+
+    internal fun handleSpaceKey(host: TextInputHost, target: TextTarget) {
+        val prefs = host.currentPrefs
+        val editor = host.editorSnapshot
+        val now = uptimeMsProvider()
+        val before = target.getTextBeforeCursor(140)
+        pendingSuggestionSpace = null
+
+        if (editor.languageToolsAllowed && prefs.doubleSpacePeriod && (now - lastSpaceTapUptimeMs) <= doubleSpaceWindowMs &&
+            before.endsWith(" ") && before.length >= 2 && before[before.length - 2].isLetterOrDigit() &&
+            target.getSelectedText().isEmpty() && target.replaceText(1, 0, " ", ". ")
+        ) {
+            lastSpaceTapUptimeMs = 0L
+            pendingSmartUndoPair = " " to ". "
+            recordEditorUndo(host, target, "  ", ". ", UndoReason.AUTOCORRECT, host.defaultUndoLabel())
+            refreshContextAndSuggestions(host, target)
+            return
+        }
+
+        lastSpaceTapUptimeMs = now
+        var correctedPair: Pair<String, String>? = null
+        var committed = false
+        target.batchEdit {
+            val activeCorrection = maybeAutoCorrectTrailingWord(host, target, before)
+            correctedPair = activeCorrection
+            val learningBefore = if (activeCorrection != null) {
+                before.dropLast(activeCorrection.first.length) + activeCorrection.second
+            } else before
+            learnCompletedTrailingWord(host, target, learningBefore)
+            committed = target.commitText(" ", 1)
+        }
+        if (committed && SmartLayoutBehavior.shouldAutoReturnToLettersAfterSpace(host.uiState.layoutPage, before)) {
+            host.updateUiState { it.copy(layoutPage = KeyboardLayoutPage.LETTERS) }
+        }
+        val finalCorrected = correctedPair
+        if (finalCorrected != null) {
+            recordAutocorrection(host, target, finalCorrected, if (committed) " " else "")
+            pendingSmartUndoPair = finalCorrected.takeIf { committed }
+        } else {
+            pendingSmartUndoPair = null
+            undoManager.notifyUnrelatedTyping()
+            host.updateUiState { it.copy(proactiveUndo = undoManager.activeBanner()) }
+        }
+        refreshContextAndSuggestions(host, target)
+    }
+
+    private fun recordAutocorrection(
+        host: TextInputHost,
+        target: TextTarget,
+        correction: Pair<String, String>,
+        delimiter: String
+    ) {
+        val (original, corrected) = correction
+        val de = KeyboardLocales.baseLang(host.currentPrefs.activeLocale) == "de"
+        recordEditorUndo(
+            host = host,
+            target = target,
+            beforeText = original + delimiter,
+            afterText = corrected + delimiter,
+            reason = UndoReason.AUTOCORRECT,
+            label = if (de) "Rückgängig: $original" else "Undo: $original",
+            originalCorrectionWord = original
+        )
+    }
+
+    private fun learnCompletedTrailingWord(
+        host: TextInputHost,
+        target: TextTarget,
+        preFetchedBefore: String? = null
+    ) {
+        val editor = host.editorSnapshot
+        val prefs = host.currentPrefs
+        if (editor.privateEditor || !editor.languageToolsAllowed) return
+        if (!prefs.learningEnabled || prefs.incognitoMode) return
+        val before = preFetchedBefore ?: target.getTextBeforeCursor(140)
+        val trailing = SuggestionEngine.extractTrailingWord(before)
+        if (trailing.isEmpty()) return
+
+        val prefixBeforeTrailing = before.dropLast(trailing.length)
+        val atSentenceStart = SuggestionEngine.isAtSentenceStart(prefixBeforeTrailing, "")
+        val (prev1, prev2) = SuggestionEngine.extractPreviousTwoWords(prefixBeforeTrailing)
+        host.statsStoreOrNull()?.recordWordCompleted(editor.privateEditor || prefs.incognitoMode)
+        host.dictionaryStoreOrNull()?.recordTypedWord(
+            word = trailing,
+            previousWord = prev1.takeIf { it.isNotEmpty() },
+            learningEnabled = prefs.learningEnabled,
+            incognito = prefs.incognitoMode,
+            previousTwoWord = prev2.takeIf { it.isNotEmpty() },
+            wasSentenceStart = atSentenceStart,
+            locale = prefs.activeLocale,
+            appPackage = if (prefs.perAppLearningEnabled) editor.packageName else null
+        )
+    }
+
+    private fun maybeAutoCorrectTrailingWord(
+        host: TextInputHost,
+        target: TextTarget,
+        preFetchedBefore: String? = null
+    ): Pair<String, String>? {
+        val editor = host.editorSnapshot
+        val prefs = host.currentPrefs
+        if (!editor.interactiveTypingAllowed || !prefs.autoCorrect) return null
+        val before = preFetchedBefore ?: target.getTextBeforeCursor(96)
+        if (editor.isUrlField) {
+            val trailingToken = SuggestionEngine.extractTrailingToken(before)
+            if (SuggestionEngine.isExplicitUrlInput(before, trailingToken)) return null
+        }
+        val trailing = SuggestionEngine.extractTrailingWord(before)
+        if (trailing.isBlank()) return null
+
+        val prefixBeforeTrailing = before.dropLast(trailing.length)
+        val atStart = SuggestionEngine.isAtSentenceStart(before, trailing)
+        val (prev1, prev2) = SuggestionEngine.extractPreviousTwoWords(prefixBeforeTrailing)
+        val secondary = secondaryLocales(prefs)
+        val secondaryPacks = buildMap<String, LoadedDictionaryPack> {
+            for (sec in secondary) {
+                host.offlinePack(sec)?.let { pack ->
+                    put(KeyboardLocales.baseLang(sec), pack)
+                }
+            }
+        }
+        val correction = SuggestionEngine.autoCorrectionFor(
+            word = trailing,
+            locale = prefs.activeLocale,
+            dictionaryStore = host.dictionaryStoreOrNull()?.takeUnless { prefs.incognitoMode },
+            atSentenceStart = atStart,
+            secondaryLocales = secondary,
+            offlinePack = host.offlinePack(prefs.activeLocale),
+            previousWord = prev1.takeIf { it.isNotEmpty() },
+            previousTwoWord = prev2.takeIf { it.isNotEmpty() },
+            appPackage = if (prefs.perAppLearningEnabled) editor.packageName else null,
+            secondaryOfflinePacks = secondaryPacks,
+            blockOffensiveWords = prefs.blockOffensiveWords
+        )
+        if (correction != null && correction != trailing &&
+            target.getSelectedText().isEmpty() &&
+            target.replaceText(trailing.length, 0, trailing, correction)
+        ) {
+            host.statsStoreOrNull()?.recordAutocorrect(prefs.incognitoMode)
+            return trailing to correction
+        }
+        return null
+    }
+
+    internal fun handleBackspaceKey(host: TextInputHost, target: TextTarget) {
+        pendingSuggestionSpace = null
+        val prefs = host.currentPrefs
+        val selected = target.getSelectedText()
+        if (selected.isNotEmpty()) {
+            pendingSmartUndoPair = null
+            if (target.commitText("", 1)) {
+                val de = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
+                recordEditorUndo(
+                    host = host,
+                    target = target,
+                    beforeText = selected,
+                    afterText = "",
+                    reason = UndoReason.BULK_DELETE,
+                    label = if (de) "Auswahl wiederherstellen" else "Restore selection"
+                )
+            }
+            refreshContextAndSuggestions(host, target)
+            return
+        }
+
+        if (prefs.smartBackspaceUndo && performUndoWithSideEffects(host, target, smartBackspace = true)) return
+        pendingSmartUndoPair = null
+
+        if (!target.deleteLastGrapheme()) {
+            val now = uptimeMsProvider()
+            target.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL, 0, 0))
+            target.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL, 0, 0))
+        }
+        refreshContextAndSuggestions(host, target)
+    }
+
+    internal fun finishBackspaceSwipe(host: TextInputHost, target: TextTarget) {
+        if (pendingSwipeDeletedChunks.isEmpty()) return
+        val de = KeyboardLocales.baseLang(host.currentPrefs.activeLocale) == "de"
+        val banner = finishWordDeleteUndo(target, isGerman = de)
+        host.updateUiState { it.copy(proactiveUndo = banner ?: undoManager.activeBanner()) }
+        refreshContextAndSuggestions(host, target, force = true)
+    }
+
+    internal fun deletePreviousWordWithUndo(host: TextInputHost, target: TextTarget) {
+        deletePreviousWordStep(target)
+        finishBackspaceSwipe(host, target)
+    }
+
+    internal fun moveCursor2D(target: TextTarget, dx: Int, dy: Int) {
+        if (dx == 0 && dy == 0) return
+        pendingSmartUndoPair = null
+        pendingSuggestionSpace = null
+        fun sendDpad(code: Int, count: Int) {
+            repeat(count) {
+                val now = uptimeMsProvider()
+                target.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, 0))
+                target.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0, 0))
+            }
+        }
+        if (dx != 0) {
+            val hCode = if (dx > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+            sendDpad(hCode, abs(dx))
+        }
+        if (dy != 0) {
+            val vCode = if (dy > 0) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP
+            sendDpad(vCode, abs(dy))
+        }
+    }
+
+    internal fun performTextEditAction(host: TextInputHost, target: TextTarget, action: TextEditAction) {
+        val metaShift = if (host.uiState.textEditSelectionActive) KeyEvent.META_SHIFT_ON else 0
+        fun sendNav(code: Int, meta: Int = metaShift) {
+            val now = uptimeMsProvider()
+            target.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, meta))
+            target.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0, meta))
+        }
+
+        when (action) {
+            TextEditAction.LEFT -> sendNav(KeyEvent.KEYCODE_DPAD_LEFT)
+            TextEditAction.RIGHT -> sendNav(KeyEvent.KEYCODE_DPAD_RIGHT)
+            TextEditAction.UP -> sendNav(KeyEvent.KEYCODE_DPAD_UP)
+            TextEditAction.DOWN -> sendNav(KeyEvent.KEYCODE_DPAD_DOWN)
+            TextEditAction.LINE_START -> sendNav(KeyEvent.KEYCODE_MOVE_HOME)
+            TextEditAction.LINE_END -> sendNav(KeyEvent.KEYCODE_MOVE_END)
+            TextEditAction.SELECT_ALL -> target.performContextMenuAction(android.R.id.selectAll)
+            TextEditAction.COPY -> target.performContextMenuAction(android.R.id.copy)
+            TextEditAction.CUT -> target.performContextMenuAction(android.R.id.cut)
+            TextEditAction.PASTE -> target.performContextMenuAction(android.R.id.paste)
+        }
+        refreshContextAndSuggestions(host, target)
+    }
+
+    internal fun applySuggestionChip(host: TextInputHost, target: TextTarget, chip: SuggestionChip) {
+        val editor = host.editorSnapshot
+        val prefs = host.currentPrefs
+        if (editor.privateEditor || chip !in host.uiState.suggestions) return
+        if (target.getSelectedText().isNotEmpty()) return
+        pendingSmartUndoPair = null
+        val fullBefore = target.getTextBeforeCursor(160)
+        val fullAfter = target.getTextAfterCursor(32)
+        val before = if (chip.replaceCharCount > 0) {
+            if (fullBefore.length < chip.replaceCharCount) return
+            fullBefore.takeLast(chip.replaceCharCount)
+        } else ""
+        if (before.length != chip.replaceCharCount) return
+        val afterWord = if (chip.replaceCharCount > 0 && !chip.isEmoji && !chip.isMath && !chip.isGrammarFix) {
+            fullAfter.takeWhile { it.isLetterOrDigit() || it == '\'' || it == '-' || it == '_' }
+        } else ""
+        val remainingAfter = fullAfter.drop(afterWord.length)
+        val nextCharSuppressesSpace = remainingAfter.firstOrNull()?.let { ch ->
+            ch.isWhitespace() || ch.toString() in PUNCTUATION_OUTPUTS
+        } == true
+        val contextBefore = if (editor.languageToolsAllowed) {
+            fullBefore.dropLast(before.length)
+        } else ""
+        val shouldAppendSpace = chip.appendSpace && !chip.isEmoji && !chip.isMath && !nextCharSuppressesSpace
+        val insertion = if (shouldAppendSpace) "${chip.text} " else chip.text
+        val originalReplaced = before + afterWord
+        if (!target.replaceText(before.length, afterWord.length, originalReplaced, insertion)) return
+
+        pendingSuggestionSpace = if (insertion.endsWith(" ") && !chip.isEmoji && !chip.isMath) target.readUndoAnchor() else null
+        val saved = (chip.text.length - originalReplaced.length).coerceAtLeast(0)
+        val stats = host.statsStoreOrNull()
+        if (chip.isShortcut) {
+            stats?.recordSnippetInserted(chip.text.length, editor.privateEditor || prefs.incognitoMode)
+        } else if (!chip.isEmoji && !chip.isMath) {
+            stats?.recordSuggestionAccepted(saved, editor.privateEditor || prefs.incognitoMode)
+        }
+
+        val dict = host.dictionaryStoreOrNull()
+        if (chip.isSmartFill && chip.smartFieldType != null) {
+            dict?.recordProfileSelection(
+                fieldType = chip.smartFieldType,
+                value = chip.text,
+                appPackage = if (prefs.perAppLearningEnabled) editor.packageName else null,
+                learningEnabled = prefs.learningEnabled && prefs.smartProfileAutoLearn,
+                incognito = prefs.incognitoMode
+            )
+        } else if (editor.languageToolsAllowed && !chip.isEmoji && !chip.isMath && !chip.isShortcut && !chip.isGrammarFix) {
+            val cleanWord = chip.text.trim()
+            val atStart = SuggestionEngine.isAtSentenceStart(contextBefore, "")
+            val (prev1, prev2) = SuggestionEngine.extractPreviousTwoWords(contextBefore)
+            dict?.recordTypedWord(
+                word = cleanWord,
+                previousWord = prev1.takeIf { it.isNotEmpty() },
+                learningEnabled = prefs.learningEnabled,
+                incognito = prefs.incognitoMode,
+                previousTwoWord = prev2.takeIf { it.isNotEmpty() },
+                wasSentenceStart = atStart,
+                locale = prefs.activeLocale,
+                appPackage = if (prefs.perAppLearningEnabled) editor.packageName else null
+            )
+        }
+
+        if (editor.languageToolsAllowed && before.isNotEmpty() && chip.isCorrection) {
+            dict?.recordChosenCorrection(
+                mistypedWord = before,
+                chosenWord = chip.text,
+                learningEnabled = prefs.learningEnabled,
+                incognito = prefs.incognitoMode
+            )
+            if (before.lowercase() in host.lastVoiceInsertedWords()) {
+                dict?.recordVoiceCorrection(
+                    heardWord = before,
+                    correctedWord = chip.text,
+                    learningEnabled = prefs.learningEnabled,
+                    incognito = prefs.incognitoMode
+                )
+            }
+        }
+
+        val de = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
+        recordEditorUndo(
+            host = host,
+            target = target,
+            beforeText = originalReplaced,
+            afterText = insertion,
+            reason = if (chip.isCorrection) UndoReason.AUTOCORRECT else UndoReason.INSERT,
+            label = if (de) "Vorschlag rückgängig" else "Undo suggestion"
+        )
+        refreshContextAndSuggestions(host, target)
+    }
+
+    internal fun recordEditorUndo(
+        host: TextInputHost,
+        target: TextTarget,
+        beforeText: String,
+        afterText: String,
+        reason: UndoReason,
+        label: String,
+        originalCorrectionWord: String? = null
+    ) {
+        if (host.editorSnapshot.privateEditor) return
+        val anchor = target.readUndoAnchor() ?: return
+        if (anchor.selected.isNotEmpty()) return
+        undoManager.record(
+            beforeText,
+            afterText,
+            reason,
+            label,
+            anchor = anchor,
+            originalCorrectionWord = originalCorrectionWord
+        )
+        host.updateUiState { it.copy(proactiveUndo = undoManager.activeBanner()) }
+    }
+
+    internal fun performUndoWithSideEffects(
+        host: TextInputHost,
+        target: TextTarget?,
+        smartBackspace: Boolean = false,
+        allowHostUndo: Boolean = false
+    ): Boolean {
+        val editor = host.editorSnapshot
+        if (editor.privateEditor || (smartBackspace && pendingSmartUndoPair == null)) return false
+        if (target == null) return false
+        val snapshot = if (undoManager.canUndo()) target.readUndoAnchor()?.let(undoManager::matchingUndo) else null
+        if (snapshot == null) {
+            if (smartBackspace) return false
+            undoManager.dismissBanner()
+            host.updateUiState { it.copy(proactiveUndo = null) }
+            val undone = allowHostUndo && target.performContextMenuAction(android.R.id.undo)
+            if (undone) refreshContextAndSuggestions(host, target)
+            return undone
+        }
+        if (smartBackspace && (snapshot.reason != UndoReason.AUTOCORRECT ||
+                pendingSmartUndoPair == null || !snapshot.afterText.endsWith(" "))
+        ) {
+            return false
+        }
+        val actual = if (snapshot.afterText.isEmpty()) "" else target.getTextBeforeCursor(snapshot.afterText.length)
+        if (actual != snapshot.afterText) return false
+        val original = if (smartBackspace) snapshot.beforeText.removeSuffix(" ") else snapshot.beforeText
+        if (!target.replaceText(snapshot.afterText.length, 0, snapshot.afterText, original)) return false
+
+        undoManager.popUndo()
+        host.updateUiState { it.copy(proactiveUndo = undoManager.activeBanner()) }
+        pendingSmartUndoPair = null
+        pendingSuggestionSpace = null
+        lastSpaceTapUptimeMs = 0L
+        val prefs = host.currentPrefs
+        if (snapshot.reason == UndoReason.AUTOCORRECT && editor.languageToolsAllowed) {
+            val rejectedWord = snapshot.originalCorrectionWord ?: snapshot.beforeText.trim()
+            if (rejectedWord.isNotEmpty()) {
+                host.dictionaryStoreOrNull()?.recordCorrectionRejected(
+                    originalWord = rejectedWord,
+                    learningEnabled = prefs.learningEnabled,
+                    incognito = prefs.incognitoMode
+                )
+            }
+        }
+        if (snapshot.reason == UndoReason.AI_REWRITE) host.onResetWritingRequest()
+        refreshContextAndSuggestions(host, target)
+        return true
+    }
+
+    internal fun insertEmoji(host: TextInputHost, target: TextTarget?, emoji: String) {
+        val prefs = host.currentPrefs
+        val dict = host.dictionaryStoreOrNull()
+        if (host.editorSnapshot.languageToolsAllowed && lastWordBeforeEmoji.isNotEmpty()) {
+            dict?.recordEmojiAfterWord(
+                word = lastWordBeforeEmoji,
+                emoji = emoji,
+                learningEnabled = prefs.learningEnabled,
+                incognito = prefs.incognitoMode
+            )
+        }
+        dict?.recordRecentEmoji(
+            emoji = emoji,
+            learningEnabled = host.editorSnapshot.languageToolsAllowed,
+            incognito = prefs.incognitoMode
+        )
+        host.updateUiState {
+            it.copy(recentEmojis = dict?.listRecentEmojis() ?: it.recentEmojis)
+        }
+        target?.commitText(emoji, 1)
+        pendingSmartUndoPair = null
+        pendingSuggestionSpace = null
+        refreshContextAndSuggestions(host, target)
+    }
+
+    internal fun handleLongPressSuggestion(host: TextInputHost, target: TextTarget?, chip: SuggestionChip) {
+        val prefs = host.currentPrefs
+        if (host.editorSnapshot.privateEditor || prefs.incognitoMode) return
+        if (chip.isEmoji || chip.isMath || chip.isShortcut || chip.isGrammarFix) return
+        val dict = host.dictionaryStoreOrNull() ?: return
+        if (chip.isSmartFill && chip.smartFieldType != null) {
+            dict.removeLearnedProfileValue(chip.smartFieldType, chip.text)
+        } else {
+            dict.removeLearnedWord(chip.text)
+        }
+        refreshContextAndSuggestions(host, target, force = true)
+    }
+
+    internal fun commitTextWithUndo(
+        host: TextInputHost,
+        target: TextTarget?,
+        text: String,
+        reason: UndoReason = UndoReason.INSERT,
+        label: String = host.defaultUndoLabel(),
+        addSpace: Boolean = true
+    ): Boolean {
+        if (text.isEmpty() || target == null) return false
+        val snapshot = target.getSurroundingSnapshot(beforeChars = 1, afterChars = 0)
+        val selected = snapshot.selected
+        val before = snapshot.before
+        val needsSpace = addSpace && selected.isEmpty() && before.isNotEmpty() &&
+            !before.last().isWhitespace() && !text.first().isWhitespace()
+        val insertion = if (needsSpace) " $text" else text
+        if (!target.commitText(insertion, 1)) return false
+        recordEditorUndo(host, target, selected, insertion, reason, label)
+        refreshContextAndSuggestions(host, target)
+        return true
+    }
+
+    internal fun consumePendingOcrText(host: TextInputHost, target: TextTarget?) {
+        if (!host.editorSnapshot.languageToolsAllowed) return
+        val pending = OcrResultBus.consumeIfFresh() ?: return
+        commitTextWithUndo(host, target, pending, UndoReason.OCR_INSERT, host.ocrUndoLabel())
+    }
+
+    internal fun onSelectionChanged(
+        host: TextInputHost,
+        target: TextTarget?,
+        oldSelStart: Int,
+        oldSelEnd: Int,
+        newSelStart: Int,
+        newSelEnd: Int
+    ) {
+        if (oldSelStart == newSelStart && oldSelEnd == newSelEnd) return
+        pendingSmartUndoPair = null
+        pendingSuggestionSpace = null
+        if (host.uiState.proactiveUndo != null &&
+            target?.readUndoAnchor()?.let(undoManager::matchingUndo) == null
+        ) {
+            undoManager.dismissBanner()
+            host.updateUiState { it.copy(proactiveUndo = null) }
+        }
+        if (host.uiState.panelMode == KeyboardPanelMode.KEYS) {
+            refreshContextAndSuggestions(host, target)
+        }
+    }
+
+    internal fun refreshContextAndSuggestions(host: TextInputHost, target: TextTarget?, force: Boolean = false) {
+        val editor = host.editorSnapshot
+        val prefs = host.currentPrefs
+        val snapshot = if (editor.privateEditor || (!editor.languageToolsAllowed && !editor.isEmailField && !editor.isUrlField && !editor.hasSmartField)) {
+            null
+        } else {
+            target?.getSurroundingSnapshot(160, 120)
+        }
+        if (snapshot == null || snapshot.selected.isNotEmpty()) {
+            suggestionGeneration.incrementAndGet()
+            profileLearningController.clear()
+            lastSuggestionKey = ""
+            val nextShift = if (host.uiState.shiftState == ShiftState.ONCE && !manualShiftActive) {
+                ShiftState.OFF
+            } else {
+                host.uiState.shiftState
+            }
+            host.updateUiState {
+                it.copy(
+                    shiftState = nextShift,
+                    isTyping = false,
+                    suggestions = emptyList()
+                )
+            }
+            return
+        }
+        val before = snapshot.before
+        refreshPendingProfileSnapshot(host, before, snapshot.after)
+        val contextKey = "${prefs.activeLocale}|${prefs.incognitoMode}|${editor.isEmailField}|${editor.isUrlField}|${editor.smartFieldType}|${prefs.smartFillEnabled}|${prefs.autoCapitalize}|${prefs.personalProfile.hashCode()}|$before"
+        if (!force && contextKey == lastSuggestionKey) return
+        lastSuggestionKey = contextKey
+
+        val trailing = SuggestionEngine.extractTrailingWord(before)
+        if (host.uiState.layoutPage == KeyboardLayoutPage.LETTERS && host.uiState.shiftState != ShiftState.CAPS_LOCK) {
+            val inputType = editor.inputType
+            val capsMode = if (prefs.autoCapitalize && inputType != 0 && target != null) {
+                target.getCursorCapsMode(inputType)
+            } else 0
+            val fieldWantsAllCaps = (capsMode and InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS) != 0
+            val fieldWantsCap = (capsMode and (InputType.TYPE_TEXT_FLAG_CAP_WORDS or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)) != 0
+            val preservedManual = manualShiftActive && host.uiState.shiftState == ShiftState.ONCE
+            val shouldCap = when {
+                preservedManual -> true
+                !prefs.autoCapitalize -> false
+                fieldWantsAllCaps -> true
+                trailing.isNotEmpty() -> false
+                fieldWantsCap -> true
+                else -> (editor.languageToolsAllowed && SuggestionEngine.isAtSentenceStart(before)) ||
+                    (editor.hasSmartField && editor.smartFieldType.prefersLeadingCapitalization() && before.isBlank())
+            }
+            val nextShift = if (shouldCap) ShiftState.ONCE else ShiftState.OFF
+            if (shouldCap && !preservedManual) {
+                shiftActivatedByAutoCap = true
+                lastManualShiftTapUptimeMs = 0L
+            } else if (!shouldCap) {
+                manualShiftActive = false
+                shiftActivatedByAutoCap = false
+                lastManualShiftTapUptimeMs = 0L
+            }
+            host.updateUiState { it.copy(shiftState = nextShift) }
+        }
+
+        val gen = suggestionGeneration.incrementAndGet()
+        val dictSnapshot = host.dictionaryStoreOrNull()?.takeUnless { prefs.incognitoMode }
+        val secondarySnapshot = secondaryLocales(prefs)
+        val offlinePackSnapshot = host.offlinePack(prefs.activeLocale)
+        val appPkgSnapshot = if (prefs.perAppLearningEnabled) editor.packageName else null
+        val latestClipText = host.latestClipboardText()
+
+        host.scope.launch {
+            val nextSuggestions = withContext(Dispatchers.Default) {
+                SuggestionEngine.suggestionsFor(
+                    textBeforeCursor = before,
+                    locale = prefs.activeLocale,
+                    includeEmoji = prefs.candidateEmojiSuggestions,
+                    includeGrammarChips = prefs.spellGrammarChips,
+                    includeMath = prefs.inlineMathEnabled,
+                    dictionaryStore = dictSnapshot,
+                    secondaryLocales = secondarySnapshot,
+                    isEmailField = editor.isEmailField,
+                    isUrlField = editor.isUrlField,
+                    offlinePack = offlinePackSnapshot,
+                    appPackage = appPkgSnapshot,
+                    latestClipboardText = latestClipText,
+                    userName = prefs.snippetUserName,
+                    userEmail = prefs.snippetUserEmail,
+                    smartFieldType = editor.smartFieldType,
+                    personalProfile = prefs.personalProfile,
+                    smartFillEnabled = prefs.smartFillEnabled,
+                    blockOffensiveWords = prefs.blockOffensiveWords
+                )
+            }
+            if (suggestionGeneration.get() == gen) {
+                host.updateUiState {
+                    it.copy(
+                        suggestions = nextSuggestions,
+                        isTyping = trailing.isNotEmpty() || editor.isEmailField || editor.isUrlField ||
+                            nextSuggestions.any { chip -> chip.isSmartFill }
+                    )
+                }
+            }
+        }
     }
 }
