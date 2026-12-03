@@ -241,7 +241,7 @@ internal class VoiceSessionCoordinator(
         val isMultilingual = prefs.voiceMultilingualCodeSwitching && multilingualTags.size >= 2
 
         fun buildCloudDictation(providerType: AiProviderType, modelId: String): CloudDictation? {
-            if (!CloudProviderPolicy.hasConsent(prefs.consentedCloudProviders, providerType)) return null
+            val consent = CloudProviderPolicy.consentOrNull(prefs.consentedCloudProviders, providerType) ?: return null
             val speechProv = CloudSpeechProvider.from(providerType, prefs.aiCustomEndpoint) ?: return null
             val key = secureKeyStorage.readKey(providerType).ifBlank {
                 secureKeyStorage.readDictationKey(speechProv.name)
@@ -257,30 +257,33 @@ internal class VoiceSessionCoordinator(
                 customVocabulary = customVocab,
                 model = effectiveModel,
                 multilingualLanguages = if (isMultilingual) multilingualTags else emptyList(),
-                autoBulletLists = prefs.voiceAutoBulletLists
+                autoBulletLists = prefs.voiceAutoBulletLists,
+                consent = consent
             )
         }
 
         val cloud = if (prefs.voiceEngine == VoiceEngineMode.CLOUD) {
             buildCloudDictation(prefs.dictationProvider, prefs.dictationModel)
         } else null
-        val geminiKey = if (prefs.voiceEngine == VoiceEngineMode.GEMINI_LIVE) {
+        val geminiConsent = CloudProviderPolicy.consentOrNull(prefs.consentedCloudProviders, AiProviderType.GEMINI_API)
+        val geminiKey = if (prefs.voiceEngine == VoiceEngineMode.GEMINI_LIVE && geminiConsent != null) {
             secureKeyStorage.readKey(AiProviderType.GEMINI_API)
                 .ifBlank { secureKeyStorage.readDictationKey(CloudSpeechProvider.GEMINI.name) }
                 .takeIf(SecureKeyStorage::isValidApiKey)
         } else null
-        val live = if (geminiKey != null) {
+        val live = if (geminiKey != null && geminiConsent != null) {
             GeminiLiveConfig(
                 apiKey = geminiKey,
                 smartFormatting = natural && prefs.voiceRemoveFillers && prefs.voiceAutoPunctuate,
                 languageCode = KeyboardLocales.specFor(prefs.activeLocale).bcp47Tag.takeIf {
                     prefs.voiceStrictLanguageLock && !isMultilingual
                 },
-                languageCodes = if (isMultilingual) multilingualTags else emptyList()
+                languageCodes = if (isMultilingual) multilingualTags else emptyList(),
+                consent = geminiConsent
             )
         } else null
         val explicitFallbackCloud = buildCloudDictation(prefs.dictationFallbackProvider, prefs.dictationFallbackModel)
-        val fallbackCloud = explicitFallbackCloud ?: if (live != null && geminiKey != null) {
+        val fallbackCloud = explicitFallbackCloud ?: if (live != null && geminiKey != null && geminiConsent != null) {
             CloudDictation(
                 provider = CloudSpeechProvider.GEMINI,
                 apiKey = geminiKey,
@@ -292,7 +295,8 @@ internal class VoiceSessionCoordinator(
                     prefs.dictationProvider == AiProviderType.GEMINI_API && it.isNotEmpty()
                 } ?: CloudDictation.GEMINI_MODEL,
                 multilingualLanguages = if (isMultilingual) multilingualTags else emptyList(),
-                autoBulletLists = prefs.voiceAutoBulletLists
+                autoBulletLists = prefs.voiceAutoBulletLists,
+                consent = geminiConsent
             )
         } else null
         onCloudBadgeChange(

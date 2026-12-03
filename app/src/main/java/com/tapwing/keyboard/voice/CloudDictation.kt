@@ -2,6 +2,9 @@ package com.tapwing.keyboard.voice
 
 import com.tapwing.keyboard.ai.CleanupPromptBuilder
 import com.tapwing.keyboard.ai.CloudAiClient
+import com.tapwing.keyboard.ai.CloudConsent
+import com.tapwing.keyboard.ai.CloudConsentRequiredException
+import com.tapwing.keyboard.ai.CloudProviderPolicy
 import com.tapwing.keyboard.data.AiProviderType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runInterruptible
@@ -16,6 +19,12 @@ import java.util.UUID
 
 internal enum class CloudSpeechProvider {
     GEMINI, GROQ, OPENAI;
+
+    fun toAiProviderType(): AiProviderType = when (this) {
+        GEMINI -> AiProviderType.GEMINI_API
+        GROQ -> AiProviderType.GROQ_API
+        OPENAI -> AiProviderType.OPENAI_COMPATIBLE
+    }
 
     companion object {
         fun from(provider: AiProviderType, customEndpoint: String): CloudSpeechProvider? =
@@ -42,7 +51,8 @@ internal class CloudDictation(
     private val customVocabulary: Set<String> = emptySet(),
     private val model: String = "",
     private val multilingualLanguages: List<String> = emptyList(),
-    private val autoBulletLists: Boolean = true
+    private val autoBulletLists: Boolean = true,
+    private val consent: CloudConsent? = null
 ) {
     val formatsText: Boolean get() = provider == CloudSpeechProvider.GEMINI
 
@@ -59,6 +69,10 @@ internal class CloudDictation(
     suspend fun transcribe(wav: File, language: String?): Result<String> =
         runInterruptible(Dispatchers.IO) {
             runCatching {
+                val requiredProvider = provider.toAiProviderType()
+                if (!CloudProviderPolicy.isConsentValid(consent, requiredProvider)) {
+                    throw CloudConsentRequiredException(requiredProvider)
+                }
                 val parts = WavChunker.splitIfNeeded(wav, maxChunkSeconds = MAX_CHUNK_SECONDS)
                 val tempParts = parts.filter { it != wav }
                 try {

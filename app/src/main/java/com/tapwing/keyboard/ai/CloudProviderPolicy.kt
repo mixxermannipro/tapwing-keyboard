@@ -13,6 +13,25 @@ data class CloudProviderDisclosure(
     val summaryEn: String
 )
 
+class CloudConsentRequiredException(val provider: AiProviderType) :
+    SecurityException(
+        "Cloud consent required for ${CloudProviderPolicy.disclosureFor(provider)?.displayName ?: provider.name}"
+    )
+
+/**
+ * Capability token representing verified user consent for a single cloud [provider].
+ * Plain class (no generated copy()) so a token for one provider cannot be reused for another.
+ */
+class CloudConsent private constructor(val provider: AiProviderType) {
+    override fun equals(other: Any?): Boolean = other is CloudConsent && other.provider == provider
+    override fun hashCode(): Int = provider.hashCode()
+    override fun toString(): String = "CloudConsent(provider=$provider)"
+
+    companion object {
+        internal fun issue(provider: AiProviderType): CloudConsent = CloudConsent(provider)
+    }
+}
+
 /**
  * Explicit user consent disclosures and privacy links for optional cloud AI & cloud dictation providers.
  * No text or audio may be transmitted to a cloud provider until the user has consented to that provider.
@@ -75,4 +94,13 @@ object CloudProviderPolicy {
         if (!isCloudProvider(provider)) return true
         return provider.name in consentedProviders
     }
+
+    fun consentOrNull(consentedProviders: Set<String>, provider: AiProviderType): CloudConsent? =
+        if (hasConsent(consentedProviders, provider)) CloudConsent.issue(provider) else null
+
+    fun requireConsent(consentedProviders: Set<String>, provider: AiProviderType): CloudConsent =
+        consentOrNull(consentedProviders, provider) ?: throw CloudConsentRequiredException(provider)
+
+    fun isConsentValid(consent: CloudConsent?, provider: AiProviderType): Boolean =
+        !isCloudProvider(provider) || consent?.provider == provider
 }

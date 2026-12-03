@@ -297,33 +297,41 @@ internal fun ApiKeysVaultScreen(
                                     onClick = {
                                         val keyToTest = savedKey
                                         if (keyToTest.isBlank()) return@FilledTonalButton
-                                        val runConnectionTest = {
-                                            testing = true
-                                            testResult = null
-                                            scope.launch {
-                                                val modelToTest = when (provider) {
-                                                    prefs.aiProvider -> prefs.aiModel
-                                                    prefs.cleanupProvider -> prefs.cleanupModel
-                                                    else -> AiModelCatalog.defaultTextModelFor(provider)
-                                                }.ifBlank { AiModelCatalog.defaultTextModelFor(provider) }
-                                                val res = CloudAiClient.testConnection(
-                                                    provider = provider,
-                                                    apiKey = keyToTest,
-                                                    model = modelToTest,
-                                                    customEndpoint = prefs.aiCustomEndpoint,
-                                                    locale = prefs.activeLocale
-                                                )
-                                                testing = false
-                                                testResult = when (res) {
-                                                    is CloudAiResult.Success -> "✓ ${res.providerLabel}: ${res.text}"
-                                                    is CloudAiResult.Failure -> "✗ ${res.message}"
+                                        val runConnectionTest = { consentedSet: Set<String> ->
+                                            val consent = CloudProviderPolicy.consentOrNull(consentedSet, provider)
+                                            if (consent == null) {
+                                                testResult = "✗ Cloud consent required"
+                                            } else {
+                                                testing = true
+                                                testResult = null
+                                                scope.launch {
+                                                    val modelToTest = when (provider) {
+                                                        prefs.aiProvider -> prefs.aiModel
+                                                        prefs.cleanupProvider -> prefs.cleanupModel
+                                                        else -> AiModelCatalog.defaultTextModelFor(provider)
+                                                    }.ifBlank { AiModelCatalog.defaultTextModelFor(provider) }
+                                                    val res = CloudAiClient.testConnection(
+                                                        provider = provider,
+                                                        apiKey = keyToTest,
+                                                        model = modelToTest,
+                                                        customEndpoint = prefs.aiCustomEndpoint,
+                                                        locale = prefs.activeLocale,
+                                                        consent = consent
+                                                    )
+                                                    testing = false
+                                                    testResult = when (res) {
+                                                        is CloudAiResult.Success -> "✓ ${res.providerLabel}: ${res.text}"
+                                                        is CloudAiResult.Failure -> "✗ ${res.message}"
+                                                    }
                                                 }
                                             }
                                         }
                                         if (CloudProviderPolicy.hasConsent(prefs.consentedCloudProviders, provider)) {
-                                            runConnectionTest()
+                                            runConnectionTest(prefs.consentedCloudProviders)
                                         } else {
-                                            pendingTestConsent = provider to { runConnectionTest() }
+                                            pendingTestConsent = provider to {
+                                                runConnectionTest(prefs.consentedCloudProviders + provider.name)
+                                            }
                                         }
                                     },
                                     enabled = savedKey.isNotBlank() && !testing,
