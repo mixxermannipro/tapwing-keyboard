@@ -4,6 +4,9 @@ All notable changes to Tapwing are documented in this file.
 
 ## [Unreleased]
 
+### Battery & Performance
+- **On-Demand Model Loading & Idle Lifecycle (`#110`)**: Stopped eagerly warming speech/Whisper models and probing on-device `SpeechRecognizer` on every `onStartInputView` / preference emission; throttled disk state refreshes (`PowerEfficiencyPolicy`, 30s cooldown), skipped redundant snippet/emoji UI state copies, paused Compose's frame clock via `ON_STOP` when the keyboard hides, unloaded native models immediately on `ACTION_SCREEN_OFF`, tightened idle model unload timers (45s speech / 60s LLM), and gated/layer-isolated `SuggestionStrip` infinite animations (including Power Save Mode support).
+
 ### Design & Launcher Icon
 - **Dark-Mode Adaptive Icon & Monochrome Layer**: Updated `ic_launcher_background` from a purple gradient to neutral dark gray (`#2A2A2A`), refined `ic_launcher_foreground` within the 66dp safe zone with >= 4.5:1 contrast, added `ic_launcher_monochrome` to both `ic_launcher.xml` and `ic_launcher_round.xml` for Android 13+ themed icons, and added `scripts/icon-preview.sh` plus `docs/icon.md`.
 

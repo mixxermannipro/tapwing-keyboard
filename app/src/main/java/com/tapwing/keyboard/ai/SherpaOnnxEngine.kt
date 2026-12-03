@@ -43,7 +43,7 @@ object SherpaOnnxEngine {
 
     private const val TAG = "TapwingSherpa"
     private const val SAMPLE_RATE = 16_000
-    private const val IDLE_UNLOAD_MS = 60_000L
+    private const val IDLE_UNLOAD_MS = 45_000L
     private val CANARY_LANGS = setOf("de", "en", "fr", "es")
 
     private val engineMutex = Mutex()

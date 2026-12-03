@@ -28,7 +28,7 @@ object LocalLlmEngine {
     internal const val CONTEXT_LENGTH = 2048
     private const val BATCH_SIZE = 256
     private const val INFER_TIMEOUT_MS = 22_000L
-    private const val IDLE_UNLOAD_MS = 120_000L
+    private const val IDLE_UNLOAD_MS = 60_000L
     private const val CONTEXT_SAFETY_TOKENS = 64
     private const val CHARS_PER_TOKEN_ESTIMATE = 3
 

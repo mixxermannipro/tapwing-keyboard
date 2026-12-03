@@ -22,7 +22,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 object LocalInferenceEngine {
 
     private const val TAG = "TapwingAI"
-    private const val IDLE_UNLOAD_MS = 60_000L
+    private const val IDLE_UNLOAD_MS = 45_000L
 
     private val whisperMutex = Mutex()
     private val watchdogScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)

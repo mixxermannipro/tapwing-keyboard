@@ -11,6 +11,8 @@ import android.content.res.Configuration
 import android.inputmethodservice.InputMethodService
 import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
+import android.os.SystemClock
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.View
@@ -48,7 +50,6 @@ import com.tapwing.keyboard.data.TapwingPreferencesRepository
 import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.data.ThemeMode
 import com.tapwing.keyboard.data.TypingStatsStore
-import com.tapwing.keyboard.data.VoiceEngineMode
 import com.tapwing.keyboard.dictionary.AdaptiveDictionaryStore
 import com.tapwing.keyboard.dictionary.LoadedDictionaryPack
 import com.tapwing.keyboard.dictionary.OfflineDictionaryPackManager
@@ -105,6 +106,8 @@ class TapwingInputMethodService :
     private val unlockEpoch = AtomicLong(0L)
     private val unlockHandled = AtomicBoolean(false)
     private var userUnlockedReceiver: BroadcastReceiver? = null
+    private var screenOffReceiver: BroadcastReceiver? = null
+    private var lastDiskStateRefreshElapsedMs: Long = -1L
     private var prefsLoaded = false
     private val panelBackSync = PanelBackSyncState()
 
@@ -257,9 +260,11 @@ class TapwingInputMethodService :
             if (inputViewActive) syncClipboard()
         }
         registerUserUnlockedReceiverIfNeeded()
+        registerScreenOffReceiver()
         uiState = uiState.copy(
             snippets = dictionaryStore.listSnippets(),
-            recentEmojis = dictionaryStore.listRecentEmojis()
+            recentEmojis = dictionaryStore.listRecentEmojis(),
+            isPowerSaveMode = isDevicePowerSaveMode()
         )
 
         voiceCoordinator = VoiceSessionCoordinator(
@@ -329,17 +334,39 @@ class TapwingInputMethodService :
                 if (!nextPrefs.inlineAutofillEnabled) autofillCoordinator.clear()
                 val languageChanged = !hadPrefs || previous.activeLocale != nextPrefs.activeLocale
                 if (languageChanged) offlinePackManager.preloadLocaleAsync(nextPrefs.activeLocale)
-                if ((languageChanged || previous.voiceEngine != nextPrefs.voiceEngine) &&
-                    nextPrefs.voiceEngine == VoiceEngineMode.AUTO_LOCAL_FIRST
-                ) {
-                    voiceCoordinator.voiceController.prepareOfflineSpeech(nextPrefs.activeLocale)
-                }
                 if (!hadPrefs || previous.clipboardRetention != nextPrefs.clipboardRetention ||
                     previous.clipboardMaxItems != nextPrefs.clipboardMaxItems
                 ) {
                     clipboardController.pruneIfReady(nextPrefs)
                 }
             }
+        }
+    }
+
+    private fun isDevicePowerSaveMode(): Boolean =
+        runCatching { getSystemService(PowerManager::class.java)?.isPowerSaveMode == true }.getOrDefault(false)
+
+    private fun registerScreenOffReceiver() {
+        if (screenOffReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action != Intent.ACTION_SCREEN_OFF) return
+                if (::voiceCoordinator.isInitialized) {
+                    voiceCoordinator.cancel(keepRotationResume = false)
+                }
+                LocalInferenceEngine.unloadAll()
+                LocalLlmEngine.unloadAll()
+                SherpaOnnxEngine.unloadAll()
+            }
+        }
+        screenOffReceiver = receiver
+        runCatching {
+            ContextCompat.registerReceiver(
+                this,
+                receiver,
+                IntentFilter(Intent.ACTION_SCREEN_OFF),
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
         }
     }
 
@@ -434,30 +461,29 @@ class TapwingInputMethodService :
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
 
+        val nowElapsedMs = SystemClock.elapsedRealtime()
+        val shouldRefreshDisk = PowerEfficiencyPolicy.shouldRefreshDiskState(lastDiskStateRefreshElapsedMs, nowElapsedMs)
+        if (shouldRefreshDisk) {
+            lastDiskStateRefreshElapsedMs = nowElapsedMs
+        }
         serviceScope.launch(Dispatchers.IO) {
             dictionaryStore.reloadIfModifiedOnDisk()
-            offlinePackManager.refreshStates()
-            modelManager.refreshStates()
+            if (shouldRefreshDisk) {
+                offlinePackManager.refreshStates()
+                modelManager.refreshStates()
+            }
             val refreshedSnippets = dictionaryStore.listSnippets()
             val refreshedEmojis = dictionaryStore.listRecentEmojis()
             withContext(Dispatchers.Main) {
-                uiState = uiState.copy(snippets = refreshedSnippets, recentEmojis = refreshedEmojis)
+                if (uiState.snippets != refreshedSnippets || uiState.recentEmojis != refreshedEmojis) {
+                    uiState = uiState.copy(snippets = refreshedSnippets, recentEmojis = refreshedEmojis)
+                }
                 if (inputViewActive) {
                     textCoordinator.refreshContextAndSuggestions(textInputHost, currentTarget(), force = true)
                 }
             }
         }
         offlinePackManager.preloadLocaleAsync(prefs.activeLocale)
-        if (prefs.voiceEngine == VoiceEngineMode.AUTO_LOCAL_FIRST) {
-            voiceCoordinator.voiceController.prepareOfflineSpeech(prefs.activeLocale)
-        }
-        if (prefs.voiceEngine == VoiceEngineMode.AUTO_LOCAL_FIRST || prefs.voiceEngine == VoiceEngineMode.LOCAL_WHISPER) {
-            voiceCoordinator.voiceController.warmInstalledLocalModel(
-                locale = prefs.activeLocale,
-                preferredModelId = prefs.selectedWhisperModelId,
-                preferMultilingual = prefs.voiceMultilingualCodeSwitching
-            )
-        }
 
         editorController.onStartEditor(info, prefs.enterKeyAlwaysNewline, restarting = true)
         inputViewActive = true
@@ -468,7 +494,8 @@ class TapwingInputMethodService :
         uiState = uiState.copy(
             panelMode = KeyboardPanelMode.KEYS,
             layoutPage = SmartLayoutBehavior.initialPageForInputType(info?.inputType ?: InputType.TYPE_CLASS_TEXT),
-            textEditSelectionActive = false
+            textEditSelectionActive = false,
+            isPowerSaveMode = isDevicePowerSaveMode()
         )
         syncEditorUiState()
 
@@ -483,6 +510,10 @@ class TapwingInputMethodService :
 
     override fun onWindowShown() {
         super.onWindowShown()
+        val powerSave = isDevicePowerSaveMode()
+        if (uiState.isPowerSaveMode != powerSave) {
+            uiState = uiState.copy(isPowerSaveMode = powerSave)
+        }
         syncClipboard(updateStrip = inputViewActive)
         updateWindowNavBarAppearance(window?.window, prefs, isSystemNightMode())
         syncBackCallback(uiState.panelMode)
@@ -503,7 +534,12 @@ class TapwingInputMethodService :
         }
         if (finishingInput) autofillCoordinator.clear()
         voiceCoordinator.cancel(keepRotationResume = !finishingInput)
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+        if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+        }
+        if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        }
     }
 
     private fun isSystemNightMode(): Boolean =
@@ -605,13 +641,21 @@ class TapwingInputMethodService :
             runCatching { unregisterReceiver(receiver) }
             userUnlockedReceiver = null
         }
+        screenOffReceiver?.let { receiver ->
+            runCatching { unregisterReceiver(receiver) }
+            screenOffReceiver = null
+        }
         LocalInferenceEngine.unloadAll()
         LocalLlmEngine.unloadAll()
         SherpaOnnxEngine.unloadAll()
         if (::voiceCoordinator.isInitialized) voiceCoordinator.voiceController.destroy()
         serviceScope.cancel()
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        }
+        if (lifecycleRegistry.currentState != Lifecycle.State.DESTROYED) {
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        }
         store.clear()
         super.onDestroy()
     }
