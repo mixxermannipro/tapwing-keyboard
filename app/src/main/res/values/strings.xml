@@ -320,7 +320,7 @@
     <string name="privacy_protection_header">Protection &amp; Learning</string>
     <string name="privacy_incognito_toggle">Incognito mode (no learning, no clipboard)</string>
     <string name="privacy_learning_toggle">Learn word suggestions locally</string>
-    <string name="privacy_protection_footer">Password, credit card, OTP/PIN, and No-Personalized-Learning fields are always ignored. Personal profile data, clipboard history, adaptive dictionaries, and API keys are stored only in user-unlocked Credential-Encrypted (CE) storage.</string>
+    <string name="privacy_protection_footer">Password, credit card, OTP/PIN, and No-Personalized-Learning fields are always ignored. Personal profile data, clipboard history, learned dictionary, and typing stats stay in protected app storage readable only after device unlock (Android file-based encryption). Only personal profile data and API keys are additionally encrypted with Android Keystore; clipboard history, learned dictionary, and stats are not additionally encrypted.</string>
     <string name="privacy_backup_header">Backup &amp; Restore Settings</string>
     <string name="privacy_export_json">Export settings as JSON</string>
     <string name="privacy_import_json">Import settings from JSON</string>

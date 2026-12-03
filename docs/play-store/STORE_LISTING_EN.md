@@ -52,7 +52,7 @@ Typing, dictionary learning, clipboard history, and camera OCR stay locally on y
 ## Release Notes (`v2.9.0` — max 500 chars)
 ```text
 What's new in Tapwing 2.9.0:
-• Stronger privacy & storage security: CE-encrypted storage for personal profile data, explicit per-provider cloud consent & revocation, and new Privacy & Licenses screens
+• Stronger privacy & storage isolation: User-unlocked device-protected CE storage (with additional Android Keystore encryption for profile data & API keys), explicit per-provider cloud consent & revocation, and new Privacy & Licenses screens
 • Safer clipboard & zero media permissions: blocks password, card & OTP capture while keeping OCR strictly via Android's System Photo Picker
 • SHA-256 verified model & dictionary downloads plus automatic memory watchdog
 ```

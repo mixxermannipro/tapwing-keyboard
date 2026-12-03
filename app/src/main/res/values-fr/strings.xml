@@ -306,7 +306,7 @@
     <string name="privacy_protection_header">Protection et apprentissage</string>
     <string name="privacy_incognito_toggle">Mode incognito (sans apprentissage ni presse-papiers)</string>
     <string name="privacy_learning_toggle">Apprendre les suggestions localement</string>
-    <string name="privacy_protection_footer">Les champs de mots de passe, cartes bancaires, codes OTP et privés sont toujours ignorés. Profil, presse-papiers, dictionnaires et clés API restent uniquement dans le stockage chiffré CE.</string>
+    <string name="privacy_protection_footer">Les champs de mots de passe, cartes bancaires, codes OTP et privés sont toujours ignorés. Ces données restent dans le stockage protégé de l\'application, lisible uniquement après déverrouillage et protégé par le chiffrement de fichiers d\'Android. Seuls le profil et les clés API sont chiffrés en plus avec Android Keystore ; le presse-papiers, le dictionnaire appris et les statistiques ne le sont pas en plus.</string>
     <string name="privacy_backup_header">Sauvegarde et restauration</string>
     <string name="privacy_export_json">Exporter les paramètres en JSON</string>
     <string name="privacy_import_json">Importer les paramètres depuis JSON</string>

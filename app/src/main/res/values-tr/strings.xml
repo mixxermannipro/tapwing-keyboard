@@ -306,7 +306,7 @@
     <string name="privacy_protection_header">Koruma ve Öğrenme</string>
     <string name="privacy_incognito_toggle">Gizli mod (öğrenme yok, pano yok)</string>
     <string name="privacy_learning_toggle">Kelime önerilerini yerel öğren</string>
-    <string name="privacy_protection_footer">Parola, kredi kartı, OTP/PIN ve gizli alanlar her zaman yoksayılır. Kişisel profil, pano, sözlükler ve API anahtarları yalnızca kimlik bilgisiyle şifrelenmiş (CE) depolamada tutulur.</string>
+    <string name="privacy_protection_footer">Parola, kredi kartı, OTP/PIN ve gizli alanlar her zaman yoksayılır. Bu veriler yalnızca cihaz kilidi açıldıktan sonra okunabilen ve Android dosya şifrelemesiyle korunan korumalı uygulama depolamasında tutulur. Yalnızca profil ve API anahtarları Android Keystore ile ek olarak şifrelenir; pano geçmişi, öğrenilen sözlük ve istatistikler ek olarak şifrelenmez.</string>
     <string name="privacy_backup_header">Yedekleme ve Geri Yükleme</string>
     <string name="privacy_export_json">Ayarları JSON olarak dışa aktar</string>
     <string name="privacy_import_json">Ayarları JSON\'dan içe aktar</string>

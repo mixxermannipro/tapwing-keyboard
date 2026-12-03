@@ -1,6 +1,6 @@
 # Privacy Policy — Tapwing Keyboard (`com.tapwing.keyboard`)
 
-**Effective Date / Stand:** `2026-11-26` (Version `2.9.0`, `versionCode = 17`)
+**Effective Date / Stand:** `2026-12-03` (Version `2.9.0`, `versionCode = 17`)
 **Hosted Privacy Policy URL:** `https://tapwing-keyboard.mixxermannipropvp.workers.dev/privacy`
 **Contact:** `mixxermannipropvp@gmail.com`
 
@@ -16,10 +16,10 @@ Tapwing is designed so core keyboard functionality runs **100% locally on your d
 ### 2. Storage Separation (Direct Boot DE vs. Credential-Encrypted CE Storage)
 To protect sensitive user data when a device is locked after reboot (`Direct Boot`):
 - **Device-Encrypted (DE) storage**: stores only non-sensitive keyboard configuration (active layout, height, theme preferences, feature toggles, consented provider IDs) so the keyboard can appear cleanly before first unlock.
-- **Credential-Encrypted (CE) storage (accessible only after user unlock)**: stores all personal and behavioral user data:
-  - `PersonalProfileStorage`: personal profile fields encrypted via `AndroidKeyStore` AES-256-GCM (`name`, `birthDate`, `email`, `phone`, address, company, website)
-  - `SecureKeyStorage`: optional user API keys encrypted via hardware-backed `AndroidKeyStore` AES-256-GCM
-  - `ClipboardStore`, `AdaptiveDictionaryStore`, and `TypingStatsStore`: clipboard history, learned vocabulary/bigrams/snippets, and local typing counters (automatically migrated from legacy DE paths with zero-fill deletion of legacy files).
+- **Protected user-unlocked app storage (Credential-Encrypted / CE storage, readable only after device unlock and protected by Android's device file-based encryption)**: stores all personal and behavioral user data:
+  - `PersonalProfileStorage`: personal profile fields (`name`, `birthDate`, `email`, `phone`, address, company, website), **additionally encrypted** via `AndroidKeyStore` AES-256-GCM
+  - `SecureKeyStorage`: optional user API keys, **additionally encrypted** via hardware-backed `AndroidKeyStore` AES-256-GCM
+  - `ClipboardStore`, `AdaptiveDictionaryStore`, and `TypingStatsStore`: clipboard history, learned vocabulary/bigrams/snippets, and local typing counters stored as plain JSON inside user-unlocked CE app storage protected by Android's device file-based encryption (**not** additionally encrypted via `AndroidKeyStore`; automatically migrated from legacy DE paths with zero-fill deletion of legacy files).
 
 ### 3. Sensitive Editors, OTP Protection & Opt-In Learning
 - **Sensitive field guard (`SensitiveEditorGuard`)**: Tapwing automatically pauses profile learning, clipboard persistence, and typing stats in password fields, credit card/CVV fields, OTP/TAN/PIN inputs, and any editor requesting `IME_FLAG_NO_PERSONALIZED_LEARNING`.
@@ -55,10 +55,10 @@ Tapwing verarbeitet sämtliche Kernfunktionen **100 % lokal auf deinem Gerät**:
 
 ### 2. Strikte Speichertrennung (Direct-Boot DE vs. Credential-Encrypted CE)
 - **Device-Encrypted (DE) Speicher**: enthält ausschließlich unkritische Tastatur-Einstellungen (Sprachlayout, Höhe, Design, Schalter), damit die Tastatur nach einem Neustart sofort funktioniert.
-- **Credential-Encrypted (CE) Speicher (erst nach Geräte-Entsperrung lesbar)**: enthält alle schützenswerten Daten:
-  - `PersonalProfileStorage`: persönliche Profildaten (AES-256-GCM mit `AndroidKeyStore`)
-  - `SecureKeyStorage`: optionale eigene API-Schlüssel (Hardware-gestützter `AndroidKeyStore` AES-256-GCM)
-  - `ClipboardStore`, `AdaptiveDictionaryStore`, `TypingStatsStore`: Zwischenablage, gelernte Wörter/Kürzel und lokale Tippstatistiken. Eventuelle Altdaten aus DE-Pfaden werden beim Start einmalig sicher in CE-Storage verschoben und überschrieben gelöscht.
+- **Geschützter App-Speicher nach Entsperrung (Credential-Encrypted / CE-Speicher, erst nach dem Entsperren des Geräts lesbar und durch die Android-Dateiverschlüsselung des Geräts geschützt)**: enthält alle persönlichen und nutzungsbezogenen Daten:
+  - `PersonalProfileStorage`: persönliche Profildaten (**zusätzlich verschlüsselt** mit `AndroidKeyStore` AES-256-GCM)
+  - `SecureKeyStorage`: optionale eigene API-Schlüssel (**zusätzlich verschlüsselt** mit dem Hardware-gestützten `AndroidKeyStore` AES-256-GCM)
+  - `ClipboardStore`, `AdaptiveDictionaryStore`, `TypingStatsStore`: Zwischenablage-Verlauf, gelerntes Wörterbuch/Kürzel und Tippstatistik liegen dort als Klartext-JSON im durch die Android-Dateiverschlüsselung geschützten App-Speicher und sind **nicht zusätzlich** über den `AndroidKeyStore` verschlüsselt. Eventuelle Altdaten aus DE-Pfaden werden beim Start einmalig in CE-Storage verschoben und überschrieben gelöscht.
 
 ### 3. Sensible Felder, OTP-Schutz & Opt-in-Lernen
 - **Sensible Eingabefelder (`SensitiveEditorGuard`)**: Passwort-, Kreditkarten-, OTP-/TAN-/PIN-Felder sowie Felder mit `IME_FLAG_NO_PERSONALIZED_LEARNING` deaktivieren automatisch Profilerkennung, Tippstatistik und Zwischenablage-Speicherung.

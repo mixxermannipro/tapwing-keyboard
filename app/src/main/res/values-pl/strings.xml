@@ -306,7 +306,7 @@
     <string name="privacy_protection_header">Ochrona i uczenie się</string>
     <string name="privacy_incognito_toggle">Tryb incognito (bez nauki i schowka)</string>
     <string name="privacy_learning_toggle">Ucz się sugestii lokalnie</string>
-    <string name="privacy_protection_footer">Pola haseł, kart płatniczych, kodów OTP i prywatne są zawsze ignorowane. Profil, schowek, słowniki i klucze API są przechowywane wyłącznie w szyfrowanej pamięci CE.</string>
+    <string name="privacy_protection_footer">Pola haseł, kart płatniczych, kodów OTP i prywatne są zawsze ignorowane. Te dane znajdują się w chronionej pamięci aplikacji, dostępnej dopiero po odblokowaniu urządzenia i chronionej szyfrowaniem plików Androida. Tylko profil i klucze API są dodatkowo szyfrowane w Android Keystore; historia schowka, wyuczony słownik i statystyki nie są dodatkowo szyfrowane.</string>
     <string name="privacy_backup_header">Kopia zapasowa i przywracanie</string>
     <string name="privacy_export_json">Eksportuj ustawienia jako JSON</string>
     <string name="privacy_import_json">Importuj ustawienia z JSON</string>
