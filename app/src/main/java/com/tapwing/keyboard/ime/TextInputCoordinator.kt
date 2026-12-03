@@ -121,6 +121,11 @@ class TextInputCoordinator(
         lastSuggestionKey = ""
     }
 
+    fun clearUndoHistory() {
+        clearTransientState()
+        undoManager.clear()
+    }
+
     internal fun finishComposing(target: TextTarget?) {
         if (composingActive) {
             target?.finishComposingText()
@@ -148,7 +153,8 @@ class TextInputCoordinator(
         nowUptimeMs: Long,
         doubleSpacePeriodEnabled: Boolean,
         languageToolsAllowed: Boolean,
-        undoLabel: String = "Undo"
+        undoLabel: String = "Undo",
+        privateEditor: Boolean = false
     ): Boolean {
         val before = target.getTextBeforeCursor(140)
         if (languageToolsAllowed && doubleSpacePeriodEnabled &&
@@ -157,10 +163,14 @@ class TextInputCoordinator(
             target.getSelectedText().isEmpty() && target.replaceText(1, 0, " ", ". ")
         ) {
             lastSpaceTapUptimeMs = 0L
-            pendingSmartUndoPair = " " to ". "
-            val anchor = target.readUndoAnchor()
-            if (anchor != null && anchor.selected.isEmpty()) {
-                undoManager.record("  ", ". ", UndoReason.AUTOCORRECT, undoLabel, anchor = anchor)
+            if (!privateEditor) {
+                pendingSmartUndoPair = " " to ". "
+                val anchor = target.readUndoAnchor()
+                if (anchor != null && anchor.selected.isEmpty()) {
+                    undoManager.record("  ", ". ", UndoReason.AUTOCORRECT, undoLabel, anchor = anchor)
+                }
+            } else {
+                pendingSmartUndoPair = null
             }
             return true
         }
@@ -176,22 +186,25 @@ class TextInputCoordinator(
     fun handleBackspace(
         target: TextTarget,
         smartBackspaceUndo: Boolean,
-        restoreSelectionLabel: String = "Restore selection"
+        restoreSelectionLabel: String = "Restore selection",
+        privateEditor: Boolean = false
     ): Boolean {
         val selected = target.getSelectedText()
         if (selected.isNotEmpty()) {
             pendingSmartUndoPair = null
             if (target.commitText("", 1)) {
-                val anchor = target.readUndoAnchor()
-                if (anchor != null && anchor.selected.isEmpty()) {
-                    undoManager.record(selected, "", UndoReason.BULK_DELETE, restoreSelectionLabel, anchor = anchor)
+                if (!privateEditor) {
+                    val anchor = target.readUndoAnchor()
+                    if (anchor != null && anchor.selected.isEmpty()) {
+                        undoManager.record(selected, "", UndoReason.BULK_DELETE, restoreSelectionLabel, anchor = anchor)
+                    }
                 }
                 return true
             }
             return false
         }
 
-        if (smartBackspaceUndo && performUndo(target, smartBackspace = true)) {
+        if (!privateEditor && smartBackspaceUndo && performUndo(target, smartBackspace = true)) {
             return true
         }
         pendingSmartUndoPair = null
@@ -211,11 +224,16 @@ class TextInputCoordinator(
         return deleted
     }
 
-    fun finishWordDeleteUndo(target: TextTarget, isGerman: Boolean = false): UndoSnapshot? {
+    fun finishWordDeleteUndo(
+        target: TextTarget,
+        isGerman: Boolean = false,
+        privateEditor: Boolean = false
+    ): UndoSnapshot? {
         if (pendingSwipeDeletedChunks.isEmpty()) return null
         val count = pendingSwipeDeletedChunks.size
         val combined = pendingSwipeDeletedChunks.joinToString(separator = "")
         pendingSwipeDeletedChunks.clear()
+        if (privateEditor) return null
         val label = when {
             count == 1 && isGerman -> "Wort wiederherstellen"
             count == 1 -> "Restore word"
@@ -800,8 +818,11 @@ class TextInputCoordinator(
     internal fun finishBackspaceSwipe(host: TextInputHost, target: TextTarget) {
         if (pendingSwipeDeletedChunks.isEmpty()) return
         val de = KeyboardLocales.baseLang(host.currentPrefs.activeLocale) == "de"
-        val banner = finishWordDeleteUndo(target, isGerman = de)
-        host.updateUiState { it.copy(proactiveUndo = banner ?: undoManager.activeBanner()) }
+        val isPrivate = host.editorSnapshot.privateEditor || host.currentPrefs.incognitoMode
+        val banner = finishWordDeleteUndo(target, isGerman = de, privateEditor = isPrivate)
+        host.updateUiState {
+            it.copy(proactiveUndo = if (isPrivate) null else (banner ?: undoManager.activeBanner()))
+        }
         refreshContextAndSuggestions(host, target, force = true)
     }
 
@@ -968,7 +989,7 @@ class TextInputCoordinator(
         label: String,
         originalCorrectionWord: String? = null
     ) {
-        if (host.editorSnapshot.privateEditor) return
+        if (host.editorSnapshot.privateEditor || host.currentPrefs.incognitoMode) return
         val anchor = target.readUndoAnchor() ?: return
         if (anchor.selected.isNotEmpty()) return
         undoManager.record(

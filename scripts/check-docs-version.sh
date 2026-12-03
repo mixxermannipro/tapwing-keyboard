@@ -48,8 +48,20 @@ if ! grep -qE "versionCode\s*=\s*[0-9]+" docs/play-store/DATA_SAFETY_AND_REVIEW.
     FAILED=1
 fi
 
+if [ -f "PRIVACY_POLICY.md" ] && [ -f "site/public/privacy.html" ]; then
+    POLICY_DATE=$(grep -E "Effective Date / Stand:" PRIVACY_POLICY.md | grep -oE "[0-9]{4}-[0-9]{2}-[0-9]{2}" | head -n 1 || true)
+    SITE_DATE=$(grep -E "Stand / Effective Date:" site/public/privacy.html | grep -oE "[0-9]{4}-[0-9]{2}-[0-9]{2}" | head -n 1 || true)
+    if [ -z "$POLICY_DATE" ] || [ -z "$SITE_DATE" ] || [ "$POLICY_DATE" != "$SITE_DATE" ]; then
+        echo "ERROR: Privacy date mismatch: PRIVACY_POLICY.md='$POLICY_DATE' vs site/public/privacy.html='$SITE_DATE'"
+        FAILED=1
+    fi
+else
+    echo "ERROR: Missing PRIVACY_POLICY.md or site/public/privacy.html"
+    FAILED=1
+fi
+
 if [ "$FAILED" -ne 0 ]; then
     exit 1
 fi
 
-echo "OK: All docs match series ${MAJOR_MINOR}.x (current v${VERSION_NAME}, versionCode=${VERSION_CODE})."
+echo "OK: All docs match series ${MAJOR_MINOR}.x (current v${VERSION_NAME}, versionCode=${VERSION_CODE}) and privacy date ${POLICY_DATE}."
