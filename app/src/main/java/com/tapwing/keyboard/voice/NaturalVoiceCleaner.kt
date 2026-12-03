@@ -47,7 +47,11 @@ object NaturalVoiceCleaner {
         RegexOption.IGNORE_CASE
     )
     private val englishDiscardClause = Regex(
-        """(?:^|(?<=[.!?]\s))[^.!?\n]{1,140}?\s*,?\s*(?<!\b(?:do\s+not|don't|don’t|please\s+do\s+not|please\s+don't)\s)\b(?:never\s*mind|forget\s+that(?!\s+not\b)|scratch\s+all\s+that|disregard\s+that)\b\s*,?\s*(?=\S)""",
+        """(?:^|(?<=[.!?]\s))([^.!?\n]{1,140}?\s*,?\s*)\b(?:never\s*mind|forget\s+that(?!\s+not\b)|scratch\s+all\s+that|disregard\s+that)\b\s*,?\s*(?=\S)""",
+        RegexOption.IGNORE_CASE
+    )
+    private val englishNegatedDiscardPrefix = Regex(
+        """\b(?:do\s+not|don't|don’t|please\s+do\s+not|please\s+don't)\s*,?\s*$""",
         RegexOption.IGNORE_CASE
     )
 
@@ -68,7 +72,7 @@ object NaturalVoiceCleaner {
         RegexOption.IGNORE_CASE
     )
     private val germanCommaMeanCorrection = Regex(
-        """(?<![.!?]\s{0,3})\b(?:am\s+[\p{L}-]+|\d+(?:[.,:]\d+)?(?:\s*(?:€|euro|uhr|prozent|minuten))?|[\p{L}-]+)\s*,\s+ich\s+meine\s*,?\s*(?=\S)""",
+        """(?<![.!?]\s{0,3})\b(?:am\s+[\p{L}-]+|\d+(?:[.,:]\d+)?(?:\s*(?:€|euro|uhr|prozent|minuten))?|(?!hallo\b|hi\b|hey\b|ja\b|also\b|gut\b|okay\b|ok\b|servus\b)[\p{L}-]+)\s*,\s+ich\s+meine\s*,?\s*(?=\S)""",
         RegexOption.IGNORE_CASE
     )
 
@@ -447,7 +451,9 @@ object NaturalVoiceCleaner {
     }
 
     private fun applyEnglishSelfCorrections(input: String): String {
-        val discarded = englishDiscardClause.replace(input, "")
+        val discarded = englishDiscardClause.replace(input) { match ->
+            if (englishNegatedDiscardPrefix.containsMatchIn(match.groupValues[1])) match.value else ""
+        }
         val dayCorrected = englishDayCorrection.replace(discarded, "")
         val prepCorrected = englishPrepPairCorrection.replace(dayCorrected, "")
         return englishGeneralCorrection.replace(prepCorrected, "")

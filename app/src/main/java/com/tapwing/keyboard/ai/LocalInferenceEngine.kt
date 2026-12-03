@@ -57,7 +57,8 @@ object LocalInferenceEngine {
         modelPath: File,
         languageCode: String? = null,
         initialPrompt: String? = null,
-        translateToEnglish: Boolean = false
+        translateToEnglish: Boolean = false,
+        hotwords: Set<String> = emptySet()
     ): Result<String> {
         return when {
             spec.kind.isLlm -> Result.failure(IllegalArgumentException("Model ${spec.id} is an LLM, not a speech model"))
@@ -65,7 +66,8 @@ object LocalInferenceEngine {
                 wavPath = wavPath,
                 spec = spec,
                 modelDir = modelPath,
-                languageCode = languageCode
+                languageCode = languageCode,
+                hotwords = hotwords
             )
             else -> transcribeWav(
                 wavPath = wavPath,

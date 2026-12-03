@@ -608,14 +608,15 @@ class AdaptiveDictionaryStore(
     /**
      * Conservative fuzzy match against explicit custom dictionary words for STT post-processing.
      * Fixes near-miss ASR spellings of personal names/brands (e.g. "Tapwig" -> "Tapwing", "Kubernetis" -> "Kubernetes")
-     * while NEVER touching words that are already standard vocabulary words.
+     * while NEVER overwriting already-known words, common given names, or minimal-pair nouns (e.g. Manuel vs Mandel).
      */
     fun bestFuzzyCustomMatch(word: String, locale: String): String? = rwLock.read {
         val clean = word.trim()
         if (clean.length < 5 || customWords.isEmpty()) return null
         val lower = clean.lowercase()
-        // Exact match is handled elsewhere; never rewrite already-known standard words.
-        if (customWordsLower.containsKey(lower)) return null
+        // Exact/learned match is handled elsewhere; never rewrite already-known standard words or common names.
+        if (customWordsLower.containsKey(lower) || learnedUnigramsLower.containsKey(lower)) return null
+        if (lower in PROTECTED_DISTINCT_WORDS) return null
         if (LanguageVocabularies.isNeverAutoCapitalizeMidSentence(clean, locale)) return null
         if (LanguageVocabularies.containsStandardWord(clean, locale)) return null
 
@@ -627,8 +628,11 @@ class AdaptiveDictionaryStore(
         for ((customWord, weight) in customWords) {
             if (customWord.length < 5) continue
             val customLower = customWord.lowercase()
+            if (rejectedCorrections.contains("$lower->$customLower")) continue
             if (kotlin.math.abs(customLower.length - lower.length) > maxDist) continue
-            // Require matching first letter (or German phonetic pair c/k, f/v, p/b, t/d, s/z) to avoid false hits
+            // Never swap words that differ solely by a trailing 1-char inflection/gender letter (e.g. Manuel vs Manuela).
+            if (isSingleTrailingSuffixDiff(lower, customLower)) continue
+            // Require matching first letter (or German phonetic pair c/k, f/v, v/w, s/z) to avoid false hits.
             if (!compatibleInitial(lower[0], customLower[0])) continue
             val dist = levenshteinBounded(lower, customLower, maxDist)
             if (dist in 1..maxDist && (dist < bestDist || (dist == bestDist && weight > bestWeight))) {
@@ -638,6 +642,13 @@ class AdaptiveDictionaryStore(
             }
         }
         return bestCandidate
+    }
+
+    private fun isSingleTrailingSuffixDiff(a: String, b: String): Boolean {
+        if (kotlin.math.abs(a.length - b.length) != 1) return false
+        val shorter = if (a.length < b.length) a else b
+        val longer = if (a.length < b.length) b else a
+        return longer.startsWith(shorter) && longer.last() in TRAILING_INFLECTION_CHARS
     }
 
     private fun compatibleInitial(a: Char, b: Char): Boolean {
@@ -1750,6 +1761,17 @@ class AdaptiveDictionaryStore(
 
         private val BATCH_SENTENCE_SPLIT_REGEX = Regex("""[.!?\n]+""")
         private val BATCH_WORD_REGEX = Regex("""[\p{L}][\p{L}'-]*""")
+        private val TRAILING_INFLECTION_CHARS = setOf('a', 'e', 'i', 'l', 'n', 'r', 's')
+        private val PROTECTED_DISTINCT_WORDS = setOf(
+            // Confusable proper names & everyday German nouns/adjectives (Issue #108)
+            "manuel", "mandel", "manuell", "manuelle", "manuellen", "manueller", "manuelles",
+            "manuela", "emanuel", "daniel", "daniela", "martin", "martina", "stefan", "stefanie",
+            "michael", "michaela", "christian", "christiane", "thomas", "lukas", "julia", "julius",
+            "tobias", "florian", "andreas", "sebastian", "alexander", "alexandra", "katharina",
+            "wieder", "wider", "seite", "saite", "mahlen", "malen", "wagen", "waagen",
+            "stadt", "staat", "leere", "lehre", "weise", "waise", "mine", "miene",
+            "style", "stile"
+        )
 
         private val ioExecutor = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r ->
             Thread(r, "tapwing-dict-io").apply { isDaemon = true }

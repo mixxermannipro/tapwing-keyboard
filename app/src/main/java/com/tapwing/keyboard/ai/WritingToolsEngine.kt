@@ -6,6 +6,7 @@ import com.tapwing.keyboard.data.KeyboardLocales
 import com.tapwing.keyboard.data.SecureKeyStorage
 import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.dictionary.AdaptiveDictionaryStore
+import com.tapwing.keyboard.voice.DictationFidelityGuard
 
 data class WritingToolsOutput(
     val rewrittenText: String,
@@ -147,6 +148,8 @@ class WritingToolsEngine(
             )
         }
 
+        val personalVocabulary = currentDictionaryStore?.topVocabularyForVoice(appPackage = appPackage, limit = 25).orEmpty()
+
         if (primaryProvider != AiProviderType.LOCAL_RULES) {
             val primary = tryProvider(
                 sourceText = if (primaryProvider == AiProviderType.GEMINI_NANO) ruleCleaned.ifBlank { rawTranscript } else rawTranscript,
@@ -157,7 +160,10 @@ class WritingToolsEngine(
                 prefs = prefs,
                 appPackage = appPackage
             )
-            if (primary is ProviderAttempt.Success && !looksOverTruncated(rawTranscript, primary.output.rewrittenText)) {
+            if (primary is ProviderAttempt.Success &&
+                !looksOverTruncated(rawTranscript, primary.output.rewrittenText) &&
+                DictationFidelityGuard.isFaithfulCleanup(rawTranscript, primary.output.rewrittenText, personalVocabulary)
+            ) {
                 return primary.output
             }
         }
@@ -176,7 +182,10 @@ class WritingToolsEngine(
                 prefs = prefs,
                 appPackage = appPackage
             )
-            if (fallback is ProviderAttempt.Success && !looksOverTruncated(rawTranscript, fallback.output.rewrittenText)) {
+            if (fallback is ProviderAttempt.Success &&
+                !looksOverTruncated(rawTranscript, fallback.output.rewrittenText) &&
+                DictationFidelityGuard.isFaithfulCleanup(rawTranscript, fallback.output.rewrittenText, personalVocabulary)
+            ) {
                 return fallback.output
             }
         }

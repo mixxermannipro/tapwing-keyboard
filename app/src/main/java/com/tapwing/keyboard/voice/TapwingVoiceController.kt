@@ -468,6 +468,7 @@ internal class TapwingVoiceController(
         }
         val isStreamingSherpa = streamingPair != null
 
+        val hotwords = IncrementalWhisper.parseHotwords(activeVocabularyHint)
         val preStreamBuffer = if (streamingPair != null) ConcurrentLinkedQueue<ByteArray>() else null
         val streamingDeferred = if (streamingPair != null) {
             controllerScope.async(Dispatchers.Default) {
@@ -476,6 +477,7 @@ internal class TapwingVoiceController(
                     spec = streamingPair.first,
                     modelDir = streamingPair.second,
                     languageCode = if (activeMultilingual) "auto" else baseLang,
+                    hotwords = hotwords,
                     onPreview = { text -> mainHandler.post { preview(text) } }
                 )
                 val session = res.getOrNull()
@@ -1055,6 +1057,7 @@ internal class TapwingVoiceController(
         val tempParts = parts.filter { it != wavFile }
         return try {
             var stitched = ""
+            val hotwords = IncrementalWhisper.parseHotwords(vocabularyHint)
             for (part in parts) {
                 val prompt = IncrementalWhisper.buildContextPrompt(vocabularyHint, stitched)
                 val res = LocalInferenceEngine.transcribeWav(
@@ -1062,7 +1065,8 @@ internal class TapwingVoiceController(
                     spec = spec,
                     modelPath = path,
                     languageCode = languageHint,
-                    initialPrompt = prompt
+                    initialPrompt = prompt,
+                    hotwords = hotwords
                 )
                 if (res.isFailure) return res
                 val seg = res.getOrNull()?.trim().orEmpty()

@@ -234,7 +234,7 @@ internal class VoiceSessionCoordinator(
             .asSequence()
             .map { it.trim() }
             .filter { it.length in 2..36 && it.any(Char::isLetter) }
-            .take(20)
+            .take(25)
             .joinToString(", ")
             .takeIf { it.isNotEmpty() }
         val (multilingualTags, multilingualBadge) = resolveMultilingualLanguages(prefs)
