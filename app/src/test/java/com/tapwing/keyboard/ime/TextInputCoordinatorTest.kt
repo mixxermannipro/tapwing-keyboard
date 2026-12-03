@@ -3,7 +3,9 @@
 package com.tapwing.keyboard.ime
 
 import android.text.InputType
+import android.view.inputmethod.EditorInfo
 import com.tapwing.keyboard.data.TapwingPrefs
+import com.tapwing.keyboard.undo.UndoReason
 import com.tapwing.keyboard.dictionary.AdaptiveDictionaryStore
 import com.tapwing.keyboard.dictionary.LoadedDictionaryPack
 import com.tapwing.keyboard.dictionary.SuggestionChip
@@ -229,6 +231,108 @@ class TextInputCoordinatorTest {
 
             coord.performTextEditAction(host, target, TextEditAction.REDO)
             assertEquals("Hallo ", target.text)
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun undoHistoryRemainsEmptyInSensitiveAndIncognitoEditors() {
+        val sensitiveConfigs = listOf(
+            // Password
+            Triple(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD, 0, null to null),
+            // OTP
+            Triple(InputType.TYPE_CLASS_NUMBER, 0, arrayOf("otp") to null),
+            // Credit Card
+            Triple(InputType.TYPE_CLASS_NUMBER, 0, arrayOf("creditCardNumber") to null),
+            // IBAN
+            Triple(InputType.TYPE_CLASS_TEXT, 0, null to "iban"),
+            // IME_FLAG_NO_PERSONALIZED_LEARNING
+            Triple(InputType.TYPE_CLASS_TEXT, EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING, null to null)
+        )
+
+        for ((inputType, imeOptions, hintsAndName) in sensitiveConfigs) {
+            val controller = EditorSessionController()
+            controller.updateFromRaw(
+                packageName = "com.example.sensitive",
+                inputType = inputType,
+                imeOptions = imeOptions,
+                fieldName = hintsAndName.second.orEmpty(),
+                autofillHints = hintsAndName.first
+            )
+            assertTrue("Expected sensitive editor for $inputType/$imeOptions/${hintsAndName.second}", controller.snapshot.privateEditor)
+
+            val host = FakeTextInputHost(editorSnapshot = controller.snapshot)
+            val coord = TextInputCoordinator()
+            val target = FakeTextTarget("secret one two")
+            try {
+                // 1. Direct recordEditorUndo
+                coord.recordEditorUndo(host, target, "secret", "edited", UndoReason.AI_REWRITE, "Undo")
+                assertFalse(coord.undoManager.canUndo())
+                assertNull(coord.undoManager.activeBanner())
+
+                // 2. Selection backspace delete
+                target.setSelection(10, 14)
+                coord.handleBackspaceKey(host, target)
+                assertFalse(coord.undoManager.canUndo())
+
+                // 3. Swipe word delete
+                coord.deletePreviousWordStep(target)
+                coord.finishBackspaceSwipe(host, target)
+                assertFalse(coord.undoManager.canUndo())
+                assertNull(host.uiState.proactiveUndo)
+
+                // 4. Double-space period helper
+                assertTrue(coord.handleSpace(target, 1_000L, doubleSpacePeriodEnabled = true, languageToolsAllowed = false, privateEditor = true))
+                assertTrue(coord.handleSpace(target, 1_200L, doubleSpacePeriodEnabled = true, languageToolsAllowed = false, privateEditor = true))
+                assertFalse(coord.undoManager.canUndo())
+            } finally {
+                host.close()
+            }
+        }
+
+        // Also verify Incognito Mode on an ordinary editor
+        val host = FakeTextInputHost(
+            currentPrefs = TapwingPrefs(incognitoMode = true, autoCorrect = false, activeLocale = "en")
+        )
+        val coord = TextInputCoordinator()
+        val target = FakeTextTarget("hello world")
+        try {
+            coord.recordEditorUndo(host, target, "hello", "HELLO", UndoReason.AI_REWRITE, "Undo")
+            coord.deletePreviousWordStep(target)
+            coord.finishBackspaceSwipe(host, target)
+            assertFalse(coord.undoManager.canUndo())
+            assertNull(coord.undoManager.activeBanner())
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun undoHistoryIsClearedOnNewEditorAndKeyboardHide() {
+        val host = FakeTextInputHost()
+        val coord = TextInputCoordinator()
+        val target = FakeTextTarget("Hallo Welt")
+        target.setSelection(6, 10)
+        try {
+            coord.handleKeyPress(host, target, KeySpec("⌫", type = KeyActionType.BACKSPACE), "")
+            assertTrue(coord.undoManager.canUndo())
+            assertNotNull(coord.undoManager.activeBanner())
+
+            coord.resetForNewEditor()
+            assertFalse(coord.undoManager.canUndo())
+            assertFalse(coord.undoManager.canRedo())
+            assertNull(coord.undoManager.activeBanner())
+
+            val target2 = FakeTextTarget("Test Wort")
+            target2.setSelection(5, 9)
+            coord.handleKeyPress(host, target2, KeySpec("⌫", type = KeyActionType.BACKSPACE), "")
+            assertTrue(coord.undoManager.canUndo())
+
+            coord.clearUndoHistory()
+            assertFalse(coord.undoManager.canUndo())
+            assertFalse(coord.undoManager.canRedo())
+            assertNull(coord.undoManager.activeBanner())
         } finally {
             host.close()
         }

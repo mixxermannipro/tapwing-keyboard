@@ -523,7 +523,9 @@ class TapwingInputMethodService :
         super.onFinishInputView(finishingInput)
         textCoordinator.finishComposing(currentTarget())
         textCoordinator.commitPendingProfileSnapshot(textInputHost)
+        textCoordinator.clearUndoHistory()
         inputViewActive = false
+        uiState = uiState.copy(proactiveUndo = null)
         clipboardController.clearTransientOnViewFinish()
         val dictToFlush = if (::dictionaryStore.isInitialized) dictionaryStore else null
         val statsToFlush = if (::statsStore.isInitialized) statsStore else null
@@ -690,7 +692,8 @@ class TapwingInputMethodService :
     }
 
     private fun hideKeyboard() {
-        uiState = uiState.copy(panelMode = KeyboardPanelMode.KEYS, textEditSelectionActive = false)
+        textCoordinator.clearUndoHistory()
+        uiState = uiState.copy(panelMode = KeyboardPanelMode.KEYS, textEditSelectionActive = false, proactiveUndo = null)
         voiceCoordinator.cancel()
         requestHideSelf(0)
     }

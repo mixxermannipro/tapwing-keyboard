@@ -1,0 +1,6 @@
+name = "tapwing-keyboard"
+compatibility_date = "2026-12-03"
+
+[assets]
+directory = "./public"
+html_handling = "drop-trailing-slash"
