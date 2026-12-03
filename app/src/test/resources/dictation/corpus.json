@@ -1,0 +1,124 @@
+{
+  "version": 1,
+  "description": "Synthetic dictation regression corpus for Issue #108 (proper names, minimal pairs, cleanup fidelity, synthetic TTS audio clips).",
+  "audioClips": [
+    { "file": "wav/manuel_de_default.wav", "reference": "Manuel", "voice": "espeak-ng:de", "speedWpm": 150 },
+    { "file": "wav/manuel_de_fast.wav", "reference": "Manuel", "voice": "espeak-ng:de", "speedWpm": 185 },
+    { "file": "wav/manuel_de_female.wav", "reference": "Manuel", "voice": "espeak-ng:de+f2", "speedWpm": 160 },
+    { "file": "wav/mandel_de_default.wav", "reference": "Mandel", "voice": "espeak-ng:de", "speedWpm": 150 },
+    { "file": "wav/emanuel_de_default.wav", "reference": "Emanuel", "voice": "espeak-ng:de", "speedWpm": 150 },
+    { "file": "wav/manuela_de_default.wav", "reference": "Manuela", "voice": "espeak-ng:de", "speedWpm": 150 },
+    { "file": "wav/meeting_manuel_de.wav", "reference": "Hallo Manuel, wir treffen uns um 14 Uhr 30", "voice": "espeak-ng:de", "speedWpm": 155 },
+    { "file": "wav/custom_terms_de.wav", "reference": "Hallo Manuel, Tapwing auf Kubernetes", "voice": "espeak-ng:de+m3", "speedWpm": 155 }
+  ],
+  "cases": [
+    {
+      "id": "name_manuel_direct",
+      "category": "proper_names",
+      "locale": "de-DE",
+      "multilingual": false,
+      "raw": "hallo manuel wie geht es dir",
+      "expected": "Hallo manuel wie geht es dir.",
+      "requiredProperNouns": ["manuel"]
+    },
+    {
+      "id": "name_manuel_capitalized",
+      "category": "proper_names",
+      "locale": "de-DE",
+      "multilingual": false,
+      "raw": "Manuel schickt die Nachricht an Emanuel und Manuela.",
+      "expected": "Manuel schickt die Nachricht an Emanuel und Manuela.",
+      "requiredProperNouns": ["Manuel", "Emanuel", "Manuela"]
+    },
+    {
+      "id": "minimal_pair_manuel_vs_mandel",
+      "category": "minimal_pairs",
+      "locale": "de-DE",
+      "multilingual": false,
+      "raw": "Manuel mag gebrannte Mandel zum Kaffee.",
+      "expected": "Manuel mag gebrannte Mandel zum Kaffee.",
+      "requiredProperNouns": ["Manuel", "Mandel"]
+    },
+    {
+      "id": "minimal_pair_mandel_single",
+      "category": "minimal_pairs",
+      "locale": "de-DE",
+      "multilingual": false,
+      "raw": "Bitte bring noch Mandel und Manuell mit.",
+      "expected": "Bitte bring noch Mandel und Manuell mit.",
+      "requiredProperNouns": ["Mandel", "Manuell"]
+    },
+    {
+      "id": "names_multicultural",
+      "category": "proper_names",
+      "locale": "de-DE",
+      "multilingual": true,
+      "raw": "Manuel, Blasaditsch, Karlshuld, Öztürk, Yılmaz, Schröder, Jürgen, Kowalski und Chloé kommen um 14 uhr 30",
+      "expected": "Manuel, Blasaditsch, Karlshuld, Öztürk, Yılmaz, Schröder, Jürgen, Kowalski und Chloé kommen um 14:30 Uhr.",
+      "requiredProperNouns": ["Manuel", "Blasaditsch", "Karlshuld", "Öztürk", "Yılmaz", "Schröder", "Jürgen", "Kowalski", "Chloé"]
+    },
+    {
+      "id": "minimal_pairs_german_homophones",
+      "category": "minimal_pairs",
+      "locale": "de-DE",
+      "multilingual": false,
+      "raw": "Wir sehen uns wieder an der anderen Seite vom Meer.",
+      "expected": "Wir sehen uns wieder an der anderen Seite vom Meer.",
+      "requiredProperNouns": ["wieder", "Seite", "Meer"]
+    },
+    {
+      "id": "minimal_pairs_german_homophones_alt",
+      "category": "minimal_pairs",
+      "locale": "de-DE",
+      "multilingual": false,
+      "raw": "Er handelt wider besseres Wissen, stimmt die Saite und möchte mehr malen.",
+      "expected": "Er handelt wider besseres Wissen, stimmt die Saite und möchte mehr malen.",
+      "requiredProperNouns": ["wider", "Saite", "mehr", "malen"]
+    },
+    {
+      "id": "tech_bilingual_code_switching",
+      "category": "tech_terms",
+      "locale": "de-DE",
+      "multilingual": true,
+      "raw": "Manuel hat Kubernetes, FastConformer, Sherpa-ONNX und GitHub für Tapwing geprüft",
+      "expected": "Manuel hat Kubernetes, FastConformer, Sherpa-ONNX und GitHub für Tapwing geprüft.",
+      "requiredProperNouns": ["Manuel", "Kubernetes", "FastConformer", "Sherpa-ONNX", "GitHub", "Tapwing"]
+    },
+    {
+      "id": "greeting_with_ich_meine_must_keep_greeting",
+      "category": "punctuation_edge",
+      "locale": "de-DE",
+      "multilingual": false,
+      "raw": "Hallo, ich meine Manuel hat das gut gelöst",
+      "expected": "Hallo, ich meine Manuel hat das gut gelöst.",
+      "requiredProperNouns": ["Hallo", "Manuel"]
+    },
+    {
+      "id": "dialect_near_german",
+      "category": "dialect_near",
+      "locale": "de-DE",
+      "multilingual": false,
+      "raw": "Servus Manuel, heit hob i des ned gschafft",
+      "expected": "Servus Manuel, heit hob i des ned gschafft.",
+      "requiredProperNouns": ["Servus", "Manuel", "heit", "ned"]
+    },
+    {
+      "id": "numbers_and_currency",
+      "category": "numbers",
+      "locale": "de-DE",
+      "multilingual": false,
+      "raw": "Manuel überweist 1250 Euro am 15. Mai um 9 uhr 15",
+      "expected": "Manuel überweist 1250 Euro am 15. Mai um 9:15 Uhr.",
+      "requiredProperNouns": ["Manuel", "1250", "15", "9:15"]
+    },
+    {
+      "id": "genuine_self_correction_still_works",
+      "category": "self_correction",
+      "locale": "de-DE",
+      "multilingual": false,
+      "raw": "Wir treffen Lukas, nein warte, Manuel um 14 uhr 30",
+      "expected": "Wir treffen Manuel um 14:30 Uhr.",
+      "requiredProperNouns": ["Manuel", "14:30"]
+    }
+  ]
+}

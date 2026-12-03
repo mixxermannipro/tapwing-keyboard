@@ -154,13 +154,15 @@ internal class IncrementalWhisper(
             try {
                 if (!failed) {
                     val prompt = buildContextPrompt(vocabularyHint, combined)
+                    val hotwords = parseHotwords(vocabularyHint)
                     val result = if (modelSpec != null) {
                         LocalInferenceEngine.transcribeWav(
                             wavPath = part.absolutePath,
                             spec = modelSpec,
                             modelPath = model,
                             languageCode = language,
-                            initialPrompt = prompt
+                            initialPrompt = prompt,
+                            hotwords = hotwords
                         )
                     } else {
                         LocalInferenceEngine.transcribeWav(
@@ -214,6 +216,16 @@ internal class IncrementalWhisper(
             val vocab = vocabularyHint?.trim().orEmpty()
             val combined = listOf(vocab, tail).filter { it.isNotEmpty() }.joinToString(". ")
             return combined.ifEmpty { null }
+        }
+
+        internal fun parseHotwords(vocabularyHint: String?): Set<String> {
+            val raw = vocabularyHint?.trim().orEmpty()
+            if (raw.isEmpty()) return emptySet()
+            return raw.split(',')
+                .asSequence()
+                .map { it.trim() }
+                .filter { it.length in 2..36 && it.any(Char::isLetter) }
+                .toCollection(LinkedHashSet())
         }
 
         internal fun joinTranscriptSegments(existing: String, next: String): String {

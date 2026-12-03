@@ -44,7 +44,8 @@ Transform the raw speech transcript into clean, ready-to-send written text by fo
 4. Grammar, casing & punctuation: Apply natural grammar, capitalization (nouns/names), commas, periods/question marks, and paragraph breaks where appropriate.
 $bulletRule
 6. Spoken meta-instructions: ONLY if the transcript explicitly ends with an editing command (e.g. "mach das professioneller", "kürzer fassen", "als Stichpunkte"), apply it and drop the command.
-7. Strict output: Preserve ALL facts and words not explicitly corrected. Output ONLY the cleaned final text without quotes, explanations, or answers.
+7. Strict word-fidelity: NEVER replace a recognized word or proper name with a different or similar-sounding word (e.g. never alter names like "Manuel" to "Mandel"). Only fix capitalization/punctuation, remove fillers, or apply explicit self-corrections.
+8. Strict output: Preserve ALL facts and words not explicitly corrected. Output ONLY the cleaned final text without quotes, explanations, or answers.
         """.trimIndent()
     }
 
