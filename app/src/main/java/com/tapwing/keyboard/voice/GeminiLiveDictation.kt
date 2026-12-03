@@ -1,5 +1,9 @@
 package com.tapwing.keyboard.voice
 
+import com.tapwing.keyboard.ai.CloudConsent
+import com.tapwing.keyboard.ai.CloudConsentRequiredException
+import com.tapwing.keyboard.ai.CloudProviderPolicy
+import com.tapwing.keyboard.data.AiProviderType
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
@@ -17,7 +21,8 @@ internal data class GeminiLiveConfig(
     val apiKey: String,
     val smartFormatting: Boolean,
     val languageCode: String?,
-    val languageCodes: List<String> = emptyList()
+    val languageCodes: List<String> = emptyList(),
+    val consent: CloudConsent? = null
 ) {
     // Avoid accidentally exposing the user's key in a debug string.
     override fun toString(): String =
@@ -78,35 +83,43 @@ internal class GeminiLiveDictation(
     private var ended = false
     private var closed = false
 
-    private val socket = socketFactory.newWebSocket(
-        Request.Builder().url(ENDPOINT).header("x-goog-api-key", config.apiKey).build(),
-        object : WebSocketListener() {
-            override fun onOpen(webSocket: WebSocket, response: Response) {
-                if (!webSocket.send(config.setup())) fail()
+    private val socket: WebSocket? = if (!CloudProviderPolicy.isConsentValid(config.consent, AiProviderType.GEMINI_API)) {
+        closed = true
+        outcome.complete(Result.failure(CloudConsentRequiredException(AiProviderType.GEMINI_API)))
+        onFailure()
+        null
+    } else {
+        socketFactory.newWebSocket(
+            Request.Builder().url(ENDPOINT).header("x-goog-api-key", config.apiKey).build(),
+            object : WebSocketListener() {
+                override fun onOpen(webSocket: WebSocket, response: Response) {
+                    if (!webSocket.send(config.setup())) fail()
+                }
+
+                override fun onMessage(webSocket: WebSocket, text: String) = receive(webSocket, text)
+
+                override fun onMessage(webSocket: WebSocket, bytes: ByteString) = receive(webSocket, bytes.utf8())
+
+                override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                    webSocket.close(code, null)
+                    fail()
+                }
+
+                override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = fail()
             }
-
-            override fun onMessage(webSocket: WebSocket, text: String) = receive(webSocket, text)
-
-            override fun onMessage(webSocket: WebSocket, bytes: ByteString) = receive(webSocket, bytes.utf8())
-
-            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-                webSocket.close(code, null)
-                fail()
-            }
-
-            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) = fail()
-        }
-    )
+        )
+    }
 
     @Synchronized
     fun offerPcm(data: ByteArray, byteCount: Int) {
+        val activeSocket = socket ?: return
         if (ended || closed || outcome.isCompleted) return
         val pcm = if (byteCount == data.size) data else data.copyOf(byteCount)
         val audio = Base64.getEncoder().encodeToString(pcm)
         val message = JSONObject().put("realtimeInput", JSONObject().put("audio", JSONObject()
             .put("data", audio).put("mimeType", "audio/pcm;rate=16000"))).toString()
         if (ready) {
-            if (!send(socket, message)) fail()
+            if (!send(activeSocket, message)) fail()
         } else if (bufferedAudio.size < MAX_BUFFERED_FRAMES) {
             bufferedAudio.addLast(message)
         } else {
@@ -122,9 +135,10 @@ internal class GeminiLiveDictation(
 
     @Synchronized
     private fun endInput() {
+        val activeSocket = socket ?: return
         if (closed || ended) return
         ended = true
-        if (ready && !send(socket, ACTIVITY_END)) fail()
+        if (ready && !send(activeSocket, ACTIVITY_END)) fail()
     }
 
     @Synchronized
@@ -181,7 +195,7 @@ internal class GeminiLiveDictation(
         closed = true
         bufferedAudio.clear()
         outcome.cancel()
-        socket.cancel()
+        socket?.cancel()
     }
 
     companion object {

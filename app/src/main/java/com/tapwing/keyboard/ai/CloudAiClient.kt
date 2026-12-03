@@ -52,7 +52,8 @@ object CloudAiClient {
         customCleanupPrompt: String = "",
         useSystemLanguageForCleanup: Boolean = true,
         customVocabulary: Set<String> = emptySet(),
-        autoBulletLists: Boolean = true
+        autoBulletLists: Boolean = true,
+        consent: CloudConsent? = null
     ): CloudAiResult = withContext(Dispatchers.IO) {
         if (provider == AiProviderType.LOCAL_RULES ||
             provider == AiProviderType.GEMINI_NANO ||
@@ -61,6 +62,11 @@ object CloudAiClient {
             return@withContext CloudAiResult.Success(
                 LocalWritingAssistant.transform(text, action, locale),
                 "On-Device"
+            )
+        }
+        if (!CloudProviderPolicy.isConsentValid(consent, provider)) {
+            return@withContext CloudAiResult.Failure(
+                "Cloud consent required for ${CloudProviderPolicy.disclosureFor(provider)?.displayName ?: provider.name}"
             )
         }
         if (apiKey.isBlank()) {
@@ -96,11 +102,21 @@ object CloudAiClient {
         apiKey: String,
         model: String,
         customEndpoint: String,
-        locale: String
+        locale: String,
+        consent: CloudConsent? = null
     ): CloudAiResult {
         val sample = if (KeyboardLocales.baseLang(locale) == "de") "Hallo Welt" else "Hello world"
         val effectiveModel = model.trim().ifEmpty { AiModelCatalog.defaultTextModelFor(provider) }
-        return rewrite(sample, WritingAction.PROOFREAD, locale, provider, apiKey, effectiveModel, customEndpoint)
+        return rewrite(
+            text = sample,
+            action = WritingAction.PROOFREAD,
+            locale = locale,
+            provider = provider,
+            apiKey = apiKey,
+            model = effectiveModel,
+            customEndpoint = customEndpoint,
+            consent = consent
+        )
     }
 
     internal fun buildPromptParts(

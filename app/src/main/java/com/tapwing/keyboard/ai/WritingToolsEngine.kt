@@ -291,7 +291,8 @@ class WritingToolsEngine(
                 }
                 return ProviderAttempt.Failure(msg)
             }
-            if (!CloudProviderPolicy.hasConsent(prefs.consentedCloudProviders, provider)) {
+            val consent = CloudProviderPolicy.consentOrNull(prefs.consentedCloudProviders, provider)
+            if (consent == null) {
                 val msg = if (KeyboardLocales.baseLang(locale) == "de") {
                     "Fehlende Cloud-Einwilligung für ${AiModelCatalog.displayName(provider, true)}"
                 } else {
@@ -321,7 +322,8 @@ class WritingToolsEngine(
                     customCleanupPrompt = prefs.voiceCleanupPrompt,
                     useSystemLanguageForCleanup = prefs.voiceCleanupUseSystemLanguage,
                     customVocabulary = personalVocabulary,
-                    autoBulletLists = prefs.voiceAutoBulletLists
+                    autoBulletLists = prefs.voiceAutoBulletLists,
+                    consent = consent
                 )
             ) {
                 is CloudAiResult.Success -> ProviderAttempt.Success(
