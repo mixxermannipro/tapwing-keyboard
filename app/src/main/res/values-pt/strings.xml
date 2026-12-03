@@ -306,7 +306,7 @@
     <string name="privacy_protection_header">Proteção e aprendizagem</string>
     <string name="privacy_incognito_toggle">Modo anónimo (sem aprendizagem nem área de transferência)</string>
     <string name="privacy_learning_toggle">Aprender sugestões localmente</string>
-    <string name="privacy_protection_footer">Campos de palavras-passe, cartões, códigos OTP e privados são sempre ignorados. Perfil, área de transferência, dicionários e chaves API ficam apenas no armazenamento cifrado CE.</string>
+    <string name="privacy_protection_footer">Campos de palavras-passe, cartões, códigos OTP e privados são sempre ignorados. Estes dados ficam no armazenamento protegido da app, legível apenas após desbloquear o dispositivo e protegido pela encriptação de ficheiros do Android. Apenas o perfil e as chaves API são encriptados adicionalmente com Android Keystore; o histórico da área de transferência, o dicionário aprendido e as estatísticas não são encriptados adicionalmente.</string>
     <string name="privacy_backup_header">Cópia de segurança e restauro</string>
     <string name="privacy_export_json">Exportar definições como JSON</string>
     <string name="privacy_import_json">Importar definições de JSON</string>

@@ -29,7 +29,7 @@ Tapwing `2.9.0` (`versionCode = 17`) supports Android 10 and later (`arm64-v8a`)
 | **Layout & accessibility** | Modular Material 3 settings with search, translucent Glass mode, live height scaling (`75%–135%`), WCAG-AAA high contrast, large key labels, one-handed/split layouts, and Android 11+ inline autofill. |
 
 ## Security, Privacy & Licensing Highlights in `2.9.0`
-- **CE Storage Isolation**: Personal profile data (`PersonalProfileStorage`, AES-256-GCM encrypted), API keys, clipboard clips, adaptive dictionaries, and typing stats reside strictly in user-unlocked Credential-Encrypted (CE) storage.
+- **CE Storage Isolation**: Personal profile data (`PersonalProfileStorage`) and API keys (`SecureKeyStorage`) are additionally encrypted with Android Keystore AES-256-GCM; clipboard history, learned dictionaries, and typing stats are stored as plain JSON in user-unlocked protected app storage (CE storage, protected by Android's device file-based encryption, not additionally encrypted with Android Keystore). Direct Boot never reads these stores.
 - **Opt-In Smart Profile Learning & Sensitive Editor Guard**: Auto-learning defaults to `false`; password, credit card, OTP/PIN, incognito, and `IME_FLAG_NO_PERSONALIZED_LEARNING` editors are always excluded.
 - **Zero Storage Permissions**: `READ_MEDIA_IMAGES` and `READ_EXTERNAL_STORAGE` were removed completely.
 - **SHA-256 Supply-Chain Verification & Explicit Cloud Consent**: All 17 models and 9 dictionary packs verify exact byte size + SHA-256 before activation, and all cloud features require explicit per-provider opt-in consent with instant revocation in **Settings -> Privacy & Cloud Consent**.

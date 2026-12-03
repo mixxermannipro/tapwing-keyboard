@@ -41,7 +41,7 @@
 | **Oberfläche & Barrierefreiheit** | Klare modulare Einstellungen mit Suchleiste, Glas-Modus, Live-Höhenregler (`75%–135%`), WCAG-AAA-Kontrastoption, großer Tastenbeschriftung, Einhand-/Split-Layout und Inline-Autofill (Android 11+). |
 
 ### Neu in `2.9.0`
-- **CE-Speichertrennung & AndroidKeyStore:** Persönliche Profildaten (`PersonalProfileStorage`), API-Keys, Zwischenablage, Wörterbücher und Tippstatistiken liegen strikt im erst nach Entsperrung zugänglichen CE-Storage; Direct-Boot greift niemals auf persönliche Profildaten zu.
+- **CE-Speichertrennung & AndroidKeyStore:** Persönliche Profildaten (`PersonalProfileStorage`) und API-Keys (`SecureKeyStorage`) sind zusätzlich mit Android Keystore (AES-256-GCM) verschlüsselt; Zwischenablage-Verlauf, gelerntes Wörterbuch und Tippstatistiken liegen als Klartext-JSON im erst nach Entsperrung lesbaren, durch Android-Dateiverschlüsselung geschützten App-Speicher (CE-Storage) und sind nicht zusätzlich über den Keystore verschlüsselt. Direct-Boot greift niemals auf diese Daten zu.
 - **Opt-in & Sensible Felder:** Automatische Profilerkennung ist standardmäßig deaktiviert (`Opt-in`-Dialog); Passwort-, Kreditkarten-, OTP- und Inkognito-Felder sowie `IME_FLAG_NO_PERSONALIZED_LEARNING` werden strikt ignoriert.
 - **Keine Galerie-Berechtigung:** `READ_MEDIA_IMAGES` und `READ_EXTERNAL_STORAGE` wurden komplett entfernt.
 - **SHA-256-Verifikation & Cloud-Einwilligung:** Alle 17 lokalen Modelle und 9 Wörterbuchpakete werden vor Entpackung/Aktivierung per exakter Bytegröße und SHA-256-Prüfsumme verifiziert. Cloud-Diktat und Cloud-Schreibhilfe erfordern je Anbieter eine ausdrückliche Einwilligung (jederzeit widerrufbar unter *Einstellungen → Datenschutz & Cloud-Einwilligung*).

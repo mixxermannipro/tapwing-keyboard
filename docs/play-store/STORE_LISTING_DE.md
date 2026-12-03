@@ -52,7 +52,7 @@ Tippen, Lernen, Wörterbücher, Zwischenablage und Kamera-OCR arbeiten direkt au
 ## Versionshinweise (`v2.9.0` — max. 500 Zeichen)
 ```text
 Neu in Tapwing 2.9.0:
-• Datenschutz & Speicher-Härtung: Verschlüsselter Gerätespeicher (CE-Storage) für Profildaten, Opt-in-Einwilligung für Cloud-KI und neuer Datenschutz- & Lizenzbereich
+• Datenschutz & Speicher-Trennung: Geschützter Gerätespeicher nach Entsperrung (CE-Storage, Android-Dateiverschlüsselung) mit zusätzlicher Android-Keystore-Verschlüsselung für Profil & API-Keys, Opt-in-Einwilligung für Cloud-KI und neuer Datenschutz- & Lizenzbereich
 • Noch sicherere Zwischenablage: Automatischer Schutz für Passwort-, Karten- und OTP-Felder sowie Entfernung aller Medien-Berechtigungen (OCR via System-Auswahl)
 • Verifizierte Modell- & Wörterbuch-Downloads per SHA-256-Prüfsumme sowie automatische Speicher-Entlastung
 ```

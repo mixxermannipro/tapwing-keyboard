@@ -306,7 +306,7 @@
     <string name="privacy_protection_header">Bescherming &amp; leren</string>
     <string name="privacy_incognito_toggle">Incognitomodus (niet leren, geen klembord)</string>
     <string name="privacy_learning_toggle">Woordsuggesties lokaal leren</string>
-    <string name="privacy_protection_footer">Wachtwoord-, creditcard-, OTP- en privévelden worden altijd genegeerd. Profielgegevens, klembord, woordenboeken en API-sleutels staan alleen in versleutelde CE-opslag.</string>
+    <string name="privacy_protection_footer">Wachtwoord-, creditcard-, OTP- en privévelden worden altijd genegeerd. Deze gegevens staan in de beveiligde app-opslag die pas na ontgrendeling leesbaar is en wordt beschermd door Android-bestandsencryptie. Alleen het profiel en API-sleutels zijn extra versleuteld met Android Keystore; klembordgeschiedenis, geleerd woordenboek en statistieken niet.</string>
     <string name="privacy_backup_header">Back-up en herstel</string>
     <string name="privacy_export_json">Instellingen exporteren als JSON</string>
     <string name="privacy_import_json">Instellingen importeren uit JSON</string>

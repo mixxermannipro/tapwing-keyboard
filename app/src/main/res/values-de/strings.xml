@@ -316,7 +316,7 @@
     <string name="privacy_protection_header">Schutz &amp; Lernmodus</string>
     <string name="privacy_incognito_toggle">Inkognito-Modus (kein Lernen, keine Zwischenablage)</string>
     <string name="privacy_learning_toggle">Wortvorschläge lokal lernen</string>
-    <string name="privacy_protection_footer">Passwort-, Kreditkarten-, OTP-/TAN- und Als-Privat-markierte Felder (No Personalized Learning) werden automatisch ignoriert. Persönliche Profildaten, Zwischenablage und adaptive Wörterbücher liegen ausschließlich im benutzer-entsperrten Gerätespeicher (CE-Storage); API-Schlüssel werden zusätzlich über den Android Keystore verschlüsselt.</string>
+    <string name="privacy_protection_footer">Passwort-, Kreditkarten-, OTP-/TAN- und Als-Privat-markierte Felder (No Personalized Learning) werden automatisch ignoriert. Diese Daten liegen im geschützten App-Speicher des Geräts, der erst nach dem Entsperren lesbar ist und durch die Android-Dateiverschlüsselung des Geräts geschützt wird. Nur Profil und API-Schlüssel sind zusätzlich mit dem Android Keystore verschlüsselt; Zwischenablage-Verlauf, gelerntes Wörterbuch und Statistik sind das nicht zusätzlich.</string>
     <string name="privacy_backup_header">Einstellungen sichern &amp; übertragen</string>
     <string name="privacy_export_json">Einstellungen als JSON exportieren</string>
     <string name="privacy_import_json">Einstellungen aus JSON importieren</string>

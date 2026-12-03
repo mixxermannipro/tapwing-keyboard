@@ -306,7 +306,7 @@
     <string name="privacy_protection_header">Protezione e apprendimento</string>
     <string name="privacy_incognito_toggle">Modalità incognito (nessun apprendimento, nessun appunto)</string>
     <string name="privacy_learning_toggle">Apprendi suggerimenti localmente</string>
-    <string name="privacy_protection_footer">I campi password, carte di credito, OTP e privati vengono sempre ignorati. Profilo, appunti, dizionari e chiavi API risiedono solo nello spazio crittografato CE.</string>
+    <string name="privacy_protection_footer">I campi password, carte di credito, OTP e privati vengono sempre ignorati. Questi dati restano nello spazio protetto dell\'app, leggibile solo dopo lo sblocco del dispositivo e protetto dalla crittografia file di Android. Solo il profilo e le chiavi API sono crittografati in aggiunta con Android Keystore; appunti, dizionario appreso e statistiche non lo sono in aggiunta.</string>
     <string name="privacy_backup_header">Backup e ripristino</string>
     <string name="privacy_export_json">Esporta impostazioni come JSON</string>
     <string name="privacy_import_json">Importa impostazioni da JSON</string>
