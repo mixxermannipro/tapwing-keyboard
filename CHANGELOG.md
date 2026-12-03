@@ -4,6 +4,9 @@ All notable changes to Tapwing are documented in this file.
 
 ## [Unreleased]
 
+### Design & Launcher Icon
+- **Dark-Mode Adaptive Icon & Monochrome Layer**: Updated `ic_launcher_background` from a purple gradient to neutral dark gray (`#2A2A2A`), refined `ic_launcher_foreground` within the 66dp safe zone with >= 4.5:1 contrast, added `ic_launcher_monochrome` to both `ic_launcher.xml` and `ic_launcher_round.xml` for Android 13+ themed icons, and added `scripts/icon-preview.sh` plus `docs/icon.md`.
+
 ### Build & Tooling
 - **`compileSdk` 37 & okhttp 5.5.1**: Raised `compileSdk`/`buildToolsVersion` to `37` / `37.0.0` and bumped `okhttp` from `5.3.2` to `5.5.1` (`okhttp-android:5.5.1` requires compilation against API 37); `targetSdk` stays at `36`.
 
