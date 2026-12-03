@@ -95,6 +95,7 @@ fun TapwingKeyboardRoot(
     clips: List<ClipboardClip>,
     textEditSelectionActive: Boolean,
     quickSearchInitial: String,
+    reduceAnimations: Boolean = false,
     onKeyPress: (KeySpec, String) -> Unit,
     onSwipeWord: (List<SwipePoint>, List<KeyCenter>) -> Unit,
     onSwipePreview: ((List<SwipePoint>, List<KeyCenter>) -> Unit)? = null,
@@ -397,7 +398,8 @@ fun TapwingKeyboardRoot(
                                         onToggleVoicePause = onToggleVoicePause,
                                         onToggleVoiceMultilingual = onToggleVoiceMultilingual,
                                         onQuickVoicePolish = onQuickVoicePolish,
-                                        onDismissVoiceError = onDismissVoiceError
+                                        onDismissVoiceError = onDismissVoiceError,
+                                        reduceAnimations = reduceAnimations
                                     )
 
                                     if (!((voiceState.isListening || voiceState.isProcessing) && voiceState.isMinimized)) {

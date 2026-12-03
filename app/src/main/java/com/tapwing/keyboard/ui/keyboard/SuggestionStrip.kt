@@ -107,6 +107,7 @@ import com.tapwing.keyboard.data.QuickBarAction
 import com.tapwing.keyboard.data.SmartFillKind
 import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.dictionary.SuggestionChip
+import com.tapwing.keyboard.ime.PowerEfficiencyPolicy
 import com.tapwing.keyboard.settings.springPressScale
 import com.tapwing.keyboard.ui.theme.LocalTapwingKeyboardColors
 import com.tapwing.keyboard.undo.UndoReason
@@ -163,7 +164,8 @@ fun SuggestionStrip(
     onToggleVoicePause: () -> Unit = {},
     onToggleVoiceMultilingual: () -> Unit = {},
     onQuickVoicePolish: (WritingAction) -> Unit = {},
-    onDismissVoiceError: () -> Unit = {}
+    onDismissVoiceError: () -> Unit = {},
+    reduceAnimations: Boolean = false
 ) {
     val kbColors = LocalTapwingKeyboardColors.current
     val view = LocalView.current
@@ -205,6 +207,7 @@ fun SuggestionStrip(
                 prefs = prefs,
                 voiceState = voiceState,
                 activeCloudLabel = activeCloudLabel,
+                reduceAnimations = reduceAnimations,
                 onFinishVoice = onFinishVoice,
                 onCancelVoice = onCancelVoice,
                 onToggleMinimize = onToggleVoiceMinimize,
@@ -819,7 +822,8 @@ private val RAMBLER_BAR_MULTIPLIERS = floatArrayOf(0.45f, 0.72f, 0.96f, 0.68f, 1
 @Composable
 private fun RamblerWaveform(
     rmsDb: Float,
-    isListening: Boolean
+    isListening: Boolean,
+    reduceAnimations: Boolean = false
 ) {
     val targetNormalized = (rmsDb / 12f).coerceIn(0.08f, 1f)
     val smoothedNormalizedState = animateFloatAsState(
@@ -827,16 +831,25 @@ private fun RamblerWaveform(
         animationSpec = spring(stiffness = Spring.StiffnessMedium),
         label = "waveRms"
     )
-    val transition = rememberInfiniteTransition(label = "ramblerWave")
-    val shimmerState = transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "wavePulse"
+    val animateWave = PowerEfficiencyPolicy.shouldRunDecorativeVoiceAnimation(
+        isListening = isListening,
+        isPaused = false,
+        isPowerSaveMode = reduceAnimations
     )
+    val shimmerState = if (animateWave) {
+        val transition = rememberInfiniteTransition(label = "ramblerWave")
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "wavePulse"
+        )
+    } else {
+        null
+    }
     val waveBrush = remember {
         Brush.verticalGradient(
             listOf(Color(0xFF4285F4), Color(0xFF9B72CB), Color(0xFFD96570))
@@ -851,7 +864,7 @@ private fun RamblerWaveform(
             .width(totalWidthDp)
             .height(22.dp)
     ) {
-        val shimmer = shimmerState.value
+        val shimmer = shimmerState?.value ?: 0.5f
         val normalized = smoothedNormalizedState.value
         val barWidthPx = 3.dp.toPx()
         val gapPx = 2.5.dp.toPx()
@@ -885,6 +898,7 @@ private fun VoiceToolbarRow(
     prefs: TapwingPrefs,
     voiceState: VoiceUiState,
     activeCloudLabel: String? = null,
+    reduceAnimations: Boolean = false,
     onFinishVoice: () -> Unit,
     onCancelVoice: () -> Unit,
     onToggleMinimize: () -> Unit,
@@ -898,9 +912,14 @@ private fun VoiceToolbarRow(
         animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
         label = "voicePulseBg"
     )
-    val doneBreathScale = if (voiceState.isListening && !voiceState.isPaused) {
+    val animateDonePulse = PowerEfficiencyPolicy.shouldRunDecorativeVoiceAnimation(
+        isListening = voiceState.isListening,
+        isPaused = voiceState.isPaused,
+        isPowerSaveMode = reduceAnimations
+    )
+    val doneBreathState = if (animateDonePulse) {
         val pulseTransition = rememberInfiniteTransition(label = "voiceDonePulse")
-        val breath by pulseTransition.animateFloat(
+        pulseTransition.animateFloat(
             initialValue = 1.0f,
             targetValue = 1.045f,
             animationSpec = infiniteRepeatable(
@@ -909,9 +928,8 @@ private fun VoiceToolbarRow(
             ),
             label = "voiceDoneBreath"
         )
-        breath
     } else {
-        1.0f
+        null
     }
     val cancelInteraction = remember { MutableInteractionSource() }
     val pauseInteraction = remember { MutableInteractionSource() }
@@ -973,7 +991,8 @@ private fun VoiceToolbarRow(
 
         RamblerWaveform(
             rmsDb = if (voiceState.isPaused) 0f else voiceState.rmsDb,
-            isListening = voiceState.isListening && !voiceState.isPaused
+            isListening = voiceState.isListening && !voiceState.isPaused,
+            reduceAnimations = reduceAnimations
         )
 
         if (voiceState.isLocalWhisper || voiceState.isCloud || voiceState.isAndroidOffline || !voiceState.engineLabel.isNullOrBlank() || !activeCloudLabel.isNullOrBlank()) {
@@ -1126,8 +1145,9 @@ private fun VoiceToolbarRow(
             modifier = Modifier
                 .size(width = 44.dp, height = 36.dp)
                 .graphicsLayer {
-                    scaleX = doneBreathScale
-                    scaleY = doneBreathScale
+                    val scale = doneBreathState?.value ?: 1.0f
+                    scaleX = scale
+                    scaleY = scale
                 }
                 .springPressScale(doneInteraction, pressedScale = 0.92f)
                 .clip(RoundedCornerShape(percent = 50))

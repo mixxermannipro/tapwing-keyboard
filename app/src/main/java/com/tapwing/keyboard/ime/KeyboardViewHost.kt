@@ -242,6 +242,7 @@ internal fun createKeyboardComposeView(
             clips = clips.takeIf { bridge.clipboardAllowed() }.orEmpty(),
             textEditSelectionActive = ui.textEditSelectionActive,
             quickSearchInitial = ui.quickSearchInitial,
+            reduceAnimations = ui.isPowerSaveMode,
             onKeyPress = { key: KeySpec, output: String ->
                 bridge.currentTarget()?.let { bridge.textCoordinator.handleKeyPress(bridge.textInputHost, it, key, output) }
             },
