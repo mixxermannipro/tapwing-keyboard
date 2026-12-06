@@ -287,10 +287,25 @@ object CloudAiClient {
         if (!isValidGeminiModel(cleanModel)) {
             return CloudAiResult.Failure("Invalid Gemini model identifier")
         }
+        val (primaryStatus, primaryResult) = callGeminiSingleModel(apiKey, cleanModel, parts, fastMode)
+        if (primaryResult is CloudAiResult.Success) return primaryResult
+        if (shouldFallbackGeminiModel(cleanModel, primaryStatus)) {
+            val (_, fallbackResult) = callGeminiSingleModel(apiKey, GEMINI_FALLBACK_TEXT_MODEL, parts, fastMode)
+            if (fallbackResult is CloudAiResult.Success) return fallbackResult
+        }
+        return primaryResult
+    }
+
+    private fun callGeminiSingleModel(
+        apiKey: String,
+        cleanModel: String,
+        parts: CloudPromptParts,
+        fastMode: Boolean
+    ): Pair<Int, CloudAiResult> {
         val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$cleanModel:generateContent"
         val body = buildGeminiPayload(cleanModel, parts, fastMode).toString()
-
-        return executeWithTransientRetry {
+        var lastStatus = 0
+        val result = executeWithTransientRetry {
             var conn: HttpURLConnection? = null
             try {
                 conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
@@ -304,6 +319,7 @@ object CloudAiClient {
                 }
                 OutputStreamWriter(conn.outputStream, StandardCharsets.UTF_8).use { it.write(body) }
                 val code = conn.responseCode
+                lastStatus = code
                 val raw = readStreamSafely(if (code in 200..299) conn.inputStream else conn.errorStream)
                 if (code !in 200..299) {
                     return@executeWithTransientRetry code to CloudAiResult.Failure("Gemini HTTP $code")
@@ -323,11 +339,13 @@ object CloudAiClient {
                 }
             } catch (ex: Exception) {
                 val status = if (ex is java.io.IOException) -1 else 0
+                lastStatus = status
                 status to CloudAiResult.Failure(ex.localizedMessage ?: "Network error")
             } finally {
                 conn?.disconnect()
             }
         }
+        return lastStatus to result
     }
 
     private fun callGroq(apiKey: String, model: String, parts: CloudPromptParts, fastMode: Boolean): CloudAiResult {
@@ -440,6 +458,11 @@ object CloudAiClient {
         }
     }
 
+    private const val GEMINI_FALLBACK_TEXT_MODEL = "gemini-3.5-flash-lite"
     private const val RETRY_DELAY_MS = 350L
     private const val MAX_RESPONSE_BYTES = 4 * 1024 * 1024
+
+    internal fun shouldFallbackGeminiModel(model: String, statusCode: Int): Boolean =
+        !model.equals(GEMINI_FALLBACK_TEXT_MODEL, ignoreCase = true) &&
+            statusCode in setOf(404, 429, 503)
 }
