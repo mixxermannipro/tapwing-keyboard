@@ -191,7 +191,7 @@ internal class CloudDictation(
                 ) { it.outputStream.use { output -> output.write(interactionBody) } }
                 extractGeminiInteractionsTranscript(interactionResponse)
             } catch (ex: TransientHttpException) {
-                if (ex.statusCode != 400 && ex.statusCode != 404) throw ex
+                if (ex.statusCode !in setOf(400, 404, 429, 503)) throw ex
                 ""
             }
             if (interactionsResult.isNotBlank()) {

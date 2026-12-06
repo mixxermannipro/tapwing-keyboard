@@ -151,7 +151,8 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x gradlew
-          ./gradlew :app:testDebugUnitTest :app:lintRelease :app:bundleRelease :app:assembleRelease --no-daemon
+          ./gradlew :app:testDebugUnitTest --no-daemon
+          ./gradlew :app:lintRelease :app:bundleRelease :app:assembleRelease --no-daemon
           mkdir -p "$RUNNER_TEMP/release-assets"
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/release-assets/Tapwing-v${NEW_NAME}-release.apk"
           (cd "$RUNNER_TEMP/release-assets" && sha256sum "Tapwing-v${NEW_NAME}-release.apk" > SHA256SUMS.txt)

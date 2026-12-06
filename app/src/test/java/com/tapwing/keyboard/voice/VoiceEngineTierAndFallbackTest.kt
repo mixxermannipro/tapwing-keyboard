@@ -2,6 +2,7 @@
 
 package com.tapwing.keyboard.voice
 
+import com.tapwing.keyboard.ai.CloudAiClient
 import com.tapwing.keyboard.data.VoiceEngineTierPreference
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -171,5 +172,14 @@ class VoiceEngineTierAndFallbackTest {
                 .getJSONObject("inputAudioTranscription")
                 .has("customVocabulary")
         )
+    }
+
+    @Test
+    fun cloudAiClientFallsBackFromCongestedGeminiModelOn503Or429Or404() {
+        assertTrue(CloudAiClient.shouldFallbackGeminiModel("gemini-3.8-flash", 503))
+        assertTrue(CloudAiClient.shouldFallbackGeminiModel("gemini-3.8-flash", 429))
+        assertTrue(CloudAiClient.shouldFallbackGeminiModel("gemini-3.8-flash", 404))
+        assertFalse(CloudAiClient.shouldFallbackGeminiModel("gemini-3.8-flash", 401))
+        assertFalse(CloudAiClient.shouldFallbackGeminiModel("gemini-3.5-flash-lite", 503))
     }
 }
