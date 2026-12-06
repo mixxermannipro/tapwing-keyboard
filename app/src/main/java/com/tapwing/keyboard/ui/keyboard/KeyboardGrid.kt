@@ -11,6 +11,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -119,6 +120,7 @@ fun KeyboardGrid(
     imeActionLabel: KeyActionLabel,
     fieldContext: KeyboardFieldContext = KeyboardFieldContext.DEFAULT,
     isPasswordField: Boolean = false,
+    reduceAnimations: Boolean = false,
     onKeyPress: (KeySpec, String) -> Unit,
     onSwipeWord: (List<SwipePoint>, List<KeyCenter>) -> Unit = { _, _ -> },
     onSwipePreview: ((List<SwipePoint>, List<KeyCenter>) -> Unit)? = null,
@@ -351,6 +353,7 @@ fun KeyboardGrid(
                                         cursorSlopPx = cursorSlopPx,
                                         backspaceSwipeWordPx = backspaceSwipeWordPx,
                                         isNumpadKey = isNumpadPage,
+                                        reduceAnimations = reduceAnimations,
                                         onCenterMeasured = { cx, cy ->
                                             if (isLetterCharKey) {
                                                 keyCenterMap[keySpec.label] = KeyCenter(
@@ -873,6 +876,7 @@ private fun ExpressiveKeyCap(
     cursorSlopPx: Float,
     backspaceSwipeWordPx: Float,
     isNumpadKey: Boolean = false,
+    reduceAnimations: Boolean = false,
     onCenterMeasured: (Float, Float) -> Unit,
     onPressStateChanged: (Boolean, Float, Float) -> Unit,
     onKeySound: () -> Unit,
@@ -917,11 +921,15 @@ private fun ExpressiveKeyCap(
     val currentOnSwipeBackspaceEnd by rememberUpdatedState(onSwipeBackspaceEnd)
 
     val pressScale by animateFloatAsState(
-        targetValue = if (pressed) (if (kbColors.appleLiquidGlass) 0.95f else 0.97f) else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioNoBouncy,
-            stiffness = Spring.StiffnessHigh
-        ),
+        targetValue = if (pressed) (if (kbColors.appleLiquidGlass) 0.945f else 0.965f) else 1f,
+        animationSpec = if (reduceAnimations) {
+            snap()
+        } else {
+            spring(
+                dampingRatio = 0.68f,
+                stiffness = Spring.StiffnessHigh
+            )
+        },
         label = "keyPressScale"
     )
 
@@ -945,7 +953,14 @@ private fun ExpressiveKeyCap(
 
     val bgColor by animateColorAsState(
         targetValue = bgTarget,
-        animationSpec = tween(if (pressed) 20 else 95, easing = FastOutSlowInEasing),
+        animationSpec = if (reduceAnimations) {
+            snap()
+        } else {
+            spring(
+                dampingRatio = Spring.DampingRatioNoBouncy,
+                stiffness = Spring.StiffnessHigh
+            )
+        },
         label = "keyBg"
     )
 

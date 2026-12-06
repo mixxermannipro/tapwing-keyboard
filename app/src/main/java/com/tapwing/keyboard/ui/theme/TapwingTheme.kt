@@ -3,9 +3,15 @@
 package com.tapwing.keyboard.ui.theme
 
 import android.os.Build
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -17,6 +23,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.tapwing.keyboard.data.DarkModePreference
 import com.tapwing.keyboard.data.ThemeMode
 
@@ -67,19 +77,136 @@ val LocalTapwingKeyboardColors = staticCompositionLocalOf {
     )
 }
 
+val LocalTapwingIsDark = staticCompositionLocalOf { false }
+
+/**
+ * Pixel / Android 16 Material 3 Expressive canvas color:
+ * subtle tonal surface in light mode so white cards pop cleanly, deep true surface in dark mode.
+ */
+@Composable
+fun pixelCanvasColor(): Color {
+    val scheme = MaterialTheme.colorScheme
+    return if (LocalTapwingIsDark.current) scheme.surface else scheme.surfaceContainer
+}
+
+/**
+ * Pixel / Android 16 Material 3 Expressive card color:
+ * crisp elevated white in light mode, elevated tonal container in dark mode.
+ */
+@Composable
+fun pixelCardColor(): Color {
+    val scheme = MaterialTheme.colorScheme
+    return if (LocalTapwingIsDark.current) scheme.surfaceContainerLow else scheme.surfaceContainerLowest
+}
+
+/**
+ * Official Material 3 Expressive spring physics tokens for spatial movement and smooth effects.
+ */
+object TapwingMotion {
+    fun <T> fastSpatial(): FiniteAnimationSpec<T> =
+        spring(dampingRatio = 0.72f, stiffness = 800f)
+
+    fun <T> defaultSpatial(): FiniteAnimationSpec<T> =
+        spring(dampingRatio = 0.8f, stiffness = 380f)
+
+    fun <T> slowSpatial(): FiniteAnimationSpec<T> =
+        spring(dampingRatio = 0.8f, stiffness = 200f)
+
+    fun <T> fastEffects(): FiniteAnimationSpec<T> =
+        spring(dampingRatio = 1.0f, stiffness = 3800f)
+
+    fun <T> defaultEffects(): FiniteAnimationSpec<T> =
+        spring(dampingRatio = 1.0f, stiffness = 1600f)
+
+    fun <T> slowEffects(): FiniteAnimationSpec<T> =
+        spring(dampingRatio = 1.0f, stiffness = 800f)
+}
+
+private val TapwingExpressiveShapes = Shapes(
+    extraSmall = RoundedCornerShape(4.dp),
+    small = RoundedCornerShape(8.dp),
+    medium = RoundedCornerShape(12.dp),
+    large = RoundedCornerShape(16.dp),
+    extraLarge = RoundedCornerShape(28.dp)
+)
+
+private val TapwingExpressiveTypography = Typography(
+    displaySmall = TextStyle(
+        fontSize = 36.sp,
+        lineHeight = 44.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.8).sp
+    ),
+    headlineLarge = TextStyle(
+        fontSize = 32.sp,
+        lineHeight = 40.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.6).sp
+    ),
+    headlineMedium = TextStyle(
+        fontSize = 26.sp,
+        lineHeight = 32.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = (-0.4).sp
+    ),
+    titleLarge = TextStyle(
+        fontSize = 22.sp,
+        lineHeight = 28.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = (-0.2).sp
+    ),
+    titleMedium = TextStyle(
+        fontSize = 16.sp,
+        lineHeight = 22.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.sp
+    ),
+    bodyLarge = TextStyle(
+        fontSize = 16.sp,
+        lineHeight = 22.sp,
+        fontWeight = FontWeight.Normal,
+        letterSpacing = 0.1.sp
+    ),
+    bodyMedium = TextStyle(
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        fontWeight = FontWeight.Normal,
+        letterSpacing = 0.15.sp
+    ),
+    labelLarge = TextStyle(
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.1.sp
+    )
+)
+
 private val SlateLightScheme = lightColorScheme(
     primary = Color(0xFF3B5998),
     onPrimary = Color(0xFFFFFFFF),
     primaryContainer = Color(0xFFD9E3F8),
     onPrimaryContainer = Color(0xFF112244),
     secondary = Color(0xFF566074),
+    onSecondary = Color(0xFFFFFFFF),
     secondaryContainer = Color(0xFFE3E8F2),
-    background = Color(0xFFECEFF4),
+    onSecondaryContainer = Color(0xFF1A2334),
+    tertiary = Color(0xFF6A538C),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFEDDCFF),
+    onTertiaryContainer = Color(0xFF250F44),
+    background = Color(0xFFEEF1F6),
     onBackground = Color(0xFF16181D),
-    surface = Color(0xFFFFFFFF),
+    surface = Color(0xFFF8F9FC),
     onSurface = Color(0xFF16181D),
     surfaceVariant = Color(0xFFE1E6EF),
-    onSurfaceVariant = Color(0xFF555E6F)
+    onSurfaceVariant = Color(0xFF50596A),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF3F5FA),
+    surfaceContainer = Color(0xFFEEF1F6),
+    surfaceContainerHigh = Color(0xFFE6EAF2),
+    surfaceContainerHighest = Color(0xFFDDE2EC),
+    outline = Color(0xFF747C8C),
+    outlineVariant = Color(0xFFC4CAD6)
 )
 
 private val SlateDarkScheme = darkColorScheme(
@@ -88,13 +215,26 @@ private val SlateDarkScheme = darkColorScheme(
     primaryContainer = Color(0xFF38445C),
     onPrimaryContainer = Color(0xFFE5ECFA),
     secondary = Color(0xFFBEC6D8),
+    onSecondary = Color(0xFF283141),
     secondaryContainer = Color(0xFF2B303C),
+    onSecondaryContainer = Color(0xFFDDE3F2),
+    tertiary = Color(0xFFD3BCEE),
+    onTertiary = Color(0xFF392654),
+    tertiaryContainer = Color(0xFF503B6C),
+    onTertiaryContainer = Color(0xFFEDDCFF),
     background = Color(0xFF121316),
     onBackground = Color(0xFFF0F2F6),
-    surface = Color(0xFF1C1E24),
+    surface = Color(0xFF121316),
     onSurface = Color(0xFFF0F2F6),
     surfaceVariant = Color(0xFF272B34),
-    onSurfaceVariant = Color(0xFFA6AEBD)
+    onSurfaceVariant = Color(0xFFA6AEBD),
+    surfaceContainerLowest = Color(0xFF0D0E10),
+    surfaceContainerLow = Color(0xFF1B1D23),
+    surfaceContainer = Color(0xFF21242B),
+    surfaceContainerHigh = Color(0xFF2B2F38),
+    surfaceContainerHighest = Color(0xFF363B45),
+    outline = Color(0xFF8D94A4),
+    outlineVariant = Color(0xFF424753)
 )
 
 private val AppleLightScheme = lightColorScheme(
@@ -103,13 +243,26 @@ private val AppleLightScheme = lightColorScheme(
     primaryContainer = Color(0xFFD6EAFF),
     onPrimaryContainer = Color(0xFF002B5C),
     secondary = Color(0xFF34C759),
+    onSecondary = Color(0xFFFFFFFF),
     secondaryContainer = Color(0xFFE5E5EA),
+    onSecondaryContainer = Color(0xFF1C1C1E),
+    tertiary = Color(0xFF5856D6),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFE6E5FF),
+    onTertiaryContainer = Color(0xFF19175E),
     background = Color(0xFFF2F2F7),
     onBackground = Color(0xFF000000),
-    surface = Color(0xFFFFFFFF),
+    surface = Color(0xFFF9F9FB),
     onSurface = Color(0xFF000000),
     surfaceVariant = Color(0xFFE9E9EF),
-    onSurfaceVariant = Color(0xFF6C6C70)
+    onSurfaceVariant = Color(0xFF636366),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF6F6FA),
+    surfaceContainer = Color(0xFFF2F2F7),
+    surfaceContainerHigh = Color(0xFFE8E8EE),
+    surfaceContainerHighest = Color(0xFFDFDFE6),
+    outline = Color(0xFF8E8E93),
+    outlineVariant = Color(0xFFC7C7CC)
 )
 
 private val AppleDarkScheme = darkColorScheme(
@@ -118,13 +271,26 @@ private val AppleDarkScheme = darkColorScheme(
     primaryContainer = Color(0xFF1C3A5E),
     onPrimaryContainer = Color(0xFFD6EAFF),
     secondary = Color(0xFF30D158),
+    onSecondary = Color(0xFF00290C),
     secondaryContainer = Color(0xFF2C2C2E),
-    background = Color(0xFF000000),
+    onSecondaryContainer = Color(0xFFE5E5EA),
+    tertiary = Color(0xFF7D7AFF),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFF2E2C5E),
+    onTertiaryContainer = Color(0xFFE5E4FF),
+    background = Color(0xFF0B0B0D),
     onBackground = Color(0xFFFFFFFF),
-    surface = Color(0xFF1C1C1E),
+    surface = Color(0xFF0B0B0D),
     onSurface = Color(0xFFFFFFFF),
     surfaceVariant = Color(0xFF2C2C2E),
-    onSurfaceVariant = Color(0xFF98989F)
+    onSurfaceVariant = Color(0xFF98989F),
+    surfaceContainerLowest = Color(0xFF000000),
+    surfaceContainerLow = Color(0xFF1C1C1E),
+    surfaceContainer = Color(0xFF242426),
+    surfaceContainerHigh = Color(0xFF2C2C2F),
+    surfaceContainerHighest = Color(0xFF3A3A3D),
+    outline = Color(0xFF8E8E93),
+    outlineVariant = Color(0xFF38383A)
 )
 
 private val LavenderLightScheme = lightColorScheme(
@@ -136,12 +302,23 @@ private val LavenderLightScheme = lightColorScheme(
     onSecondary = Color(0xFFFFFFFF),
     secondaryContainer = Color(0xFFE8DEF8),
     onSecondaryContainer = Color(0xFF1D192B),
-    background = Color(0xFFF5EFFB),
+    tertiary = Color(0xFF7D5260),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFFFD8E4),
+    onTertiaryContainer = Color(0xFF31111D),
+    background = Color(0xFFF3EDF7),
     onBackground = Color(0xFF1D1B20),
-    surface = Color(0xFFFFFFFF),
+    surface = Color(0xFFFEF7FF),
     onSurface = Color(0xFF1D1B20),
-    surfaceVariant = Color(0xFFEDE6F6),
-    onSurfaceVariant = Color(0xFF49454F)
+    surfaceVariant = Color(0xFFE7E0EC),
+    onSurfaceVariant = Color(0xFF49454F),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF7F2FA),
+    surfaceContainer = Color(0xFFF3EDF7),
+    surfaceContainerHigh = Color(0xFFECE6F0),
+    surfaceContainerHighest = Color(0xFFE6E0E9),
+    outline = Color(0xFF79747E),
+    outlineVariant = Color(0xFFCAC4D0)
 )
 
 private val LavenderDarkScheme = darkColorScheme(
@@ -153,12 +330,23 @@ private val LavenderDarkScheme = darkColorScheme(
     onSecondary = Color(0xFF332D41),
     secondaryContainer = Color(0xFF4A4458),
     onSecondaryContainer = Color(0xFFE8DEF8),
+    tertiary = Color(0xFFEFB8C8),
+    onTertiary = Color(0xFF492532),
+    tertiaryContainer = Color(0xFF633B48),
+    onTertiaryContainer = Color(0xFFFFD8E4),
     background = Color(0xFF141218),
     onBackground = Color(0xFFE6E0E9),
-    surface = Color(0xFF1D1B20),
+    surface = Color(0xFF141218),
     onSurface = Color(0xFFE6E0E9),
-    surfaceVariant = Color(0xFF2B2633),
-    onSurfaceVariant = Color(0xFFCAC4D0)
+    surfaceVariant = Color(0xFF49454F),
+    onSurfaceVariant = Color(0xFFCAC4D0),
+    surfaceContainerLowest = Color(0xFF0F0D13),
+    surfaceContainerLow = Color(0xFF1D1B20),
+    surfaceContainer = Color(0xFF211F26),
+    surfaceContainerHigh = Color(0xFF2B2930),
+    surfaceContainerHighest = Color(0xFF36343B),
+    outline = Color(0xFF938F99),
+    outlineVariant = Color(0xFF49454F)
 )
 
 private val CobaltLightScheme = lightColorScheme(
@@ -167,13 +355,26 @@ private val CobaltLightScheme = lightColorScheme(
     primaryContainer = Color(0xFFD3E3FD),
     onPrimaryContainer = Color(0xFF041E49),
     secondary = Color(0xFF535F70),
+    onSecondary = Color(0xFFFFFFFF),
     secondaryContainer = Color(0xFFE3EBF6),
-    background = Color(0xFFF3F6FC),
+    onSecondaryContainer = Color(0xFF121C2B),
+    tertiary = Color(0xFF0B7E74),
+    onTertiary = Color(0xFFFFFFFF),
+    tertiaryContainer = Color(0xFFC3F2EB),
+    onTertiaryContainer = Color(0xFF00201C),
+    background = Color(0xFFEFF3FA),
     onBackground = Color(0xFF101828),
-    surface = Color(0xFFFFFFFF),
+    surface = Color(0xFFF8FAFE),
     onSurface = Color(0xFF101828),
-    surfaceVariant = Color(0xFFE8EEF8),
-    onSurfaceVariant = Color(0xFF444F5E)
+    surfaceVariant = Color(0xFFE2E8F2),
+    onSurfaceVariant = Color(0xFF444F5E),
+    surfaceContainerLowest = Color(0xFFFFFFFF),
+    surfaceContainerLow = Color(0xFFF3F6FC),
+    surfaceContainer = Color(0xFFEFF3FA),
+    surfaceContainerHigh = Color(0xFFE6ECF6),
+    surfaceContainerHighest = Color(0xFFDCE4F0),
+    outline = Color(0xFF727C8C),
+    outlineVariant = Color(0xFFC2CCD9)
 )
 
 private val CobaltDarkScheme = darkColorScheme(
@@ -182,13 +383,26 @@ private val CobaltDarkScheme = darkColorScheme(
     primaryContainer = Color(0xFF174EA6),
     onPrimaryContainer = Color(0xFFD3E3FD),
     secondary = Color(0xFFBDC7D8),
+    onSecondary = Color(0xFF263041),
     secondaryContainer = Color(0xFF243042),
+    onSecondaryContainer = Color(0xFFD9E3F3),
+    tertiary = Color(0xFF7CD9CF),
+    onTertiary = Color(0xFF003731),
+    tertiaryContainer = Color(0xFF005048),
+    onTertiaryContainer = Color(0xFFC3F2EB),
     background = Color(0xFF0F1217),
     onBackground = Color(0xFFF3F5F8),
-    surface = Color(0xFF161B22),
+    surface = Color(0xFF0F1217),
     onSurface = Color(0xFFF3F5F8),
     surfaceVariant = Color(0xFF202834),
-    onSurfaceVariant = Color(0xFFAAB3C0)
+    onSurfaceVariant = Color(0xFFAAB3C0),
+    surfaceContainerLowest = Color(0xFF0A0C10),
+    surfaceContainerLow = Color(0xFF171C24),
+    surfaceContainer = Color(0xFF1D232D),
+    surfaceContainerHigh = Color(0xFF272E3B),
+    surfaceContainerHighest = Color(0xFF323B4A),
+    outline = Color(0xFF8B95A7),
+    outlineVariant = Color(0xFF3E4757)
 )
 
 private val AmoledDarkScheme = darkColorScheme(
@@ -196,12 +410,27 @@ private val AmoledDarkScheme = darkColorScheme(
     onPrimary = Color(0xFF26125A),
     primaryContainer = Color(0xFF4A3485),
     onPrimaryContainer = Color(0xFFEADDFF),
+    secondary = Color(0xFFCCC2DC),
+    onSecondary = Color(0xFF2D273B),
+    secondaryContainer = Color(0xFF272432),
+    onSecondaryContainer = Color(0xFFE9E2F5),
+    tertiary = Color(0xFFEFB8C8),
+    onTertiary = Color(0xFF492532),
+    tertiaryContainer = Color(0xFF5D3542),
+    onTertiaryContainer = Color(0xFFFFD8E4),
     background = Color(0xFF000000),
     onBackground = Color(0xFFF2F2F5),
-    surface = Color(0xFF0D0D10),
+    surface = Color(0xFF000000),
     onSurface = Color(0xFFF2F2F5),
     surfaceVariant = Color(0xFF191920),
-    onSurfaceVariant = Color(0xFFB4B4C2)
+    onSurfaceVariant = Color(0xFFB4B4C2),
+    surfaceContainerLowest = Color(0xFF000000),
+    surfaceContainerLow = Color(0xFF121216),
+    surfaceContainer = Color(0xFF18181E),
+    surfaceContainerHigh = Color(0xFF22222A),
+    surfaceContainerHighest = Color(0xFF2D2D36),
+    outline = Color(0xFF8E8D9B),
+    outlineVariant = Color(0xFF343440)
 )
 
 @Composable
@@ -210,6 +439,7 @@ fun TapwingTheme(
     darkModePreference: DarkModePreference = DarkModePreference.SYSTEM,
     appleModeEnabled: Boolean = false,
     highContrast: Boolean = false,
+    animateThemeTransitions: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -240,13 +470,18 @@ fun TapwingTheme(
         }
     }
 
-    val colorScheme: ColorScheme = remember(baseColorScheme, highContrast, useDark) {
+    val targetColorScheme: ColorScheme = remember(baseColorScheme, highContrast, useDark) {
         if (!highContrast) baseColorScheme
         else if (useDark) baseColorScheme.copy(
             primary = Color(0xFF4DA3FF),
             onPrimary = Color(0xFF000000),
             surface = Color(0xFF000000),
             onSurface = Color(0xFFFFFFFF),
+            surfaceContainerLowest = Color(0xFF000000),
+            surfaceContainerLow = Color(0xFF121212),
+            surfaceContainer = Color(0xFF1A1A1A),
+            surfaceContainerHigh = Color(0xFF242424),
+            surfaceContainerHighest = Color(0xFF2E2E2E),
             surfaceVariant = Color(0xFF1A1A1A),
             onSurfaceVariant = Color(0xFFE0E0E0)
         ) else baseColorScheme.copy(
@@ -254,19 +489,73 @@ fun TapwingTheme(
             onPrimary = Color(0xFFFFFFFF),
             surface = Color(0xFFFFFFFF),
             onSurface = Color(0xFF000000),
+            surfaceContainerLowest = Color(0xFFFFFFFF),
+            surfaceContainerLow = Color(0xFFF2F2F2),
+            surfaceContainer = Color(0xFFEAEAEA),
+            surfaceContainerHigh = Color(0xFFE0E0E0),
+            surfaceContainerHighest = Color(0xFFD6D6D6),
             surfaceVariant = Color(0xFFE6E6E6),
             onSurfaceVariant = Color(0xFF1A1A1A)
         )
     }
 
-    val keyboardColors = remember(themeMode, useDark, appleModeEnabled, colorScheme, highContrast) {
-        val base = buildKeyboardColors(themeMode, useDark, appleModeEnabled, colorScheme)
+    val effectiveScheme: ColorScheme = if (animateThemeTransitions) {
+        val motionSpec = TapwingMotion.defaultEffects<Color>()
+        val primary = animateColorAsState(targetColorScheme.primary, motionSpec, label = "themePrimary").value
+        val onPrimary = animateColorAsState(targetColorScheme.onPrimary, motionSpec, label = "themeOnPrimary").value
+        val primaryContainer = animateColorAsState(targetColorScheme.primaryContainer, motionSpec, label = "themePrimaryCont").value
+        val onPrimaryContainer = animateColorAsState(targetColorScheme.onPrimaryContainer, motionSpec, label = "themeOnPrimaryCont").value
+        val secondary = animateColorAsState(targetColorScheme.secondary, motionSpec, label = "themeSecondary").value
+        val secondaryContainer = animateColorAsState(targetColorScheme.secondaryContainer, motionSpec, label = "themeSecCont").value
+        val tertiary = animateColorAsState(targetColorScheme.tertiary, motionSpec, label = "themeTertiary").value
+        val background = animateColorAsState(targetColorScheme.background, motionSpec, label = "themeBg").value
+        val onBackground = animateColorAsState(targetColorScheme.onBackground, motionSpec, label = "themeOnBg").value
+        val surface = animateColorAsState(targetColorScheme.surface, motionSpec, label = "themeSurface").value
+        val onSurface = animateColorAsState(targetColorScheme.onSurface, motionSpec, label = "themeOnSurface").value
+        val onSurfaceVariant = animateColorAsState(targetColorScheme.onSurfaceVariant, motionSpec, label = "themeOnSurfaceVar").value
+        val surfaceContainerLowest = animateColorAsState(targetColorScheme.surfaceContainerLowest, motionSpec, label = "themeSCLowest").value
+        val surfaceContainerLow = animateColorAsState(targetColorScheme.surfaceContainerLow, motionSpec, label = "themeSCLow").value
+        val surfaceContainer = animateColorAsState(targetColorScheme.surfaceContainer, motionSpec, label = "themeSC").value
+        val surfaceContainerHigh = animateColorAsState(targetColorScheme.surfaceContainerHigh, motionSpec, label = "themeSCHigh").value
+        val surfaceContainerHighest = animateColorAsState(targetColorScheme.surfaceContainerHighest, motionSpec, label = "themeSCHighest").value
+        val outlineVariant = animateColorAsState(targetColorScheme.outlineVariant, motionSpec, label = "themeOutlineVar").value
+        targetColorScheme.copy(
+            primary = primary,
+            onPrimary = onPrimary,
+            primaryContainer = primaryContainer,
+            onPrimaryContainer = onPrimaryContainer,
+            secondary = secondary,
+            secondaryContainer = secondaryContainer,
+            tertiary = tertiary,
+            background = background,
+            onBackground = onBackground,
+            surface = surface,
+            onSurface = onSurface,
+            onSurfaceVariant = onSurfaceVariant,
+            surfaceContainerLowest = surfaceContainerLowest,
+            surfaceContainerLow = surfaceContainerLow,
+            surfaceContainer = surfaceContainer,
+            surfaceContainerHigh = surfaceContainerHigh,
+            surfaceContainerHighest = surfaceContainerHighest,
+            outlineVariant = outlineVariant
+        )
+    } else {
+        targetColorScheme
+    }
+
+    val keyboardColors = remember(themeMode, useDark, appleModeEnabled, effectiveScheme, highContrast) {
+        val base = buildKeyboardColors(themeMode, useDark, appleModeEnabled, effectiveScheme)
         if (highContrast) applyHighContrast(base) else base
     }
 
-    CompositionLocalProvider(LocalTapwingKeyboardColors provides keyboardColors) {
+    CompositionLocalProvider(
+        LocalTapwingIsDark provides useDark,
+        LocalTapwingKeyboardColors provides keyboardColors
+    ) {
         MaterialTheme(
-            colorScheme = colorScheme,
+            colorScheme = effectiveScheme,
+            shapes = TapwingExpressiveShapes,
+            typography = TapwingExpressiveTypography,
             content = content
         )
     }

@@ -18,6 +18,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -117,6 +118,7 @@ import com.tapwing.keyboard.dictionary.SuggestionChip
 import com.tapwing.keyboard.ime.PowerEfficiencyPolicy
 import com.tapwing.keyboard.settings.springPressScale
 import com.tapwing.keyboard.ui.theme.LocalTapwingKeyboardColors
+import com.tapwing.keyboard.ui.theme.TapwingMotion
 import com.tapwing.keyboard.undo.UndoReason
 import com.tapwing.keyboard.undo.UndoSnapshot
 import com.tapwing.keyboard.voice.VoiceUiState
@@ -202,11 +204,15 @@ fun SuggestionStrip(
     AnimatedContent(
         targetState = voiceActive,
         transitionSpec = {
-            (fadeIn(tween(180, delayMillis = 25, easing = FastOutSlowInEasing)) +
-                scaleIn(
-                    initialScale = 0.96f,
-                    animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMedium)
-                )) togetherWith fadeOut(tween(110, easing = FastOutSlowInEasing))
+            if (reduceAnimations) {
+                fadeIn(snap()) togetherWith fadeOut(snap())
+            } else {
+                (fadeIn(TapwingMotion.fastEffects()) +
+                    scaleIn(
+                        initialScale = 0.95f,
+                        animationSpec = TapwingMotion.fastSpatial()
+                    )) togetherWith fadeOut(TapwingMotion.fastEffects())
+            }
         },
         label = "stripVoiceSwitch"
     ) { voice ->

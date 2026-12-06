@@ -6,10 +6,10 @@ import android.content.Intent
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
 import android.view.autofill.AutofillManager
-import androidx.activity.compose.BackHandler
+import androidx.activity.BackEventCompat
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -19,25 +19,32 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.IntOffset
+import com.tapwing.keyboard.ui.theme.TapwingMotion
+import com.tapwing.keyboard.ui.theme.pixelCanvasColor
+import com.tapwing.keyboard.ui.theme.pixelCardColor
+import kotlinx.coroutines.CancellationException
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -62,10 +69,12 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MediumTopAppBar
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -197,10 +206,28 @@ fun TapwingSettingsApp(
         }
     }
 
-    BackHandler(
+    val backAnim = remember { Animatable(0f) }
+    var backSwipeEdge by remember { mutableIntStateOf(BackEventCompat.EDGE_LEFT) }
+
+    PredictiveBackHandler(
         enabled = !imeVisible && (backStack.size > 1 || searchQuery.isNotEmpty())
-    ) {
-        navigateBack()
+    ) { progressFlow ->
+        try {
+            progressFlow.collect { backEvent ->
+                backSwipeEdge = backEvent.swipeEdge
+                backAnim.snapTo(backEvent.progress)
+            }
+            backAnim.snapTo(0f)
+            navigateBack()
+        } catch (_: CancellationException) {
+            backAnim.animateTo(
+                targetValue = 0f,
+                animationSpec = androidx.compose.animation.core.spring(
+                    dampingRatio = 0.8f,
+                    stiffness = 450f
+                )
+            )
+        }
     }
 
     fun refreshImeStatus() {
@@ -240,125 +267,164 @@ fun TapwingSettingsApp(
     val liveStats by statsStore.stats.collectAsState()
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = MaterialTheme.colorScheme.background
+        color = pixelCanvasColor()
     ) {
-        Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
+        Box(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
             AnimatedContent(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val p = backAnim.value
+                        if (p > 0f) {
+                            val s = 1f - p * 0.08f
+                            scaleX = s
+                            scaleY = s
+                            val dir = if (backSwipeEdge == BackEventCompat.EDGE_LEFT) 1f else -1f
+                            translationX = dir * p * size.width * 0.05f
+                            shape = RoundedCornerShape((p * 28f).dp)
+                            clip = true
+                        }
+                    },
                 targetState = route,
                 transitionSpec = {
                     val direction = if (navigatingBack) -1 else 1
-                    (slideInHorizontally(tween(290, easing = FastOutSlowInEasing)) { direction * it / 7 } +
-                        scaleIn(initialScale = 0.985f, animationSpec = tween(290, easing = FastOutSlowInEasing)) +
-                        fadeIn(tween(220))) togetherWith
-                        (slideOutHorizontally(tween(230, easing = FastOutSlowInEasing)) { -direction * it / 12 } +
-                            scaleOut(targetScale = 0.985f, animationSpec = tween(220, easing = FastOutSlowInEasing)) +
-                            fadeOut(tween(150)))
+                    val spatialOffset = TapwingMotion.defaultSpatial<IntOffset>()
+                    val spatialScale = TapwingMotion.defaultSpatial<Float>()
+                    val effectsFade = TapwingMotion.fastEffects<Float>()
+                    (slideInHorizontally(spatialOffset) { direction * it / 6 } +
+                        scaleIn(initialScale = 0.96f, animationSpec = spatialScale) +
+                        fadeIn(effectsFade)) togetherWith
+                        (slideOutHorizontally(spatialOffset) { -direction * it / 10 } +
+                            scaleOut(targetScale = 0.96f, animationSpec = spatialScale) +
+                            fadeOut(effectsFade))
                 },
                 label = "settingsNavigation"
             ) { activeRoute ->
                 stateHolder.SaveableStateProvider(activeRoute.name) {
-                    Column(Modifier.fillMaxSize()) {
-                        if (activeRoute != SettingsRoute.HOME) SettingsHeader(activeRoute, ::navigateBack)
-                        when (activeRoute) {
-                            SettingsRoute.HOME -> HomeSettingsScreen(
-                                prefs = prefs,
-                                stats = liveStats,
-                                imeEnabled = imeEnabled,
-                                imeSelected = imeSelected,
-                                hasAutofillProvider = hasAutofillProvider,
-                                searchQuery = searchQuery,
-                                onSearchQueryChange = { searchQuery = it },
-                                testInputText = testInputText,
-                                onTestInputChange = { testInputText = it },
-                                onOpenImeSystemSettings = {
-                                    context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
-                                },
-                                onShowImePicker = {
-                                    val imm = context.getSystemService(InputMethodManager::class.java)
-                                    imm?.showInputMethodPicker()
-                                },
-                                onNavigate = { navigateTo(it) }
-                            )
-                            SettingsRoute.PREFERENCES -> PreferencesScreen(
-                                prefs = prefs,
-                                onOpenQuickBar = { navigateTo(SettingsRoute.QUICK_BAR) },
-                                onUpdatePrefs = onUpdatePrefs
-                            )
-                            SettingsRoute.APPEARANCE -> AppearanceScreen(prefs, onUpdatePrefs)
-                            SettingsRoute.GLIDE_TYPING -> GlideTypingScreen(prefs, onUpdatePrefs)
-                            SettingsRoute.QUICK_BAR -> QuickBarSettingsScreen(prefs, onUpdatePrefs)
-                            SettingsRoute.QUICK_SEARCH -> QuickSearchSettingsScreen(prefs, installedSearchApp, onUpdatePrefs)
-                            SettingsRoute.AUTOFILL -> AutofillSettingsScreen(
-                                prefs = prefs,
-                                hasAutofillProvider = hasAutofillProvider,
-                                dictionaryStore = dictionaryStore,
-                                onUpdatePrefs = onUpdatePrefs
-                            )
-                            SettingsRoute.LANGUAGES -> LanguagesScreen(
-                                prefs = prefs,
-                                onOpenImeSystemSettings = {
-                                    context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
-                                },
-                                onShowImePicker = {
-                                    val imm = context.getSystemService(InputMethodManager::class.java)
-                                    imm?.showInputMethodPicker()
-                                },
-                                onUpdatePrefs = onUpdatePrefs
-                            )
-                            SettingsRoute.DICTIONARY -> DictionaryLearningScreen(
-                                prefs = prefs,
-                                dictionaryStore = dictionaryStore,
-                                packManager = packManager,
-                                onDictionaryChanged = { dictRevision++ },
-                                onUpdatePrefs = onUpdatePrefs
-                            )
-                            SettingsRoute.CORRECTIONS -> CorrectionsScreen(
-                                prefs = prefs,
-                                onOpenQuickBar = { navigateTo(SettingsRoute.QUICK_BAR) },
-                                onUpdatePrefs = onUpdatePrefs
-                            )
-                            SettingsRoute.VOICE -> VoiceSettingsScreen(
-                                prefs, modelManager, secureKeyStorage,
-                                onOpenWritingTools = { navigateTo(SettingsRoute.WRITING_TOOLS) },
-                                onOpenApiKeys = { navigateTo(SettingsRoute.API_KEYS) },
-                                onUpdatePrefs = onUpdatePrefs
-                            )
-                            SettingsRoute.WRITING_TOOLS -> WritingToolsSettingsScreen(
-                                prefs = prefs,
-                                secureKeyStorage = secureKeyStorage,
-                                modelManager = modelManager,
-                                onOpenApiKeys = { navigateTo(SettingsRoute.API_KEYS) },
-                                onUpdatePrefs = onUpdatePrefs
-                            )
-                            SettingsRoute.API_KEYS -> ApiKeysVaultScreen(
-                                prefs = prefs,
-                                secureKeyStorage = secureKeyStorage,
-                                onUpdatePrefs = onUpdatePrefs
-                            )
-                            SettingsRoute.CLIPBOARD -> ClipboardSettingsScreen(prefs, onUpdatePrefs)
-                            SettingsRoute.EMOJI -> EmojiSettingsScreen(prefs, onUpdatePrefs)
-                            SettingsRoute.STATS -> TypingStatsScreen(
-                                stats = liveStats,
-                                onReset = { statsStore.reset() }
-                            )
-                            SettingsRoute.PRIVACY -> PrivacySettingsScreen(
-                                prefs = prefs,
-                                onUpdatePrefs = onUpdatePrefs,
-                                onOpenLicenses = { navigateTo(SettingsRoute.LICENSES) }
-                            )
-                            SettingsRoute.LICENSES -> LicensesScreen()
-                            SettingsRoute.ABOUT -> AboutSettingsScreen(
-                                onOpenImeSystemSettings = {
-                                    context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
-                                },
-                                onShowImePicker = {
-                                    val imm = context.getSystemService(InputMethodManager::class.java)
-                                    imm?.showInputMethodPicker()
-                                },
-                                onOpenPrivacy = { navigateTo(SettingsRoute.PRIVACY) },
-                                onOpenLicenses = { navigateTo(SettingsRoute.LICENSES) }
-                            )
+                    if (activeRoute == SettingsRoute.HOME) {
+                        HomeSettingsScreen(
+                            prefs = prefs,
+                            stats = liveStats,
+                            imeEnabled = imeEnabled,
+                            imeSelected = imeSelected,
+                            hasAutofillProvider = hasAutofillProvider,
+                            searchQuery = searchQuery,
+                            onSearchQueryChange = { searchQuery = it },
+                            testInputText = testInputText,
+                            onTestInputChange = { testInputText = it },
+                            onOpenImeSystemSettings = {
+                                context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+                            },
+                            onShowImePicker = {
+                                val imm = context.getSystemService(InputMethodManager::class.java)
+                                imm?.showInputMethodPicker()
+                            },
+                            onNavigate = { navigateTo(it) }
+                        )
+                    } else {
+                        val subScrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+                        Scaffold(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .nestedScroll(subScrollBehavior.nestedScrollConnection),
+                            containerColor = pixelCanvasColor(),
+                            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                            topBar = {
+                                SettingsHeader(
+                                    route = activeRoute,
+                                    scrollBehavior = subScrollBehavior,
+                                    onBack = ::navigateBack
+                                )
+                            }
+                        ) { innerPadding ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(top = innerPadding.calculateTopPadding())
+                            ) {
+                                when (activeRoute) {
+                                    SettingsRoute.PREFERENCES -> PreferencesScreen(
+                                        prefs = prefs,
+                                        onOpenQuickBar = { navigateTo(SettingsRoute.QUICK_BAR) },
+                                        onUpdatePrefs = onUpdatePrefs
+                                    )
+                                    SettingsRoute.APPEARANCE -> AppearanceScreen(prefs, onUpdatePrefs)
+                                    SettingsRoute.GLIDE_TYPING -> GlideTypingScreen(prefs, onUpdatePrefs)
+                                    SettingsRoute.QUICK_BAR -> QuickBarSettingsScreen(prefs, onUpdatePrefs)
+                                    SettingsRoute.QUICK_SEARCH -> QuickSearchSettingsScreen(prefs, installedSearchApp, onUpdatePrefs)
+                                    SettingsRoute.AUTOFILL -> AutofillSettingsScreen(
+                                        prefs = prefs,
+                                        hasAutofillProvider = hasAutofillProvider,
+                                        dictionaryStore = dictionaryStore,
+                                        onUpdatePrefs = onUpdatePrefs
+                                    )
+                                    SettingsRoute.LANGUAGES -> LanguagesScreen(
+                                        prefs = prefs,
+                                        onOpenImeSystemSettings = {
+                                            context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+                                        },
+                                        onShowImePicker = {
+                                            val imm = context.getSystemService(InputMethodManager::class.java)
+                                            imm?.showInputMethodPicker()
+                                        },
+                                        onUpdatePrefs = onUpdatePrefs
+                                    )
+                                    SettingsRoute.DICTIONARY -> DictionaryLearningScreen(
+                                        prefs = prefs,
+                                        dictionaryStore = dictionaryStore,
+                                        packManager = packManager,
+                                        onDictionaryChanged = { dictRevision++ },
+                                        onUpdatePrefs = onUpdatePrefs
+                                    )
+                                    SettingsRoute.CORRECTIONS -> CorrectionsScreen(
+                                        prefs = prefs,
+                                        onOpenQuickBar = { navigateTo(SettingsRoute.QUICK_BAR) },
+                                        onUpdatePrefs = onUpdatePrefs
+                                    )
+                                    SettingsRoute.VOICE -> VoiceSettingsScreen(
+                                        prefs, modelManager, secureKeyStorage,
+                                        onOpenWritingTools = { navigateTo(SettingsRoute.WRITING_TOOLS) },
+                                        onOpenApiKeys = { navigateTo(SettingsRoute.API_KEYS) },
+                                        onUpdatePrefs = onUpdatePrefs
+                                    )
+                                    SettingsRoute.WRITING_TOOLS -> WritingToolsSettingsScreen(
+                                        prefs = prefs,
+                                        secureKeyStorage = secureKeyStorage,
+                                        modelManager = modelManager,
+                                        onOpenApiKeys = { navigateTo(SettingsRoute.API_KEYS) },
+                                        onUpdatePrefs = onUpdatePrefs
+                                    )
+                                    SettingsRoute.API_KEYS -> ApiKeysVaultScreen(
+                                        prefs = prefs,
+                                        secureKeyStorage = secureKeyStorage,
+                                        onUpdatePrefs = onUpdatePrefs
+                                    )
+                                    SettingsRoute.CLIPBOARD -> ClipboardSettingsScreen(prefs, onUpdatePrefs)
+                                    SettingsRoute.EMOJI -> EmojiSettingsScreen(prefs, onUpdatePrefs)
+                                    SettingsRoute.STATS -> TypingStatsScreen(
+                                        stats = liveStats,
+                                        onReset = { statsStore.reset() }
+                                    )
+                                    SettingsRoute.PRIVACY -> PrivacySettingsScreen(
+                                        prefs = prefs,
+                                        onUpdatePrefs = onUpdatePrefs,
+                                        onOpenLicenses = { navigateTo(SettingsRoute.LICENSES) }
+                                    )
+                                    SettingsRoute.LICENSES -> LicensesScreen()
+                                    SettingsRoute.ABOUT -> AboutSettingsScreen(
+                                        onOpenImeSystemSettings = {
+                                            context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+                                        },
+                                        onShowImePicker = {
+                                            val imm = context.getSystemService(InputMethodManager::class.java)
+                                            imm?.showInputMethodPicker()
+                                        },
+                                        onOpenPrivacy = { navigateTo(SettingsRoute.PRIVACY) },
+                                        onOpenLicenses = { navigateTo(SettingsRoute.LICENSES) }
+                                    )
+                                    SettingsRoute.HOME -> Unit
+                                }
+                            }
                         }
                     }
                 }
@@ -368,28 +434,53 @@ fun TapwingSettingsApp(
 }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SettingsHeader(route: SettingsRoute, onBack: () -> Unit) {
-    TopAppBar(
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
+private fun SettingsHeader(
+    route: SettingsRoute,
+    scrollBehavior: androidx.compose.material3.TopAppBarScrollBehavior,
+    onBack: () -> Unit
+) {
+    val backInteraction = remember { MutableInteractionSource() }
+    val canvasColor = pixelCanvasColor()
+    MediumTopAppBar(
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = canvasColor,
+            scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+        ),
+        scrollBehavior = scrollBehavior,
         title = {
             Text(
                 text = stringResource(route.label()),
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Bold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
         },
         navigationIcon = {
-            IconButton(onClick = onBack) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                    contentDescription = stringResource(R.string.cd_back),
-                    tint = MaterialTheme.colorScheme.onSurface
-                )
+            Surface(
+                shape = CircleShape,
+                color = pixelCardColor(),
+                modifier = Modifier
+                    .padding(start = 8.dp)
+                    .size(40.dp)
+                    .springPressScale(backInteraction, pressedScale = 0.90f)
+                    .clip(CircleShape)
+                    .clickable(
+                        interactionSource = backInteraction,
+                        indication = androidx.compose.material3.ripple(),
+                        onClick = onBack
+                    )
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = stringResource(R.string.cd_back),
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
         },
-        windowInsets = androidx.compose.foundation.layout.WindowInsets(0, 0, 0, 0)
+        windowInsets = TopAppBarDefaults.windowInsets
     )
 }
 internal fun SettingsRoute.label(): Int = when (this) {
@@ -569,6 +660,7 @@ private fun SettingsRoute.liveSummary(
     SettingsRoute.ABOUT -> "Version ${BuildConfig.VERSION_NAME} · Tapwing"
     SettingsRoute.HOME -> ""
 }
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun HomeSettingsScreen(
     prefs: TapwingPrefs,
@@ -590,34 +682,36 @@ private fun HomeSettingsScreen(
         if (search.isEmpty()) emptyList()
         else SettingsCatalog.search(search) { r -> context.getString(r.label()) }
     }
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val canvasColor = pixelCanvasColor()
 
-    LazyColumn(
+    Scaffold(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(top = 14.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
-    ) {
-        // Pixel / Gboard Expressive Header + Pill Search Bar
-        item(key = "header") {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
+            .nestedScroll(scrollBehavior.nestedScrollConnection),
+        containerColor = canvasColor,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            LargeTopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = canvasColor,
+                    scrolledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                ),
+                scrollBehavior = scrollBehavior,
+                windowInsets = TopAppBarDefaults.windowInsets,
+                title = {
                     Text(
                         text = stringResource(R.string.settings_title),
-                        style = MaterialTheme.typography.headlineLarge,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.6).sp,
-                        color = MaterialTheme.colorScheme.onBackground
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
+                },
+                actions = {
                     Surface(
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                        modifier = Modifier.padding(end = 12.dp)
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -639,141 +733,188 @@ private fun HomeSettingsScreen(
                         }
                     }
                 }
+            )
+        }
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(
+                top = innerPadding.calculateTopPadding() + 6.dp,
+                bottom = 32.dp
+            ),
+            verticalArrangement = Arrangement.spacedBy(20.dp)
+        ) {
+            item(key = "search_bar") {
                 AppleSearchPill(
                     query = searchQuery,
                     onQueryChange = onSearchQueryChange,
                     placeholder = stringResource(R.string.settings_search_placeholder)
                 )
             }
-        }
 
-        if (search.isNotEmpty()) {
-            item(key = "search_results") {
-                if (searchMatches.isEmpty()) {
-                    AppleSectionFooter(stringResource(R.string.settings_no_results))
-                } else {
-                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        searchMatches.forEachIndexed { index, target ->
-                            ExpressiveNavCard(
-                                icon = target.icon(),
-                                iconTint = target.iconTint(),
-                                title = stringResource(target.label()),
-                                subtitle = target.liveSummary(prefs, stats, hasAutofillProvider),
-                                shape = expressiveItemShape(index, searchMatches.size),
-                                swatchColor = if (target == SettingsRoute.APPEARANCE) {
-                                    themePreviewAccent(prefs.themeMode, MaterialTheme.colorScheme.primary)
-                                } else null,
-                                onClick = { onNavigate(target) }
-                            )
-                        }
-                    }
-                }
-            }
-        } else {
-            // Setup Hero Card (when not enabled/active) OR Live Keyboard Test Pill (when ready)
-            item(key = "setup_or_test") {
-                AnimatedContent(
-                    targetState = imeEnabled to imeSelected,
-                    transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(140)) },
-                    label = "setupStatus"
-                ) { (enabled, selected) ->
-                    if (enabled && selected) {
-                        Surface(
-                            shape = RoundedCornerShape(22.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            AppleInlineField(
-                                value = testInputText,
-                                onValueChange = onTestInputChange,
-                                placeholder = stringResource(R.string.settings_test_placeholder),
-                                leadingIcon = Icons.Rounded.Keyboard,
-                                containerAlpha = 0f,
-                                fieldHeight = 54.dp
-                            )
-                        }
+            if (search.isNotEmpty()) {
+                item(key = "search_results") {
+                    if (searchMatches.isEmpty()) {
+                        AppleSectionFooter(stringResource(R.string.settings_no_results))
                     } else {
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = RoundedCornerShape(24.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            val currentStep = if (!enabled) 1 else 2
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(20.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Keyboard,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(
-                                            text = stringResource(R.string.settings_setup_title),
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                                        )
-                                        val stepAction = stringResource(if (currentStep == 1) R.string.setup_step_enable else R.string.setup_step_select)
-                                        Text(
-                                            text = stringResource(R.string.setup_step_fmt, currentStep, stepAction),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
-                                        )
-                                    }
-                                }
-                                Text(
-                                    text = stringResource(
-                                        if (!enabled) R.string.setup_enable_tapwing else R.string.setup_select_tapwing
-                                    ),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.9f)
-                                )
-                                if (!enabled) {
-                                    Text(
-                                        text = stringResource(R.string.setup_android_warning_note),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
-                                    )
-                                }
-                                Button(
-                                    onClick = if (!enabled) onOpenImeSystemSettings else onShowImePicker,
-                                    shape = CircleShape
-                                ) {
-                                    Text(stringResource(if (!enabled) R.string.settings_enable else R.string.settings_select))
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Gboard / Pixel Material 3 Expressive Grouped Sections
-            SettingsSection.entries.forEach { section ->
-                item(key = "section_${section.name}") {
-                    Column {
-                        AppleSectionHeader(stringResource(section.titleRes))
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            section.routes.forEachIndexed { index, target ->
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            searchMatches.forEachIndexed { index, target ->
                                 ExpressiveNavCard(
                                     icon = target.icon(),
                                     iconTint = target.iconTint(),
                                     title = stringResource(target.label()),
                                     subtitle = target.liveSummary(prefs, stats, hasAutofillProvider),
-                                    shape = expressiveItemShape(index, section.routes.size),
+                                    shape = expressiveItemShape(index, searchMatches.size),
                                     swatchColor = if (target == SettingsRoute.APPEARANCE) {
                                         themePreviewAccent(prefs.themeMode, MaterialTheme.colorScheme.primary)
                                     } else null,
                                     onClick = { onNavigate(target) }
                                 )
+                            }
+                        }
+                    }
+                }
+            } else {
+                // Setup Hero Card (when not enabled/active) OR Live Keyboard Test Pill (when ready)
+                item(key = "setup_or_test") {
+                    AnimatedContent(
+                        targetState = imeEnabled to imeSelected,
+                        transitionSpec = {
+                            (fadeIn(TapwingMotion.fastEffects()) +
+                                scaleIn(initialScale = 0.97f, animationSpec = TapwingMotion.defaultSpatial())) togetherWith
+                                fadeOut(TapwingMotion.fastEffects())
+                        },
+                        label = "setupStatus"
+                    ) { (enabled, selected) ->
+                        if (enabled && selected) {
+                            Surface(
+                                shape = RoundedCornerShape(24.dp),
+                                color = pixelCardColor(),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                AppleInlineField(
+                                    value = testInputText,
+                                    onValueChange = onTestInputChange,
+                                    placeholder = stringResource(R.string.settings_test_placeholder),
+                                    leadingIcon = Icons.Rounded.Keyboard,
+                                    containerAlpha = 0f,
+                                    fieldHeight = 56.dp
+                                )
+                            }
+                        } else {
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = RoundedCornerShape(28.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                val currentStep = if (!enabled) 1 else 2
+                                val ctaInteraction = remember { MutableInteractionSource() }
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(20.dp),
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(40.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Keyboard,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                modifier = Modifier.size(21.dp)
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = stringResource(R.string.settings_setup_title),
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                            )
+                                            val stepAction = stringResource(if (currentStep == 1) R.string.setup_step_enable else R.string.setup_step_select)
+                                            Text(
+                                                text = stringResource(R.string.setup_step_fmt, currentStep, stepAction),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                                            )
+                                        }
+                                    }
+                                    Row(
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        repeat(2) { idx ->
+                                            val active = idx < currentStep
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(4.dp)
+                                                    .clip(CircleShape)
+                                                    .background(
+                                                        if (active) MaterialTheme.colorScheme.primary
+                                                        else MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.22f)
+                                                    )
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = stringResource(
+                                            if (!enabled) R.string.setup_enable_tapwing else R.string.setup_select_tapwing
+                                        ),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.92f)
+                                    )
+                                    if (!enabled) {
+                                        Text(
+                                            text = stringResource(R.string.setup_android_warning_note),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+                                        )
+                                    }
+                                    Button(
+                                        onClick = if (!enabled) onOpenImeSystemSettings else onShowImePicker,
+                                        shape = CircleShape,
+                                        interactionSource = ctaInteraction,
+                                        modifier = Modifier.springPressScale(ctaInteraction, pressedScale = 0.96f)
+                                    ) {
+                                        Text(stringResource(if (!enabled) R.string.settings_enable else R.string.settings_select))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Pixel / Android 16 Material 3 Expressive Grouped Sections
+                SettingsSection.entries.forEach { section ->
+                    item(key = "section_${section.name}") {
+                        Column {
+                            AppleSectionHeader(stringResource(section.titleRes))
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                section.routes.forEachIndexed { index, target ->
+                                    ExpressiveNavCard(
+                                        icon = target.icon(),
+                                        iconTint = target.iconTint(),
+                                        title = stringResource(target.label()),
+                                        subtitle = target.liveSummary(prefs, stats, hasAutofillProvider),
+                                        shape = expressiveItemShape(index, section.routes.size),
+                                        swatchColor = if (target == SettingsRoute.APPEARANCE) {
+                                            themePreviewAccent(prefs.themeMode, MaterialTheme.colorScheme.primary)
+                                        } else null,
+                                        onClick = { onNavigate(target) }
+                                    )
+                                }
                             }
                         }
                     }

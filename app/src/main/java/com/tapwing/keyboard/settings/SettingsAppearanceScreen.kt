@@ -2,10 +2,6 @@
 
 package com.tapwing.keyboard.settings
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -14,18 +10,14 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -107,22 +99,36 @@ internal fun AppearanceScreen(
             }
         }
 
-        // Light / Dark / System
+        // Light / Dark / System (Material 3 Segmented Button Row)
         item {
             Column {
                 AppleSectionHeader(stringResource(R.string.appearance_header))
-                AppleGroupedSurface {
-                    val darkOptions = listOf(
-                        DropdownOption(DarkModePreference.SYSTEM, stringResource(R.string.appearance_dark_system)),
-                        DropdownOption(DarkModePreference.LIGHT, stringResource(R.string.appearance_dark_light)),
-                        DropdownOption(DarkModePreference.DARK, stringResource(R.string.appearance_dark_dark))
-                    )
-                    MinimalDropdownRow(
-                        title = stringResource(R.string.appearance_mode),
-                        selectedValue = prefs.darkMode,
-                        options = darkOptions,
-                        onSelect = { mode -> onUpdatePrefs { it.copy(darkMode = mode) } }
-                    )
+                val darkOptions = listOf(
+                    DarkModePreference.SYSTEM to stringResource(R.string.appearance_dark_system),
+                    DarkModePreference.LIGHT to stringResource(R.string.appearance_dark_light),
+                    DarkModePreference.DARK to stringResource(R.string.appearance_dark_dark)
+                )
+                SingleChoiceSegmentedButtonRow(
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    darkOptions.forEachIndexed { index, (mode, label) ->
+                        val isSelected = prefs.darkMode == mode
+                        SegmentedButton(
+                            selected = isSelected,
+                            onClick = { onUpdatePrefs { it.copy(darkMode = mode) } },
+                            shape = SegmentedButtonDefaults.itemShape(index = index, count = darkOptions.size),
+                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                            icon = {}
+                        ) {
+                            Text(
+                                text = label,
+                                fontSize = 12.5.sp,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
         }

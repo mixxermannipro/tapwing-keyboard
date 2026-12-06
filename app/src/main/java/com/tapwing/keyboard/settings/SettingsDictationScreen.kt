@@ -67,6 +67,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.res.stringResource
 import com.tapwing.keyboard.R
+import com.tapwing.keyboard.ui.theme.TapwingMotion
 import com.tapwing.keyboard.ai.AiModelCatalog
 import com.tapwing.keyboard.ai.CleanupPromptBuilder
 import com.tapwing.keyboard.ai.CloudProviderPolicy
@@ -464,8 +465,8 @@ internal fun VoiceSettingsScreen(
                         }
                         AnimatedVisibility(
                             visible = whisperModelsExpanded,
-                            enter = fadeIn(tween(180)) + expandVertically(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)),
-                            exit = fadeOut(tween(140)) + shrinkVertically(spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMedium))
+                            enter = fadeIn(TapwingMotion.fastEffects()) + expandVertically(TapwingMotion.defaultSpatial()),
+                            exit = fadeOut(TapwingMotion.fastEffects()) + shrinkVertically(TapwingMotion.fastSpatial())
                         ) {
                             Column {
                                 AppleHairlineDivider(startIndent = 16.dp)
@@ -654,8 +655,8 @@ internal fun VoiceSettingsScreen(
                 }
                 AnimatedVisibility(
                     visible = advanced,
-                    enter = fadeIn(tween(180)) + expandVertically(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)),
-                    exit = fadeOut(tween(140)) + shrinkVertically(spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMedium))
+                    enter = fadeIn(TapwingMotion.fastEffects()) + expandVertically(TapwingMotion.defaultSpatial()),
+                    exit = fadeOut(TapwingMotion.fastEffects()) + shrinkVertically(TapwingMotion.fastSpatial())
                 ) {
                     Column {
                         AppleHairlineDivider(startIndent = 16.dp)

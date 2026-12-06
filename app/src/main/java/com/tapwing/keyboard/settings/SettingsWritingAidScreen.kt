@@ -9,6 +9,10 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -58,6 +62,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.res.stringResource
 import com.tapwing.keyboard.R
+import com.tapwing.keyboard.ui.theme.TapwingMotion
 import com.tapwing.keyboard.ai.AiModelCatalog
 import com.tapwing.keyboard.ai.CloudProviderPolicy
 import com.tapwing.keyboard.ai.GeminiNanoClient
@@ -373,7 +378,13 @@ internal fun WritingToolsSettingsScreen(
                                         title = stringResource(R.string.wa_more_models),
                                         expanded = moreModelsExpanded
                                     ) { moreModelsExpanded = !moreModelsExpanded }
-                                    AnimatedVisibility(visible = moreModelsExpanded) {
+                                    AnimatedVisibility(
+                                        visible = moreModelsExpanded,
+                                        enter = expandVertically(TapwingMotion.defaultSpatial()) +
+                                            fadeIn(TapwingMotion.fastEffects()),
+                                        exit = shrinkVertically(TapwingMotion.fastSpatial()) +
+                                            fadeOut(TapwingMotion.fastEffects())
+                                    ) {
                                         Column {
                                             AppleHairlineDivider(startIndent = 16.dp)
                                             LocalModelCatalogListContent(
@@ -486,7 +497,13 @@ internal fun WritingToolsSettingsScreen(
                     SettingsDisclosure(stringResource(R.string.wa_advanced), advancedExpanded) {
                         advancedExpanded = !advancedExpanded
                     }
-                    AnimatedVisibility(visible = advancedExpanded) {
+                    AnimatedVisibility(
+                        visible = advancedExpanded,
+                        enter = expandVertically(TapwingMotion.defaultSpatial()) +
+                            fadeIn(TapwingMotion.fastEffects()),
+                        exit = shrinkVertically(TapwingMotion.fastSpatial()) +
+                            fadeOut(TapwingMotion.fastEffects())
+                    ) {
                         Column {
                             AppleHairlineDivider(startIndent = 16.dp)
                             MinimalToggleRow(
