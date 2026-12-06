@@ -281,9 +281,9 @@ internal fun VoiceSettingsScreen(
                 AppleGroupedSurface {
                     MinimalToggleRow(
                         stringResource(R.string.voice_natural_cleanup),
-                        prefs.voiceMode == VoiceDictationMode.NATURAL_CLEANUP
+                        prefs.voiceMode != VoiceDictationMode.VERBATIM
                     ) { enabled ->
-                        val mode = if (enabled) VoiceDictationMode.NATURAL_CLEANUP else VoiceDictationMode.STANDARD
+                        val mode = if (enabled) VoiceDictationMode.NATURAL_CLEANUP else VoiceDictationMode.VERBATIM
                         onUpdatePrefs { it.copy(voiceMode = mode) }
                     }
                     AppleHairlineDivider(startIndent = 16.dp)

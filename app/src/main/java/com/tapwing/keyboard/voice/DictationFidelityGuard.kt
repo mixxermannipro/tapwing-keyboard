@@ -1,14 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package com.tapwing.keyboard.voice
 
+import com.tapwing.keyboard.data.VoiceDictationMode
+
 /**
  * Verifies that AI/LLM dictation post-processing (VOICE_CLEANUP) preserves all recognized
- * words and proper names rather than substituting similar-sounding words (e.g. "Manuel" -> "Mandel").
- * Also provides standard word-error-rate (WER) and proper-noun hit-rate metrics for regression tests.
+ * words, entities, and proper names rather than substituting similar-sounding words (e.g. "Manuel" -> "Mandel").
+ * Also provides mode-aware fidelity verification (Verbatim / Clean / Concise), entity preservation,
+ * hallucination rate, WER, and proper-noun hit-rate metrics.
  */
 object DictationFidelityGuard {
 
     private val SPLIT_TOKEN_REGEX = Regex("""[^\p{L}\p{N}]+""")
+    private val URL_REGEX = Regex("""https?://[^\s<>\[\]()\"']+""", RegexOption.IGNORE_CASE)
+    private val EMAIL_REGEX = Regex("""[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}""")
+    private val DATE_OR_NUMBER_REGEX = Regex("""\b\d+(?:[.,:/-]\d+)*(?:\s?(?:€|\$|%))?\b""")
+    private val CAPITALIZED_WORD_REGEX = Regex("""(?<!^)\b(\p{Lu}\p{L}{1,})\b""")
+    private val SENTENCE_INITIAL_STOPWORDS = setOf(
+        "ich", "du", "er", "sie", "es", "wir", "ihr", "der", "die", "das", "ein", "eine",
+        "und", "oder", "aber", "bitte", "hallo", "guten", "morgen", "heute", "morgen",
+        "the", "this", "that", "please", "hello", "dear", "hey", "hi", "we", "they", "it"
+    )
 
     private val ALLOWED_FILLERS_AND_STOPWORDS = setOf(
         // Fillers
@@ -143,19 +155,118 @@ object DictationFidelityGuard {
         return false
     }
 
-    /**
-     * Picks [aiCandidate] only when it passes [isFaithfulCleanup]; otherwise falls back cleanly to [ruleCleaned].
-     */
     fun selectSafeCleanup(
         rawTranscript: String,
         ruleCleaned: String,
         aiCandidate: String,
         customVocabulary: Set<String> = emptySet()
+    ): String = selectSafeCleanupForMode(
+        rawTranscript = rawTranscript,
+        ruleCleaned = ruleCleaned,
+        aiCandidate = aiCandidate,
+        mode = VoiceDictationMode.NATURAL_CLEANUP,
+        customVocabulary = customVocabulary
+    )
+
+    fun extractCriticalEntities(text: String, customVocabulary: Set<String> = emptySet()): Set<String> {
+        val entities = LinkedHashSet<String>()
+        URL_REGEX.findAll(text).forEach { entities += it.value.trimEnd('.', ',', ';', '!', '?').lowercase() }
+        EMAIL_REGEX.findAll(text).forEach { entities += it.value.lowercase() }
+        DATE_OR_NUMBER_REGEX.findAll(text).forEach { match ->
+            val digits = match.value.filter { it.isDigit() || it in setOf('.', ',', ':', '-', '/') }
+                .trimEnd('.', ',', ':', '-', '/')
+            if (digits.isNotEmpty()) entities += digits
+        }
+        CAPITALIZED_WORD_REGEX.findAll(text).forEach { match ->
+            val w = match.groupValues[1]
+            if (w.lowercase() !in SENTENCE_INITIAL_STOPWORDS) {
+                entities += w.lowercase()
+            }
+        }
+        val textLower = text.lowercase()
+        for (term in customVocabulary) {
+            val clean = term.trim().lowercase()
+            if (clean.length >= 2 && clean in textLower) {
+                entities += clean
+            }
+        }
+        return entities
+    }
+
+    fun isFaithfulForMode(
+        rawTranscript: String,
+        candidate: String,
+        mode: VoiceDictationMode,
+        customVocabulary: Set<String> = emptySet()
+    ): Boolean {
+        return when (mode) {
+            VoiceDictationMode.VERBATIM -> {
+                val rawToks = tokenizeNormalized(rawTranscript)
+                val candToks = tokenizeNormalized(candidate)
+                rawToks == candToks
+            }
+            VoiceDictationMode.NATURAL_CLEANUP ->
+                isFaithfulCleanup(rawTranscript, candidate, customVocabulary)
+            VoiceDictationMode.CONCISE ->
+                isFaithfulConcise(rawTranscript, candidate, customVocabulary)
+        }
+    }
+
+    private fun isFaithfulConcise(
+        rawTranscript: String,
+        candidate: String,
+        customVocabulary: Set<String>
+    ): Boolean {
+        val rawTrimmed = rawTranscript.trim()
+        val candTrimmed = candidate.trim()
+        if (rawTrimmed.isEmpty()) return candTrimmed.isEmpty()
+        if (candTrimmed.isEmpty()) return false
+
+        val rawTokens = tokenizeNormalized(rawTrimmed)
+        val candTokens = tokenizeNormalized(candTrimmed)
+        if (candTokens.isEmpty()) return false
+
+        val rawSet = rawTokens.toHashSet()
+        val rawFolded = rawTokens.mapTo(hashSetOf(), ::foldUmlauts)
+        val rawHasNumbers = rawTokens.any { it in NUMBER_WORD_TOKENS }
+        val customTokens = customVocabulary.flatMap { tokenizeNormalized(it) }.toHashSet()
+
+        // 1) Precision: do not hallucinate new entities or unfamiliar content words in concise mode.
+        var newContentWords = 0
+        for (tok in candTokens) {
+            if (tok.length < 3) continue
+            if (tok in rawSet || foldUmlauts(tok) in rawFolded) continue
+            if (tok in ALLOWED_FILLERS_AND_STOPWORDS || tok in customTokens) continue
+            if (rawHasNumbers && tok.all(Char::isDigit)) continue
+            if (isJoinedOrSplitMatch(tok, rawTokens)) continue
+            newContentWords++
+            if (newContentWords > 1) return false
+        }
+
+        // 2) Entity recall: unless a self-correction discarded an earlier phrase, keep all critical entities.
+        val rawLower = rawTrimmed.lowercase()
+        val hasSelfCorrection = SELF_CORRECTION_HINTS.any { rawLower.contains(it) }
+        if (!hasSelfCorrection) {
+            val candLower = candTrimmed.lowercase()
+            val entities = extractCriticalEntities(rawTrimmed, customVocabulary)
+            for (entity in entities) {
+                if (!candLower.contains(entity)) return false
+            }
+        }
+        return true
+    }
+
+    fun selectSafeCleanupForMode(
+        rawTranscript: String,
+        ruleCleaned: String,
+        aiCandidate: String,
+        mode: VoiceDictationMode,
+        customVocabulary: Set<String> = emptySet()
     ): String {
         val safeRule = ruleCleaned.trim().ifEmpty { rawTranscript.trim() }
         val trimmedAi = aiCandidate.trim()
         if (trimmedAi.isEmpty()) return safeRule
-        return if (isFaithfulCleanup(rawTranscript, trimmedAi, customVocabulary)) trimmedAi else safeRule
+        return if (isFaithfulForMode(rawTranscript, trimmedAi, mode, customVocabulary)) trimmedAi else safeRule
     }
 
     /**

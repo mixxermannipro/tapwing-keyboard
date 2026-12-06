@@ -164,7 +164,8 @@ class WritingToolsEngine(
             )
             if (primary is ProviderAttempt.Success &&
                 !looksOverTruncated(rawTranscript, primary.output.rewrittenText) &&
-                DictationFidelityGuard.isFaithfulCleanup(rawTranscript, primary.output.rewrittenText, personalVocabulary)
+                !com.tapwing.keyboard.voice.PromptInjectionGuard.isSuspiciousOutput(rawTranscript, primary.output.rewrittenText) &&
+                DictationFidelityGuard.isFaithfulForMode(rawTranscript, primary.output.rewrittenText, prefs.voiceMode, personalVocabulary)
             ) {
                 return primary.output
             }
@@ -186,7 +187,8 @@ class WritingToolsEngine(
             )
             if (fallback is ProviderAttempt.Success &&
                 !looksOverTruncated(rawTranscript, fallback.output.rewrittenText) &&
-                DictationFidelityGuard.isFaithfulCleanup(rawTranscript, fallback.output.rewrittenText, personalVocabulary)
+                !com.tapwing.keyboard.voice.PromptInjectionGuard.isSuspiciousOutput(rawTranscript, fallback.output.rewrittenText) &&
+                DictationFidelityGuard.isFaithfulForMode(rawTranscript, fallback.output.rewrittenText, prefs.voiceMode, personalVocabulary)
             ) {
                 return fallback.output
             }

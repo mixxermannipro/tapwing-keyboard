@@ -57,8 +57,18 @@ enum class SplitKeyboardMode {
 }
 
 enum class VoiceDictationMode {
+    VERBATIM,
     NATURAL_CLEANUP,
-    STANDARD
+    CONCISE
+}
+
+enum class VoiceEngineTierPreference {
+    AUTO,
+    LOCAL_BASIC,
+    LOCAL_PLUS,
+    LOCAL_AUDIO_LLM,
+    GEMINI_NANO,
+    CLOUD
 }
 
 enum class DialectProfile(val promptLabel: String) {
@@ -166,7 +176,9 @@ data class TapwingPrefs(
 
     val voiceMode: VoiceDictationMode = VoiceDictationMode.NATURAL_CLEANUP,
     val voiceEngine: VoiceEngineMode = VoiceEngineMode.AUTO_LOCAL_FIRST,
+    val voiceEngineTier: VoiceEngineTierPreference = VoiceEngineTierPreference.AUTO,
     val selectedWhisperModelId: String = "sherpa-fastconformer-de-pc-int8",
+    val selectedAudioLlmModelId: String = "gemma-4-e2b-it-litertlm",
     val voiceCleanupPrompt: String = "",
     val voiceCleanupUseSystemLanguage: Boolean = true,
     val voiceRemoveFillers: Boolean = true,
@@ -174,6 +186,7 @@ data class TapwingPrefs(
     val voiceAutoBulletLists: Boolean = true,
     val voiceMultilingualCodeSwitching: Boolean = true,
     val voiceStrictLanguageLock: Boolean = false,
+    val voiceCloudSendContext: Boolean = false,
     val voiceMinimizeButton: Boolean = true,
     val voiceRotationGraceMs: Long = 1500L,
     val voiceAiPolish: Boolean = true,
@@ -295,7 +308,9 @@ class TapwingPreferencesRepository private constructor(
 
         val VOICE_MODE = stringPreferencesKey("voice_mode")
         val VOICE_ENGINE = stringPreferencesKey("voice_engine")
+        val VOICE_ENGINE_TIER = stringPreferencesKey("voice_engine_tier")
         val SELECTED_WHISPER_MODEL_ID = stringPreferencesKey("selected_whisper_model_id")
+        val SELECTED_AUDIO_LLM_MODEL_ID = stringPreferencesKey("selected_audio_llm_model_id")
         val VOICE_CLEANUP_PROMPT = stringPreferencesKey("voice_cleanup_prompt")
         val VOICE_CLEANUP_USE_SYSTEM_LANG = booleanPreferencesKey("voice_cleanup_use_system_lang")
         val VOICE_REMOVE_FILLERS = booleanPreferencesKey("voice_remove_fillers")
@@ -303,6 +318,7 @@ class TapwingPreferencesRepository private constructor(
         val VOICE_AUTO_BULLET_LISTS = booleanPreferencesKey("voice_auto_bullet_lists")
         val VOICE_MULTILINGUAL_CODE_SWITCHING = booleanPreferencesKey("voice_multilingual_code_switching")
         val VOICE_STRICT_LANGUAGE_LOCK = booleanPreferencesKey("voice_strict_language_lock")
+        val VOICE_CLOUD_SEND_CONTEXT = booleanPreferencesKey("voice_cloud_send_context")
         val VOICE_MINIMIZE_BUTTON = booleanPreferencesKey("voice_minimize_button")
         val VOICE_ROTATION_GRACE_MS = longPreferencesKey("voice_rotation_grace_ms")
         val VOICE_AI_POLISH = booleanPreferencesKey("voice_ai_polish")
@@ -514,9 +530,11 @@ class TapwingPreferencesRepository private constructor(
             quickSearchEngine = parseEnum(p[Keys.QUICK_SEARCH_ENGINE], QuickSearchEngine.GOOGLE),
             quickSearchAppPackage = p[Keys.QUICK_SEARCH_APP].orEmpty(),
 
-            voiceMode = parseEnum(p[Keys.VOICE_MODE], VoiceDictationMode.NATURAL_CLEANUP),
+            voiceMode = parseVoiceDictationMode(p[Keys.VOICE_MODE]),
             voiceEngine = parseEnum(p[Keys.VOICE_ENGINE], VoiceEngineMode.AUTO_LOCAL_FIRST),
+            voiceEngineTier = parseEnum(p[Keys.VOICE_ENGINE_TIER], VoiceEngineTierPreference.AUTO),
             selectedWhisperModelId = p[Keys.SELECTED_WHISPER_MODEL_ID] ?: "sherpa-fastconformer-de-pc-int8",
+            selectedAudioLlmModelId = p[Keys.SELECTED_AUDIO_LLM_MODEL_ID] ?: "gemma-4-e2b-it-litertlm",
             voiceCleanupPrompt = p[Keys.VOICE_CLEANUP_PROMPT] ?: "",
             voiceCleanupUseSystemLanguage = p[Keys.VOICE_CLEANUP_USE_SYSTEM_LANG] ?: true,
             voiceRemoveFillers = p[Keys.VOICE_REMOVE_FILLERS] ?: true,
@@ -524,6 +542,7 @@ class TapwingPreferencesRepository private constructor(
             voiceAutoBulletLists = p[Keys.VOICE_AUTO_BULLET_LISTS] ?: true,
             voiceMultilingualCodeSwitching = p[Keys.VOICE_MULTILINGUAL_CODE_SWITCHING] ?: true,
             voiceStrictLanguageLock = p[Keys.VOICE_STRICT_LANGUAGE_LOCK] ?: false,
+            voiceCloudSendContext = p[Keys.VOICE_CLOUD_SEND_CONTEXT] ?: false,
             voiceMinimizeButton = p[Keys.VOICE_MINIMIZE_BUTTON] ?: true,
             voiceRotationGraceMs = (p[Keys.VOICE_ROTATION_GRACE_MS] ?: 1500L).coerceIn(500L, 4000L),
             voiceAiPolish = p[Keys.VOICE_AI_POLISH] ?: true,
@@ -674,7 +693,9 @@ class TapwingPreferencesRepository private constructor(
         mutable[Keys.SHOW_SCAN_TEXT_ICON] = QuickBarAction.SCAN_TEXT in next.quickBarActions
         mutable[Keys.VOICE_MODE] = next.voiceMode.name
         mutable[Keys.VOICE_ENGINE] = next.voiceEngine.name
+        mutable[Keys.VOICE_ENGINE_TIER] = next.voiceEngineTier.name
         mutable[Keys.SELECTED_WHISPER_MODEL_ID] = next.selectedWhisperModelId
+        mutable[Keys.SELECTED_AUDIO_LLM_MODEL_ID] = next.selectedAudioLlmModelId
         mutable[Keys.VOICE_CLEANUP_PROMPT] = next.voiceCleanupPrompt
         mutable[Keys.VOICE_CLEANUP_USE_SYSTEM_LANG] = next.voiceCleanupUseSystemLanguage
         mutable[Keys.VOICE_REMOVE_FILLERS] = next.voiceRemoveFillers
@@ -682,6 +703,7 @@ class TapwingPreferencesRepository private constructor(
         mutable[Keys.VOICE_AUTO_BULLET_LISTS] = next.voiceAutoBulletLists
         mutable[Keys.VOICE_MULTILINGUAL_CODE_SWITCHING] = next.voiceMultilingualCodeSwitching
         mutable[Keys.VOICE_STRICT_LANGUAGE_LOCK] = next.voiceStrictLanguageLock
+        mutable[Keys.VOICE_CLOUD_SEND_CONTEXT] = next.voiceCloudSendContext
         mutable[Keys.VOICE_MINIMIZE_BUTTON] = next.voiceMinimizeButton
         mutable[Keys.VOICE_ROTATION_GRACE_MS] = next.voiceRotationGraceMs.coerceIn(500L, 4000L)
         mutable[Keys.VOICE_AI_POLISH] = next.voiceAiPolish
@@ -734,6 +756,14 @@ class TapwingPreferencesRepository private constructor(
         fun isUserUnlocked(context: Context): Boolean {
             val um = context.getSystemService(UserManager::class.java)
             return um?.isUserUnlocked ?: false
+        }
+
+        internal fun parseVoiceDictationMode(raw: String?): VoiceDictationMode = when (raw?.trim()?.uppercase()) {
+            null, "" -> VoiceDictationMode.NATURAL_CLEANUP
+            "STANDARD", "VERBATIM" -> VoiceDictationMode.VERBATIM
+            "CONCISE" -> VoiceDictationMode.CONCISE
+            "NATURAL_CLEANUP" -> VoiceDictationMode.NATURAL_CLEANUP
+            else -> parseEnum(raw, VoiceDictationMode.NATURAL_CLEANUP)
         }
 
         internal fun parseThemeMode(raw: String?): ThemeMode = when (raw?.trim()) {

@@ -38,7 +38,7 @@ object LocalWritingAssistant {
     private val BULLET_CONJ_DE_REGEX = Regex("""\s*,\s*|\s+\b(?:und|sowie)\b\s+""", RegexOption.IGNORE_CASE)
     private val BULLET_CONJ_EN_REGEX = Regex("""\s*,\s*|\s+\band\b\s+""", RegexOption.IGNORE_CASE)
     private val PROTECTED_ENTITY_REGEX = Regex(
-        """https?://[^\s<>\[\]()\"']+[^\s<>\[\]()\"'.,!?;:]|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|\b\d{1,2}:\d{2}(?::\d{2})?\b|\b\d+(?:[.,]\d+)+\b"""
+        """https?://[^\s<>\[\]()\"']+[^\s<>\[\]()\"'.,!?;:]|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|\bv?\d+(?:\.\d+)+\b|\b\d{1,2}:\d{2}(?::\d{2})?\b|\b\d+(?:[.,]\d+)+\b"""
     )
 
     private val PRO_DE = listOf(
@@ -229,6 +229,9 @@ object LocalWritingAssistant {
         }
         return capitalizeSentences(out)
     }
+
+    internal fun condenseOnly(text: String, baseLang: String): String =
+        makeConcise(text, de = baseLang == "de")
 
     private fun makeConcise(text: String, de: Boolean): String {
         val base = if (de) text else text.replace(CONCISE_IN_ORDER_TO_REGEX, "to")

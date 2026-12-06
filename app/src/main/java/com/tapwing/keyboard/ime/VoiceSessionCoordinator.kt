@@ -22,10 +22,15 @@ import com.tapwing.keyboard.ui.keyboard.KeyboardPanelMode
 import com.tapwing.keyboard.undo.UndoReason
 import com.tapwing.keyboard.voice.CloudDictation
 import com.tapwing.keyboard.voice.CloudSpeechProvider
+import com.tapwing.keyboard.voice.DictationContextPolicy
 import com.tapwing.keyboard.voice.GeminiLiveConfig
 import com.tapwing.keyboard.voice.NaturalVoiceCleaner
 import com.tapwing.keyboard.voice.TapwingVoiceController
 import com.tapwing.keyboard.voice.VoiceCommandResult
+import com.tapwing.keyboard.voice.VoiceEditExecutor
+import com.tapwing.keyboard.voice.VoiceEditOp
+import com.tapwing.keyboard.voice.VoiceEditScope
+import com.tapwing.keyboard.voice.VoicePlan
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -70,12 +75,16 @@ internal class VoiceSessionCoordinator(
     var lastVoiceInsertedWords: Set<String> = emptySet()
         private set
 
+    var lastDictatedBlockText: String = ""
+        private set
+
     private var voicePrefs: TapwingPrefs? = null
     private var voiceEditJob: Job? = null
     private var voiceEditGeneration = 0
 
     fun clearLastInsertedWords() {
         lastVoiceInsertedWords = emptySet()
+        lastDictatedBlockText = ""
     }
 
     fun handleMicClicked() {
@@ -227,7 +236,7 @@ internal class VoiceSessionCoordinator(
             )
             return
         }
-        val natural = prefs.voiceMode == VoiceDictationMode.NATURAL_CLEANUP
+        val natural = prefs.voiceMode != VoiceDictationMode.VERBATIM
         val appPkg = if (prefs.perAppLearningEnabled) snapshot.packageName else null
         val customVocab = buildCustomVoiceVocabulary(
             prefs = prefs,
@@ -352,20 +361,23 @@ internal class VoiceSessionCoordinator(
         onCloudBadgeChange(null)
         if (!inputViewActiveProvider()) return
         val de = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
-        if (prefs.voiceMode == VoiceDictationMode.STANDARD) {
-            insertVoiceText(raw, prefs)
+        if (prefs.voiceMode == VoiceDictationMode.VERBATIM) {
+            insertVoiceText(raw.trim(), prefs)
             return
         }
         val dictionaryStore = dictionaryStoreProvider()
         val snapshot = editorSnapshotProvider()
+        val fieldCategory = DictationContextPolicy.classifyField(snapshot)
+        val effectivePunctuate = prefs.voiceAutoPunctuate && !fieldCategory.suppressAutoFormatting
+        val effectiveBullets = prefs.voiceAutoBulletLists && !fieldCategory.suppressAutoFormatting
         val parsed = NaturalVoiceCleaner.parseCommandOrClean(
             rawTranscript = raw,
             locale = prefs.activeLocale,
             removeFillers = prefs.voiceRemoveFillers,
-            autoPunctuate = prefs.voiceAutoPunctuate,
+            autoPunctuate = effectivePunctuate,
             dictionaryStore = dictionaryStore.takeUnless { prefs.incognitoMode },
             multilingual = prefs.voiceMultilingualCodeSwitching,
-            autoBulletLists = prefs.voiceAutoBulletLists,
+            autoBulletLists = effectiveBullets,
             dialectProfile = prefs.dialectProfile
         )
         val generation = voiceEditGeneration
@@ -405,12 +417,20 @@ internal class VoiceSessionCoordinator(
             }
             is VoiceCommandResult.AppendEmojis -> {
                 val ic = connectionProvider() ?: return
-                val before = ic.safeGetSurroundingSnapshot(beforeChars = 2, afterChars = 0).before
-                val prefix = if (before.isNotEmpty() && !before.last().isWhitespace()) " " else ""
-                insertVoiceText("$prefix${parsed.emojis}", prefs)
+                val beforeFull = ic.safeGetSurroundingSnapshot(beforeChars = 240, afterChars = 0).before
+                val emojis = if (parsed.isContextual) {
+                    com.tapwing.keyboard.voice.VoiceEditCommandParser.selectContextualEmojis(
+                        lastDictatedBlockText.ifBlank { beforeFull },
+                        parsed.count
+                    )
+                } else {
+                    parsed.emojis
+                }
+                val prefix = if (beforeFull.isNotEmpty() && !beforeFull.last().isWhitespace()) " " else ""
+                insertVoiceText("$prefix$emojis", prefs)
             }
             is VoiceCommandResult.RewriteAction -> {
-                val target = connectionProvider()?.readWritingTarget() ?: return
+                val target = resolveEditTarget(useLastBlockFirst = true) ?: return
                 val fieldText = target.text
                 if (fieldText.isBlank()) return
                 voiceController.beginExternalProcessing(if (de) "Überarbeite Text …" else "Rewriting text…")
@@ -421,6 +441,7 @@ internal class VoiceSessionCoordinator(
                         if (generation == voiceEditGeneration && inputViewActiveProvider() && connection != null &&
                             out.rewrittenText.isNotBlank() && target.replace(connection, out.rewrittenText)
                         ) {
+                            lastDictatedBlockText = out.rewrittenText
                             onRecordEditorUndo(
                                 fieldText,
                                 out.rewrittenText,
@@ -433,14 +454,31 @@ internal class VoiceSessionCoordinator(
                     }
                 }
             }
+            is VoiceCommandResult.Plan -> {
+                executeVoicePlan(
+                    plan = parsed.plan,
+                    prefs = prefs,
+                    processingPrefs = processingPrefs,
+                    dictionaryStore = dictionaryStore.takeUnless { prefs.incognitoMode },
+                    appPkg = appPkg,
+                    de = de
+                )
+            }
             is VoiceCommandResult.Text -> {
-                val fallback = if (alreadyFormatted) raw else parsed.cleanedText
+                val fallback = if (alreadyFormatted) raw else {
+                    if (prefs.voiceMode == VoiceDictationMode.CONCISE) {
+                        NaturalVoiceCleaner.condenseConciseRules(parsed.cleanedText, KeyboardLocales.baseLang(prefs.activeLocale))
+                    } else {
+                        parsed.cleanedText
+                    }
+                }
                 val noAiCleanup = processingPrefs.cleanupProvider == AiProviderType.LOCAL_RULES &&
                     processingPrefs.cleanupFallbackProvider == AiProviderType.LOCAL_RULES
+                val needsConciseAi = prefs.voiceMode == VoiceDictationMode.CONCISE && !noAiCleanup
                 if (!prefs.voiceAiPolish ||
                     noAiCleanup ||
-                    alreadyFormatted ||
-                    WritingToolsEngine.shouldSkipCloudPolish(raw, fallback)
+                    (alreadyFormatted && prefs.voiceMode != VoiceDictationMode.CONCISE) ||
+                    (!needsConciseAi && WritingToolsEngine.shouldSkipCloudPolish(raw, fallback))
                 ) {
                     insertVoiceText(fallback, prefs)
                     return
@@ -473,10 +511,157 @@ internal class VoiceSessionCoordinator(
         }
     }
 
-    private fun insertVoiceText(text: String, prefs: TapwingPrefs) {
+    private fun resolveEditTarget(useLastBlockFirst: Boolean, useSelection: Boolean = true): WritingTarget? {
+        val connection = connectionProvider() ?: return null
+        if (useSelection) {
+            connection.readWritingTarget(useSelection = true)?.let { target ->
+                if (target.beforeLength == 0 && target.afterLength == 0) return target
+            }
+        }
+        if (useLastBlockFirst && lastDictatedBlockText.isNotEmpty()) {
+            connection.readLastBlockTarget(lastDictatedBlockText)?.let { return it }
+        }
+        return connection.readWritingTarget(useSelection = useSelection)
+    }
+
+    private fun executeVoicePlan(
+        plan: VoicePlan,
+        prefs: TapwingPrefs,
+        processingPrefs: TapwingPrefs,
+        dictionaryStore: AdaptiveDictionaryStore?,
+        appPkg: String?,
+        de: Boolean
+    ) {
+        when (plan) {
+            is VoicePlan.Dictate -> {
+                val cleaned = NaturalVoiceCleaner.cleanForMode(
+                    rawTranscript = plan.text,
+                    locale = prefs.activeLocale,
+                    mode = prefs.voiceMode,
+                    fieldCategory = DictationContextPolicy.classifyField(editorSnapshotProvider()),
+                    removeFillers = prefs.voiceRemoveFillers,
+                    autoPunctuate = prefs.voiceAutoPunctuate,
+                    dictionaryStore = dictionaryStore,
+                    multilingual = prefs.voiceMultilingualCodeSwitching,
+                    autoBulletLists = prefs.voiceAutoBulletLists,
+                    dialectProfile = prefs.dialectProfile
+                )
+                insertVoiceText(cleaned, prefs)
+            }
+            is VoicePlan.DictateAndEdit -> {
+                val baseDictated = NaturalVoiceCleaner.cleanForMode(
+                    rawTranscript = plan.text,
+                    locale = prefs.activeLocale,
+                    mode = prefs.voiceMode,
+                    fieldCategory = DictationContextPolicy.classifyField(editorSnapshotProvider()),
+                    removeFillers = prefs.voiceRemoveFillers,
+                    autoPunctuate = prefs.voiceAutoPunctuate,
+                    dictionaryStore = dictionaryStore,
+                    multilingual = prefs.voiceMultilingualCodeSwitching,
+                    autoBulletLists = prefs.voiceAutoBulletLists,
+                    dialectProfile = prefs.dialectProfile
+                )
+                val exec = VoiceEditExecutor.applyOps(
+                    initialText = baseDictated,
+                    ops = plan.ops,
+                    locale = prefs.activeLocale,
+                    dictionaryStore = dictionaryStore
+                )
+                if (exec.updatedText.isNotBlank()) {
+                    insertVoiceText(exec.updatedText, prefs, customUndoLabel = exec.changeSummary.takeIf { it.isNotBlank() }?.let {
+                        if (de) "$it · Rückgängig" else "$it · Undo"
+                    })
+                }
+            }
+            is VoicePlan.Edit -> {
+                val hasRestyle = plan.ops.any { it is VoiceEditOp.Restyle }
+                val noAiRewrite = processingPrefs.aiProvider == AiProviderType.LOCAL_RULES &&
+                    processingPrefs.aiFallbackProvider == AiProviderType.LOCAL_RULES
+                val target = resolveEditTarget(useLastBlockFirst = true) ?: return
+                val originalText = target.text
+                if (originalText.isBlank()) return
+                val connection = connectionProvider() ?: return
+
+                if (!hasRestyle || noAiRewrite) {
+                    val exec = VoiceEditExecutor.applyOps(
+                        initialText = originalText,
+                        ops = plan.ops,
+                        locale = prefs.activeLocale,
+                        dictionaryStore = dictionaryStore
+                    )
+                    if (exec.failedTarget != null && exec.appliedOps == 0) {
+                        voiceController.finishExternalProcessing(
+                            if (de) "„${exec.failedTarget}“ nicht im Text gefunden."
+                            else "\"${exec.failedTarget}\" not found in text."
+                        )
+                        return
+                    }
+                    if (exec.updatedText != originalText && target.replace(connection, exec.updatedText)) {
+                        if (lastDictatedBlockText == originalText) {
+                            lastDictatedBlockText = exec.updatedText
+                        }
+                        val label = exec.changeSummary.takeIf { it.isNotBlank() }
+                            ?.let { if (de) "$it · Rückgängig" else "$it · Undo" }
+                            ?: if (de) "Bearbeitung rückgängig" else "Undo edit"
+                        onRecordEditorUndo(originalText, exec.updatedText, UndoReason.AI_REWRITE, label)
+                        onRefreshContext()
+                    }
+                    return
+                }
+
+                val generation = voiceEditGeneration
+                voiceController.beginExternalProcessing(if (de) "Bearbeite per Sprache …" else "Applying voice edit…")
+                voiceEditJob = scope.launch {
+                    try {
+                        var current = originalText
+                        val summaries = ArrayList<String>(plan.ops.size)
+                        for (op in plan.ops) {
+                            if (op is VoiceEditOp.Restyle) {
+                                val out = writingToolsEngine.runAction(current, op.style.toWritingAction(), processingPrefs, appPackage = appPkg)
+                                if (out.rewrittenText.isNotBlank()) {
+                                    current = out.rewrittenText
+                                    summaries += op.style.name.lowercase()
+                                }
+                            } else {
+                                val step = VoiceEditExecutor.applyOps(current, listOf(op), prefs.activeLocale, dictionaryStore)
+                                if (step.failedTarget != null && step.appliedOps == 0) {
+                                    voiceController.finishExternalProcessing(
+                                        if (de) "„${step.failedTarget}“ nicht im Text gefunden."
+                                        else "\"${step.failedTarget}\" not found in text."
+                                    )
+                                    return@launch
+                                }
+                                current = step.updatedText
+                                if (step.changeSummary.isNotBlank()) summaries += step.changeSummary
+                            }
+                        }
+                        val activeConn = connectionProvider()
+                        if (generation == voiceEditGeneration && inputViewActiveProvider() && activeConn != null &&
+                            current != originalText && target.replace(activeConn, current)
+                        ) {
+                            if (lastDictatedBlockText == originalText) {
+                                lastDictatedBlockText = current
+                            }
+                            val label = summaries.joinToString(" · ").takeIf { it.isNotBlank() }
+                                ?.let { if (de) "$it · Rückgängig" else "$it · Undo" }
+                                ?: if (de) "KI rückgängig" else "Undo AI edit"
+                            onRecordEditorUndo(originalText, current, UndoReason.AI_REWRITE, label)
+                            onRefreshContext()
+                        }
+                    } finally {
+                        if (generation == voiceEditGeneration) voiceController.finishExternalProcessing()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun insertVoiceText(text: String, prefs: TapwingPrefs, customUndoLabel: String? = null) {
         if (text.isBlank()) return
         val de = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
-        if (!onCommitTextWithUndo(text, UndoReason.VOICE_INSERT, if (de) "Diktat rückgängig" else "Undo dictation")) return
+        val undoLabel = customUndoLabel ?: if (de) "Diktat rückgängig" else "Undo dictation"
+        if (!onCommitTextWithUndo(text, UndoReason.VOICE_INSERT, undoLabel)) return
+        lastDictatedBlockText = text
         voiceController.recordInsertionTiming()
         val snapshot = editorSnapshotProvider()
         statsStoreProvider().recordVoiceDictation(text.length, snapshot.privateEditor || prefs.incognitoMode)
@@ -527,7 +712,7 @@ internal class VoiceSessionCoordinator(
 
     private fun applyVoiceTextReplacement(targetText: String, replacementText: String, de: Boolean) {
         val connection = connectionProvider() ?: return
-        val target = connection.readWritingTarget(useSelection = false) ?: return
+        val target = resolveEditTarget(useLastBlockFirst = true, useSelection = false) ?: return
         val updated = com.tapwing.keyboard.voice.VoiceEditCommandParser.applyReplacement(
             existingText = target.text,
             target = targetText,
@@ -540,11 +725,14 @@ internal class VoiceSessionCoordinator(
             return
         }
         if (target.replace(connection, updated)) {
+            if (lastDictatedBlockText == target.text) {
+                lastDictatedBlockText = updated
+            }
             onRecordEditorUndo(
                 target.text,
                 updated,
                 UndoReason.AI_REWRITE,
-                if (de) "Ersetzung rückgängig" else "Undo replacement"
+                if (de) "$targetText → $replacementText · Rückgängig" else "$targetText → $replacementText · Undo"
             )
             onRefreshContext()
         }
@@ -554,6 +742,7 @@ internal class VoiceSessionCoordinator(
         val connection = connectionProvider() ?: return
         val target = connection.readWritingTarget(useSelection = false) ?: return
         if (target.text.isEmpty() || !target.replace(connection, "")) return
+        lastDictatedBlockText = ""
         onRecordEditorUndo(
             target.text,
             "",
