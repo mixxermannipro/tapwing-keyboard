@@ -228,8 +228,12 @@ internal class VoiceSessionCoordinator(
         }
         val natural = prefs.voiceMode == VoiceDictationMode.NATURAL_CLEANUP
         val appPkg = if (prefs.perAppLearningEnabled) snapshot.packageName else null
-        val customVocab = if (prefs.incognitoMode) emptySet()
-        else dictionaryStoreProvider().topVocabularyForVoice(appPackage = appPkg, limit = 30)
+        val customVocab = buildCustomVoiceVocabulary(
+            prefs = prefs,
+            privateEditor = snapshot.privateEditor,
+            dictionaryStore = dictionaryStoreProvider(),
+            appPackage = appPkg
+        )
         val vocabHint = customVocab
             .asSequence()
             .map { it.trim() }
@@ -324,6 +328,12 @@ internal class VoiceSessionCoordinator(
         )
     }
 
+    fun retryLastVoice() {
+        if (!voiceController.retryLastFailedCloud()) {
+            startVoice()
+        }
+    }
+
     fun cancel(keepRotationResume: Boolean = false) {
         voiceEditGeneration++
         voiceEditJob?.cancel()
@@ -384,6 +394,15 @@ internal class VoiceSessionCoordinator(
                 val ic = connectionProvider() ?: return
                 onPerformEnter(InputConnectionTextTarget(ic))
                 onRefreshContext()
+            }
+            is VoiceCommandResult.ReplaceText -> {
+                applyVoiceTextReplacement(parsed.target, parsed.replacement, de)
+            }
+            is VoiceCommandResult.AppendEmojis -> {
+                val ic = connectionProvider() ?: return
+                val before = ic.safeGetSurroundingSnapshot(beforeChars = 2, afterChars = 0).before
+                val prefix = if (before.isNotEmpty() && !before.last().isWhitespace()) " " else ""
+                insertVoiceText("$prefix${parsed.emojis}", prefs)
             }
             is VoiceCommandResult.RewriteAction -> {
                 val target = connectionProvider()?.readWritingTarget() ?: return
@@ -501,6 +520,31 @@ internal class VoiceSessionCoordinator(
         onRefreshContext()
     }
 
+    private fun applyVoiceTextReplacement(targetText: String, replacementText: String, de: Boolean) {
+        val connection = connectionProvider() ?: return
+        val target = connection.readWritingTarget(useSelection = false) ?: return
+        val updated = com.tapwing.keyboard.voice.VoiceEditCommandParser.applyReplacement(
+            existingText = target.text,
+            target = targetText,
+            replacement = replacementText
+        )
+        if (updated == null) {
+            voiceController.finishExternalProcessing(
+                if (de) "„$targetText“ nicht im Text gefunden." else "\"$targetText\" not found in text."
+            )
+            return
+        }
+        if (target.replace(connection, updated)) {
+            onRecordEditorUndo(
+                target.text,
+                updated,
+                UndoReason.AI_REWRITE,
+                if (de) "Ersetzung rückgängig" else "Undo replacement"
+            )
+            onRefreshContext()
+        }
+    }
+
     private fun clearWholeFieldWithUndo(de: Boolean) {
         val connection = connectionProvider() ?: return
         val target = connection.readWritingTarget(useSelection = false) ?: return
@@ -512,5 +556,31 @@ internal class VoiceSessionCoordinator(
             if (de) "Text wiederherstellen" else "Restore text"
         )
         onRefreshContext()
+    }
+
+    companion object {
+        /**
+         * Collects non-sensitive custom vocabulary terms from [AdaptiveDictionaryStore] and
+         * non-sensitive [PersonalProfile] fields (first/last name, company, city) when not
+         * in incognito or private editor mode. Never exposes passwords, OTPs, emails, phones, or addresses.
+         */
+        internal fun buildCustomVoiceVocabulary(
+            prefs: TapwingPrefs,
+            privateEditor: Boolean,
+            dictionaryStore: AdaptiveDictionaryStore,
+            appPackage: String?
+        ): Set<String> {
+            if (prefs.incognitoMode || privateEditor) return emptySet()
+            val out = LinkedHashSet<String>(36)
+            out += dictionaryStore.topVocabularyForVoice(appPackage = appPackage, limit = 24)
+            val profile = prefs.personalProfile
+            listOf(profile.firstName, profile.lastName, profile.company, profile.city).forEach { raw ->
+                val clean = raw.trim()
+                if (clean.length in 2..36 && clean.any(Char::isLetter)) {
+                    out += clean
+                }
+            }
+            return out
+        }
     }
 }

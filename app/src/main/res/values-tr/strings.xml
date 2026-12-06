@@ -681,4 +681,5 @@
     <string name="voice_resume_rotation">Döndürmeden sonra devam et</string>
     <string name="voice_active_model">Etkin model</string>
     <string name="voice_active_model_none">Yok</string>
+    <string name="btn_retry">Yeniden dene</string>
 </resources>

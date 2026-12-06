@@ -695,4 +695,5 @@
     <string name="voice_resume_rotation">Resume after rotation</string>
     <string name="voice_active_model">Active model</string>
     <string name="voice_active_model_none">None</string>
+    <string name="btn_retry">Retry</string>
 </resources>

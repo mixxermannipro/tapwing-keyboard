@@ -691,4 +691,5 @@
     <string name="voice_resume_rotation">Diktat nach Drehung fortsetzen</string>
     <string name="voice_active_model">Aktives Modell</string>
     <string name="voice_active_model_none">Keines geladen</string>
+    <string name="btn_retry">Wiederholen</string>
 </resources>

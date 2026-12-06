@@ -162,6 +162,7 @@ fun TapwingKeyboardRoot(
     onToggleVoiceMultilingual: () -> Unit = {},
     onQuickVoicePolish: (WritingAction) -> Unit = {},
     onDismissVoiceError: () -> Unit = {},
+    onRetryVoice: () -> Unit = {},
     onHideKeyboard: () -> Unit
 ) {
     val baseCtx = LocalContext.current
@@ -401,6 +402,7 @@ fun TapwingKeyboardRoot(
                                         onToggleVoiceMultilingual = onToggleVoiceMultilingual,
                                         onQuickVoicePolish = onQuickVoicePolish,
                                         onDismissVoiceError = onDismissVoiceError,
+                                        onRetryVoice = onRetryVoice,
                                         reduceAnimations = reduceAnimations
                                     )
 

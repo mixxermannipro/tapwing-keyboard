@@ -54,6 +54,7 @@ data class VoiceUiState(
     val partialText: String = "",
     val processingLabel: String? = null,
     val errorMessage: String? = null,
+    val canRetry: Boolean = false,
     val activeLocaleTag: String = "de-DE",
     val engineLabel: String? = null,
     val isMultilingual: Boolean = false,
@@ -107,6 +108,17 @@ internal class TapwingVoiceController(
     private var usingLocalAudioCapture: Boolean = false
     private var systemSpeechStartedAtMs: Long = 0L
     private var consecutiveSegmentErrors: Int = 0
+
+    private data class PendingCloudRetry(
+        val wavFile: File,
+        val cloud: CloudDictation?,
+        val fallbackCloud: CloudDictation?,
+        val fallbackLocal: Pair<LocalModelSpec, File>?,
+        val languageHint: String?,
+        val vocabHint: String?,
+        val locale: String
+    )
+    private var pendingCloudRetry: PendingCloudRetry? = null
 
     private var lastCommittedSnapshot: String = ""
     private val accumulated = StringBuilder()
@@ -238,9 +250,101 @@ internal class TapwingVoiceController(
     }
 
     fun clearError() {
-        if (_state.value.errorMessage != null) {
-            _state.value = _state.value.copy(errorMessage = null)
+        clearPendingRetry()
+        if (_state.value.errorMessage != null || _state.value.canRetry) {
+            _state.value = _state.value.copy(errorMessage = null, canRetry = false)
         }
+    }
+
+    private fun clearPendingRetry() {
+        val pending = pendingCloudRetry ?: return
+        pendingCloudRetry = null
+        runCatching { pending.wavFile.delete() }
+    }
+
+    fun retryLastFailedCloud(): Boolean {
+        val pending = pendingCloudRetry ?: return false
+        pendingCloudRetry = null
+        if (!pending.wavFile.isFile) {
+            _state.value = _state.value.copy(errorMessage = null, canRetry = false)
+            return false
+        }
+        val de = KeyboardLocales.baseLang(pending.locale) == "de"
+        val generation = ++sessionGeneration
+        sessionActive = true
+        stopRequested = true
+        stopStartedAt = SystemClock.elapsedRealtime()
+        _state.value = VoiceUiState(
+            isProcessing = true,
+            processingLabel = if (de) "Wiederhole Diktat …" else "Retrying dictation…",
+            activeLocaleTag = KeyboardLocales.specFor(pending.locale).bcp47Tag
+        )
+        transcriptionJob = controllerScope.launch {
+            var outputFormatted = false
+            var keepForAnotherRetry = false
+            val result: Result<String> = try {
+                when {
+                    pending.cloud != null -> {
+                        val res = pending.cloud.transcribe(pending.wavFile, pending.languageHint)
+                        if (res.isSuccess && res.getOrNull().orEmpty().isNotBlank()) {
+                            outputFormatted = pending.cloud.formatsText
+                            res
+                        } else if (pending.fallbackCloud != null) {
+                            val fcRes = pending.fallbackCloud.transcribe(pending.wavFile, pending.languageHint)
+                            if (fcRes.isSuccess && fcRes.getOrNull().orEmpty().isNotBlank()) {
+                                outputFormatted = pending.fallbackCloud.formatsText
+                                fcRes
+                            } else if (pending.fallbackLocal != null) {
+                                transcribeLocalWavSafely(pending.wavFile, pending.fallbackLocal, pending.languageHint, pending.vocabHint)
+                            } else {
+                                fcRes
+                            }
+                        } else if (pending.fallbackLocal != null) {
+                            transcribeLocalWavSafely(pending.wavFile, pending.fallbackLocal, pending.languageHint, pending.vocabHint)
+                        } else {
+                            res
+                        }
+                    }
+                    pending.fallbackCloud != null -> {
+                        val fcRes = pending.fallbackCloud.transcribe(pending.wavFile, pending.languageHint)
+                        if (fcRes.isSuccess && fcRes.getOrNull().orEmpty().isNotBlank()) {
+                            outputFormatted = pending.fallbackCloud.formatsText
+                            fcRes
+                        } else if (pending.fallbackLocal != null) {
+                            transcribeLocalWavSafely(pending.wavFile, pending.fallbackLocal, pending.languageHint, pending.vocabHint)
+                        } else {
+                            fcRes
+                        }
+                    }
+                    pending.fallbackLocal != null -> {
+                        transcribeLocalWavSafely(pending.wavFile, pending.fallbackLocal, pending.languageHint, pending.vocabHint)
+                    }
+                    else -> Result.failure(IllegalStateException("No retry engine available"))
+                }
+            } finally {
+                if (!keepForAnotherRetry) {
+                    runCatching { pending.wavFile.delete() }
+                }
+            }
+            if (generation != sessionGeneration || !sessionActive) return@launch
+            finishSession()
+            val text = result.getOrNull().orEmpty()
+            when {
+                result.isFailure -> showError(
+                    if (de) "Wiederholen fehlgeschlagen. Prüfe Netz und Schlüssel."
+                    else "Retry failed. Check your connection and API key."
+                )
+                text.isBlank() -> showError(
+                    if (de) "Keine Sprache erkannt. Versuch es erneut."
+                    else "No speech detected. Try again."
+                )
+                else -> {
+                    _state.value = VoiceUiState()
+                    onTranscriptReady(text, outputFormatted)
+                }
+            }
+        }
+        return true
     }
 
     fun beginExternalProcessing(label: String) {
@@ -394,8 +498,8 @@ internal class TapwingVoiceController(
         }
     }
 
-    private fun showError(message: String) {
-        _state.value = VoiceUiState(errorMessage = message)
+    private fun showError(message: String, canRetry: Boolean = false) {
+        _state.value = VoiceUiState(errorMessage = message, canRetry = canRetry)
     }
 
     private fun startAudioCapture(
@@ -406,6 +510,7 @@ internal class TapwingVoiceController(
         fallbackCloud: CloudDictation? = null,
         fallbackLocalModel: Pair<LocalModelSpec, File>? = null
     ) {
+        clearPendingRetry()
         sessionGeneration++
         val generation = sessionGeneration
         sessionActive = true
@@ -935,6 +1040,7 @@ internal class TapwingVoiceController(
             }
 
             var outputFormatted = false
+            var keepWavForRetry = false
             val result: Result<String> = try {
                 when {
                     live != null -> {
@@ -1013,19 +1119,47 @@ internal class TapwingVoiceController(
                         }
                     }
                     else -> Result.failure(IllegalStateException("Missing speech model"))
+                }.also { res ->
+                    if (res.isFailure && (cloud != null || live != null || fallbackCloud != null)) {
+                        keepWavForRetry = true
+                    }
                 }
             } finally {
-                recording.file.delete()
+                // Keep WAV temporarily only if a cloud request failed so the user can tap Retry.
+                // Any dismissal, new session, cancel, or destroy deletes the file immediately.
+                if (!keepWavForRetry) {
+                    recording.file.delete()
+                }
             }
-            if (generation != sessionGeneration || !sessionActive) return@launch
+            if (generation != sessionGeneration || !sessionActive) {
+                if (keepWavForRetry) runCatching { recording.file.delete() }
+                return@launch
+            }
             finishSession()
             val text = result.getOrNull().orEmpty()
             when {
                 result.isFailure && (cloud != null || live != null || fallbackCloud != null) -> {
-                    showError(
-                        if (de) "Cloud-Diktat fehlgeschlagen. Prüfe Netz und Schlüssel."
-                        else "Cloud dictation failed. Check your connection and API key."
-                    )
+                    if (recording.file.isFile) {
+                        clearPendingRetry()
+                        pendingCloudRetry = PendingCloudRetry(
+                            wavFile = recording.file,
+                            cloud = cloud,
+                            fallbackCloud = fallbackCloud,
+                            fallbackLocal = fallbackLocal,
+                            languageHint = languageHint,
+                            vocabHint = vocabHint,
+                            locale = activeLocale
+                        )
+                        showError(
+                            message = if (de) "Cloud-Diktat fehlgeschlagen." else "Cloud dictation failed.",
+                            canRetry = true
+                        )
+                    } else {
+                        showError(
+                            if (de) "Cloud-Diktat fehlgeschlagen. Prüfe Netz und Schlüssel."
+                            else "Cloud dictation failed. Check your connection and API key."
+                        )
+                    }
                 }
                 result.isFailure -> {
                     showError(
@@ -1095,6 +1229,7 @@ internal class TapwingVoiceController(
             return
         }
         stopStartedAt = 0L
+        clearPendingRetry()
         if (!keepRotationResume) wasListeningBeforeConfigChange = false
         sessionGeneration++
         transcriptionJob?.cancel()
