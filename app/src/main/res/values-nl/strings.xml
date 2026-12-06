@@ -682,4 +682,12 @@
     <string name="voice_active_model">Actief model</string>
     <string name="voice_active_model_none">Geen</string>
     <string name="btn_retry">Opnieuw</string>
+    <string name="voice_dialect_title">Dialect / accent-modus</string>
+    <string name="dialect_standard">Standaard</string>
+    <string name="dialect_bavarian">Beiers (Bairisch)</string>
+    <string name="dialect_austrian">Oostenrijks Duits</string>
+    <string name="dialect_swiss">Zwitserduits</string>
+    <string name="dialect_swabian">Zwabisch (Schwäbisch)</string>
+    <string name="dialect_franconian">Frankisch (Fränkisch)</string>
+    <string name="lang_bavarian_typing">Beiers typewoordenschat (aanvulling Duits)</string>
 </resources>

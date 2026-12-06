@@ -696,4 +696,12 @@
     <string name="voice_active_model">Active model</string>
     <string name="voice_active_model_none">None</string>
     <string name="btn_retry">Retry</string>
+    <string name="voice_dialect_title">Dialect / Accent Mode</string>
+    <string name="dialect_standard">Standard</string>
+    <string name="dialect_bavarian">Bavarian (Bairisch)</string>
+    <string name="dialect_austrian">Austrian German</string>
+    <string name="dialect_swiss">Swiss German</string>
+    <string name="dialect_swabian">Swabian (Schwäbisch)</string>
+    <string name="dialect_franconian">Franconian (Fränkisch)</string>
+    <string name="lang_bavarian_typing">Bavarian typing vocabulary (addon to German)</string>
 </resources>

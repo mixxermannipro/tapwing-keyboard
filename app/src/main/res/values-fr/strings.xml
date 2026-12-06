@@ -682,4 +682,12 @@
     <string name="voice_active_model">Modèle actif</string>
     <string name="voice_active_model_none">Aucun</string>
     <string name="btn_retry">Réessayer</string>
+    <string name="voice_dialect_title">Mode dialecte / accent</string>
+    <string name="dialect_standard">Standard</string>
+    <string name="dialect_bavarian">Bavarois (Bairisch)</string>
+    <string name="dialect_austrian">Allemand autrichien</string>
+    <string name="dialect_swiss">Suisse allemand</string>
+    <string name="dialect_swabian">Souabe (Schwäbisch)</string>
+    <string name="dialect_franconian">Franconien (Fränkisch)</string>
+    <string name="lang_bavarian_typing">Vocabulaire bavarois à la saisie (ajout allemand)</string>
 </resources>

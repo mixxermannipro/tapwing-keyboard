@@ -754,7 +754,8 @@ class TextInputCoordinator(
             previousTwoWord = prev2.takeIf { it.isNotEmpty() },
             appPackage = if (prefs.perAppLearningEnabled) editor.packageName else null,
             secondaryOfflinePacks = secondaryPacks,
-            blockOffensiveWords = prefs.blockOffensiveWords
+            blockOffensiveWords = prefs.blockOffensiveWords,
+            bavarianEnabled = prefs.bavarianTypingEnabled
         )
         if (correction != null && correction != trailing &&
             target.getSelectedText().isEmpty() &&
@@ -1253,7 +1254,8 @@ class TextInputCoordinator(
                     smartFieldType = editor.smartFieldType,
                     personalProfile = prefs.personalProfile,
                     smartFillEnabled = prefs.smartFillEnabled,
-                    blockOffensiveWords = prefs.blockOffensiveWords
+                    blockOffensiveWords = prefs.blockOffensiveWords,
+                    bavarianEnabled = prefs.bavarianTypingEnabled
                 )
             }
             if (suggestionGeneration.get() == gen) {

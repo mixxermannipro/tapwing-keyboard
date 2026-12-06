@@ -17,6 +17,7 @@ import com.tapwing.keyboard.data.TypingStatsStore
 import com.tapwing.keyboard.data.VoiceDictationMode
 import com.tapwing.keyboard.data.VoiceEngineMode
 import com.tapwing.keyboard.dictionary.AdaptiveDictionaryStore
+import com.tapwing.keyboard.dictionary.BavarianVocabulary
 import com.tapwing.keyboard.ui.keyboard.KeyboardPanelMode
 import com.tapwing.keyboard.undo.UndoReason
 import com.tapwing.keyboard.voice.CloudDictation
@@ -234,11 +235,11 @@ internal class VoiceSessionCoordinator(
             dictionaryStore = dictionaryStoreProvider(),
             appPackage = appPkg
         )
-        val vocabHint = customVocab
-            .asSequence()
+        val vocabHint = (customVocab.asSequence() + BavarianVocabulary.dialectHotwordsFor(prefs.dialectProfile).asSequence())
             .map { it.trim() }
             .filter { it.length in 2..36 && it.any(Char::isLetter) }
-            .take(25)
+            .distinctBy { it.lowercase() }
+            .take(30)
             .joinToString(", ")
             .takeIf { it.isNotEmpty() }
         val (multilingualTags, multilingualBadge) = resolveMultilingualLanguages(prefs)
@@ -262,7 +263,8 @@ internal class VoiceSessionCoordinator(
                 model = effectiveModel,
                 multilingualLanguages = if (isMultilingual) multilingualTags else emptyList(),
                 autoBulletLists = prefs.voiceAutoBulletLists,
-                consent = consent
+                consent = consent,
+                dialectProfile = prefs.dialectProfile
             )
         }
 
@@ -283,7 +285,8 @@ internal class VoiceSessionCoordinator(
                     prefs.voiceStrictLanguageLock && !isMultilingual
                 },
                 languageCodes = if (isMultilingual) multilingualTags else emptyList(),
-                consent = geminiConsent
+                consent = geminiConsent,
+                dialectProfile = prefs.dialectProfile
             )
         } else null
         val explicitFallbackCloud = buildCloudDictation(prefs.dictationFallbackProvider, prefs.dictationFallbackModel)
@@ -300,7 +303,8 @@ internal class VoiceSessionCoordinator(
                 } ?: CloudDictation.GEMINI_MODEL,
                 multilingualLanguages = if (isMultilingual) multilingualTags else emptyList(),
                 autoBulletLists = prefs.voiceAutoBulletLists,
-                consent = geminiConsent
+                consent = geminiConsent,
+                dialectProfile = prefs.dialectProfile
             )
         } else null
         onCloudBadgeChange(
@@ -361,7 +365,8 @@ internal class VoiceSessionCoordinator(
             autoPunctuate = prefs.voiceAutoPunctuate,
             dictionaryStore = dictionaryStore.takeUnless { prefs.incognitoMode },
             multilingual = prefs.voiceMultilingualCodeSwitching,
-            autoBulletLists = prefs.voiceAutoBulletLists
+            autoBulletLists = prefs.voiceAutoBulletLists,
+            dialectProfile = prefs.dialectProfile
         )
         val generation = voiceEditGeneration
         val appPkg = if (prefs.perAppLearningEnabled) snapshot.packageName else null

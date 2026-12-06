@@ -93,7 +93,8 @@ object SuggestionEngine {
         smartFieldType: SmartFieldType = SmartFieldType.NONE,
         personalProfile: PersonalProfile? = null,
         smartFillEnabled: Boolean = true,
-        blockOffensiveWords: Boolean = true
+        blockOffensiveWords: Boolean = true,
+        bavarianEnabled: Boolean = false
     ): List<SuggestionChip> {
         val results = ArrayList<SuggestionChip>(4)
         val baseLocale = KeyboardLocales.baseLang(locale)
@@ -323,7 +324,15 @@ object SuggestionEngine {
                     val contextual = activeLangOrder.firstNotNullOfOrNull { language ->
                         LanguageVocabularies.commonNextWords(language, prevWord, prevTwoWord).takeIf { it.isNotEmpty() }
                     }.orEmpty()
-                    blendNextWordCandidates(learnedScored, contextual)
+                    val bavarianNext = if (bavarianEnabled && primaryBase == "de") {
+                        BavarianVocabulary.commonNextWords(prevWord)
+                    } else emptyList()
+                    val combinedContextual = if (bavarianNext.isEmpty()) {
+                        contextual
+                    } else {
+                        (bavarianNext + contextual).distinctBy { it.lowercase() }
+                    }
+                    blendNextWordCandidates(learnedScored, combinedContextual)
                 }
                 atSentenceStart -> {
                     val learnedStarts = if (textBeforeCursor.isNotBlank()) {
@@ -345,7 +354,8 @@ object SuggestionEngine {
         }
 
         val lower = currentWord.lowercase()
-        val knownByUser = dictionaryStore?.isKnownWord(currentWord) == true
+        val knownBavarian = bavarianEnabled && primaryBase == "de" && BavarianVocabulary.contains(currentWord)
+        val knownByUser = dictionaryStore?.isKnownWord(currentWord) == true || knownBavarian
         val personalFix = dictionaryStore?.preferredCorrectionFor(currentWord)
         if (personalFix != null && personalFix != currentWord && results.size < 3) {
             results += SuggestionChip(
@@ -437,6 +447,11 @@ object SuggestionEngine {
         } else emptySet()
 
         val vocabPrefixMatches = primaryIndex.prefixMatches(lower, limit = 6)
+        val bavarianPrefixMatches = if (bavarianEnabled && primaryBase == "de") {
+            val typo = BavarianVocabulary.typoFixes[lower]?.takeIf { !it.equals(currentWord, ignoreCase = true) }
+            val prefixes = BavarianVocabulary.prefixMatches(lower, limit = 4)
+            listOfNotNull(typo) + prefixes
+        } else emptyList()
         val packPrefixes = if (primaryBase == baseLocale) offlinePack?.prefixMatches(lower, limit = 6).orEmpty() else emptyList()
 
         // O(1) diacritic/umlaut restoration across ALL 9 languages (e.g. "uber"->"über", "francais"->"français", "manana"->"mañana")
@@ -467,6 +482,7 @@ object SuggestionEngine {
         } else emptyList()
 
         val prefixMatches = LinkedHashSet<String>(16).apply {
+            addAll(bavarianPrefixMatches)
             addAll(vocabPrefixMatches)
             addAll(packPrefixes)
             addAll(diacriticMatches)
@@ -915,8 +931,20 @@ object SuggestionEngine {
         for (i in 1 until word.length) {
             if (word[i].isUpperCase()) return true
         }
+        // Preserve names / words containing Turkish, Slavic, or Arabic transliteration diacritics
+        for (ch in word) {
+            if (ch in EXTENDED_NAME_DIACRITICS) return true
+        }
         return false
     }
+
+    private val EXTENDED_NAME_DIACRITICS: Set<Char> = setOf(
+        'ç', 'Ç', 'ğ', 'Ğ', 'ı', 'İ', 'ş', 'Ş',
+        'č', 'Č', 'ć', 'Ć', 'đ', 'Đ', 'ď', 'Ď', 'ě', 'Ě', 'ł', 'Ł',
+        'ń', 'Ń', 'ň', 'Ň', 'ř', 'Ř', 'š', 'Š', 'ś', 'Ś', 'ť', 'Ť',
+        'ž', 'Ž', 'ź', 'Ź', 'ż', 'Ż', 'ů', 'Ů',
+        'ā', 'Ā', 'ī', 'Ī', 'ū', 'Ū', 'ḥ', 'Ḥ', 'ṣ', 'Ṣ', 'ṭ', 'Ṭ', 'ḍ', 'Ḍ', 'ẓ', 'Ẓ'
+    )
 
     fun autoCorrectionFor(
         word: String,
@@ -930,7 +958,8 @@ object SuggestionEngine {
         appPackage: String? = null,
         secondaryOfflinePacks: Map<String, LoadedDictionaryPack> = emptyMap(),
         blockOffensiveWords: Boolean = true,
-        liveKeyCenters: List<KeyCenter> = emptyList()
+        liveKeyCenters: List<KeyCenter> = emptyList(),
+        bavarianEnabled: Boolean = false
     ): String? {
         val baseLocale = KeyboardLocales.baseLang(locale)
         val hasEnglishSecondary = secondaryLocales.any { KeyboardLocales.baseLang(it) == "en" }
@@ -969,6 +998,15 @@ object SuggestionEngine {
         }
 
         val primaryIndex = LanguageVocabularies.indexFor(locale)
+        val bavarianExactValid = bavarianEnabled && baseLocale == "de" && BavarianVocabulary.contains(word)
+        if (bavarianExactValid) {
+            return null
+        }
+        if (bavarianEnabled && baseLocale == "de") {
+            BavarianVocabulary.fuzzyCorrection(word)?.let { bavFix ->
+                return finalizeCandidate(preserveLeadingCase(word, bavFix))
+            }
+        }
         val primaryExactValid = primaryIndex.lowerToCanonical.containsKey(lower) ||
             offlinePack?.contains(word) == true ||
             (baseLocale == "de" && isLikelyValidGermanCompoundOrInflection(lower, primaryIndex, offlinePack, dictionaryStore))

@@ -296,6 +296,11 @@ internal fun LanguagesScreen(
                     ) { v -> onUpdatePrefs { it.copy(multilingualPredictions = v) } }
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalToggleRow(
+                        title = stringResource(R.string.lang_bavarian_typing),
+                        checked = prefs.bavarianTypingEnabled
+                    ) { v -> onUpdatePrefs { it.copy(bavarianTypingEnabled = v) } }
+                    AppleHairlineDivider(startIndent = 16.dp)
+                    MinimalToggleRow(
                         title = stringResource(R.string.lang_number_row),
                         checked = prefs.showNumberRow
                     ) { v -> onUpdatePrefs { it.copy(showNumberRow = v) } }
