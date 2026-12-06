@@ -51,6 +51,7 @@ object LocalInferenceEngine {
         if (loadedWhisperPath == modelFile.absolutePath) return
         LocalLlmEngine.unloadAllBlocking()
         SherpaOnnxEngine.unloadAllBlocking()
+        LocalAudioLlmEngine.unloadAllBlocking()
     }
 
     suspend fun transcribeWav(
@@ -89,6 +90,7 @@ object LocalInferenceEngine {
     ): Result<Unit> {
         return when {
             spec.kind.isLlm -> LocalLlmEngine.warmModel(modelPath, spec)
+            spec.kind.isAudioLlm -> LocalAudioLlmEngine.warmModel(modelPath, spec)
             spec.kind.isSherpa -> SherpaOnnxEngine.warmModel(spec, modelPath, languageCode)
             else -> warmWhisper(modelPath, spec)
         }

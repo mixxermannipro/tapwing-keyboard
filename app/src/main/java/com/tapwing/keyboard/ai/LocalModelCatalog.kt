@@ -9,16 +9,20 @@ enum class LocalModelKind {
     SHERPA_STREAMING,
     SHERPA_TRANSDUCER,
     SHERPA_CANARY,
-    LOCAL_LLM;
+    LOCAL_LLM,
+    LOCAL_AUDIO_LLM;
 
     val isSherpa: Boolean
         get() = this == SHERPA_STREAMING || this == SHERPA_TRANSDUCER || this == SHERPA_CANARY
 
     val isSpeechModel: Boolean
-        get() = this != LOCAL_LLM
+        get() = this != LOCAL_LLM && this != LOCAL_AUDIO_LLM
 
     val isLlm: Boolean
         get() = this == LOCAL_LLM
+
+    val isAudioLlm: Boolean
+        get() = this == LOCAL_AUDIO_LLM
 }
 
 data class LocalModelSpec(
@@ -532,9 +536,62 @@ object LocalModelCatalog {
         )
     )
 
+    val audioLlmModels: List<LocalModelSpec> = listOf(
+        LocalModelSpec(
+            id = "gemma-4-e2b-it-litertlm",
+            kind = LocalModelKind.LOCAL_AUDIO_LLM,
+            displayName = "Gemma 4 E2B Audio (LiteRT-LM)",
+            fileName = "gemma-4-E2B-it.litertlm",
+            approxSizeMb = 2468,
+            minRamGb = 6,
+            downloadUrl = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/2e12bfd869b2962984f97a1f2a26807316d534cc/gemma-4-E2B-it.litertlm",
+            repoUrl = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm",
+            isRecommended = true,
+            summaryDe = "Nativer Offline-Audio-zu-Text-Versteher (Gemma 4 E2B): hört Audio direkt inkl. Bereinigung, Korrekturen & Sprachbefehlen ohne Cloud (6+ GB RAM).",
+            summaryEn = "Native offline Audio-LLM (Gemma 4 E2B): understands speech directly with cleanup, self-corrections & voice edits without cloud (6+ GB RAM).",
+            speedBadgeDe = "Audio-LLM · 6+ GB RAM",
+            speedBadgeEn = "Audio-LLM · 6+ GB RAM",
+            highlightTagDe = "Empfohlen Audio-LLM · Apache 2.0",
+            highlightTagEn = "Recommended Audio-LLM · Apache 2.0",
+            supportsMultilingualCodeSwitching = true,
+            shortEngineLabel = "Gemma 4 E2B",
+            exactSizeBytes = 2_588_147_712L,
+            sha256 = "181938105e0eefd105961417e8da75903eacda102c4fce9ce90f50b97139a63c",
+            licenseName = "Apache-2.0",
+            licenseUrl = "https://www.apache.org/licenses/LICENSE-2.0",
+            attributionNotice = "Google / LiteRT Community (gemma-4-E2B-it-litert-lm)",
+            commercialUseNote = "Permitted (Apache-2.0)"
+        ),
+        LocalModelSpec(
+            id = "gemma-4-e4b-it-litertlm",
+            kind = LocalModelKind.LOCAL_AUDIO_LLM,
+            displayName = "Gemma 4 E4B Audio (LiteRT-LM)",
+            fileName = "gemma-4-E4B-it.litertlm",
+            approxSizeMb = 3490,
+            minRamGb = 8,
+            downloadUrl = "https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm/resolve/f254b5ba6e36f7d89cc7892e268e9877bc20f0a0/gemma-4-E4B-it.litertlm",
+            repoUrl = "https://huggingface.co/litert-community/gemma-4-E4B-it-litert-lm",
+            summaryDe = "Flaggschiff-Audio-LLM (Gemma 4 E4B): höchste Offline-Treffsicherheit bei Diktat, Dialekt, Fachtermini & Sprachbearbeitung (8+ GB RAM).",
+            summaryEn = "Flagship offline Audio-LLM (Gemma 4 E4B): highest offline accuracy for dictation, dialects, terminology & voice edits (8+ GB RAM).",
+            speedBadgeDe = "Max. Audio-LLM · 8+ GB RAM",
+            speedBadgeEn = "Max Audio-LLM · 8+ GB RAM",
+            highlightTagDe = "Max. Qualität · 8+ GB RAM",
+            highlightTagEn = "Max Quality · 8+ GB RAM",
+            supportsMultilingualCodeSwitching = true,
+            isFlagshipTier = true,
+            shortEngineLabel = "Gemma 4 E4B",
+            exactSizeBytes = 3_659_530_240L,
+            sha256 = "0b2a8980ce155fd97673d8e820b4d29d9c7d99b8fa6806f425d969b145bd52e0",
+            licenseName = "Apache-2.0",
+            licenseUrl = "https://www.apache.org/licenses/LICENSE-2.0",
+            attributionNotice = "Google / LiteRT Community (gemma-4-E4B-it-litert-lm)",
+            commercialUseNote = "Permitted (Apache-2.0)"
+        )
+    )
+
     val speechModels: List<LocalModelSpec> = sherpaModels + whisperModels
 
-    val allModels: List<LocalModelSpec> = speechModels + llmModels
+    val allModels: List<LocalModelSpec> = speechModels + llmModels + audioLlmModels
 
     fun findById(id: String): LocalModelSpec? = allModels.firstOrNull { it.id == id }
 
@@ -543,6 +600,8 @@ object LocalModelCatalog {
     fun recommendedSherpa(): LocalModelSpec = sherpaModels.first { it.isRecommended }
 
     fun recommendedLlm(): LocalModelSpec = llmModels.first { it.isRecommended }
+
+    fun recommendedAudioLlm(): LocalModelSpec = audioLlmModels.first { it.isRecommended }
 
     fun recommendedForLocale(locale: String, multilingual: Boolean = false): LocalModelSpec {
         val base = KeyboardLocales.baseLang(locale)

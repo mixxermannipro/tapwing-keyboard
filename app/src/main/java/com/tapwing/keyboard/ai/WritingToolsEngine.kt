@@ -276,6 +276,29 @@ class WritingToolsEngine(
         if (provider == AiProviderType.GEMINI_NANO) {
             val ctx = appContext
             if (ctx != null) {
+                if (action == WritingAction.VOICE_CLEANUP ||
+                    action == WritingAction.BULLET_LIST ||
+                    action == WritingAction.SUMMARIZE ||
+                    action == WritingAction.CONCISE ||
+                    action == WritingAction.PROFESSIONAL ||
+                    action == WritingAction.CASUAL ||
+                    action == WritingAction.REPHRASE
+                ) {
+                    val prompt = buildNanoPrompt(sourceText, action, locale, prefs, personalVocabulary)
+                    val promptRes = GeminiNanoClient.runPrompt(prompt)
+                    if (promptRes.isSuccess) {
+                        val cleaned = promptRes.getOrThrow().trim()
+                        if (cleaned.isNotEmpty()) {
+                            return ProviderAttempt.Success(
+                                WritingToolsOutput(
+                                    rewrittenText = cleaned,
+                                    badge = "Gemini Nano Prompt (AICore)",
+                                    usedProvider = AiProviderType.GEMINI_NANO
+                                )
+                            )
+                        }
+                    }
+                }
                 val nano = GeminiNanoClient.processText(ctx, sourceText, action, locale)
                 if (nano.isSuccess) {
                     return ProviderAttempt.Success(
@@ -351,6 +374,37 @@ class WritingToolsEngine(
         }
 
         return ProviderAttempt.Failure("Unsupported provider")
+    }
+
+    private fun buildNanoPrompt(
+        sourceText: String,
+        action: WritingAction,
+        locale: String,
+        prefs: TapwingPrefs,
+        personalVocabulary: Set<String>
+    ): String {
+        val sysPrompt = if (action == WritingAction.VOICE_CLEANUP) {
+            CleanupPromptBuilder.resolveSystemPrompt(
+                customPrompt = prefs.voiceCleanupPrompt,
+                useSystemLanguage = prefs.voiceCleanupUseSystemLanguage,
+                activeKeyboardLocale = locale,
+                customVocabulary = personalVocabulary,
+                autoBulletLists = prefs.voiceAutoBulletLists,
+                dialectProfile = prefs.dialectProfile,
+                mode = prefs.voiceMode
+            )
+        } else {
+            CleanupPromptBuilder.buildWritingActionSystemPrompt(
+                action = action,
+                locale = locale,
+                customCleanupPrompt = prefs.voiceCleanupPrompt,
+                useSystemLanguageForCleanup = prefs.voiceCleanupUseSystemLanguage,
+                customVocabulary = personalVocabulary,
+                autoBulletLists = prefs.voiceAutoBulletLists
+            )
+        }
+        val userPayload = com.tapwing.keyboard.voice.PromptInjectionGuard.wrapUserSpeech(sourceText)
+        return "$sysPrompt\n\n$userPayload"
     }
 
     private fun looksOverTruncated(raw: String, cleaned: String): Boolean {

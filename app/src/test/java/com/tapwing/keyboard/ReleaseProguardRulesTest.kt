@@ -49,5 +49,13 @@ class ReleaseProguardRulesTest {
             "LiteRT-LM must be kept",
             "-keep class com.google.ai.edge.litertlm.** { *; }" in rules
         )
+        assertTrue(
+            "RoomDatabase constructors must be kept for R8 full mode",
+            "-keep class * extends androidx.room.RoomDatabase" in rules
+        )
+        assertTrue(
+            "Startup Initializer must be kept for R8 full mode",
+            "-keep class * implements androidx.startup.Initializer" in rules
+        )
     }
 }

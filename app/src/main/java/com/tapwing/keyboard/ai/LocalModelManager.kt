@@ -146,6 +146,11 @@ class LocalModelManager(
                 if (!dir.exists()) dir.mkdirs()
                 File(dir, spec.fileName)
             }
+            spec.kind.isAudioLlm -> {
+                val dir = File(modelsRoot, "audio_llm")
+                if (!dir.exists()) dir.mkdirs()
+                File(dir, spec.fileName)
+            }
             else -> {
                 val dir = File(modelsRoot, "whisper")
                 if (!dir.exists()) dir.mkdirs()
@@ -232,6 +237,20 @@ class LocalModelManager(
         return null
     }
 
+    /**
+     * Picks the best installed on-device LiteRT-LM Audio-LLM (e.g. Gemma 4 E2B / E4B).
+     */
+    fun bestInstalledAudioLlmModel(preferredId: String): Pair<LocalModelSpec, File>? {
+        val preferred = LocalModelCatalog.findById(preferredId)?.takeIf { it.kind.isAudioLlm }
+        if (preferred != null) {
+            installedModelFile(preferred.id)?.let { return preferred to it }
+        }
+        for (spec in LocalModelCatalog.audioLlmModels) {
+            installedModelFile(spec.id)?.let { return spec to it }
+        }
+        return null
+    }
+
     fun firstInstalledModel(kind: LocalModelKind, preferredId: String): Pair<LocalModelSpec, File>? {
         val preferred = LocalModelCatalog.findById(preferredId)
         if (preferred != null && preferred.kind == kind) {
@@ -307,6 +326,8 @@ class LocalModelManager(
             }
             if (spec.kind.isLlm) {
                 LocalLlmEngine.unloadIfModelBlocking(target.absolutePath)
+            } else if (spec.kind.isAudioLlm) {
+                LocalAudioLlmEngine.unloadIfModelBlocking(target.absolutePath)
             } else {
                 LocalInferenceEngine.unloadIfModelBlocking(target.absolutePath)
             }
@@ -444,6 +465,8 @@ class LocalModelManager(
             val target = modelFileFor(spec)
             if (spec.kind.isLlm) {
                 LocalLlmEngine.unloadIfModelBlocking(target.absolutePath)
+            } else if (spec.kind.isAudioLlm) {
+                LocalAudioLlmEngine.unloadIfModelBlocking(target.absolutePath)
             } else {
                 LocalInferenceEngine.unloadIfModelBlocking(target.absolutePath)
             }
@@ -516,16 +539,18 @@ class LocalModelManager(
 
             if (!part.isFile || part.length() <= MIN_VALID_MODEL_BYTES || !hasValidModelHeader(part, spec.kind)) {
                 part.delete()
-                val errMsg = if (spec.kind.isLlm) {
-                    "Selected file is not a valid GGUF language model"
-                } else {
-                    "Selected file is not a valid Whisper speech model"
+                val errMsg = when {
+                    spec.kind.isLlm -> "Selected file is not a valid GGUF language model"
+                    spec.kind.isAudioLlm -> "Selected file is not a valid LiteRT-LM audio model"
+                    else -> "Selected file is not a valid Whisper speech model"
                 }
                 updateState(spec.id, ModelInstallState.Error(errMsg))
                 return@withContext false
             }
             if (spec.kind.isLlm) {
                 LocalLlmEngine.unloadIfModelBlocking(target.absolutePath)
+            } else if (spec.kind.isAudioLlm) {
+                LocalAudioLlmEngine.unloadIfModelBlocking(target.absolutePath)
             } else {
                 LocalInferenceEngine.unloadIfModelBlocking(target.absolutePath)
             }
@@ -740,7 +765,7 @@ class LocalModelManager(
     companion object {
         private const val MIN_VALID_MODEL_BYTES = 1_000_000L
         private const val MIN_VALID_ONNX_BYTES = 10_240L
-        private const val MAX_IMPORT_BYTES = 3_500_000_000L
+        private const val MAX_IMPORT_BYTES = 4_000_000_000L
 
         @Volatile
         private var instance: LocalModelManager? = null
@@ -800,6 +825,7 @@ class LocalModelManager(
                 when (kind) {
                     LocalModelKind.WHISPER_STT -> s in setOf("lmgg", "ggml", "fmgg", "ggmf", "tjgg", "ggjt", "GGUF")
                     LocalModelKind.LOCAL_LLM -> s == "GGUF"
+                    LocalModelKind.LOCAL_AUDIO_LLM -> s == "LITE"
                     LocalModelKind.SHERPA_STREAMING,
                     LocalModelKind.SHERPA_TRANSDUCER,
                     LocalModelKind.SHERPA_CANARY -> false

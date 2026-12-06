@@ -4,6 +4,20 @@
 -keep class com.tapwing.keyboard.ocr.ScanTextActivity { *; }
 -keep class com.tapwing.keyboard.ime.PermissionBridgeActivity { *; }
 
+# Keep Room databases (e.g. WorkDatabase_Impl), Startup initializers & WorkManager workers under R8 full mode
+-keep class * extends androidx.room.RoomDatabase {
+    <init>();
+}
+-keep class androidx.work.impl.WorkDatabase* { *; }
+-keep class * implements androidx.startup.Initializer {
+    <init>();
+    java.lang.Object create(android.content.Context);
+    java.util.List dependencies();
+}
+-keep class * extends androidx.work.ListenableWorker {
+    public <init>(android.content.Context, androidx.work.WorkerParameters);
+}
+
 # Keep Firebase/ML Kit ComponentRegistrar constructors & getComponents() under AGP 9 / R8 full mode
 -keep class * implements com.google.firebase.components.ComponentRegistrar {
     public <init>();

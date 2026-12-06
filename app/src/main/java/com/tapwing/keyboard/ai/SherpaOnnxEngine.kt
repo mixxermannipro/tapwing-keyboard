@@ -111,6 +111,7 @@ object SherpaOnnxEngine {
         if (alreadyLoaded) return
         LocalLlmEngine.unloadAllBlocking()
         LocalInferenceEngine.unloadWhisperBlocking()
+        LocalAudioLlmEngine.unloadAllBlocking()
     }
 
     suspend fun warmModel(
@@ -137,7 +138,8 @@ object SherpaOnnxEngine {
                             Unit
                         }
                         LocalModelKind.WHISPER_STT,
-                        LocalModelKind.LOCAL_LLM -> Unit
+                        LocalModelKind.LOCAL_LLM,
+                        LocalModelKind.LOCAL_AUDIO_LLM -> Unit
                     }
                 } finally {
                     finishOperationLocked()
@@ -206,7 +208,8 @@ object SherpaOnnxEngine {
                             }
                         }
                         LocalModelKind.WHISPER_STT,
-                        LocalModelKind.LOCAL_LLM -> ""
+                        LocalModelKind.LOCAL_LLM,
+                        LocalModelKind.LOCAL_AUDIO_LLM -> ""
                     }
                     val cleaned = cleanTranscript(text)
                     Log.i(

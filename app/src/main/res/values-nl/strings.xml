@@ -690,4 +690,27 @@
     <string name="dialect_swabian">Zwabisch (Schwäbisch)</string>
     <string name="dialect_franconian">Frankisch (Fränkisch)</string>
     <string name="lang_bavarian_typing">Beiers typewoordenschat (aanvulling Duits)</string>
+    <string name="voice_mode_title">Dicteermodus</string>
+    <string name="voice_mode_verbatim_title">Woordelijk</string>
+    <string name="voice_mode_verbatim_desc">Behoudt exacte gesproken woorden en aarzelingen zonder herschrijven.</string>
+    <string name="voice_mode_natural_title">Slim opschonen</string>
+    <string name="voice_mode_natural_desc">Verwijdert stopwoorden, verwerkt zelfcorrecties, voegt leestekens &amp; lijsten toe.</string>
+    <string name="voice_mode_concise_title">Beknopt</string>
+    <string name="voice_mode_concise_desc">Kort zinnen voorzichtig in met behoud van namen, cijfers en feiten.</string>
+    <string name="voice_tier_title">Verwerkingsniveau</string>
+    <string name="voice_tier_auto_title">Automatisch (apparaatbewust)</string>
+    <string name="voice_tier_auto_desc">Kiest Audio-LLM, systeem-AI, lokaal LLM of snelle STT op basis van RAM, accu en netwerk.</string>
+    <string name="voice_tier_basic_title">Lokaal Basis (ultrasnel)</string>
+    <string name="voice_tier_basic_desc">Lokale Sherpa/Whisper-spraakherkenning met offline regels.</string>
+    <string name="voice_tier_plus_title">Lokaal Plus (lokaal LLM)</string>
+    <string name="voice_tier_plus_desc">Lokale spraakherkenning gecombineerd met lokaal tekstmodel (4+ GB RAM).</string>
+    <string name="voice_tier_audio_llm_title">Lokaal Audio-LLM (Gemma 4)</string>
+    <string name="voice_tier_audio_llm_desc">Multimodale offline spraakverwerking via LiteRT-LM (6+ GB RAM).</string>
+    <string name="voice_tier_nano_title">Gemini Nano (AICore)</string>
+    <string name="voice_tier_nano_desc">Ingebouwde systeem-AI op ondersteunde toestellen via ML Kit Prompt API.</string>
+    <string name="voice_tier_cloud_title">Cloud API / Gratis niveau</string>
+    <string name="voice_tier_cloud_desc">Gebruikt je ingestelde cloud-sleutel indien online en toegestaan.</string>
+    <string name="voice_cloud_send_context">Editorcontext naar cloud sturen</string>
+    <string name="voice_audio_llm_title">Lokaal Audio-LLM (LiteRT-LM)</string>
+    <string name="voice_audio_llm_note">Multimodale offline spraakbegrip &amp; bewerking (Gemma 4 E2B / E4B, Apache 2.0, 6+ GB RAM).</string>
 </resources>

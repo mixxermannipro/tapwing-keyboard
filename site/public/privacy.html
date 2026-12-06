@@ -76,7 +76,7 @@
 
       <h3>3. Berechtigungen &amp; optionale Cloud-Funktionen</h3>
       <ul>
-        <li><strong>Mikrofon (<code>RECORD_AUDIO</code>):</strong> nur nach Aktivierung von Spracheingabe/Mikrofon. Lokale Modelle (Sherpa-ONNX / Whisper) und Android-Offline-Erkennung arbeiten auf dem Ger&auml;t; tempor&auml;re Aufnahmen werden nach Verarbeitung (bzw. nach einmaligem Wiederholen/Verwerfen bei Netzwerkfehler) gel&ouml;scht. Beim freigegebenen Cloud-Diktat au&szlig;erhalb privater Felder k&ouml;nnen unkritische Vokabelhinweise (gelernte W&ouml;rter, Name/Firma/Ort &ndash; keine Passw&ouml;rter/Kontaktdaten) mitgesendet werden.</li>
+        <li><strong>Mikrofon (<code>RECORD_AUDIO</code>):</strong> nur nach Aktivierung von Spracheingabe/Mikrofon. Lokale Modelle (Sherpa-ONNX / Whisper sowie optionale Gemma-4-LiteRT-LM Audio-LLMs und ML Kit GenAI Prompt) arbeiten auf dem Ger&auml;t; tempor&auml;re Aufnahmen werden nach Verarbeitung (bzw. nach einmaligem Wiederholen/Verwerfen bei Netzwerkfehler) gel&ouml;scht. Beim freigegebenen Cloud-Diktat au&szlig;erhalb privater Felder k&ouml;nnen unkritische Vokabelhinweise mitgesendet werden; Editor-Kontext vor dem Cursor (<code>voiceCloudSendContext</code>) ist standardm&auml;&szlig;ig <strong>ausgeschaltet</strong>.</li>
         <li><strong>Kamera (<code>CAMERA</code>) &amp; Foto-OCR ohne Galerie-Berechtigung:</strong> Kamera-OCR arbeitet lokal via ML Kit. <code>READ_MEDIA_IMAGES</code> und <code>READ_EXTERNAL_STORAGE</code> wurden vollst&auml;ndig entfernt; Einzelbild-OCR nutzt ausschlie&szlig;lich Androids System-Auswahl (<code>PickVisualMedia</code>).</li>
         <li><strong>Internet (<code>INTERNET</code>):</strong> ausschlie&szlig;lich f&uuml;r vom Nutzer ausgel&ouml;ste, per SHA-256 und Bytegr&ouml;&szlig;e verifizierte Modell-/W&ouml;rterbuch-Downloads sowie f&uuml;r explizit je Anbieter freigegebene Cloud-KI-/Diktat-Anfragen (HTTPS/WSS, zentral im Client durchgesetzt, jederzeit unter <em>Einstellungen &rarr; Datenschutz &amp; Cloud-Einwilligung</em> widerrufbar).</li>
       </ul>
@@ -112,7 +112,7 @@
       </ul>
       <h3>3. Permissions &amp; Optional Cloud Features</h3>
       <ul>
-        <li><strong>Microphone (<code>RECORD_AUDIO</code>):</strong> requested only for voice dictation; on-device models (Sherpa-ONNX / Whisper) process audio locally and temporary recordings are deleted after processing or cancellation.</li>
+        <li><strong>Microphone (<code>RECORD_AUDIO</code>):</strong> requested only for voice dictation; on-device models (Sherpa-ONNX / Whisper, optional Gemma 4 LiteRT-LM Audio-LLMs, and ML Kit GenAI Prompt) process audio locally and temporary recordings are deleted after processing or cancellation. Cloud cursor context (<code>voiceCloudSendContext</code>) defaults to <strong>Off</strong>, and custom vocabulary hints exclude sensitive fields.</li>
         <li><strong>Camera (<code>CAMERA</code>) &amp; Zero Storage Permissions:</strong> live OCR uses on-device ML Kit. <code>READ_MEDIA_IMAGES</code> and <code>READ_EXTERNAL_STORAGE</code> are completely removed; photo OCR uses Android&apos;s System Photo Picker (<code>PickVisualMedia</code>).</li>
         <li><strong>Network (<code>INTERNET</code>):</strong> used solely for user-initiated, SHA-256 + byte-size verified model/dictionary downloads and explicitly per-provider consented cloud AI/dictation requests (enforced centrally in the client over HTTPS/WSS; revocable anytime in <em>Settings &rarr; Privacy &amp; Cloud Consent</em>).</li>
       </ul>

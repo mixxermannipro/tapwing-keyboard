@@ -1,0 +1,12 @@
+{
+  "self_correction_accuracy_percent": 100,
+  "injection_cases": 6,
+  "dictation_cases": 30,
+  "p50_local_rules_latency_ms": 0.41,
+  "entity_preservation_percent": 100,
+  "prompt_injection_block_percent": 100,
+  "remaining_fillers_percent": 0,
+  "voice_edit_accuracy_percent": 100,
+  "hallucination_percent": 0,
+  "edit_cases": 30
+}

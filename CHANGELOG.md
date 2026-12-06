@@ -4,6 +4,19 @@ All notable changes to Tapwing are documented in this file.
 
 ## [Unreleased]
 
+## [2.9.3] — `versionCode = 21` (2026-12-06)
+
+### Fixes
+- **P0 R8/ML Kit Startup Crash Fix**: Kept zero-arg constructors on `ComponentRegistrar` implementations (`CommonComponentRegistrar`, `VisionCommonRegistrar`) and ML Kit / LiteRT-LM reflection entrypoints in `app/proguard-rules.pro`, fixing immediate `DependencyCycleException` crashes on launching Settings or the keyboard IME in R8-minified release builds.
+
+### Intent-Based Dictation & Voice Editing (`#132`)
+- **Three Dictation Modes**: Added explicit `VERBATIM`, `NATURAL_CLEANUP`, and `CONCISE` dictation modes (`VoiceDictationMode`) with automatic legacy `STANDARD` -> `VERBATIM` migration in preferences and backup codecs.
+- **Offline Structured Voice Editing (`VoiceEditPlan`, `VoiceEditExecutor`)**: Added deterministic JSON edit plans and offline parser support for free-form restyling, targeted replace/insert/delete, contextual emojis, compound multi-op commands, and combined dictation + editing in one utterance. Last-dictated block targeting (`readLastBlockTarget`) with atomic 1-tap `UndoManager` snapshot restoration.
+- **Device-Aware 5-Tier Engine Selection & Fallbacks**: Added `VoiceEngineTierSelector` (`AUTO`, `LOCAL_BASIC`, `LOCAL_PLUS`, `LOCAL_AUDIO_LLM`, `GEMINI_NANO`, `CLOUD`) adapting to device RAM, battery saver, thermal status, network availability, consent, and incognito/private fields.
+- **Gemma 4 E2B/E4B Audio-LLM & ML Kit GenAI Prompt**: Integrated `com.google.ai.edge.litertlm:litertlm-android:0.20.1` (`LocalAudioLlmEngine`) with commit-pinned Apache-2.0 Gemma 4 `.litertlm` downloads (`LOCAL_AUDIO_LLM` + `"LITE"` header check), `com.google.mlkit:genai-prompt:1.0.0-beta5` (`GeminiNanoClient.runPrompt`), and mic-press-only pre-warming with automatic screen-off/memory-trim unloading.
+- **Gemini 3.5 Transcribe & Live Custom Vocabulary**: Updated `CloudDictation.GEMINI_MODEL` to `gemini-3.5-transcribe` with `speechConfig.customVocabulary` (capped at 100 terms, no diarization/timestamps) and added `customVocabulary` to `GeminiLiveConfig.setup()`.
+- **Field Context Policy & Prompt-Injection Isolation**: Added `DictationContextPolicy` (EMAIL/CHAT/SEARCH/CODE/NOTE/GENERAL, cloud cursor context `voiceCloudSendContext` OFF by default, strict private/incognito blocking) and `<FIELD_DATA>` vs `<USER_SPEECH>` tag isolation (`100%` eval block rate).
+
 ## [2.9.2] — `versionCode = 20` (2026-12-06)
 
 ### UI, UX & Material 3 Expressive (`#129`)

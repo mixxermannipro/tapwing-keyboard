@@ -141,16 +141,20 @@ jobs:
           test -s "$RUNNER_TEMP/release-keystore.jks"
           test -s "$RUNNER_TEMP/play-service-account.json"
 
-      - name: Run unit tests, release lint and build signed AAB
+      - name: Run unit tests, release lint and build signed AAB + APK
         env:
           SIGNING_KEYSTORE_PATH: ${{ runner.temp }}/release-keystore.jks
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+          NEW_NAME: ${{ steps.version.outputs.version_name }}
         run: |
           set -euo pipefail
           chmod +x gradlew
-          ./gradlew :app:testDebugUnitTest :app:lintRelease :app:bundleRelease --no-daemon
+          ./gradlew :app:testDebugUnitTest :app:lintRelease :app:bundleRelease :app:assembleRelease --no-daemon
+          mkdir -p "$RUNNER_TEMP/release-assets"
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/release-assets/Tapwing-v${NEW_NAME}-release.apk"
+          (cd "$RUNNER_TEMP/release-assets" && sha256sum "Tapwing-v${NEW_NAME}-release.apk" > SHA256SUMS.txt)
 
       - name: Verify 16 KB ELF Page Alignment on signed AAB
         run: |
@@ -231,7 +235,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add version.properties
-          git commit -m "chore(release): bump version to v${NEW_NAME} (code ${NEW_CODE}) [skip ci]"
+          git commit -s -m "chore(release): bump version to v${NEW_NAME} (code ${NEW_CODE}) [skip ci]"
           if ! git push origin HEAD:main; then
             echo "Direct push to main blocked by branch protection; creating and merging release PR..."
             release_branch="chore/release-v${NEW_NAME}-c${NEW_CODE}"
@@ -252,7 +256,28 @@ jobs:
             echo "Tag ${tag_name} already exists; skipping tag creation."
           fi
 
+      - name: Publish GitHub Release with signed APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEW_CODE: ${{ steps.version.outputs.version_code }}
+          NEW_NAME: ${{ steps.version.outputs.version_name }}
+          INPUT_RELEASE_NOTES: ${{ inputs.release_notes }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag_name="v${NEW_NAME}"
+          apk_path="$RUNNER_TEMP/release-assets/Tapwing-v${NEW_NAME}-release.apk"
+          sums_path="$RUNNER_TEMP/release-assets/SHA256SUMS.txt"
+          notes_text="${INPUT_RELEASE_NOTES:-Release ${tag_name} (versionCode ${NEW_CODE})}"
+          if gh release view "$tag_name" >/dev/null 2>&1; then
+            gh release upload "$tag_name" "$apk_path" "$sums_path" --clobber
+          else
+            gh release create "$tag_name" "$apk_path" "$sums_path" \
+              --title "Tapwing ${tag_name}" \
+              --notes "$notes_text"
+          fi
+
       - name: Clean up temporary secrets
         if: always()
         run: |
-          rm -f "$RUNNER_TEMP/release-keystore.jks" "$RUNNER_TEMP/play-service-account.json"
+          rm -f "$RUNNER_TEMP/release-keystore.jks" "$RUNNER_TEMP/play-service-account.json" "$RUNNER_TEMP/release-assets/"*

@@ -690,4 +690,27 @@
     <string name="dialect_swabian">Svabyaca (Schwäbisch)</string>
     <string name="dialect_franconian">Frankonya Lehçesi (Fränkisch)</string>
     <string name="lang_bavarian_typing">Yazarken Bavyeraca sözcük dağarcığı (Almanca ek)</string>
+    <string name="voice_mode_title">Dikte modu</string>
+    <string name="voice_mode_verbatim_title">Birebir</string>
+    <string name="voice_mode_verbatim_desc">Söylenen kelimeleri ve duraksamaları değiştirmeden korur.</string>
+    <string name="voice_mode_natural_title">Akıllı temizleme</string>
+    <string name="voice_mode_natural_desc">Dolgu kelimeleri siler, düzeltmeleri çözer, noktalama ve listeler ekler.</string>
+    <string name="voice_mode_concise_title">Özlü</string>
+    <string name="voice_mode_concise_desc">İsimleri, sayıları ve gerçekleri koruyarak ifadeleri nazikçe kısaltır.</string>
+    <string name="voice_tier_title">İşleme düzeyi</string>
+    <string name="voice_tier_auto_title">Otomatik (cihaza göre)</string>
+    <string name="voice_tier_auto_desc">RAM, pil ve ağa göre Audio-LLM, sistem AI, yerel LLM veya hızlı STT seçer.</string>
+    <string name="voice_tier_basic_title">Yerel Temel (ultra hızlı)</string>
+    <string name="voice_tier_basic_desc">Çevrimdışı kurallarla cihaz üzerinde Sherpa/Whisper konuşma tanıma.</string>
+    <string name="voice_tier_plus_title">Yerel Plus (yerel LLM)</string>
+    <string name="voice_tier_plus_desc">Cihaz üzerinde metin modeliyle eşleştirilmiş yerel konuşma tanıma (4+ GB RAM).</string>
+    <string name="voice_tier_audio_llm_title">Yerel Audio-LLM (Gemma 4)</string>
+    <string name="voice_tier_audio_llm_desc">LiteRT-LM ile çevrimdışı çok modlu ses anlama (6+ GB RAM).</string>
+    <string name="voice_tier_nano_title">Gemini Nano (AICore)</string>
+    <string name="voice_tier_nano_desc">Desteklenen cihazlarda ML Kit Prompt API ile yerleşik sistem yapay zekası.</string>
+    <string name="voice_tier_cloud_title">Bulut API / Ücretsiz Plan</string>
+    <string name="voice_tier_cloud_desc">Çevrimiçi ve onaylıyken yapılandırılan bulut anahtarınızı kullanır.</string>
+    <string name="voice_cloud_send_context">Düzenleyici bağlamını buluta gönder</string>
+    <string name="voice_audio_llm_title">Cihaz İçi Audio-LLM (LiteRT-LM)</string>
+    <string name="voice_audio_llm_note">Çok modlu çevrimdışı konuşma anlama ve sesli düzenleme (Gemma 4 E2B / E4B, Apache 2.0, 6+ GB RAM).</string>
 </resources>

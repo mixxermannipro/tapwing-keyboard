@@ -89,6 +89,7 @@ import com.tapwing.keyboard.data.SecureKeyStorage
 import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.data.VoiceDictationMode
 import com.tapwing.keyboard.data.VoiceEngineMode
+import com.tapwing.keyboard.data.VoiceEngineTierPreference
 import com.tapwing.keyboard.ui.keyboard.title
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -176,6 +177,9 @@ internal fun VoiceSettingsScreen(
             locale = prefs.activeLocale,
             preferMultilingual = prefs.voiceMultilingualCodeSwitching
         )
+    }
+    val bestAudioLlmInstalled = remember(modelStates, prefs.selectedAudioLlmModelId) {
+        modelManager.bestInstalledAudioLlmModel(prefs.selectedAudioLlmModelId)
     }
     val recommendedForLocale = remember(prefs.activeLocale, prefs.voiceMultilingualCodeSwitching) {
         LocalModelCatalog.recommendedForLocale(
@@ -279,13 +283,29 @@ internal fun VoiceSettingsScreen(
         item {
             Column {
                 AppleGroupedSurface {
-                    MinimalToggleRow(
-                        stringResource(R.string.voice_natural_cleanup),
-                        prefs.voiceMode != VoiceDictationMode.VERBATIM
-                    ) { enabled ->
-                        val mode = if (enabled) VoiceDictationMode.NATURAL_CLEANUP else VoiceDictationMode.VERBATIM
-                        onUpdatePrefs { it.copy(voiceMode = mode) }
-                    }
+                    val modeOptions = listOf(
+                        DropdownOption(
+                            value = VoiceDictationMode.NATURAL_CLEANUP,
+                            label = stringResource(R.string.voice_mode_natural_title),
+                            subtitle = stringResource(R.string.voice_mode_natural_desc)
+                        ),
+                        DropdownOption(
+                            value = VoiceDictationMode.CONCISE,
+                            label = stringResource(R.string.voice_mode_concise_title),
+                            subtitle = stringResource(R.string.voice_mode_concise_desc)
+                        ),
+                        DropdownOption(
+                            value = VoiceDictationMode.VERBATIM,
+                            label = stringResource(R.string.voice_mode_verbatim_title),
+                            subtitle = stringResource(R.string.voice_mode_verbatim_desc)
+                        )
+                    )
+                    MinimalDropdownRow(
+                        title = stringResource(R.string.voice_mode_title),
+                        selectedValue = prefs.voiceMode,
+                        options = modeOptions,
+                        onSelect = { mode -> onUpdatePrefs { it.copy(voiceMode = mode) } }
+                    )
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalToggleRow(
                         stringResource(R.string.voice_multilingual_dictation),
@@ -370,6 +390,45 @@ internal fun VoiceSettingsScreen(
                                 onUpdatePrefs { it.copy(voiceEngine = mode) }
                             }
                         }
+                    )
+                    AppleHairlineDivider(startIndent = 16.dp)
+                    val tierOptions = listOf(
+                        DropdownOption(
+                            VoiceEngineTierPreference.AUTO,
+                            stringResource(R.string.voice_tier_auto_title),
+                            stringResource(R.string.voice_tier_auto_desc)
+                        ),
+                        DropdownOption(
+                            VoiceEngineTierPreference.LOCAL_BASIC,
+                            stringResource(R.string.voice_tier_basic_title),
+                            stringResource(R.string.voice_tier_basic_desc)
+                        ),
+                        DropdownOption(
+                            VoiceEngineTierPreference.LOCAL_PLUS,
+                            stringResource(R.string.voice_tier_plus_title),
+                            stringResource(R.string.voice_tier_plus_desc)
+                        ),
+                        DropdownOption(
+                            VoiceEngineTierPreference.LOCAL_AUDIO_LLM,
+                            stringResource(R.string.voice_tier_audio_llm_title),
+                            stringResource(R.string.voice_tier_audio_llm_desc)
+                        ),
+                        DropdownOption(
+                            VoiceEngineTierPreference.GEMINI_NANO,
+                            stringResource(R.string.voice_tier_nano_title),
+                            stringResource(R.string.voice_tier_nano_desc)
+                        ),
+                        DropdownOption(
+                            VoiceEngineTierPreference.CLOUD,
+                            stringResource(R.string.voice_tier_cloud_title),
+                            stringResource(R.string.voice_tier_cloud_desc)
+                        )
+                    )
+                    MinimalDropdownRow(
+                        title = stringResource(R.string.voice_tier_title),
+                        selectedValue = prefs.voiceEngineTier,
+                        options = tierOptions,
+                        onSelect = { tier -> onUpdatePrefs { it.copy(voiceEngineTier = tier) } }
                     )
                     val installedSpeechModels = LocalModelCatalog.speechModels.filter {
                         modelStates[it.id] is ModelInstallState.Installed
@@ -493,6 +552,29 @@ internal fun VoiceSettingsScreen(
                     }
                 }
             }
+        }
+
+        item {
+            LocalModelCatalogSection(
+                title = stringResource(R.string.voice_audio_llm_title),
+                recommendationNote = stringResource(R.string.voice_audio_llm_note),
+                models = LocalModelCatalog.audioLlmModels,
+                selectedModelId = bestAudioLlmInstalled?.first?.id ?: prefs.selectedAudioLlmModelId,
+                states = modelStates,
+                onSelectModel = { spec -> onUpdatePrefs { it.copy(selectedAudioLlmModelId = spec.id) } },
+                onDownloadModel = { spec ->
+                    onUpdatePrefs { it.copy(selectedAudioLlmModelId = spec.id) }
+                    modelManager.startDownload(spec)
+                },
+                onCancelDownload = { spec -> modelManager.cancelDownload(spec.id) },
+                onDeleteModel = { spec -> modelManager.deleteModel(spec.id) },
+                onImportModel = { spec ->
+                    pendingImportSpec = spec
+                    importModelLauncher.launch(arrayOf("application/octet-stream", "*/*"))
+                },
+                onOpenUrl = { url -> context.openSettingsLink(url) },
+                showTechnicalDetails = true
+            )
         }
 
         item {
@@ -675,6 +757,11 @@ internal fun VoiceSettingsScreen(
                         MinimalToggleRow(stringResource(R.string.voice_minimize_button), prefs.voiceMinimizeButton) { v ->
                             onUpdatePrefs { it.copy(voiceMinimizeButton = v) }
                         }
+                        AppleHairlineDivider(startIndent = 16.dp)
+                        MinimalToggleRow(
+                            stringResource(R.string.voice_cloud_send_context),
+                            prefs.voiceCloudSendContext
+                        ) { v -> onUpdatePrefs { it.copy(voiceCloudSendContext = v) } }
                         AppleHairlineDivider(startIndent = 16.dp)
                         MinimalToggleRow(
                             stringResource(R.string.voice_ai_polish),
