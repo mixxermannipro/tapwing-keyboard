@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 package com.tapwing.keyboard.ai
 
 import com.tapwing.keyboard.data.AiProviderType
@@ -37,24 +39,6 @@ object AiModelCatalog {
                 supportsText = true,
                 noteDe = "Free Tier · extrem schnell für Diktat & Bereinigung",
                 noteEn = "Free tier · ultra-fast for dictation & cleanup"
-            ),
-            AiModelPreset(
-                id = "gemini-2.5-flash",
-                label = "Gemini 2.5 Flash",
-                isFreeTier = true,
-                supportsAudio = true,
-                supportsText = true,
-                noteDe = "Free Tier · stabil & präzise",
-                noteEn = "Free tier · stable & accurate"
-            ),
-            AiModelPreset(
-                id = "gemini-2.5-flash-lite",
-                label = "Gemini 2.5 Flash-Lite",
-                isFreeTier = true,
-                supportsAudio = false,
-                supportsText = true,
-                noteDe = "Free Tier · geringste Latenz",
-                noteEn = "Free tier · lowest latency"
             ),
             AiModelPreset(
                 id = "gemma-4",
@@ -133,17 +117,17 @@ object AiModelCatalog {
         ),
         AiProviderType.OPENROUTER_API to listOf(
             AiModelPreset(
-                id = "meta-llama/llama-3.3-70b-instruct:free",
-                label = "Llama 3.3 70B (:free)",
+                id = "openrouter/free",
+                label = "OpenRouter Free Router",
                 isFreeTier = true,
                 supportsAudio = false,
                 supportsText = true,
-                noteDe = "Kostenlos · Top Allround-Schreibhilfe",
-                noteEn = "Free tier · top all-round writing model"
+                noteDe = "Kostenlos · wählt automatisch ein aktives :free-Modell",
+                noteEn = "Free tier · auto-routes to an active :free model"
             ),
             AiModelPreset(
-                id = "google/gemma-3-27b-it:free",
-                label = "Gemma 3 27B (:free)",
+                id = "google/gemma-4-31b-it:free",
+                label = "Gemma 4 31B (:free)",
                 isFreeTier = true,
                 supportsAudio = false,
                 supportsText = true,
@@ -151,100 +135,128 @@ object AiModelCatalog {
                 noteEn = "Free tier · strong German & English"
             ),
             AiModelPreset(
-                id = "qwen/qwen3-32b:free",
-                label = "Qwen 3 32B (:free)",
+                id = "google/gemma-4-26b-a4b-it:free",
+                label = "Gemma 4 26B A4B (:free)",
                 isFreeTier = true,
                 supportsAudio = false,
                 supportsText = true,
-                noteDe = "Kostenlos · schnell & präzise",
-                noteEn = "Free tier · fast & precise"
+                noteDe = "Kostenlos · schnell & kompakt",
+                noteEn = "Free tier · fast & compact"
             ),
             AiModelPreset(
-                id = "deepseek/deepseek-r1:free",
-                label = "DeepSeek R1 (:free)",
+                id = "nvidia/nemotron-3.5-lightning:free",
+                label = "Nemotron 3.5 Lightning (:free)",
                 isFreeTier = true,
                 supportsAudio = false,
                 supportsText = true,
-                noteDe = "Kostenlos · tiefes Umformulieren",
-                noteEn = "Free tier · deep reasoning & rewriting"
+                noteDe = "Kostenlos · extrem niedrige Latenz",
+                noteEn = "Free tier · ultra-low latency"
+            ),
+            AiModelPreset(
+                id = "nvidia/nemotron-3-ultra-550b-a55b:free",
+                label = "Nemotron 3 Ultra (:free)",
+                isFreeTier = true,
+                supportsAudio = false,
+                supportsText = true,
+                noteDe = "Kostenlos · großes Open-Weight-Modell",
+                noteEn = "Free tier · large open-weight model"
             )
         ),
         AiProviderType.XAI_API to listOf(
             AiModelPreset(
-                id = "grok-3-mini",
-                label = "Grok 3 Mini",
+                id = "grok-4.20",
+                label = "Grok 4.20",
                 isFreeTier = false,
                 supportsAudio = false,
                 supportsText = true,
-                noteDe = "Schnell & günstig bei xAI",
-                noteEn = "Fast & affordable xAI model"
+                noteDe = "Schnell & präzise bei xAI",
+                noteEn = "Fast & accurate xAI model"
             ),
             AiModelPreset(
-                id = "grok-3",
-                label = "Grok 3",
+                id = "grok-4.7",
+                label = "Grok 4.7",
                 isFreeTier = false,
                 supportsAudio = false,
                 supportsText = true,
                 noteDe = "xAI Flagship-Schreibmodell",
                 noteEn = "xAI flagship writing model"
-            ),
-            AiModelPreset(
-                id = "grok-2-latest",
-                label = "Grok 2 Latest",
-                isFreeTier = false,
-                supportsAudio = false,
-                supportsText = true,
-                noteDe = "Bewährtes xAI-Modell",
-                noteEn = "Classic xAI model"
             )
         ),
         AiProviderType.OPENAI_COMPATIBLE to listOf(
             AiModelPreset(
-                id = "gpt-4o-mini-transcribe",
-                label = "GPT-4o Mini Transcribe",
+                id = "gpt-transcribe",
+                label = "GPT Transcribe",
                 isFreeTier = false,
                 supportsAudio = true,
                 supportsText = false,
-                noteDe = "OpenAI Audio-Transkription",
-                noteEn = "OpenAI audio transcription"
+                noteDe = "OpenAI Audio-Transkription (/v1/audio/transcriptions)",
+                noteEn = "OpenAI audio transcription (/v1/audio/transcriptions)"
             ),
             AiModelPreset(
-                id = "whisper-1",
-                label = "Whisper-1",
-                isFreeTier = false,
-                supportsAudio = true,
-                supportsText = false,
-                noteDe = "Klassisches OpenAI Whisper",
-                noteEn = "Classic OpenAI Whisper"
-            ),
-            AiModelPreset(
-                id = "gpt-4.1-mini",
-                label = "GPT-4.1 Mini",
+                id = "gpt-5.4-mini",
+                label = "GPT-5.4 Mini",
                 isFreeTier = false,
                 supportsAudio = false,
                 supportsText = true,
-                noteDe = "Starkes OpenAI-Schreibmodell",
-                noteEn = "Strong OpenAI writing model"
+                noteDe = "Schnelles, aktuelles OpenAI-Schreibmodell",
+                noteEn = "Fast current OpenAI writing model"
             ),
             AiModelPreset(
-                id = "gpt-4.1-nano",
-                label = "GPT-4.1 Nano",
+                id = "gpt-5.4-nano",
+                label = "GPT-5.4 Nano",
                 isFreeTier = false,
                 supportsAudio = false,
                 supportsText = true,
-                noteDe = "Ultra-schnell & sparsam",
-                noteEn = "Ultra-fast & low cost"
-            ),
-            AiModelPreset(
-                id = "gpt-4o-mini",
-                label = "GPT-4o Mini",
-                isFreeTier = false,
-                supportsAudio = false,
-                supportsText = true,
-                noteDe = "Bewährtes Allround-Modell",
-                noteEn = "Proven all-round model"
+                noteDe = "Ultra-schnell & besonders sparsam",
+                noteEn = "Ultra-fast & ultra-low cost"
             )
         )
+    )
+
+    /**
+     * Retired, shut-down, or scheduled-deprecation model IDs that must not appear in [allModels]
+     * or defaults and are automatically migrated to the provider's current default on startup.
+     */
+    val KNOWN_DEPRECATED_MODEL_IDS: Set<String> = setOf(
+        // OpenAI retired / scheduled deprecations
+        "gpt-4.1-nano",
+        "gpt-4.1-mini",
+        "gpt-4.1",
+        "gpt-4o-mini",
+        "gpt-4o",
+        "whisper-1",
+        "gpt-4o-mini-transcribe",
+        "gpt-4o-transcribe",
+        // Gemini deprecated
+        "gemini-2.5-flash",
+        "gemini-2.5-flash-lite",
+        "gemini-2.5-pro",
+        "gemini-3.7-flash",
+        // xAI retired
+        "grok-3-mini",
+        "grok-3",
+        "grok-2-latest",
+        "grok-2",
+        "grok-2-1212",
+        "grok-4.1-fast",
+        // Groq deprecated
+        "distil-whisper-large-v3-en",
+        "llama3-70b-8192",
+        "llama3-8b-8192",
+        "qwen/qwen3-32b",
+        "qwen/qwen3.6-27b",
+        // OpenRouter rotated :free slugs
+        "meta-llama/llama-3.3-70b-instruct:free",
+        "google/gemma-3-27b-it:free",
+        "qwen/qwen3-32b:free",
+        "deepseek/deepseek-r1:free"
+    )
+
+    private val DEPRECATED_AUDIO_MODEL_IDS: Set<String> = setOf(
+        "whisper-1",
+        "gpt-4o-mini-transcribe",
+        "gpt-4o-transcribe",
+        "distil-whisper-large-v3-en"
     )
 
     fun textModelsFor(provider: AiProviderType): List<AiModelPreset> =
@@ -256,9 +268,9 @@ object AiModelCatalog {
     fun defaultTextModelFor(provider: AiProviderType): String = when (provider) {
         AiProviderType.GEMINI_API -> "gemini-3.8-flash"
         AiProviderType.GROQ_API -> "llama-3.3-70b-versatile"
-        AiProviderType.OPENROUTER_API -> "meta-llama/llama-3.3-70b-instruct:free"
-        AiProviderType.XAI_API -> "grok-3-mini"
-        AiProviderType.OPENAI_COMPATIBLE -> "gpt-4.1-mini"
+        AiProviderType.OPENROUTER_API -> "openrouter/free"
+        AiProviderType.XAI_API -> "grok-4.20"
+        AiProviderType.OPENAI_COMPATIBLE -> "gpt-5.4-mini"
         AiProviderType.LOCAL_LLM -> LocalModelCatalog.recommendedLlm().id
         AiProviderType.GEMINI_NANO, AiProviderType.LOCAL_RULES -> ""
     }
@@ -266,8 +278,53 @@ object AiModelCatalog {
     fun defaultAudioModelFor(provider: AiProviderType): String = when (provider) {
         AiProviderType.GEMINI_API -> "gemini-3.5-flash-lite"
         AiProviderType.GROQ_API -> "whisper-large-v3-turbo"
-        AiProviderType.OPENAI_COMPATIBLE -> "gpt-4o-mini-transcribe"
+        AiProviderType.OPENAI_COMPATIBLE -> "gpt-transcribe"
         else -> ""
+    }
+
+    fun isDeprecatedModelId(modelId: String): Boolean =
+        modelId.trim().lowercase(java.util.Locale.ROOT) in KNOWN_DEPRECATED_MODEL_IDS
+
+    /**
+     * Migrates known retired/deprecated model IDs to the current default model for [provider]
+     * (or the provider inferred from the deprecated ID when [provider] is local/unassigned),
+     * while leaving blank or user-entered custom model IDs untouched.
+     */
+    fun migrateDeprecatedModelId(
+        provider: AiProviderType,
+        modelId: String,
+        isAudio: Boolean
+    ): String {
+        val trimmed = modelId.trim()
+        if (trimmed.isEmpty()) return modelId
+        val lower = trimmed.lowercase(java.util.Locale.ROOT)
+        if (lower !in KNOWN_DEPRECATED_MODEL_IDS) return modelId
+
+        val targetProvider = when (provider) {
+            AiProviderType.GEMINI_API,
+            AiProviderType.GROQ_API,
+            AiProviderType.OPENROUTER_API,
+            AiProviderType.XAI_API,
+            AiProviderType.OPENAI_COMPATIBLE -> provider
+            AiProviderType.LOCAL_RULES,
+            AiProviderType.LOCAL_LLM,
+            AiProviderType.GEMINI_NANO -> inferProviderForDeprecatedId(lower)
+        }
+        return if (isAudio || lower in DEPRECATED_AUDIO_MODEL_IDS) {
+            defaultAudioModelFor(targetProvider)
+        } else {
+            defaultTextModelFor(targetProvider)
+        }
+    }
+
+    private fun inferProviderForDeprecatedId(lowerModelId: String): AiProviderType = when {
+        lowerModelId.startsWith("gemini-") -> AiProviderType.GEMINI_API
+        lowerModelId.startsWith("grok-") -> AiProviderType.XAI_API
+        lowerModelId.endsWith(":free") -> AiProviderType.OPENROUTER_API
+        lowerModelId.startsWith("distil-whisper") ||
+            lowerModelId.startsWith("llama3-") ||
+            lowerModelId.startsWith("qwen/") -> AiProviderType.GROQ_API
+        else -> AiProviderType.OPENAI_COMPATIBLE
     }
 
     fun displayName(provider: AiProviderType, de: Boolean): String = when (provider) {
@@ -312,14 +369,14 @@ object AiModelCatalog {
             "Generous free tier without card: Whisper Turbo + Llama 3.3 70B + GPT-OSS 120B."
         }
         AiProviderType.OPENROUTER_API -> if (de) {
-            "Viele :free-Modelle (Llama 3.3 70B, Gemma 3, Qwen 3, DeepSeek R1) kostenlos nutzbar."
+            "Viele :free-Modelle (OpenRouter Free Router, Gemma 4, Nemotron) kostenlos nutzbar."
         } else {
-            "Many :free models (Llama 3.3 70B, Gemma 3, Qwen 3, DeepSeek R1) at $0."
+            "Many :free models (OpenRouter Free Router, Gemma 4, Nemotron) at $0."
         }
         AiProviderType.XAI_API -> if (de) {
-            "xAI Grok API (grok-3-mini, grok-3) über console.x.ai."
+            "xAI Grok API (grok-4.20, grok-4.7) über console.x.ai."
         } else {
-            "xAI Grok API (grok-3-mini, grok-3) via console.x.ai."
+            "xAI Grok API (grok-4.20, grok-4.7) via console.x.ai."
         }
         AiProviderType.OPENAI_COMPATIBLE -> if (de) {
             "OpenAI oder beliebiger OpenAI-kompatibler Server (Ollama, Together, Mistral, LM Studio)."

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 package com.tapwing.keyboard.ai
 
 import com.tapwing.keyboard.data.AiProviderType
@@ -281,7 +283,7 @@ object CloudAiClient {
     }
 
     private fun callGemini(apiKey: String, model: String, parts: CloudPromptParts, fastMode: Boolean): CloudAiResult {
-        val cleanModel = model.trim().ifEmpty { "gemini-3.8-flash" }
+        val cleanModel = model.trim().ifEmpty { AiModelCatalog.defaultTextModelFor(AiProviderType.GEMINI_API) }
         if (!isValidGeminiModel(cleanModel)) {
             return CloudAiResult.Failure("Invalid Gemini model identifier")
         }
@@ -375,7 +377,7 @@ object CloudAiClient {
         parts: CloudPromptParts,
         fastMode: Boolean
     ): CloudAiResult {
-        val cleanModel = model.trim().ifEmpty { "gpt-4.1-mini" }
+        val cleanModel = model.trim().ifEmpty { AiModelCatalog.defaultTextModelFor(AiProviderType.OPENAI_COMPATIBLE) }
         val base = customEndpoint.trim().ifEmpty { OPENAI_ENDPOINT }
         if (!isValidHttpUrl(base)) {
             return CloudAiResult.Failure("Invalid custom endpoint URL (HTTPS required; HTTP only for localhost)")

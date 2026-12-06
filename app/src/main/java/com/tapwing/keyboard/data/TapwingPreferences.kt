@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 package com.tapwing.keyboard.data
 
 import android.annotation.SuppressLint
@@ -15,6 +17,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.tapwing.keyboard.ai.AiModelCatalog
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
@@ -336,11 +339,20 @@ class TapwingPreferencesRepository private constructor(
                 }
             }
             .onEach { p ->
-                if (!legacyDeCleanedUp && isUserUnlockedProvider() && hasLegacyPersonalKeys(p)) {
+                val needsPersonalMigration = !legacyDeCleanedUp && isUserUnlockedProvider() && hasLegacyPersonalKeys(p)
+                val needsModelMigration = hasDeprecatedModels(p)
+                if (needsPersonalMigration || needsModelMigration) {
                     dataStore.edit { mutable ->
-                        migrateAndStripLegacyPersonalKeys(mutable)
+                        if (needsPersonalMigration) {
+                            migrateAndStripLegacyPersonalKeys(mutable)
+                        }
+                        if (needsModelMigration) {
+                            migrateDeprecatedModels(mutable)
+                        }
                     }
-                    legacyDeCleanedUp = true
+                    if (needsPersonalMigration) {
+                        legacyDeCleanedUp = true
+                    }
                 }
             },
         profileStorage.profileFlow
@@ -369,6 +381,39 @@ class TapwingPreferencesRepository private constructor(
         p.contains(Keys.PERSONAL_PROFILE_JSON) ||
             p.contains(Keys.SNIPPET_USER_NAME) ||
             p.contains(Keys.SNIPPET_USER_EMAIL)
+
+    private fun hasDeprecatedModels(p: Preferences): Boolean =
+        listOf(
+            p[Keys.AI_MODEL],
+            p[Keys.AI_FALLBACK_MODEL],
+            p[Keys.DICTATION_MODEL],
+            p[Keys.DICTATION_FALLBACK_MODEL],
+            p[Keys.CLEANUP_MODEL],
+            p[Keys.CLEANUP_FALLBACK_MODEL]
+        ).any { !it.isNullOrBlank() && AiModelCatalog.isDeprecatedModelId(it) }
+
+    private fun migrateDeprecatedModels(mutable: MutablePreferences) {
+        val aiProv = parseEnum(mutable[Keys.AI_PROVIDER], AiProviderType.LOCAL_RULES)
+        val aiFallbackProv = parseEnum(mutable[Keys.AI_FALLBACK_PROVIDER], AiProviderType.LOCAL_RULES)
+        val dictProv = parseEnum(mutable[Keys.DICTATION_PROVIDER], AiProviderType.GROQ_API)
+        val dictFallbackProv = parseEnum(mutable[Keys.DICTATION_FALLBACK_PROVIDER], AiProviderType.LOCAL_RULES)
+        val cleanupProv = mutable[Keys.CLEANUP_PROVIDER]?.let { parseEnum(it, AiProviderType.LOCAL_RULES) } ?: aiProv
+        val cleanupFallbackProv = parseEnum(mutable[Keys.CLEANUP_FALLBACK_PROVIDER], AiProviderType.LOCAL_RULES)
+
+        fun migrateKey(key: Preferences.Key<String>, prov: AiProviderType, isAudio: Boolean) {
+            val current = mutable[key] ?: return
+            val migrated = AiModelCatalog.migrateDeprecatedModelId(prov, current, isAudio)
+            if (migrated != current) {
+                mutable[key] = migrated
+            }
+        }
+        migrateKey(Keys.AI_MODEL, aiProv, isAudio = false)
+        migrateKey(Keys.AI_FALLBACK_MODEL, aiFallbackProv, isAudio = false)
+        migrateKey(Keys.DICTATION_MODEL, dictProv, isAudio = true)
+        migrateKey(Keys.DICTATION_FALLBACK_MODEL, dictFallbackProv, isAudio = true)
+        migrateKey(Keys.CLEANUP_MODEL, cleanupProv, isAudio = false)
+        migrateKey(Keys.CLEANUP_FALLBACK_MODEL, cleanupFallbackProv, isAudio = false)
+    }
 
     private fun migrateAndStripLegacyPersonalKeys(mutable: MutablePreferences) {
         val legacyJson = mutable[Keys.PERSONAL_PROFILE_JSON]
@@ -475,10 +520,18 @@ class TapwingPreferencesRepository private constructor(
             aiSupportAllKeyboards = p[Keys.AI_SUPPORT_ALL_KEYBOARDS] ?: true,
             selectedLlmModelId = p[Keys.SELECTED_LLM_MODEL_ID] ?: "llm-lfm2.5-1.2b-q4km",
             aiProvider = parseEnum(p[Keys.AI_PROVIDER], AiProviderType.LOCAL_RULES),
-            aiModel = p[Keys.AI_MODEL] ?: "gemini-3.8-flash",
+            aiModel = AiModelCatalog.migrateDeprecatedModelId(
+                parseEnum(p[Keys.AI_PROVIDER], AiProviderType.LOCAL_RULES),
+                p[Keys.AI_MODEL] ?: "gemini-3.8-flash",
+                isAudio = false
+            ),
             aiCustomEndpoint = p[Keys.AI_CUSTOM_ENDPOINT] ?: "",
             aiFallbackProvider = parseEnum(p[Keys.AI_FALLBACK_PROVIDER], AiProviderType.LOCAL_RULES),
-            aiFallbackModel = p[Keys.AI_FALLBACK_MODEL] ?: "",
+            aiFallbackModel = AiModelCatalog.migrateDeprecatedModelId(
+                parseEnum(p[Keys.AI_FALLBACK_PROVIDER], AiProviderType.LOCAL_RULES),
+                p[Keys.AI_FALLBACK_MODEL] ?: "",
+                isAudio = false
+            ),
             dictationProvider = p[Keys.DICTATION_PROVIDER]?.let { parseEnum(it, AiProviderType.GROQ_API) }
                 ?: run {
                     val legacyAi = parseEnum(p[Keys.AI_PROVIDER], AiProviderType.LOCAL_RULES)
@@ -488,14 +541,45 @@ class TapwingPreferencesRepository private constructor(
                         AiProviderType.GROQ_API
                     }
                 },
-            dictationModel = p[Keys.DICTATION_MODEL] ?: "whisper-large-v3-turbo",
+            dictationModel = run {
+                val dictProv = p[Keys.DICTATION_PROVIDER]?.let { parseEnum(it, AiProviderType.GROQ_API) }
+                    ?: run {
+                        val legacyAi = parseEnum(p[Keys.AI_PROVIDER], AiProviderType.LOCAL_RULES)
+                        if (legacyAi == AiProviderType.GEMINI_API || legacyAi == AiProviderType.OPENAI_COMPATIBLE) {
+                            legacyAi
+                        } else {
+                            AiProviderType.GROQ_API
+                        }
+                    }
+                AiModelCatalog.migrateDeprecatedModelId(
+                    dictProv,
+                    p[Keys.DICTATION_MODEL] ?: "whisper-large-v3-turbo",
+                    isAudio = true
+                )
+            },
             dictationFallbackProvider = parseEnum(p[Keys.DICTATION_FALLBACK_PROVIDER], AiProviderType.LOCAL_RULES),
-            dictationFallbackModel = p[Keys.DICTATION_FALLBACK_MODEL] ?: "",
+            dictationFallbackModel = AiModelCatalog.migrateDeprecatedModelId(
+                parseEnum(p[Keys.DICTATION_FALLBACK_PROVIDER], AiProviderType.LOCAL_RULES),
+                p[Keys.DICTATION_FALLBACK_MODEL] ?: "",
+                isAudio = true
+            ),
             cleanupProvider = p[Keys.CLEANUP_PROVIDER]?.let { parseEnum(it, AiProviderType.LOCAL_RULES) }
                 ?: parseEnum(p[Keys.AI_PROVIDER], AiProviderType.LOCAL_RULES),
-            cleanupModel = p[Keys.CLEANUP_MODEL] ?: (p[Keys.AI_MODEL] ?: ""),
+            cleanupModel = run {
+                val cleanupProv = p[Keys.CLEANUP_PROVIDER]?.let { parseEnum(it, AiProviderType.LOCAL_RULES) }
+                    ?: parseEnum(p[Keys.AI_PROVIDER], AiProviderType.LOCAL_RULES)
+                AiModelCatalog.migrateDeprecatedModelId(
+                    cleanupProv,
+                    p[Keys.CLEANUP_MODEL] ?: (p[Keys.AI_MODEL] ?: ""),
+                    isAudio = false
+                )
+            },
             cleanupFallbackProvider = parseEnum(p[Keys.CLEANUP_FALLBACK_PROVIDER], AiProviderType.LOCAL_RULES),
-            cleanupFallbackModel = p[Keys.CLEANUP_FALLBACK_MODEL] ?: "",
+            cleanupFallbackModel = AiModelCatalog.migrateDeprecatedModelId(
+                parseEnum(p[Keys.CLEANUP_FALLBACK_PROVIDER], AiProviderType.LOCAL_RULES),
+                p[Keys.CLEANUP_FALLBACK_MODEL] ?: "",
+                isAudio = false
+            ),
             consentedCloudProviders = parseStringSet(p[Keys.CLOUD_CONSENTED_PROVIDERS]),
             aiOnboardingSeen = p[Keys.AI_ONBOARDING_SEEN] ?: false,
 

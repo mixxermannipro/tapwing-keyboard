@@ -67,7 +67,7 @@ class CloudConsentEnforcementTest {
                 locale = "de",
                 provider = AiProviderType.OPENAI_COMPATIBLE,
                 apiKey = "test-key",
-                model = "gpt-4.1-mini",
+                model = "gpt-5.4-mini",
                 customEndpoint = endpoint,
                 consent = null
             )
@@ -84,7 +84,7 @@ class CloudConsentEnforcementTest {
                 locale = "de",
                 provider = AiProviderType.OPENAI_COMPATIBLE,
                 apiKey = "test-key",
-                model = "gpt-4.1-mini",
+                model = "gpt-5.4-mini",
                 customEndpoint = endpoint,
                 consent = wrongProviderConsent
             )
@@ -101,7 +101,7 @@ class CloudConsentEnforcementTest {
                 locale = "de",
                 provider = AiProviderType.OPENAI_COMPATIBLE,
                 apiKey = "test-key",
-                model = "gpt-4.1-mini",
+                model = "gpt-5.4-mini",
                 customEndpoint = endpoint,
                 consent = validConsent
             )
@@ -129,7 +129,7 @@ class CloudConsentEnforcementTest {
             val res = CloudAiClient.testConnection(
                 provider = AiProviderType.OPENAI_COMPATIBLE,
                 apiKey = "test-key",
-                model = "gpt-4.1-mini",
+                model = "gpt-5.4-mini",
                 customEndpoint = endpoint,
                 locale = "en",
                 consent = null

@@ -338,9 +338,9 @@
     <string name="provider_openai_custom">OpenAI / Personalizado</string>
     <string name="freetier_gemini">Plano gratuito sem cartão (gemini-3.8-flash, gemini-3.5-flash-lite, gemma-4).</string>
     <string name="freetier_groq">Plano gratuito generoso sem cartão: Whisper Turbo + Llama 3.3 70B + GPT-OSS 120B.</string>
-    <string name="freetier_openrouter">Vários modelos :free (Llama 3.3 70B, Gemma 3, Qwen 3, DeepSeek R1) gratuitos.</string>
-    <string name="freetier_xai">xAI Grok API (grok-3-mini, grok-3) via console.x.ai.</string>
-    <string name="freetier_openai">OpenAI (gpt-4.1-mini, gpt-4o-mini-transcribe) ou endpoint personalizado (Ollama/vLLM).</string>
+    <string name="freetier_openrouter">Vários modelos :free (OpenRouter Free Router, Gemma 4, Nemotron) gratuitos.</string>
+    <string name="freetier_xai">xAI Grok API (grok-4.20, grok-4.7) via console.x.ai.</string>
+    <string name="freetier_openai">OpenAI (gpt-5.4-mini, gpt-transcribe) ou endpoint personalizado (Ollama/vLLM).</string>
     <string name="cloud_disc_gemini">Envia encriptado diretamente para o Google Gemini apenas o texto selecionado ou a gravação de voz ativa.</string>
     <string name="cloud_disc_groq">Envia encriptado diretamente para a Groq apenas o texto editado ou a gravação de voz ativa.</string>
     <string name="cloud_disc_openrouter">Envia encriptado diretamente para o OpenRouter apenas o texto selecionado para a ajuda à escrita.</string>
