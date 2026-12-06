@@ -337,4 +337,102 @@ class TextInputCoordinatorTest {
             host.close()
         }
     }
+
+    @Test
+    fun backspaceRecoversCleanlyWhenEditorDropsComposingSpan() {
+        val host = FakeTextInputHost()
+        val coord = TextInputCoordinator()
+        val target = FakeTextTarget()
+
+        try {
+            coord.handleKeyPress(host, target, KeySpec("h"), "h")
+            coord.handleKeyPress(host, target, KeySpec("a"), "a")
+            coord.handleKeyPress(host, target, KeySpec("l"), "l")
+            assertEquals("hal", target.text)
+
+            // Simulate external editor rewriting buffer and dropping composing state
+            target.replaceText(3, 0, "hal", "hx")
+            coord.handleKeyPress(host, target, KeySpec("⌫", type = KeyActionType.BACKSPACE), "")
+
+            // Must delete 'x' -> "h" instead of resurrecting stale composingWord "ha"
+            assertEquals("h", target.text)
+            assertEquals(-1, target.composingStart)
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun charInputCommitsDirectlyWithoutDuplicatingWhenComposingRegionUnavailable() {
+        val host = FakeTextInputHost()
+        val coord = TextInputCoordinator()
+        val base = FakeTextTarget("alt")
+        val target = object : TextTarget by base {
+            override fun getSelectionStart(): Int? = null
+            override fun setComposingRegion(start: Int, end: Int): Boolean = false
+        }
+
+        try {
+            coord.handleKeyPress(host, target, KeySpec("e"), "e")
+            assertEquals("alte", base.text)
+            assertEquals(-1, base.composingStart)
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun backspaceBetweenSpacesPreventsAccidentalDoubleSpacePeriod() {
+        var now = 1_000L
+        val host = FakeTextInputHost(currentPrefs = TapwingPrefs(autoCorrect = false, doubleSpacePeriod = true, activeLocale = "de"))
+        val coord = TextInputCoordinator(uptimeMsProvider = { now })
+        val target = FakeTextTarget("Hallo")
+
+        try {
+            coord.handleKeyPress(host, target, KeySpec(" ", type = KeyActionType.SPACE), " ")
+            assertEquals("Hallo ", target.text)
+
+            now = 1_100L
+            coord.handleKeyPress(host, target, KeySpec("⌫", type = KeyActionType.BACKSPACE), "")
+            assertEquals("Hallo", target.text)
+
+            now = 1_200L
+            coord.handleKeyPress(host, target, KeySpec(" ", type = KeyActionType.SPACE), " ")
+            assertEquals("Hallo ", target.text)
+
+            // Fast sequence Space -> Char -> Backspace -> Space must not turn into ". " either
+            now = 1_250L
+            coord.handleKeyPress(host, target, KeySpec("x"), "x")
+            now = 1_300L
+            coord.handleKeyPress(host, target, KeySpec("⌫", type = KeyActionType.BACKSPACE), "")
+            now = 1_350L
+            coord.handleKeyPress(host, target, KeySpec(" ", type = KeyActionType.SPACE), " ")
+            assertEquals("Hallo  ", target.text)
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun endOfWordSelectionUpdateDoesNotCreateOrphanComposingRegion() {
+        val host = FakeTextInputHost()
+        val coord = TextInputCoordinator()
+        val target = FakeTextTarget("Hallo")
+
+        try {
+            // Selection update right at the end of an existing word (afterWord is empty)
+            coord.onSelectionChanged(
+                host = host,
+                target = target,
+                oldSelStart = 0,
+                oldSelEnd = 0,
+                newSelStart = 5,
+                newSelEnd = 5
+            )
+            assertEquals(-1, target.composingStart)
+            assertEquals(-1, target.composingEnd)
+        } finally {
+            host.close()
+        }
+    }
 }

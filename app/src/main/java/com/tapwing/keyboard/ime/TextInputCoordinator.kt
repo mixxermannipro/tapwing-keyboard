@@ -95,6 +95,7 @@ class TextInputCoordinator(
     private val profileLearningController = ImeProfileLearningController()
     private val composingWord = StringBuilder()
     private var composingActive: Boolean = false
+    private var hasExternalComposingRegion: Boolean = false
 
     fun clearTransientState() {
         pendingSmartUndoPair = null
@@ -107,6 +108,7 @@ class TextInputCoordinator(
         clearTransientState()
         composingWord.clear()
         composingActive = false
+        hasExternalComposingRegion = false
         undoManager.clear()
         lastSuggestionKey = ""
         lastWordBeforeEmoji = ""
@@ -118,6 +120,7 @@ class TextInputCoordinator(
         clearTransientState()
         composingWord.clear()
         composingActive = false
+        hasExternalComposingRegion = false
         lastSuggestionKey = ""
     }
 
@@ -127,10 +130,11 @@ class TextInputCoordinator(
     }
 
     internal fun finishComposing(target: TextTarget?) {
-        if (composingActive) {
+        if (composingActive || hasExternalComposingRegion) {
             target?.finishComposingText()
             composingWord.clear()
             composingActive = false
+            hasExternalComposingRegion = false
         }
     }
 
@@ -320,6 +324,9 @@ class TextInputCoordinator(
         if (key.type in PASTE_DISMISS_KEYS) {
             host.onDismissRegularPasteChip()
         }
+        if (key.type != KeyActionType.SPACE) {
+            lastSpaceTapUptimeMs = 0L
+        }
         val prefs = host.currentPrefs
         when (key.type) {
             KeyActionType.SHIFT -> {
@@ -414,26 +421,41 @@ class TextInputCoordinator(
                     val hasTrailingWord = useComposing &&
                         target.getTextAfterCursor(1).firstOrNull()?.let(::isWordChar) == true
                     if (useComposing && !hasTrailingWord) {
-                        if (!composingActive) {
-                            val beforeWord = target.getTextBeforeCursor(64).takeLastWhile(::isWordChar)
-                            composingWord.clear()
-                            composingWord.append(beforeWord)
-                            if (beforeWord.isNotEmpty()) {
-                                val start = target.getSelectionStart()
-                                if (start != null && start >= beforeWord.length) {
-                                    target.setComposingRegion(start - beforeWord.length, start)
-                                } else {
-                                    target.deleteBeforeText(beforeWord)
-                                }
-                            }
-                            composingActive = true
-                        }
-                        composingWord.append(output)
-                        committed = target.setComposingText(composingWord.toString(), 1)
-                        if (!committed) {
+                        if (composingActive && composingWord.isNotEmpty() &&
+                            target.getTextBeforeCursor(composingWord.length) != composingWord.toString()
+                        ) {
                             composingWord.clear()
                             composingActive = false
-                            committed = target.commitText(output, 1)
+                        }
+                        if (!composingActive) {
+                            val beforeWord = target.getTextBeforeCursor(64).takeLastWhile(::isWordChar)
+                            if (beforeWord.isEmpty()) {
+                                composingWord.clear()
+                                composingActive = true
+                            } else {
+                                val start = target.getSelectionStart()
+                                if (start != null && start >= beforeWord.length &&
+                                    target.setComposingRegion(start - beforeWord.length, start)
+                                ) {
+                                    composingWord.clear()
+                                    composingWord.append(beforeWord)
+                                    composingActive = true
+                                } else {
+                                    finishComposing(target)
+                                    composingWord.clear()
+                                    composingActive = false
+                                    committed = target.commitText(output, 1)
+                                }
+                            }
+                        }
+                        if (composingActive) {
+                            composingWord.append(output)
+                            committed = target.setComposingText(composingWord.toString(), 1)
+                            if (!committed) {
+                                composingWord.clear()
+                                composingActive = false
+                                committed = target.commitText(output, 1)
+                            }
                         }
                     } else {
                         target.finishComposingText()
@@ -769,6 +791,7 @@ class TextInputCoordinator(
 
     internal fun handleBackspaceKey(host: TextInputHost, target: TextTarget) {
         pendingSuggestionSpace = null
+        lastSpaceTapUptimeMs = 0L
         val prefs = host.currentPrefs
         val selected = target.getSelectedText()
         if (selected.isNotEmpty()) {
@@ -790,18 +813,22 @@ class TextInputCoordinator(
         }
 
         if (composingActive && composingWord.isNotEmpty()) {
-            pendingSmartUndoPair = null
-            val graphemeLen = lastGraphemeClusterLength(composingWord.toString()).coerceAtLeast(1)
-            composingWord.delete((composingWord.length - graphemeLen).coerceAtLeast(0), composingWord.length)
-            if (composingWord.isNotEmpty()) {
-                target.setComposingText(composingWord.toString(), 1)
+            if (target.getTextBeforeCursor(composingWord.length) == composingWord.toString()) {
+                pendingSmartUndoPair = null
+                val graphemeLen = lastGraphemeClusterLength(composingWord.toString()).coerceAtLeast(1)
+                composingWord.delete((composingWord.length - graphemeLen).coerceAtLeast(0), composingWord.length)
+                if (composingWord.isNotEmpty()) {
+                    target.setComposingText(composingWord.toString(), 1)
+                } else {
+                    composingActive = false
+                    target.setComposingText("", 1)
+                    target.finishComposingText()
+                }
+                refreshContextAndSuggestions(host, target)
+                return
             } else {
-                composingActive = false
-                target.setComposingText("", 1)
-                target.finishComposingText()
+                finishComposing(target)
             }
-            refreshContextAndSuggestions(host, target)
-            return
         }
 
         finishComposing(target)
@@ -837,6 +864,7 @@ class TextInputCoordinator(
         finishComposing(target)
         pendingSmartUndoPair = null
         pendingSuggestionSpace = null
+        lastSpaceTapUptimeMs = 0L
         fun sendDpad(code: Int, count: Int) {
             repeat(count) {
                 val now = uptimeMsProvider()
@@ -1139,18 +1167,20 @@ class TextInputCoordinator(
         if (!isActiveComposingUpdate) {
             composingWord.clear()
             composingActive = false
+            hasExternalComposingRegion = false
             if (newSelStart == newSelEnd && newSelStart >= 0 && target != null && shouldUseComposing(host.editorSnapshot)) {
                 val beforeWord = target.getTextBeforeCursor(64).takeLastWhile(::isWordChar)
                 val afterWord = target.getTextAfterCursor(64).takeWhile(::isWordChar)
-                if (beforeWord.isNotEmpty() || afterWord.isNotEmpty()) {
+                if (beforeWord.isNotEmpty() && afterWord.isNotEmpty()) {
                     val wordStart = (newSelStart - beforeWord.length).coerceAtLeast(0)
                     val wordEnd = newSelStart + afterWord.length
-                    if (wordEnd > wordStart) {
-                        target.setComposingRegion(wordStart, wordEnd)
+                    if (wordEnd > wordStart && target.setComposingRegion(wordStart, wordEnd)) {
+                        hasExternalComposingRegion = true
                     }
                 }
             }
         }
+        lastSpaceTapUptimeMs = 0L
         pendingSmartUndoPair = null
         pendingSuggestionSpace = null
         if (host.uiState.proactiveUndo != null &&

@@ -21,7 +21,8 @@ class SpacebarTrackpadTracker(
     private val horizontalStepPx: Float,
     private val verticalStepPx: Float,
     private val activationSlopPx: Float,
-    private val fastVelocityPxPerMove: Float = horizontalStepPx * 1.8f
+    private val fastVelocityPxPerMove: Float = horizontalStepPx * 1.8f,
+    private val requireHorizontalDominance: Boolean = false
 ) {
     var is2DTrackpadActive: Boolean = false
         private set
@@ -32,12 +33,14 @@ class SpacebarTrackpadTracker(
     private var accumX: Float = 0f
     private var accumY: Float = 0f
     private var totalDxFromDown: Float = 0f
+    private var totalDyFromDown: Float = 0f
 
     fun activate2DTrackpad() {
         is2DTrackpadActive = true
         isQuickHorizontalSwiping = false
         accumX = 0f
         accumY = 0f
+        totalDyFromDown = 0f
     }
 
     fun reset() {
@@ -46,6 +49,7 @@ class SpacebarTrackpadTracker(
         accumX = 0f
         accumY = 0f
         totalDxFromDown = 0f
+        totalDyFromDown = 0f
     }
 
     fun onDragDelta(dx: Float, dy: Float, dtMs: Long = 16L): CursorStepDelta {
@@ -53,7 +57,10 @@ class SpacebarTrackpadTracker(
 
         if (!is2DTrackpadActive) {
             totalDxFromDown += dx
-            if (!isQuickHorizontalSwiping && abs(totalDxFromDown) >= activationSlopPx) {
+            totalDyFromDown += dy
+            val horizontalDominant = !requireHorizontalDominance ||
+                abs(totalDxFromDown) >= abs(totalDyFromDown) * 1.35f
+            if (!isQuickHorizontalSwiping && abs(totalDxFromDown) >= activationSlopPx && horizontalDominant) {
                 isQuickHorizontalSwiping = true
                 accumX = 0f
             }

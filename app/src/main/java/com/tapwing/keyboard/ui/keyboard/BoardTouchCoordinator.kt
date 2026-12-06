@@ -157,17 +157,9 @@ class BoardTouchCoordinator(
         return null
     }
 
-    fun onPointerDown(
-        pointerId: Long,
-        keyId: String,
-        key: KeySpec,
-        x: Float,
-        y: Float
-    ): List<BoardTouchAction> {
+    /** Commits any earlier held non-modifier keys in press order before an external key (e.g. Space/Backspace). */
+    fun flushPendingRollover(): List<BoardTouchAction> {
         val actions = mutableListOf<BoardTouchAction>()
-        val isModifier = key.type == KeyActionType.SHIFT || key.type == KeyActionType.SYMBOLS_TOGGLE
-
-        // Rollover auto-commit: commit any earlier held non-modifier key before registering the new key.
         val shiftHeld = isShiftChordHeld()
         for (other in activePointers.values) {
             if (!other.isModifierHold && !other.alreadyCommitted && !other.isSwiping &&
@@ -182,6 +174,21 @@ class BoardTouchCoordinator(
                 actions += BoardTouchAction.HidePreview(other.pointerId)
             }
         }
+        return actions
+    }
+
+    fun onPointerDown(
+        pointerId: Long,
+        keyId: String,
+        key: KeySpec,
+        x: Float,
+        y: Float
+    ): List<BoardTouchAction> {
+        val actions = mutableListOf<BoardTouchAction>()
+        val isModifier = key.type == KeyActionType.SHIFT || key.type == KeyActionType.SYMBOLS_TOGGLE
+
+        // Rollover auto-commit: commit any earlier held non-modifier key before registering the new key.
+        actions += flushPendingRollover()
 
         val touch = ActiveTouch(
             pointerId = pointerId,
