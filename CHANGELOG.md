@@ -4,6 +4,22 @@ All notable changes to Tapwing are documented in this file.
 
 ## [Unreleased]
 
+## [2.9.2] — `versionCode = 20` (2026-12-06)
+
+### UI, UX & Material 3 Expressive (`#129`)
+- **Pixel / Android 16 Material 3 Expressive Design**: Replaced static settings layouts with `24dp` / `4dp` segmented tonal cards, crisp tonal surfaces (`surfaceContainerLowest`..`surfaceContainerHighest`), `LargeTopAppBar` / `MediumTopAppBar` collapsing scroll headers, `SingleChoiceSegmentedButtonRow` for System/Light/Dark switching, smooth theme color transitions, and dynamic edge-to-edge status/navigation bar contrast.
+- **Butter-Smooth Spring Motion & Predictive Back**: Centralized M3 Expressive spring physics in `TapwingMotion`, wired `PredictiveBackHandler` live scale/radius gestures, expanded `AppleSwitch` thumbs on press, animated disclosures, and upgraded keyboard key presses & panel transitions (`TapwingKeyboardRoot`, `KeyboardGrid`, `SuggestionStrip`, `WritingAidPanel`).
+
+### Dictation, Dialects & Personalization (`#105`, `#106`, `#108`, `#109`, `#110`)
+- **Dialect & Bavarian Support (`#109`)**: Added `DialectProfile` STT normalization (`STANDARD`, `BAVARIAN`, `AUSTRIAN`, `ALEMANNIC_SWISS`), local `BavarianVocabulary` typing suggestions/autocorrect protection, Turkish/Slavic/Arabic long-press alternates + extended accented name protection, and dialect benchmark corpus (`dialect-corpus.tsv`).
+- **Voice Editing, Hold-to-Speak & Retry (`#106`)**: Added free-form spoken edit commands (`VoiceEditCommandParser`), tap or hold-to-speak microphone strip button, cloud failure Retry pill (`btn_retry`), privacy-safe custom voice vocabulary hints (`buildCustomVoiceVocabulary`), and weekday/time self-correction cleanup.
+- **Prediction & Safe Personalization (`#105`)**: Upgraded `AdaptiveDictionaryStore` with interpolated Stupid-Backoff scoring, sentence-start predictions, OOV typo pollution guard (`count >= 2`), German compound/inflection awareness, and smooth `KeyCenter` proximity scoring.
+
+### AI Models, Security & Privacy (`#101`, `#104`, `#107`, `#121`)
+- **Up-to-Date AI Model Catalog (`#101`)**: Replaced deprecated/retired OpenAI, xAI, Gemini, and OpenRouter models with active 2026 models plus automatic startup migration (`migrateDeprecatedModelId`).
+- **Undo & Live Privacy Compliance (`#104`, `#121`)**: Blocked `UndoManager` capture in sensitive/incognito editors, cleared undo history on editor change/hide, and deployed the updated `2026-12-06` privacy policy site (`site/public/*`) live to Cloudflare Workers.
+- **Provenance & GPL-3.0 SPDX Enforcement (`#107`)**: Documented independent provenance (`docs/provenance.md`), standardized `// SPDX-License-Identifier: GPL-3.0-or-later` across `app/src/`, and enforced `scripts/check-spdx-headers.sh` in CI.
+
 ### Battery & Performance
 - **On-Demand Model Loading & Idle Lifecycle (`#110`)**: Stopped eagerly warming speech/Whisper models and probing on-device `SpeechRecognizer` on every `onStartInputView` / preference emission; throttled disk state refreshes (`PowerEfficiencyPolicy`, 30s cooldown), skipped redundant snippet/emoji UI state copies, paused Compose's frame clock via `ON_STOP` when the keyboard hides, unloaded native models immediately on `ACTION_SCREEN_OFF`, tightened idle model unload timers (45s speech / 60s LLM), and gated/layer-isolated `SuggestionStrip` infinite animations (including Power Save Mode support).
 
@@ -11,7 +27,7 @@ All notable changes to Tapwing are documented in this file.
 - **Dark-Mode Adaptive Icon & Monochrome Layer**: Updated `ic_launcher_background` from a purple gradient to neutral dark gray (`#2A2A2A`), refined `ic_launcher_foreground` within the 66dp safe zone with >= 4.5:1 contrast, added `ic_launcher_monochrome` to both `ic_launcher.xml` and `ic_launcher_round.xml` for Android 13+ themed icons, and added `scripts/icon-preview.sh` plus `docs/icon.md`.
 
 ### Build & Tooling
-- **`compileSdk` 37 & okhttp 5.5.1**: Raised `compileSdk`/`buildToolsVersion` to `37` / `37.0.0` and bumped `okhttp` from `5.3.2` to `5.5.1` (`okhttp-android:5.5.1` requires compilation against API 37); `targetSdk` stays at `36`.
+- **`compileSdk` 37, Gradle 9.9.3, AGP 9.5.3 & okhttp 5.5.1 (`#123`)**: Raised `compileSdk`/`buildToolsVersion` to `37` / `37.0.0`, upgraded Gradle (`9.9.3`), AGP (`9.5.3`), Play Publisher (`4.1.2`), and bumped `okhttp` from `5.3.2` to `5.5.1`; `targetSdk` stays at `36`.
 
 ### Licensing & Governance
 - **Relicensed to `GPL-3.0-or-later`**: Replaced the previous "Tapwing Source Available" license with the GNU General Public License v3.0 or later (`LICENSE`, `LICENSES/GPL-3.0-or-later.txt`), updating all `SPDX-License-Identifier` headers and `REUSE.toml`.
