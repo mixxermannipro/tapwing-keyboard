@@ -4,6 +4,12 @@ All notable changes to Tapwing are documented in this file.
 
 ## [Unreleased]
 
+## [2.9.4] — `versionCode = 22` (2026-12-06)
+
+### Fixes & Docs
+- **Gemini 3.5 Transcribe Interactions API & Safe Fallback**: Updated `CloudDictation.requestGemini` to call `v1beta/interactions` (`generation_config.transcription_config` with `smart`/`verbatim` mode and `custom_vocabulary`) for `gemini-3.5-transcribe` with automatic fallback to `gemini-3.5-flash-lite:generateContent` if HTTP 400/404 occurs, removing invalid `speechConfig` from `:generateContent` payloads.
+- **Documentation Sync**: Updated `README.md` and `docs/README.en.md` for `2.9.x` features (Material 3 Expressive, intent-based dictation, offline voice editing, 5-tier selector, Gemma 4 LiteRT-LM Audio-LLM, ML Kit GenAI Prompt, Gemini 3.5 Transcribe/Live, and verified R8 fixes).
+
 ## [2.9.3] — `versionCode = 21` (2026-12-06)
 
 ### Fixes

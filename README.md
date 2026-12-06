@@ -4,27 +4,27 @@
 
 # Tapwing
 
-**Schnelle, datenschutzfreundliche Android-Tastatur mit Offline-Diktat, lokaler KI-Schreibhilfe und Text-Scan.**
+**Schnelle, datenschutzfreundliche Android-Tastatur mit absichtsbasiertem Offline-Diktat, freier Sprachbearbeitung, Audio-LLM und Text-Scan.**
 
-![Version 2.9.0](https://img.shields.io/badge/Version-2.9.0-6750A4?style=flat-square)
+![Version 2.9.4](https://img.shields.io/badge/Version-2.9.4-6750A4?style=flat-square)
 ![Android 10+](https://img.shields.io/badge/Android-10%2B-307D5D?style=flat-square&logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7451BD?style=flat-square&logo=kotlin&logoColor=white)
 ![Lizenz Open Source (GPL-3.0-or-later)](https://img.shields.io/badge/Lizenz-Open%20Source%20(GPL--3.0--or--later)-307D5D?style=flat-square)
 
-[Google Play · Geschlossener Test](https://play.google.com/apps/testing/com.tapwing.keyboard) · [Screenshots](#screenshots) · [Funktionen](#funktionen) · [Datenschutz](#verarbeitung-und-datenschutz) · [Build](#lokal-bauen) · [English](docs/README.en.md)
+[Google Play · Geschlossener Test](https://play.google.com/apps/testing/com.tapwing.keyboard) · [Screenshots](#screenshots) · [Funktionen](#funktionen) · [Diktat vs. Rambler](docs/dictation-vs-rambler.md) · [Datenschutz](#verarbeitung-und-datenschutz) · [Build](#lokal-bauen) · [English](docs/README.en.md)
 
 </div>
 
 ---
 
-> Tapwing `2.9.0` (`versionCode = 17`) unterstützt Android 10 bis Android 16+ (`arm64-v8a`) und ist für Google Play (inkl. 16-KB-Seiten-Alignment) vorbereitet.
+> Tapwing `2.9.4` (`versionCode = 22`) unterstützt Android 10 bis Android 16+ (`arm64-v8a`) inklusive verifiziertem 16-KB-ELF-Alignment für Google Play.
 
 ## Screenshots
 
 | Tippen (QWERTZ) | Diktat & Offline-Modelle | Werkzeuge & OCR |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/tippen.jpg" width="230" alt="Deutsches QWERTZ-Layout mit Wortvorschlägen" /> | <img src="docs/screenshots/diktat.jpg" width="230" alt="Diktat-Einstellungen mit lokalen Sherpa-ONNX- und Whisper-Modellen" /> | <img src="docs/screenshots/werkzeuge.jpg" width="230" alt="Werkzeugübersicht mit Schreibhilfe, Scannen und Text-Edit" /> |
-| **Themes & Glas-Modus** | **Zwischenablage** | **Schreibhilfe & API-Tresor** |
+| <img src="docs/screenshots/tippen.jpg" width="230" alt="Deutsches QWERTZ-Layout mit Wortvorschlägen" /> | <img src="docs/screenshots/diktat.jpg" width="230" alt="Diktat-Einstellungen mit lokalen Sherpa-ONNX-, Whisper- und Gemma-4-Modellen" /> | <img src="docs/screenshots/werkzeuge.jpg" width="230" alt="Werkzeugübersicht mit Schreibhilfe, Scannen und Text-Edit" /> |
+| **Themes & Material 3** | **Zwischenablage** | **Schreibhilfe & API-Tresor** |
 | <img src="docs/screenshots/themen.jpg" width="230" alt="Design-Einstellungen mit Farbschema und Höhenregler" /> | <img src="docs/screenshots/zwischenablage.jpg" width="230" alt="Tastatur mit Einfügevorschlag aus der Zwischenablage" /> | <img src="docs/screenshots/schreibhilfe.jpg" width="230" alt="Einstellungen für lokale und optionale Cloud-Schreibhilfe" /> |
 
 ---
@@ -33,38 +33,39 @@
 
 | Bereich | Beschreibung |
 | :--- | :--- |
-| **Tippen & Vorschläge** | Deutsch (`QWERTZ`, optional mit Umlautreihe & Schweizer Layout), Englisch (`QWERTY`), `AZERTY`. Layout-gewichtete Autokorrektur, Proactive Undo per Antippen, Wisch-Tippen (Glide) und lokales Wortlernen. |
-| **Offline-Diktat & Bereinigung** | Lokale Spracherkennung über **Sherpa-ONNX** (**NVIDIA FastConformer**, **Nemotron**, **Parakeet**, **Kroko**, **Canary**) oder **Whisper** – kombiniert mit lokaler Bereinigung von Füllwörtern, Stottern, Selbstkorrekturen, Satzzeichen und Aufzählungen. Android-Spracherkennung und optionale Cloud-APIs sind ebenfalls nutzbar. |
-| **Schreibhilfe (Offline & Cloud)** | Sofortiges lokales Korrekturlesen, Umformulieren und Tonfall-Anpassen per eingebauten Regeln, nachladbaren GGUF-Modellen (mit automatischem Speicher-Unload nach 120 s Inaktivität) oder opt-in Cloud-Anbietern mit eigenem API-Key. |
-| **Zwischenablage & OCR** | Konfigurierbare Aufbewahrung (`1 Std.` bis `Nie`), automatische Ausklammerung sensibler Eingaben & OTP-Codes, Live-Kamera-OCR (ML Kit) und Einzelbild-OCR über Androids System-Auswahl (**ohne Medien-/Speicherberechtigungen**). |
-| **Wörterbuch & Bausteine** | SHA-256-verifizierte Offline-Wörterbücher (`FrequencyWords`), Import/Export als `.zip` (kompatibel mit Gboard-Exporten), `.txt`, `.csv`/`.tsv`, `.json` sowie Textkürzel wie `/datum` oder `/zeit`. |
-| **Oberfläche & Barrierefreiheit** | Klare modulare Einstellungen mit Suchleiste, Glas-Modus, Live-Höhenregler (`75%–135%`), WCAG-AAA-Kontrastoption, großer Tastenbeschriftung, Einhand-/Split-Layout und Inline-Autofill (Android 11+). |
+| **Tippen, Bairisch & Vorschläge** | Deutsch (`QWERTZ`, optional mit Umlautreihe & Schweizer Layout), Englisch (`QWERTY`), `AZERTY` + optionales **Bairisch-Vokabular** (`BavarianVocabulary`), Wisch-Tippen (Glide), layout-gewichtete Autokorrektur mit 1-Tap Proactive Undo und sicheres lokales Wortlernen. |
+| **Absichtsbasiertes Diktat (3 Modi)** | Wahl zwischen **Wortwörtlich**, **Intelligent bereinigt** (Füllwörter, Stottern, Selbstkorrekturen, Satzzeichen, `•`-Listen, DE+EN Code-Switching) und **Prägnant & kompakt**. Regionaler **Dialekt-Modus** (Standard, Bairisch, Österreichisch, Schweizerdeutsch, Schwäbisch, Fränkisch). |
+| **Freie Sprachbearbeitung (Offline & Cloud)** | Natürliche Sprachbefehle wie *„ändere X zu Y“*, *„mach das professioneller“*, *„füge ein passendes Emoji hinzu“* sowie **Diktat + Bearbeitung in einer Äußerung** über deterministische JSON-Pläne (`VoiceEditPlan`), gezielt auf den letzten diktierten Block mit atomarem 1-Tap-Undo. |
+| **5-Stufen-Engine-Auswahl (`VoiceEngineTierSelector`)** | Passt sich automatisch an RAM, Akku-Sparmodus, Temperatur, Netz & Privatsphäre an: **Lokal Basis** (Sherpa-ONNX / Whisper), **Lokal Plus** (lokales LLM), **Lokales Audio-LLM** (**Gemma 4 E2B / E4B** via **LiteRT-LM**), **Gemini Nano / AICore** (**ML Kit GenAI Prompt API**) sowie optional **Cloud Free-Tier / BYO-Key** (**Gemini 3.5 Transcribe / Live**, **Groq Whisper Large v3 Turbo**, **OpenAI**). |
+| **Schreibhilfe & OCR** | Lokales Korrekturlesen, Umformulieren, Zusammenfassen und Übersetzen über eingebaute Regeln, lokale GGUF-Modelle (`Llamatik` mit automatischem Idle-Unload) oder Cloud-APIs nach expliziter Einwilligung. Live-Kamera-OCR (`ML Kit`) und Einzelbild-OCR über den System Photo Picker **ohne Speicherberechtigungen**. |
+| **Wörterbuch, Zwischenablage & Design** | SHA-256-verifizierte `FrequencyWords`-Wörterbücher, Gboard-kompatibler Import/Export, Textkürzel (`/datum`, `/zeit`), OTP-Schutz für die Zwischenablage, **Material 3 Expressive** Oberfläche mit weichen Feder-Animationen, Predictive Back, Live-Höhenregler (`75%–135%`) und WCAG-AAA-Kontrast. |
 
-### Neu in `2.9.0`
-- **CE-Speichertrennung & AndroidKeyStore:** Persönliche Profildaten (`PersonalProfileStorage`) und API-Keys (`SecureKeyStorage`) sind zusätzlich mit Android Keystore (AES-256-GCM) verschlüsselt; Zwischenablage-Verlauf, gelerntes Wörterbuch und Tippstatistiken liegen als Klartext-JSON im erst nach Entsperrung lesbaren, durch Android-Dateiverschlüsselung geschützten App-Speicher (CE-Storage) und sind nicht zusätzlich über den Keystore verschlüsselt. Direct-Boot greift niemals auf diese Daten zu.
-- **Opt-in & Sensible Felder:** Automatische Profilerkennung ist standardmäßig deaktiviert (`Opt-in`-Dialog); Passwort-, Kreditkarten-, OTP- und Inkognito-Felder sowie `IME_FLAG_NO_PERSONALIZED_LEARNING` werden strikt ignoriert.
-- **Keine Galerie-Berechtigung:** `READ_MEDIA_IMAGES` und `READ_EXTERNAL_STORAGE` wurden komplett entfernt.
-- **SHA-256-Verifikation & Cloud-Einwilligung:** Alle 17 lokalen Modelle und 9 Wörterbuchpakete werden vor Entpackung/Aktivierung per exakter Bytegröße und SHA-256-Prüfsumme verifiziert. Cloud-Diktat und Cloud-Schreibhilfe erfordern je Anbieter eine ausdrückliche Einwilligung (jederzeit widerrufbar unter *Einstellungen → Datenschutz & Cloud-Einwilligung*).
+### Highlights in `2.9.x` (inkl. `2.9.3` & `2.9.4`)
+- **R8-Release-Stabilität:** Behobene Startup-Crashes in R8-Release-Builds durch explizite ProGuard-Keep-Regeln für `ComponentRegistrar` (ML Kit), `RoomDatabase` / `WorkDatabase_Impl` (LiteRT-LM / WorkManager) und `androidx.startup.Initializer`.
+- **Absichtsbasiertes Diktat im Benchmark ([Vergleich vs. Google Rambler](docs/dictation-vs-rambler.md)):** Im deterministischen Benchmark (`scripts/dictation-eval/`) stiegen Entitäten-Erhalt auf **`100 %`** (`98,75 %` vorher), Selbstkorrektur-Auflösung (DE/EN) auf **`100 %`** (`31,25 %` vorher), freie Offline-Sprachbearbeitung auf **`100 %`** (`36,67 %` vorher) und Prompt-Injection-Blockrate auf **`100 %`** (`66,67 %` vorher) bei **`0,41 ms`** p50-Latenz der lokalen Regeln. *(Hinweis: Echte akustische Cloud-WER-Werte sind ohne hinterlegten Nutzer-API-Key in Headless-CI als `SKIPPED_NO_API_KEY_OR_WAV_MANIFEST` markiert.)*
+- **On-Device Audio-LLM & GenAI Prompt:** Commit-gepinnte **Gemma 4 E2B / E4B** (`.litertlm`, Apache-2.0) mit exakter Bytegröße & SHA-256-Prüfung, **ML Kit GenAI Prompt API** und **Gemini 3.5 Transcribe** (`/v1beta/interactions` mit `custom_vocabulary` & automatischem `:generateContent`-Fallback) sowie `customVocabulary` für **Gemini Live**.
+- **Datenschutz & Sicherheit:** CE-/DE-Speichertrennung (`PersonalProfileStorage` & `SecureKeyStorage` zusätzlich mit Android Keystore AES-256-GCM geschützt), opt-in `voiceCloudSendContext` standardmäßig **Aus**, und strenger Schutz in Passwort-, OTP-, Kreditkarten- und Inkognito-Feldern.
 
 ---
 
 ## Erste Schritte
 
-1. Tapwing über den [geschlossenen Google-Play-Test](https://play.google.com/apps/testing/com.tapwing.keyboard) installieren oder [lokal bauen](#lokal-bauen).
+1. Tapwing über den [geschlossenen Google-Play-Test](https://play.google.com/apps/testing/com.tapwing.keyboard), die [GitHub Releases](https://github.com/mixxermannipro/tapwing-keyboard/releases) (signierte `.apk`) oder einen [eigenen Build](#lokal-bauen) installieren.
 2. In Android unter *System → Bildschirmtastatur* **Tapwing** aktivieren und als aktive Tastatur wählen.
-3. Im integrierten Testfeld ausprobieren; für schnelles Offline-Diktat unter **Diktat** ein empfohlenes Sherpa-ONNX-Modell herunterladen.
+3. Für schnelles Offline-Diktat unter **Diktat** ein empfohlenes Sherpa-ONNX-, Whisper- oder Gemma-4-Audio-LLM-Modell laden (oder optional einen eigenen API-Key im **API-Tresor** speichern und je Anbieter freigeben).
 
 ## Verarbeitung und Datenschutz
 
-Alle Kernfunktionen verarbeiten Eingaben **100 % lokal auf dem Gerät**. Es gibt weder Werbung noch Analyse-Tracker. Cloud-Funktionen sind deaktiviert, bis du explizit einen Anbieter freigibst und einen eigenen API-Key hinterlegst. Details stehen in der [Datenschutzerklärung](PRIVACY_POLICY.md).
+Alle Kernfunktionen verarbeiten Eingaben **100 % lokal auf dem Gerät**. Es gibt weder Werbung noch Analyse-Tracker. Cloud-Funktionen übertragen Daten erst nach ausdrücklicher Opt-in-Einwilligung je Anbieter; Editor-Kontext vor dem Cursor (`voiceCloudSendContext`) bleibt standardmäßig deaktiviert. Details stehen in [PRIVACY_POLICY.md](PRIVACY_POLICY.md) und [docs/play-store/DATA_SAFETY_AND_REVIEW.md](docs/play-store/DATA_SAFETY_AND_REVIEW.md).
 
 ## Lokal bauen
 
-Voraussetzungen: **JDK 17 oder 21**, **Android SDK 37**, **Build-Tools 37.0.0** (Release-Ziel-ABI: `arm64-v8a` für kompakte Bundles mit nativer `Sherpa-ONNX`- und `llama.cpp`-Inferenz).
+Voraussetzungen: **JDK 21**, **Android SDK 37**, **Build-Tools 37.0.0** (Release-ABI: `arm64-v8a` mit verifiziertem 16-KB-ELF-Alignment).
 
 ```bash
 ./scripts/check-docs-version.sh
-./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest
+./scripts/check-spdx-headers.sh
+JAVA_HOME="$JDK21_HOME" ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:lintRelease :app:koverVerify
 ```
 
 Release-APK & signiertes Play-Store-AAB bauen:
@@ -73,9 +74,9 @@ Release-APK & signiertes Play-Store-AAB bauen:
 ./scripts/build-release.sh
 ```
 
-Mehr zu den Architekturdetails in [ARCHITECTURE_ANALYSIS.md](ARCHITECTURE_ANALYSIS.md), zu Lizenzen in [docs/licensing.md](docs/licensing.md) und zum Store-Release in [PLAY_STORE_GUIDE.md](PLAY_STORE_GUIDE.md).
+Weitere Details: [docs/dictation-vs-rambler.md](docs/dictation-vs-rambler.md), [docs/dictation-benchmark.md](docs/dictation-benchmark.md), [docs/provenance.md](docs/provenance.md), [docs/licensing.md](docs/licensing.md) und [PLAY_STORE_GUIDE.md](PLAY_STORE_GUIDE.md).
 
 ## Lizenz & Mitwirken
 
 Fehler und Vorschläge können über [GitHub Issues](https://github.com/mixxermannipro/tapwing-keyboard/issues) gemeldet werden; Hinweise für Beiträge stehen in [CONTRIBUTING.md](CONTRIBUTING.md) (DCO `Signed-off-by`).
-Tapwing ist **Open Source (`GPL-3.0-or-later`)** gemäß [LICENSE](LICENSE), mit einer Zusatzerlaubnis für Google ML Kit / Google Play services in [LICENSE-EXCEPTION.md](LICENSE-EXCEPTION.md) (historische Basis bis einschließlich Commit `299dc28b80e791e750cff20ff10694b031d6604e` zusätzlich unter Apache-2.0; Markenregeln in [TRADEMARKS.md](TRADEMARKS.md), Details in [docs/licensing.md](docs/licensing.md) und [REUSE.toml](REUSE.toml)).
+Tapwing ist **Open Source (`GPL-3.0-or-later`)** gemäß [LICENSE](LICENSE), mit Zusatzerlaubnis für Google ML Kit / Google Play services in [LICENSE-EXCEPTION.md](LICENSE-EXCEPTION.md) (historische Basis bis einschließlich Commit `299dc28b80e791e750cff20ff10694b031d6604e` zusätzlich unter Apache-2.0; Markenregeln in [TRADEMARKS.md](TRADEMARKS.md)).
