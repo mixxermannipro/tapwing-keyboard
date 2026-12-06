@@ -74,6 +74,8 @@ class AdaptiveDictionaryStore(
 
     private val learnedBigrams = linkedMapOf<String, LinkedHashMap<String, Int>>()
     private val learnedTrigrams = linkedMapOf<String, LinkedHashMap<String, Int>>()
+    private val sentenceStartWords = linkedMapOf<String, Int>()
+    private val perAppSentenceStarts = linkedMapOf<String, LinkedHashMap<String, Int>>()
     private val learnedEmojis = linkedMapOf<String, LinkedHashMap<String, Int>>()
     private val perAppUnigrams = linkedMapOf<String, LinkedHashMap<String, Int>>()
     private val perAppBigrams = linkedMapOf<String, LinkedHashMap<String, LinkedHashMap<String, Int>>>()
@@ -378,6 +380,16 @@ class AdaptiveDictionaryStore(
         }
 
         val cleanPkg = appPackage?.trim()?.takeIf { it.isNotEmpty() }
+        if (wasSentenceStart) {
+            sentenceStartWords[storedForm] = ((sentenceStartWords[storedForm] ?: 0) + 1).coerceAtMost(5_000)
+            trimSubMap(sentenceStartWords, MAX_SENTENCE_START_WORDS)
+            if (cleanPkg != null) {
+                val appStarts = touchOrPutLru(perAppSentenceStarts, cleanPkg) { linkedMapOf() }
+                appStarts[storedForm] = ((appStarts[storedForm] ?: 0) + 1).coerceAtMost(5_000)
+                trimSubMap(appStarts, MAX_SENTENCE_START_WORDS)
+                trimOuterMap(perAppSentenceStarts, MAX_APP_PROFILES)
+            }
+        }
         if (cleanPkg != null) {
             val appMap = touchOrPutLru(perAppUnigrams, cleanPkg) { linkedMapOf() }
             appMap[storedForm] = ((appMap[storedForm] ?: 0) + 1).coerceAtMost(5_000)
@@ -783,6 +795,10 @@ class AdaptiveDictionaryStore(
             }
         }
         // Clean learned & voice corrections referencing this word
+        sentenceStartWords.entries.removeIf { it.key.equals(lower, ignoreCase = true) }
+        perAppSentenceStarts.values.forEach { appStarts ->
+            appStarts.entries.removeIf { it.key.equals(lower, ignoreCase = true) }
+        }
         learnedCorrections.entries.removeIf { (k, v) ->
             k.equals(lower, ignoreCase = true) || v.equals(lower, ignoreCase = true)
         }
@@ -929,13 +945,20 @@ class AdaptiveDictionaryStore(
                     addScore(word, 1_000.0 + customWeight)
                 }
                 val learnedCount = learnedUnigrams[word]
-                if (learnedCount != null) {
+                val hasContextConfirmation = (bigramMap?.get(word) ?: bigramMap?.get(word.lowercase()) ?: 0) > 0 ||
+                    (trigramMap?.get(word) ?: trigramMap?.get(word.lowercase()) ?: 0) > 0 ||
+                    (appBigramFollowers?.get(word) ?: appBigramFollowers?.get(word.lowercase()) ?: 0) > 0 ||
+                    (appMap?.get(word) ?: appMap?.get(word.lowercase()) ?: 0) >= 2
+                // Require at least 2 observations (or explicit context/custom confirmation) so 1-time typos do not pollute suggestions.
+                if (learnedCount != null && (learnedCount >= 2 || hasContextConfirmation || customWeight != null)) {
                     addScore(word, 500.0 + learnedCount * 15.0)
                 }
             }
         }
         appMap?.forEach { (word, count) ->
-            addScore(word, 650.0 + count * 30.0)
+            if (count >= 2 || customWords.containsKey(word) || (learnedUnigrams[word] ?: 0) >= 2) {
+                addScore(word, 650.0 + count * 30.0)
+            }
         }
         appBigramFollowers?.forEach { (word, count) ->
             addScore(word, 780.0 + count * 40.0)
@@ -1163,34 +1186,103 @@ class AdaptiveDictionaryStore(
         limit: Int = 3,
         previousTwoWord: String? = null,
         appPackage: String? = null
-    ): List<String> = rwLock.read {
+    ): List<String> = predictNextWordsScored(
+        previousWord = previousWord,
+        limit = limit,
+        previousTwoWord = previousTwoWord,
+        appPackage = appPackage
+    ).map { it.first }
+
+    /**
+     * Interpolated Stupid-Backoff next-word predictor combining trigram, per-app bigram,
+     * global bigram, unigram frequency prior, and recency decay.
+     */
+    fun predictNextWordsScored(
+        previousWord: String,
+        limit: Int = 3,
+        previousTwoWord: String? = null,
+        appPackage: String? = null
+    ): List<Pair<String, Double>> = rwLock.read {
         val prevLower = previousWord.trim().lowercase()
-        if (prevLower.isEmpty()) return emptyList()
+        if (prevLower.isEmpty() || limit <= 0) return emptyList()
         val scores = linkedMapOf<String, Double>()
         val forms = linkedMapOf<String, String>()
         val cleanPkg = appPackage?.trim()?.takeIf { it.isNotEmpty() }
+        val maxClock = maxOf(1L, recencyClock).toDouble()
 
         fun addContext(words: Map<String, Int>?, weight: Double) {
             if (words.isNullOrEmpty()) return
-            val total = words.values.sum().toDouble() + 1
-            for ((word, count) in words.entries.sortedByDescending { it.value }) {
+            val total = words.values.sum().toDouble() + 1.0
+            for ((word, count) in words.entries) {
                 val key = word.lowercase()
                 forms.putIfAbsent(key, word)
-                scores[key] = (scores[key] ?: 0.0) + weight * count / total
+                val prob = count.toDouble() / total
+                scores[key] = (scores[key] ?: 0.0) + weight * prob
             }
         }
 
         val prev2Lower = previousTwoWord?.trim()?.lowercase().orEmpty()
-        if (prev2Lower.isNotEmpty()) addContext(learnedTrigrams["$prev2Lower $prevLower"], 9.0)
-        addContext(cleanPkg?.let { perAppBigrams[it]?.get(prevLower) }, 4.0)
-        addContext(learnedBigrams[prevLower], 2.0)
-
-        return scores.entries.sortedWith(
-            compareByDescending<Map.Entry<String, Double>> { it.value }
-                .thenByDescending { wordRecency[it.key] ?: 0L }
-        ).take(limit.coerceAtLeast(0)).map { (key, _) ->
-            dominantMidSentenceForm(key) ?: forms.getValue(key)
+        if (prev2Lower.isNotEmpty()) {
+            addContext(learnedTrigrams["$prev2Lower $prevLower"], 0.62)
         }
+        addContext(cleanPkg?.let { perAppBigrams[it]?.get(prevLower) }, 0.22)
+        addContext(learnedBigrams[prevLower], 0.12)
+
+        if (scores.isEmpty()) return emptyList()
+
+        // Smooth interpolation with recency decay and unigram frequency prior (Stupid-Backoff tail)
+        for (key in scores.keys) {
+            val recencyRatio = (wordRecency[key] ?: 0L).toDouble() / maxClock
+            val unigramForm = learnedUnigramsLower[key]
+            val uniCount = unigramForm?.let { learnedUnigrams[it] } ?: 0
+            val prior = kotlin.math.ln1p(uniCount.toDouble()) * 0.008
+            scores[key] = (scores[key] ?: 0.0) + recencyRatio * 0.04 + prior
+        }
+
+        return scores.entries
+            .sortedWith(
+                compareByDescending<Map.Entry<String, Double>> { it.value }
+                    .thenByDescending { wordRecency[it.key] ?: 0L }
+            )
+            .take(limit)
+            .map { (key, score) ->
+                (dominantMidSentenceForm(key) ?: forms.getValue(key)) to score
+            }
+    }
+
+    /**
+     * Returns confirmed user sentence-start words (requiring count >= 2 or custom word status
+     * so single-occurrence typos never pollute sentence starts), blending per-app and global priors.
+     */
+    fun predictSentenceStartWords(
+        limit: Int = 3,
+        appPackage: String? = null
+    ): List<String> = rwLock.read {
+        if (limit <= 0) return emptyList()
+        val scores = linkedMapOf<String, Double>()
+        val forms = linkedMapOf<String, String>()
+        val cleanPkg = appPackage?.trim()?.takeIf { it.isNotEmpty() }
+        val maxClock = maxOf(1L, recencyClock).toDouble()
+
+        fun accumulate(map: Map<String, Int>?, weight: Double) {
+            if (map.isNullOrEmpty()) return
+            val total = map.values.sum().toDouble() + 1.0
+            for ((word, count) in map) {
+                val lower = word.lowercase()
+                if (count < 2 && !customWordsLower.containsKey(lower)) continue
+                forms.putIfAbsent(lower, word)
+                scores[lower] = (scores[lower] ?: 0.0) + weight * (count.toDouble() / total)
+            }
+        }
+
+        accumulate(cleanPkg?.let { perAppSentenceStarts[it] }, 2.5)
+        accumulate(sentenceStartWords, 1.0)
+        if (scores.isEmpty()) return emptyList()
+
+        return scores.entries
+            .sortedByDescending { (k, v) -> v + ((wordRecency[k] ?: 0L).toDouble() / maxClock) * 0.1 }
+            .take(limit)
+            .map { (k, _) -> forms.getValue(k) }
     }
 
     fun listCustomWords(): List<Pair<String, Int>> = rwLock.read {
@@ -1246,6 +1338,8 @@ class AdaptiveDictionaryStore(
         wordRecency.clear()
         learnedBigrams.clear()
         learnedTrigrams.clear()
+        sentenceStartWords.clear()
+        perAppSentenceStarts.clear()
         learnedEmojis.clear()
         perAppUnigrams.clear()
         perAppBigrams.clear()
@@ -1753,6 +1847,7 @@ class AdaptiveDictionaryStore(
         private const val MAX_FOLLOWERS_PER_HEAD = 30
         private const val MAX_TRIGRAM_CONTEXTS = 2_000
         private const val MAX_TRIGRAM_FOLLOWERS = 15
+        private const val MAX_SENTENCE_START_WORDS = 300
         private const val MAX_APP_PROFILES = 40
         private const val MAX_PER_APP_WORDS = 200
         private const val MAX_PER_APP_BIGRAMS = 250
