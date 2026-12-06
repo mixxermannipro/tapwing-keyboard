@@ -4,45 +4,45 @@
 
 # Tapwing
 
-**Type, dictate, and edit text privately right from your Android keyboard.**
+**Fast, privacy-first Android keyboard with intent-based offline dictation, free-form voice editing, on-device Audio-LLM, and text OCR.**
 
-![Version 2.9.0](https://img.shields.io/badge/Version-2.9.0-6750A4?style=flat-square)
+![Version 2.9.4](https://img.shields.io/badge/Version-2.9.4-6750A4?style=flat-square)
 ![Android 10+](https://img.shields.io/badge/Android-10%2B-307D5D?style=flat-square&logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7451BD?style=flat-square&logo=kotlin&logoColor=white)
 ![License Open Source (GPL-3.0-or-later)](https://img.shields.io/badge/License-Open%20Source%20(GPL--3.0--or--later)-307D5D?style=flat-square)
 
-[Google Play · Closed test](https://play.google.com/apps/testing/com.tapwing.keyboard) · [Screenshots](../README.md#screenshots) · [Deutsch](../README.md)
+[Google Play · Closed test](https://play.google.com/apps/testing/com.tapwing.keyboard) · [Screenshots](../README.md#screenshots) · [Dictation Benchmarks](dictation-vs-rambler.md) · [Deutsch](../README.md)
 
 </div>
 
-Tapwing `2.9.0` (`versionCode = 17`) supports Android 10 and later (`arm64-v8a`), focusing on private on-device dictation, local AI writing tools, and strict data isolation.
+Tapwing `2.9.4` (`versionCode = 22`) supports Android 10+ (`arm64-v8a`) with verified 16 KB ELF page alignment, focusing on private on-device dictation, local AI writing tools, and strict data isolation.
 
 ## What You Can Do
 
 | Feature | What it does |
 | :--- | :--- |
-| **Typing & suggestions** | Switch German (`QWERTZ`) / English (`QWERTY`) / `AZERTY` layouts, glide type, accept layout-weighted autocorrections with 1-tap Proactive Undo, and build local per-app vocabulary. |
-| **On-device dictation** | Dictate privately with **Sherpa-ONNX** (**NVIDIA FastConformer**, **Parakeet**, **Nemotron**, **Kroko**, **Canary**) or **Whisper**, paired with natural local filler, stutter, punctuation, and bullet-list cleanup. System speech recognition and explicit opt-in cloud APIs are also supported. |
-| **Writing aid** | Proofread, shorten, rephrase, or translate using built-in offline rules, optional local GGUF models (auto-unloaded after 120s idle), or opt-in BYO-key cloud providers. |
-| **Clipboard & OCR** | Configurable retention (`1h` to `Never`), automatic exclusion of OTP codes & sensitive fields, live CameraX + ML Kit OCR, and single-photo System Photo Picker OCR (**zero storage permissions**). |
-| **Dictionaries & snippets** | SHA-256 verified offline `FrequencyWords` packs, Gboard-export compatible `.zip`/`.tsv`/`.txt`/`.json` import & export, plus custom shortcuts (`/date`, `/time`). |
-| **Layout & accessibility** | Modular Material 3 settings with search, translucent Glass mode, live height scaling (`75%–135%`), WCAG-AAA high contrast, large key labels, one-handed/split layouts, and Android 11+ inline autofill. |
+| **Typing, dialects & suggestions** | Switch German (`QWERTZ`) / English (`QWERTY`) / `AZERTY`, enable optional Bavarian typing vocabulary (`BavarianVocabulary`), glide type, accept layout-weighted autocorrections with 1-tap Proactive Undo, and build local per-app vocabulary. |
+| **Intent-based dictation (3 modes)** | Choose **Verbatim**, **Smart Cleanup** (removes fillers & stutters, resolves DE/EN self-corrections, adds punctuation, `•` bullet lists, and preserves mid-sentence code-switching), or **Concise**, plus regional German dialect support. |
+| **Free-form voice editing (offline & cloud)** | Speak natural edits (*"change X to Y"*, *"make it more professional"*, *"add a matching emoji"*) or combine **dictation + editing in one utterance** via deterministic `VoiceEditPlan` schemas targeting the last dictated block with atomic 1-tap Undo. |
+| **5-tier device-aware engine selection** | Automatically scales by RAM, battery saver, thermals, connectivity, consent, and privacy (`VoiceEngineTierSelector`): **Local Basic** (Sherpa-ONNX / Whisper), **Local Plus** (local LLM), **Local Audio-LLM** (**Gemma 4 E2B / E4B** via **LiteRT-LM**), **Gemini Nano / AICore** (**ML Kit GenAI Prompt API**), and optional **Cloud Free-Tier / BYO-Key** (**Gemini 3.5 Transcribe / Live**, **Groq Whisper Large v3 Turbo**, **OpenAI**). |
+| **Writing aid & OCR** | Proofread, rephrase, summarize, or translate using offline rules, local GGUF models (`Llamatik` with automatic idle unloading), or explicitly consented cloud providers. Live CameraX + ML Kit OCR and System Photo Picker single-image OCR (**zero storage permissions**). |
+| **Dictionaries, clipboard & Material 3 UI** | SHA-256 verified offline `FrequencyWords` packs, Gboard-compatible import/export, snippets (`/date`, `/time`), OTP clipboard filtering, **Material 3 Expressive** cards & springs, predictive back, live height scaling (`75%–135%`), and WCAG-AAA contrast. |
 
-## Security, Privacy & Licensing Highlights in `2.9.0`
-- **CE Storage Isolation**: Personal profile data (`PersonalProfileStorage`) and API keys (`SecureKeyStorage`) are additionally encrypted with Android Keystore AES-256-GCM; clipboard history, learned dictionaries, and typing stats are stored as plain JSON in user-unlocked protected app storage (CE storage, protected by Android's device file-based encryption, not additionally encrypted with Android Keystore). Direct Boot never reads these stores.
-- **Opt-In Smart Profile Learning & Sensitive Editor Guard**: Auto-learning defaults to `false`; password, credit card, OTP/PIN, incognito, and `IME_FLAG_NO_PERSONALIZED_LEARNING` editors are always excluded.
-- **Zero Storage Permissions**: `READ_MEDIA_IMAGES` and `READ_EXTERNAL_STORAGE` were removed completely.
-- **SHA-256 Supply-Chain Verification & Explicit Cloud Consent**: All 17 models and 9 dictionary packs verify exact byte size + SHA-256 before activation, and all cloud features require explicit per-provider opt-in consent with instant revocation in **Settings -> Privacy & Cloud Consent**.
-- **Licensing**: Tapwing is **Open Source (`GPL-3.0-or-later`)** under [LICENSE](../LICENSE) with an additional permission for Google ML Kit / Google Play services in [LICENSE-EXCEPTION.md](../LICENSE-EXCEPTION.md) (historical codebase through commit `299dc28b80e791e750cff20ff10694b031d6604e` also remains under Apache-2.0). See [TRADEMARKS.md](../TRADEMARKS.md), [docs/licensing.md](licensing.md), [REUSE.toml](../REUSE.toml), [CONTRIBUTING.md](../CONTRIBUTING.md), and the in-app **Open-Source & Model Licenses** screen.
+## Highlights in `2.9.x` (including `2.9.3` & `2.9.4`)
+- **R8 Release Crash Fixes**: Added explicit keep rules for `ComponentRegistrar`, `RoomDatabase` (`WorkDatabase_Impl`), `androidx.startup.Initializer`, and `LiteRT-LM` under AGP 9 / R8 full mode, preventing startup crashes in minified release builds.
+- **Voice Quality & Security Benchmarks (`docs/dictation-vs-rambler.md`)**: In the deterministic `scripts/dictation-eval/` benchmark, entity preservation improved from `98.75%` to **`100%`**, DE/EN self-correction accuracy from `31.25%` to **`100%`**, offline voice editing accuracy from `36.67%` to **`100%`**, and `<FIELD_DATA>` prompt-injection blocking from `66.67%` to **`100%`** at `0.41 ms` p50 rules latency. *(Note: Live acoustic cloud WER requires a user API key and local audio, marked `SKIPPED_NO_API_KEY_OR_WAV_MANIFEST` in headless CI.)*
+- **On-Device Audio-LLM, GenAI Prompt & Cloud Fixes**: Commit-pinned Apache-2.0 **Gemma 4 E2B / E4B** (`.litertlm`, verified exact byte size & SHA-256), **ML Kit GenAI Prompt API**, **Gemini 3.5 Transcribe** via `/v1beta/interactions` (`custom_vocabulary`) with automatic `:generateContent` fallback, and `customVocabulary` for **Gemini Live**.
+- **Privacy & Security**: CE/DE storage isolation (`PersonalProfileStorage` & `SecureKeyStorage` encrypted with `AndroidKeyStore` AES-256-GCM), `voiceCloudSendContext` **Off by default**, zero storage permissions, and strict exclusion of password/OTP/incognito/`IME_FLAG_NO_PERSONALIZED_LEARNING` editors.
 
 ## Build Locally
 
-Requires **JDK 17 or 21**, **Android SDK 37**, and **Build-Tools 37.0.0** (release ABI targets `arm64-v8a` for compact `Sherpa-ONNX` + `llama.cpp` bundles with verified 16 KB ELF alignment).
+Requires **JDK 21**, **Android SDK 37**, and **Build-Tools 37.0.0** (release ABI targets `arm64-v8a` with verified 16 KB ELF alignment).
 
 ```bash
 ./scripts/check-docs-version.sh
-./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest
+./scripts/check-spdx-headers.sh
+JAVA_HOME="$JDK21_HOME" ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:lintRelease :app:koverVerify
 ./scripts/build-release.sh
 ```
 
-See [PLAY_STORE_GUIDE.md](../PLAY_STORE_GUIDE.md), [PRIVACY_POLICY.md](../PRIVACY_POLICY.md), and [ARCHITECTURE_ANALYSIS.md](../ARCHITECTURE_ANALYSIS.md) for full details.
+See [PLAY_STORE_GUIDE.md](../PLAY_STORE_GUIDE.md), [PRIVACY_POLICY.md](../PRIVACY_POLICY.md), [docs/dictation-vs-rambler.md](dictation-vs-rambler.md), [docs/provenance.md](provenance.md), [docs/licensing.md](licensing.md), and [CONTRIBUTING.md](../CONTRIBUTING.md).

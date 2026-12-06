@@ -107,33 +107,42 @@ class VoiceEngineTierAndFallbackTest {
     }
 
     @Test
-    fun cloudDictationPayloadTargetsGeminiTranscribeWithCappedCustomVocabulary() {
+    fun cloudDictationPayloadsTargetInteractionsForTranscribeAndSafeGenerateContentFallback() {
         val bigVocab = (1..140).map { "Fachbegriff$it" }
-        val payload = CloudDictation.buildGeminiGenerateContentPayload(
+        val interactionsPayload = CloudDictation.buildGeminiInteractionsPayload(
             geminiModel = CloudDictation.GEMINI_MODEL,
             systemPrompt = "Transcribe accurately.",
             wavBase64 = "UklGRg==",
+            natural = true,
+            languageCodes = listOf("de-DE", "en-US"),
             customVocabularyTerms = bigVocab
         )
         assertEquals("gemini-3.5-transcribe", CloudDictation.GEMINI_MODEL)
-        val genConfig = payload.getJSONObject("generationConfig")
-        assertFalse(genConfig.has("thinkingConfig"))
-        val speechConfig = genConfig.getJSONObject("speechConfig")
-        val vocabArr = speechConfig.getJSONArray("customVocabulary")
+        assertEquals("gemini-3.5-transcribe", interactionsPayload.getString("model"))
+        val txConfig = interactionsPayload
+            .getJSONObject("generation_config")
+            .getJSONObject("transcription_config")
+        assertEquals("smart", txConfig.getString("mode"))
+        val vocabArr = txConfig.getJSONArray("custom_vocabulary")
         assertEquals(100, vocabArr.length())
         assertEquals("Fachbegriff1", vocabArr.getString(0))
         assertEquals("Fachbegriff100", vocabArr.getString(99))
-        assertFalse(speechConfig.has("diarizationConfig"))
-        assertFalse(speechConfig.has("enableWordTimeOffsets"))
+        assertFalse(txConfig.has("diarization_mode"))
+        assertFalse(txConfig.has("timestamp_granularities"))
 
-        val legacyPayload = CloudDictation.buildGeminiGenerateContentPayload(
-            geminiModel = "gemini-3.5-flash-lite",
+        val stepsJson = JSONObject(
+            """{"steps":[{"type":"model_output","content":{"parts":[{"type":"text","text":"Hallo Welt!"}]}}]}"""
+        )
+        assertEquals("Hallo Welt!", CloudDictation.extractGeminiInteractionsTranscript(stepsJson))
+
+        val genPayload = CloudDictation.buildGeminiGenerateContentPayload(
+            geminiModel = CloudDictation.GEMINI_INTERACTIONS_FALLBACK_MODEL,
             systemPrompt = "Transcribe accurately.",
             wavBase64 = "UklGRg==",
             customVocabularyTerms = bigVocab
         )
-        assertTrue(legacyPayload.getJSONObject("generationConfig").has("thinkingConfig"))
-        assertFalse(legacyPayload.getJSONObject("generationConfig").has("speechConfig"))
+        assertTrue(genPayload.getJSONObject("generationConfig").has("thinkingConfig"))
+        assertFalse(genPayload.getJSONObject("generationConfig").has("speechConfig"))
     }
 
     @Test
