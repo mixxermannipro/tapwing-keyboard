@@ -314,7 +314,7 @@ object SuggestionEngine {
             val nextWord = textBeforeCursor.lastOrNull()?.isWhitespace() == true && prevWord.isNotEmpty() && !atSentenceStart
             val candidates = when {
                 nextWord -> {
-                    val learned = dictionaryStore?.predictNextWords(
+                    val learnedScored = dictionaryStore?.predictNextWordsScored(
                         previousWord = prevWord,
                         limit = 6,
                         previousTwoWord = prevTwoWord,
@@ -323,9 +323,15 @@ object SuggestionEngine {
                     val contextual = activeLangOrder.firstNotNullOfOrNull { language ->
                         LanguageVocabularies.commonNextWords(language, prevWord, prevTwoWord).takeIf { it.isNotEmpty() }
                     }.orEmpty()
-                    learned + contextual
+                    blendNextWordCandidates(learnedScored, contextual)
                 }
-                atSentenceStart -> LanguageVocabularies.defaultEmptyChipsFor(locale)
+                atSentenceStart -> {
+                    val learnedStarts = if (textBeforeCursor.isNotBlank()) {
+                        dictionaryStore?.predictSentenceStartWords(limit = 3, appPackage = appPackage).orEmpty()
+                    } else emptyList()
+                    (learnedStarts + LanguageVocabularies.defaultEmptyChipsFor(locale))
+                        .distinctBy { it.lowercase() }
+                }
                 else -> emptyList()
             }
             for (word in candidates) {
@@ -514,7 +520,8 @@ object SuggestionEngine {
         // Algorithmic Missing-Space Word Split (Gboard-grade: "ichbin" -> "ich bin", "thankyou" -> "thank you")
         val isKnownInVocab = knownByUser ||
             primaryIndex.lowerToCanonical.containsKey(lower) ||
-            (primaryBase == baseLocale && offlinePack?.contains(lower) == true)
+            (primaryBase == baseLocale && offlinePack?.contains(lower) == true) ||
+            (primaryBase == "de" && isLikelyValidGermanCompoundOrInflection(lower, primaryIndex, offlinePack, dictionaryStore))
         if (results.size < 3 && lower.length in 4..22 && !isKnownInVocab) {
             val splitFix = findWordSplitCorrection(
                 lower = lower,
@@ -703,18 +710,20 @@ object SuggestionEngine {
         if (prevWord.isEmpty()) return listOf(primaryLocale) + filteredSecondary
 
         val p1 = prevWord.lowercase()
+        val p1Base = p1.substringBefore('\'').substringBefore('’')
         val p2 = prevTwoWord.lowercase()
+        val p2Base = p2.substringBefore('\'').substringBefore('’')
         val primaryIndex = LanguageVocabularies.indexFor(primaryLocale)
-        val primaryScore = (if (primaryIndex.lowerToCanonical.containsKey(p1)) 1 else 0) +
-            (if (p2.isNotEmpty() && primaryIndex.lowerToCanonical.containsKey(p2)) 1 else 0) +
+        val primaryScore = (if (primaryIndex.lowerToCanonical.containsKey(p1) || (p1Base != p1 && primaryIndex.lowerToCanonical.containsKey(p1Base))) 1 else 0) +
+            (if (p2.isNotEmpty() && (primaryIndex.lowerToCanonical.containsKey(p2) || (p2Base != p2 && primaryIndex.lowerToCanonical.containsKey(p2Base)))) 1 else 0) +
             (if (LanguageVocabularies.commonNextWords(primaryLocale, p1, p2).isNotEmpty()) 1 else 0)
 
         var bestSec: String? = null
         var bestSecScore = primaryScore
         for (sec in filteredSecondary) {
             val secIndex = LanguageVocabularies.indexFor(sec)
-            val secScore = (if (secIndex.lowerToCanonical.containsKey(p1)) 1 else 0) +
-                (if (p2.isNotEmpty() && secIndex.lowerToCanonical.containsKey(p2)) 1 else 0) +
+            val secScore = (if (secIndex.lowerToCanonical.containsKey(p1) || (p1Base != p1 && secIndex.lowerToCanonical.containsKey(p1Base))) 1 else 0) +
+                (if (p2.isNotEmpty() && (secIndex.lowerToCanonical.containsKey(p2) || (p2Base != p2 && secIndex.lowerToCanonical.containsKey(p2Base)))) 1 else 0) +
                 (if (LanguageVocabularies.commonNextWords(sec, p1, p2).isNotEmpty()) 2 else 0)
             if (secScore > bestSecScore) {
                 bestSecScore = secScore
@@ -726,6 +735,89 @@ object SuggestionEngine {
         } else {
             listOf(primaryLocale) + filteredSecondary
         }
+    }
+
+    private fun blendNextWordCandidates(
+        learnedScored: List<Pair<String, Double>>,
+        contextual: List<String>
+    ): List<String> {
+        if (learnedScored.isEmpty()) return contextual
+        if (contextual.isEmpty()) return learnedScored.map { it.first }
+        val combined = linkedMapOf<String, Double>()
+        val forms = linkedMapOf<String, String>()
+        for ((word, score) in learnedScored) {
+            val k = word.lowercase()
+            forms.putIfAbsent(k, word)
+            combined[k] = (combined[k] ?: 0.0) + score * 1.4
+        }
+        contextual.forEachIndexed { idx, word ->
+            val k = word.lowercase()
+            forms.putIfAbsent(k, word)
+            val backoffScore = 0.14 / (idx + 1)
+            combined[k] = (combined[k] ?: 0.0) + backoffScore
+        }
+        return combined.entries
+            .sortedByDescending { it.value }
+            .map { forms.getValue(it.key) }
+    }
+
+    /**
+     * Recognizes valid German compound nouns (with optional Fugen-s/n/en/es/er) and common
+     * inflected/derived forms so valid words are not falsely autocorrected when not listed verbatim.
+     */
+    internal fun isLikelyValidGermanCompoundOrInflection(
+        lower: String,
+        primaryIndex: LanguageVocabularies.VocabIndex,
+        offlinePack: LoadedDictionaryPack?,
+        dictionaryStore: AdaptiveDictionaryStore?
+    ): Boolean {
+        if (lower.length < 6) return false
+        fun isKnownStem(stem: String): Boolean {
+            if (stem.length < 3) return false
+            return primaryIndex.lowerToCanonical.containsKey(stem) ||
+                offlinePack?.contains(stem) == true ||
+                dictionaryStore?.isKnownWord(stem) == true
+        }
+
+        // 1. Common German inflectional & derivational suffixes
+        val suffixes = arrayOf(
+            "ungen", "heiten", "keiten", "schaften", "lichen", "licher", "liches",
+            "baren", "barer", "bares", "eten", "eren", "eres", "erem", "enen",
+            "ung", "heit", "keit", "schaft", "lich", "bar", "sam", "ete", "tet",
+            "ten", "ern", "ers", "te", "en", "er", "es", "em"
+        )
+        for (suffix in suffixes) {
+            if (lower.endsWith(suffix) && lower.length - suffix.length >= 4) {
+                val stem = lower.substring(0, lower.length - suffix.length)
+                if (isKnownStem(stem) || isKnownStem("${stem}e") || isKnownStem("${stem}en")) {
+                    return true
+                }
+            }
+        }
+
+        // 2. Two-part compound split with optional Fugen elements (s, n, en, es, er),
+        // strictly avoiding missing-space function-word merges like "ichbin" or "dasmacht".
+        if (lower.length < 7) return false
+        val maxSplit = lower.length - 3
+        for (i in 3..maxSplit) {
+            val left = lower.substring(0, i)
+            val right = lower.substring(i)
+            if (right in LanguageVocabularies.germanNeverAutoCapMidSentence) continue
+            if (!isKnownStem(right)) continue
+            val rightIsNoun = primaryIndex.lowerToCanonical[right]?.firstOrNull()?.isUpperCase() == true ||
+                right in LanguageVocabularies.germanCapitalNouns
+            val baseLeftValid = rightIsNoun || (left !in LanguageVocabularies.germanNeverAutoCapMidSentence && right.length >= 4)
+            if (!baseLeftValid) continue
+            if (isKnownStem(left)) return true
+            for (fuge in arrayOf("s", "n", "en", "es", "er")) {
+                if (left.endsWith(fuge) && left.length - fuge.length >= 3 &&
+                    isKnownStem(left.substring(0, left.length - fuge.length))
+                ) {
+                    return true
+                }
+            }
+        }
+        return false
     }
 
     /**
@@ -837,7 +929,8 @@ object SuggestionEngine {
         previousTwoWord: String? = null,
         appPackage: String? = null,
         secondaryOfflinePacks: Map<String, LoadedDictionaryPack> = emptyMap(),
-        blockOffensiveWords: Boolean = true
+        blockOffensiveWords: Boolean = true,
+        liveKeyCenters: List<KeyCenter> = emptyList()
     ): String? {
         val baseLocale = KeyboardLocales.baseLang(locale)
         val hasEnglishSecondary = secondaryLocales.any { KeyboardLocales.baseLang(it) == "en" }
@@ -876,7 +969,9 @@ object SuggestionEngine {
         }
 
         val primaryIndex = LanguageVocabularies.indexFor(locale)
-        val primaryExactValid = primaryIndex.lowerToCanonical.containsKey(lower) || offlinePack?.contains(word) == true
+        val primaryExactValid = primaryIndex.lowerToCanonical.containsKey(lower) ||
+            offlinePack?.contains(word) == true ||
+            (baseLocale == "de" && isLikelyValidGermanCompoundOrInflection(lower, primaryIndex, offlinePack, dictionaryStore))
 
         // Check exact validity in secondary languages (stock + cached 50k packs) BEFORE typoMap & German suffix cap
         // so valid bilingual words like "function", "comment", or "im" are never corrupted!
@@ -978,7 +1073,7 @@ object SuggestionEngine {
                 .asSequence()
                 .filter { abs(it.length - word.length) <= 1 && dictionaryStore.wordScore(it) >= 15 }
                 .map { cand ->
-                    val rawDist = weightedKeyboardDistance(lower, cand.lowercase(), locale, maxDistance = 0.85)
+                    val rawDist = weightedKeyboardDistance(lower, cand.lowercase(), locale, maxDistance = 0.85, liveKeyCenters = liveKeyCenters)
                     val ctxDiscount = if (cand.lowercase() in contextNext) 0.18 else 0.0
                     cand to (rawDist - ctxDiscount).coerceAtLeast(0.01)
                 }
@@ -1031,10 +1126,11 @@ object SuggestionEngine {
                 if (dictionaryStore?.isBlockedWord(cl) == true) continue
                 if (blockOffensiveWords && LanguageVocabularies.isOffensiveWord(cl)) continue
                 val inContext = cl in contextNext
-                if (word.length == 3 && !inContext) continue
-                val rawDist = weightedKeyboardDistance(lower, cl, locale, maxDistance = maxRawDist)
-                if (rawDist <= 0.0 || rawDist > maxRawDist) continue
                 val stockRank = primaryIndex.frequencyRank[cl]
+                val rawDist = weightedKeyboardDistance(lower, cl, locale, maxDistance = maxRawDist, liveKeyCenters = liveKeyCenters)
+                if (rawDist <= 0.0 || rawDist > maxRawDist) continue
+                val highConfidenceShortWord = word.length == 3 && rawDist <= 0.65 && stockRank != null && stockRank < 120
+                if (word.length == 3 && !inContext && !highConfidenceShortWord) continue
                 val packFreq = offlinePack?.wordFreq?.get(cl) ?: 0
                 val freqBonus = when {
                     (stockRank != null && stockRank < 450) || packFreq >= 500 -> 0.28
@@ -1486,9 +1582,9 @@ object SuggestionEngine {
                             val dy = ay - table[cbCode * 2 + 1]
                             val distSq = dx * dx + dy * dy
                             when {
-                                distSq <= 1.5625f -> 0.45
-                                distSq <= 3.4225f -> 0.55
-                                else -> 1.1
+                                distSq <= 1.25f -> 0.28 + 0.16 * kotlin.math.sqrt(distSq.toDouble())
+                                distSq <= 3.4225f -> 0.38 + 0.20 * kotlin.math.sqrt(distSq.toDouble())
+                                else -> 1.15
                             }
                         } else {
                             1.0
