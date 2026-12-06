@@ -4,11 +4,20 @@
 -keep class com.tapwing.keyboard.ocr.ScanTextActivity { *; }
 -keep class com.tapwing.keyboard.ime.PermissionBridgeActivity { *; }
 
-# Keep ML Kit & CameraX reflection targets
+# Keep Firebase/ML Kit ComponentRegistrar constructors & getComponents() under AGP 9 / R8 full mode
+-keep class * implements com.google.firebase.components.ComponentRegistrar {
+    public <init>();
+    java.util.List getComponents();
+}
+-keep class com.google.mlkit.common.internal.** { *; }
+-keep class com.google.mlkit.vision.common.internal.** { *; }
 -keep class com.google.mlkit.vision.text.** { *; }
+-keep class com.google.mlkit.genai.** { *; }
+-keep class com.google.ai.edge.litertlm.** { *; }
 -dontwarn com.google.mlkit.**
 -dontwarn com.google.android.gms.**
 -dontwarn androidx.camera.**
+-dontwarn com.google.ai.edge.litertlm.**
 
 # Keep Llamatik native JNI bridges (Whisper & Llama)
 -keep class com.llamatik.library.** { *; }

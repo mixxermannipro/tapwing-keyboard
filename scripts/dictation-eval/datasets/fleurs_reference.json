@@ -1,0 +1,12 @@
+{
+  "benchmark": "Google FLEURS (CC-BY-4.0)",
+  "reference_model": "gemini-3.5-transcribe",
+  "vendor_reported_wer": {
+    "batch_avg_percent": 2.6,
+    "streaming_avg_percent": 4.0,
+    "fleurs_batch_percent": 5.04,
+    "fleurs_streaming_percent": 5.50
+  },
+  "languages": ["de_de", "en_us"],
+  "note": "Live acoustic WER evaluation requires network + user-supplied API key (GEMINI_API_KEY or GROQ_API_KEY) or downloaded local Sherpa/Gemma4 audio weights and FLEURS audio samples. Deterministic pipeline metrics (entities, fillers, self-corrections, voice edits, prompt injection) run offline in CI via DictationEvalSuiteTest."
+}

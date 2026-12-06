@@ -1,0 +1,10 @@
+{
+  "status": "SKIPPED_NO_API_KEY_OR_WAV_MANIFEST",
+  "reason": "Acoustic FLEURS cloud run requires GEMINI_API_KEY and --manifest pointing to local FLEURS WAVs.",
+  "vendor_reference": {
+    "batch_avg_percent": 2.6,
+    "streaming_avg_percent": 4.0,
+    "fleurs_batch_percent": 5.04,
+    "fleurs_streaming_percent": 5.5
+  }
+}
