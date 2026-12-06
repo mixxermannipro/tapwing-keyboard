@@ -6,15 +6,13 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -62,6 +60,7 @@ import com.tapwing.keyboard.dictionary.SuggestionChip
 import com.tapwing.keyboard.dictionary.SwipePoint
 import com.tapwing.keyboard.dictionary.TextSnippet
 import com.tapwing.keyboard.ui.theme.LocalTapwingKeyboardColors
+import com.tapwing.keyboard.ui.theme.TapwingMotion
 import com.tapwing.keyboard.ui.theme.TapwingTheme
 import com.tapwing.keyboard.undo.UndoSnapshot
 import com.tapwing.keyboard.voice.VoiceUiState
@@ -213,20 +212,23 @@ fun TapwingKeyboardRoot(
                 AnimatedContent(
                     targetState = panelMode,
                     transitionSpec = {
-                        val enter = fadeIn(tween(190, delayMillis = 30, easing = FastOutSlowInEasing)) +
-                            scaleIn(
-                                initialScale = 0.97f,
-                                animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
-                            ) +
-                            slideInVertically(
-                                animationSpec = spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)
-                            ) { it / 28 }
-                        val exit = fadeOut(tween(130, easing = FastOutSlowInEasing))
-                        (enter togetherWith exit).using(
-                            SizeTransform(clip = false) { _, _ ->
-                                spring<IntSize>(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)
-                            }
-                        )
+                        if (reduceAnimations) {
+                            (fadeIn(snap()) togetherWith fadeOut(snap())).using(
+                                SizeTransform(clip = false) { _, _ -> snap<IntSize>() }
+                            )
+                        } else {
+                            val spatialScale = TapwingMotion.defaultSpatial<Float>()
+                            val spatialOffset = TapwingMotion.defaultSpatial<IntOffset>()
+                            val spatialSize = TapwingMotion.defaultSpatial<IntSize>()
+                            val effectsFade = TapwingMotion.fastEffects<Float>()
+                            val enter = fadeIn(effectsFade) +
+                                scaleIn(initialScale = 0.965f, animationSpec = spatialScale) +
+                                slideInVertically(animationSpec = spatialOffset) { it / 26 }
+                            val exit = fadeOut(effectsFade)
+                            (enter togetherWith exit).using(
+                                SizeTransform(clip = false) { _, _ -> spatialSize }
+                            )
+                        }
                     },
                     label = "keyboardPanelTransition"
                 ) { mode ->
@@ -414,6 +416,7 @@ fun TapwingKeyboardRoot(
                                             imeActionLabel = imeActionLabel,
                                             fieldContext = fieldContext,
                                             isPasswordField = isPasswordField,
+                                            reduceAnimations = reduceAnimations,
                                             onKeyPress = onKeyPress,
                                             onSwipeWord = onSwipeWord,
                                             onSwipePreview = onSwipePreview,

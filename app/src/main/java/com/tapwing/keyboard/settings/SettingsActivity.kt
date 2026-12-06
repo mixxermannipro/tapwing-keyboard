@@ -7,11 +7,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import com.tapwing.keyboard.ai.LocalModelManager
 import com.tapwing.keyboard.data.KeyboardLocales
 import com.tapwing.keyboard.data.SecureKeyStorage
@@ -20,6 +23,7 @@ import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.data.TypingStatsStore
 import com.tapwing.keyboard.dictionary.AdaptiveDictionaryStore
 import com.tapwing.keyboard.dictionary.OfflineDictionaryPackManager
+import com.tapwing.keyboard.ui.theme.LocalTapwingIsDark
 import com.tapwing.keyboard.ui.theme.TapwingTheme
 import kotlinx.coroutines.launch
 
@@ -52,8 +56,18 @@ class SettingsActivity : ComponentActivity() {
                     themeMode = prefs.themeMode,
                     darkModePreference = prefs.darkMode,
                     appleModeEnabled = prefs.appleModeEnabled,
-                    highContrast = prefs.highContrastKeys
+                    highContrast = prefs.highContrastKeys,
+                    animateThemeTransitions = true
                 ) {
+                    val isDark = LocalTapwingIsDark.current
+                    val hostView = LocalView.current
+                    if (!hostView.isInEditMode) {
+                        SideEffect {
+                            val controller = WindowCompat.getInsetsController(window, hostView)
+                            controller.isAppearanceLightStatusBars = !isDark
+                            controller.isAppearanceLightNavigationBars = !isDark
+                        }
+                    }
                     TapwingSettingsApp(
                         prefs = prefs,
                         secureKeyStorage = secureKeyStorage,

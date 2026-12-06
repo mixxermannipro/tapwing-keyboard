@@ -6,12 +6,18 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.toggleable
@@ -44,6 +50,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -56,13 +63,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -77,6 +84,7 @@ import com.tapwing.keyboard.ai.ModelInstallState
 import com.tapwing.keyboard.data.AiProviderType
 import com.tapwing.keyboard.ui.keyboard.icon
 import com.tapwing.keyboard.ui.keyboard.title
+import com.tapwing.keyboard.ui.theme.TapwingMotion
 import java.io.File
 import kotlin.math.roundToInt
 
@@ -332,7 +340,13 @@ internal fun LocalModelCatalogListContent(
                         }
                     }
                 }
-                if (isSelected && state is ModelInstallState.Installed) {
+                AnimatedVisibility(
+                    visible = isSelected && state is ModelInstallState.Installed,
+                    enter = scaleIn(animationSpec = TapwingMotion.fastSpatial()) +
+                        fadeIn(animationSpec = TapwingMotion.fastEffects()),
+                    exit = scaleOut(animationSpec = TapwingMotion.fastSpatial()) +
+                        fadeOut(animationSpec = TapwingMotion.fastEffects())
+                ) {
                     Box(
                         modifier = Modifier
                             .size(24.dp)
@@ -371,7 +385,11 @@ internal fun LocalModelCatalogListContent(
                     val totMb = (state.totalBytes / 1_000_000L).coerceAtLeast(1L)
                     LinearProgressIndicator(
                         progress = { animatedProgress },
-                        modifier = Modifier.fillMaxWidth().clip(CircleShape)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp),
+                        strokeCap = StrokeCap.Round,
+                        gapSize = 4.dp
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -392,7 +410,11 @@ internal fun LocalModelCatalogListContent(
                     )
                     LinearProgressIndicator(
                         progress = { animatedProgress },
-                        modifier = Modifier.fillMaxWidth().clip(CircleShape)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp),
+                        strokeCap = StrokeCap.Round,
+                        gapSize = 4.dp
                     )
                     Text(
                         text = stringResource(R.string.model_extracting_onnx),
@@ -589,6 +611,7 @@ internal fun MinimalToggleRow(
     onCheckedChange: (Boolean) -> Unit
 ) {
     val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -616,14 +639,14 @@ internal fun MinimalToggleRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-        AppleSwitch(checked = checked)
+        AppleSwitch(checked = checked, pressed = pressed)
     }
 }
 @Composable
 internal fun SettingsDisclosure(title: String, expanded: Boolean, onToggle: () -> Unit) {
     val rotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium),
+        animationSpec = TapwingMotion.fastSpatial(),
         label = "disclosureChevron"
     )
     val interaction = remember { MutableInteractionSource() }
