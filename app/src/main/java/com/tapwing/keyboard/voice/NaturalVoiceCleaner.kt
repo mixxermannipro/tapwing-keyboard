@@ -3,8 +3,10 @@
 package com.tapwing.keyboard.voice
 
 import com.tapwing.keyboard.ai.WritingAction
+import com.tapwing.keyboard.data.DialectProfile
 import com.tapwing.keyboard.data.KeyboardLocales
 import com.tapwing.keyboard.dictionary.AdaptiveDictionaryStore
+import com.tapwing.keyboard.dictionary.BavarianVocabulary
 
 sealed interface VoiceCommandResult {
     data class Text(val cleanedText: String) : VoiceCommandResult
@@ -295,7 +297,8 @@ object NaturalVoiceCleaner {
         autoPunctuate: Boolean = true,
         dictionaryStore: AdaptiveDictionaryStore? = null,
         multilingual: Boolean = false,
-        autoBulletLists: Boolean = true
+        autoBulletLists: Boolean = true,
+        dialectProfile: DialectProfile = DialectProfile.STANDARD
     ): VoiceCommandResult {
         val trimmed = rawTranscript.trim()
         if (trimmed.isEmpty()) return VoiceCommandResult.Text("")
@@ -385,7 +388,8 @@ object NaturalVoiceCleaner {
                 autoPunctuate = autoPunctuate,
                 dictionaryStore = dictionaryStore,
                 multilingual = multilingual,
-                autoBulletLists = autoBulletLists
+                autoBulletLists = autoBulletLists,
+                dialectProfile = dialectProfile
             )
         )
     }
@@ -397,7 +401,8 @@ object NaturalVoiceCleaner {
         autoPunctuate: Boolean = true,
         dictionaryStore: AdaptiveDictionaryStore? = null,
         multilingual: Boolean = false,
-        autoBulletLists: Boolean = true
+        autoBulletLists: Boolean = true,
+        dialectProfile: DialectProfile = DialectProfile.STANDARD
     ): String {
         var text = rawTranscript.trim()
         if (text.isEmpty()) return ""
@@ -407,6 +412,10 @@ object NaturalVoiceCleaner {
 
         if (removeFillers) {
             text = stripFillers(text, baseLang, multilingual)
+        }
+
+        if (dialectProfile != DialectProfile.STANDARD && (baseLang == "de" || multilingual)) {
+            text = BavarianVocabulary.cautiousPhoneticNormalize(text, dialectProfile)
         }
 
         text = formatSmartEntities(text, baseLang)

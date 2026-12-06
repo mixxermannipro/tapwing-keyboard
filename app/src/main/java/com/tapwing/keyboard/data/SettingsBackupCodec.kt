@@ -58,6 +58,8 @@ object SettingsBackupCodec {
             put("screenshotSuggestionChip", prefs.screenshotSuggestionChip)
             put("emojiScale", prefs.emojiScale)
             put("candidateEmojiSuggestions", prefs.candidateEmojiSuggestions)
+            put("dialectProfile", prefs.dialectProfile.name)
+            put("bavarianTypingEnabled", prefs.bavarianTypingEnabled)
             put("quickBarActions", JSONArray(prefs.quickBarActions.map { it.name }))
         }
         return root.toString(2)
@@ -133,6 +135,8 @@ object SettingsBackupCodec {
             screenshotSuggestionChip = obj.optBoolean("screenshotSuggestionChip", base.screenshotSuggestionChip),
             emojiScale = obj.optInt("emojiScale", base.emojiScale).coerceIn(20, 34),
             candidateEmojiSuggestions = obj.optBoolean("candidateEmojiSuggestions", base.candidateEmojiSuggestions),
+            dialectProfile = parseEnum(obj.optString("dialectProfile"), base.dialectProfile),
+            bavarianTypingEnabled = obj.optBoolean("bavarianTypingEnabled", base.bavarianTypingEnabled),
             quickBarActions = quickBarActions
         )
     }

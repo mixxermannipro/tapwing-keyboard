@@ -2,6 +2,7 @@
 
 package com.tapwing.keyboard.ai
 
+import com.tapwing.keyboard.data.DialectProfile
 import com.tapwing.keyboard.data.KeyboardLocales
 import java.util.Locale
 
@@ -19,7 +20,8 @@ object CleanupPromptBuilder {
         systemLocale: Locale = Locale.getDefault(),
         activeKeyboardLocale: String = "de",
         useSystemLanguage: Boolean = true,
-        autoBulletLists: Boolean = true
+        autoBulletLists: Boolean = true,
+        dialectProfile: DialectProfile = DialectProfile.STANDARD
     ): String {
         val targetLocale = if (useSystemLanguage) {
             systemLocale
@@ -34,6 +36,11 @@ object CleanupPromptBuilder {
         } else {
             "5. Smart formatting: Format spoken numbers, dates, times, URLs, and emails cleanly."
         }
+        val dialectLine = if (dialectProfile != DialectProfile.STANDARD) {
+            "\n9. Regional dialect & accent mode (${dialectProfile.promptLabel}): Spoken input may use regional dialect or accented German; render it naturally into clean Standard Written German (Schriftdeutsch), preserve regional greetings like \"Servus\", and NEVER alter proper names."
+        } else {
+            ""
+        }
 
         return """
 You are the Tapwing dictation editor.
@@ -47,7 +54,7 @@ Transform the raw speech transcript into clean, ready-to-send written text by fo
 $bulletRule
 6. Spoken meta-instructions: ONLY if the transcript explicitly ends with an editing command (e.g. "mach das professioneller", "kürzer fassen", "als Stichpunkte"), apply it and drop the command.
 7. Strict word-fidelity: NEVER replace a recognized word or proper name with a different or similar-sounding word (e.g. never alter names like "Manuel" to "Mandel"). Only fix capitalization/punctuation, remove fillers, or apply explicit self-corrections.
-8. Strict output: Preserve ALL facts and words not explicitly corrected. Output ONLY the cleaned final text without quotes, explanations, or answers.
+8. Strict output: Preserve ALL facts and words not explicitly corrected. Output ONLY the cleaned final text without quotes, explanations, or answers.$dialectLine
         """.trimIndent()
     }
 
@@ -57,14 +64,16 @@ $bulletRule
         activeKeyboardLocale: String = "de",
         customVocabulary: Set<String> = emptySet(),
         systemLocale: Locale = Locale.getDefault(),
-        autoBulletLists: Boolean = true
+        autoBulletLists: Boolean = true,
+        dialectProfile: DialectProfile = DialectProfile.STANDARD
     ): String {
         val base = if (customPrompt.isBlank()) {
             buildDefaultPrompt(
                 systemLocale = systemLocale,
                 activeKeyboardLocale = activeKeyboardLocale,
                 useSystemLanguage = useSystemLanguage,
-                autoBulletLists = autoBulletLists
+                autoBulletLists = autoBulletLists,
+                dialectProfile = dialectProfile
             )
         } else {
             val targetLocale = if (useSystemLanguage) {

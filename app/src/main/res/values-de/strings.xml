@@ -692,4 +692,12 @@
     <string name="voice_active_model">Aktives Modell</string>
     <string name="voice_active_model_none">Keines geladen</string>
     <string name="btn_retry">Wiederholen</string>
+    <string name="voice_dialect_title">Dialekt / Akzent-Modus</string>
+    <string name="dialect_standard">Standard (Hochdeutsch)</string>
+    <string name="dialect_bavarian">Bairisch</string>
+    <string name="dialect_austrian">Österreichisch</string>
+    <string name="dialect_swiss">Schweizerdeutsch</string>
+    <string name="dialect_swabian">Schwäbisch</string>
+    <string name="dialect_franconian">Fränkisch</string>
+    <string name="lang_bavarian_typing">Bairisch beim Tippen (Zusatz zu Deutsch)</string>
 </resources>

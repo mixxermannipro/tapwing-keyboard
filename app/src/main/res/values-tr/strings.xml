@@ -682,4 +682,12 @@
     <string name="voice_active_model">Etkin model</string>
     <string name="voice_active_model_none">Yok</string>
     <string name="btn_retry">Yeniden dene</string>
+    <string name="voice_dialect_title">Lehçe / Aksan Modu</string>
+    <string name="dialect_standard">Standart</string>
+    <string name="dialect_bavarian">Bavyeraca (Bairisch)</string>
+    <string name="dialect_austrian">Avusturya Almancası</string>
+    <string name="dialect_swiss">İsviçre Almancası</string>
+    <string name="dialect_swabian">Svabyaca (Schwäbisch)</string>
+    <string name="dialect_franconian">Frankonya Lehçesi (Fränkisch)</string>
+    <string name="lang_bavarian_typing">Yazarken Bavyeraca sözcük dağarcığı (Almanca ek)</string>
 </resources>

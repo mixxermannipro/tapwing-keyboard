@@ -82,6 +82,7 @@ import com.tapwing.keyboard.voice.CloudSpeechProvider
 import com.tapwing.keyboard.voice.TapwingVoiceController
 import com.tapwing.keyboard.voice.WavAudioRecorder
 import com.tapwing.keyboard.data.AiProviderType
+import com.tapwing.keyboard.data.DialectProfile
 import com.tapwing.keyboard.data.KeyboardLocales
 import com.tapwing.keyboard.data.SecureKeyStorage
 import com.tapwing.keyboard.data.TapwingPrefs
@@ -303,6 +304,21 @@ internal fun VoiceSettingsScreen(
                     ) { enabled ->
                         onUpdatePrefs { it.copy(voiceAutoBulletLists = enabled) }
                     }
+                    AppleHairlineDivider(startIndent = 16.dp)
+                    val dialectOptions = listOf(
+                        DropdownOption(DialectProfile.STANDARD, stringResource(R.string.dialect_standard), ""),
+                        DropdownOption(DialectProfile.BAVARIAN, stringResource(R.string.dialect_bavarian), ""),
+                        DropdownOption(DialectProfile.AUSTRIAN, stringResource(R.string.dialect_austrian), ""),
+                        DropdownOption(DialectProfile.SWISS_GERMAN, stringResource(R.string.dialect_swiss), ""),
+                        DropdownOption(DialectProfile.SWABIAN, stringResource(R.string.dialect_swabian), ""),
+                        DropdownOption(DialectProfile.FRANCONIAN, stringResource(R.string.dialect_franconian), "")
+                    )
+                    MinimalDropdownRow(
+                        title = stringResource(R.string.voice_dialect_title),
+                        selectedValue = prefs.dialectProfile,
+                        options = dialectOptions,
+                        onSelect = { profile -> onUpdatePrefs { it.copy(dialectProfile = profile) } }
+                    )
                 }
                 AppleSectionFooter(stringResource(R.string.voice_cleanup_footer))
             }

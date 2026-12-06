@@ -682,4 +682,12 @@
     <string name="voice_active_model">Aktywny model</string>
     <string name="voice_active_model_none">Brak</string>
     <string name="btn_retry">Ponów</string>
+    <string name="voice_dialect_title">Tryb dialektu / akcentu</string>
+    <string name="dialect_standard">Standardowy</string>
+    <string name="dialect_bavarian">Bawarski (Bairisch)</string>
+    <string name="dialect_austrian">Niemiecki austriacki</string>
+    <string name="dialect_swiss">Szwajcarski niemiecki</string>
+    <string name="dialect_swabian">Szwabski (Schwäbisch)</string>
+    <string name="dialect_franconian">Frankoński (Fränkisch)</string>
+    <string name="lang_bavarian_typing">Słownik bawarski przy pisaniu (dodatek do niemieckiego)</string>
 </resources>

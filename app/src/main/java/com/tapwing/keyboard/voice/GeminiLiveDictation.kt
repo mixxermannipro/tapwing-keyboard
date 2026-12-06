@@ -6,6 +6,7 @@ import com.tapwing.keyboard.ai.CloudConsent
 import com.tapwing.keyboard.ai.CloudConsentRequiredException
 import com.tapwing.keyboard.ai.CloudProviderPolicy
 import com.tapwing.keyboard.data.AiProviderType
+import com.tapwing.keyboard.data.DialectProfile
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
@@ -24,7 +25,8 @@ internal data class GeminiLiveConfig(
     val smartFormatting: Boolean,
     val languageCode: String?,
     val languageCodes: List<String> = emptyList(),
-    val consent: CloudConsent? = null
+    val consent: CloudConsent? = null,
+    val dialectProfile: DialectProfile = DialectProfile.STANDARD
 ) {
     // Avoid accidentally exposing the user's key in a debug string.
     override fun toString(): String =

@@ -682,4 +682,12 @@
     <string name="voice_active_model">Modelo ativo</string>
     <string name="voice_active_model_none">Nenhum</string>
     <string name="btn_retry">Repetir</string>
+    <string name="voice_dialect_title">Modo de dialeto / sotaque</string>
+    <string name="dialect_standard">Padrão</string>
+    <string name="dialect_bavarian">Bávaro (Bairisch)</string>
+    <string name="dialect_austrian">Alemão austríaco</string>
+    <string name="dialect_swiss">Alemão suíço</string>
+    <string name="dialect_swabian">Suábio (Schwäbisch)</string>
+    <string name="dialect_franconian">Francônio (Fränkisch)</string>
+    <string name="lang_bavarian_typing">Vocabulário bávaro ao digitar (extra alemão)</string>
 </resources>
