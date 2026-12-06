@@ -228,6 +228,21 @@ internal fun InputConnection.readWritingTarget(useSelection: Boolean = true): Wr
     WritingTarget(before + after, before.length, after.length, anchor)
 }.getOrNull()
 
+/**
+ * Returns a [WritingTarget] scoped strictly to [lastBlockText] when it sits immediately before
+ * the cursor with no active selection, enabling Rambler-style edits on the last dictated block
+ * without touching earlier paragraphs in the field.
+ */
+internal fun InputConnection.readLastBlockTarget(lastBlockText: String): WritingTarget? = runCatching {
+    val block = lastBlockText
+    if (block.isEmpty() || block.length > WRITING_LIMIT) return null
+    val anchor = readUndoAnchor() ?: return null
+    if (anchor.selected.isNotEmpty()) return null
+    val before = getTextBeforeCursor(block.length, 0)?.toString() ?: return null
+    if (before != block) return null
+    WritingTarget(block, block.length, 0, anchor)
+}.getOrNull()
+
 internal fun InputConnection.replaceEditorText(
     beforeLength: Int,
     afterLength: Int,

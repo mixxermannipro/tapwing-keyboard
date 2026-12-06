@@ -5,6 +5,7 @@ package com.tapwing.keyboard.voice
 import com.tapwing.keyboard.ai.WritingAction
 import com.tapwing.keyboard.data.DialectProfile
 import com.tapwing.keyboard.data.KeyboardLocales
+import com.tapwing.keyboard.data.VoiceDictationMode
 import com.tapwing.keyboard.dictionary.AdaptiveDictionaryStore
 import com.tapwing.keyboard.dictionary.BavarianVocabulary
 
@@ -12,7 +13,12 @@ sealed interface VoiceCommandResult {
     data class Text(val cleanedText: String) : VoiceCommandResult
     data class RewriteAction(val action: WritingAction) : VoiceCommandResult
     data class ReplaceText(val target: String, val replacement: String) : VoiceCommandResult
-    data class AppendEmojis(val emojis: String) : VoiceCommandResult
+    data class AppendEmojis(
+        val emojis: String,
+        val isContextual: Boolean = false,
+        val count: Int = 1
+    ) : VoiceCommandResult
+    data class Plan(val plan: VoicePlan) : VoiceCommandResult
     data object DeleteLastWord : VoiceCommandResult
     data object DeleteLastSentence : VoiceCommandResult
     data object ClearAll : VoiceCommandResult
@@ -75,7 +81,11 @@ object NaturalVoiceCleaner {
         """(?i:\bnach\s+)(?-i:[\p{Lu}][\p{L}-]*)\s*,?\s+(?i:$germanMarker)\s*,?\s*(?=(?i:nach\s+)?[\p{Lu}][\p{L}-]*\b)"""
     )
     private val germanPrepPairCorrection = Regex(
-        """(?<![.!?]\s{0,3})\b(?:an|mit|für|bei|zu|von|auf|in|am|um)\s+(?:\d+(?:[.,:]\d+)?(?:\s*(?:€|euro|uhr|prozent|minuten|personen|leute))?|[\p{L}-]+)\s*,?\s+$germanMarker\s*,?\s*(?=(?:an|mit|für|bei|zu|von|auf|in|am|um)\s+\S)""",
+        """(?<![.!?]\s{0,3})\b(?:an|mit|für|bei|zu|von|auf|in|am|um)\s+(?:\d+(?:[.,:]\d+)?(?:\s*(?:€|euro|uhr|prozent|minuten|personen|leute))?|[\p{L}-]+)\s*,?\s+(?:$germanMarker|nein|nee)\s*,?\s*(?=(?:an|mit|für|bei|zu|von|auf|in|am|um)\s+\S)""",
+        RegexOption.IGNORE_CASE
+    )
+    private val germanAmountOrShortPhraseCorrection = Regex(
+        """(?<![.!?]\s{0,3})\b\d+(?:[.,]\d+)?\s*(?:€|euro|eur|dollar|\$)(?:\s+[\p{L}-]+){0,3}\s*,?\s+(?:$germanMarker|nein|nee)\s*,?\s*(?=\d+(?:[.,]\d+)?\s*(?:€|euro|eur|dollar|\$))""",
         RegexOption.IGNORE_CASE
     )
     private val germanPhraseCorrection = Regex(
@@ -83,23 +93,37 @@ object NaturalVoiceCleaner {
         RegexOption.IGNORE_CASE
     )
     private val germanCommaMeanCorrection = Regex(
-        """(?<![.!?]\s{0,3})\b(?:am\s+[\p{L}-]+|\d+(?:[.,:]\d+)?(?:\s*(?:€|euro|uhr|prozent|minuten))?|(?!hallo\b|hi\b|hey\b|ja\b|also\b|gut\b|okay\b|ok\b|servus\b)[\p{L}-]+)\s*,\s+ich\s+meine\s*,?\s*(?=\S)""",
+        """(?<![.!?]\s{0,3})\b(?:am\s+[\p{L}-]+|\d+(?:[.,:]\d+)?(?:\s*(?:€|euro|uhr|prozent|minuten))?|(?!hallo\b|hi\b|hey\b|ja\b|also\b|gut\b|okay\b|ok\b|servus\b)[\p{L}-]+)\s*,\s+(?:ich\s+meine|nein|nee)\s*,?\s*(?=\S)""",
         RegexOption.IGNORE_CASE
     )
 
     private val weekdays = "monday|tuesday|wednesday|thursday|friday|saturday|sunday"
-    private val englishMarker = """(?:actually\s*,?\s*make\s+that|no\s*,?\s*wait|wait\s*,?\s*no|no\s*,?\s*sorry|sorry\s*,?\s*i\s+mean|or\s+rather|scratch\s+that)"""
+    private val englishMarker = """(?:actually\s*,?\s*make\s+that|no\s*,?\s*wait|wait\s*,?\s*no|no\s*,?\s*sorry|sorry\s*,?\s*i\s+mean|or\s+rather)"""
+    private val englishClauseScratchCorrection = Regex(
+        """(?:^|(?<=[.!?]\s))[^.!?\n]{1,140}?\s*,?\s*\bscratch\s+that\b\s*,?\s*(?=\S)""",
+        RegexOption.IGNORE_CASE
+    )
     private val englishDayCorrection = Regex(
         """\b(?:$weekdays)\s*,?\s+(?:$englishMarker|i\s+mean|no)\s*,?\s*(?=(?:$weekdays)\b)""",
         RegexOption.IGNORE_CASE
     )
     private val englishPrepPairCorrection = Regex(
-        """(?<![.!?]\s{0,3})\b(?:to|with|for|at|on|in|by|from)\s+(?:\d+(?::\d{2})?(?:\s*(?:am|pm|a\.m\.|p\.m\.))?|\d+(?:[.,]\d+)?(?:\s*(?:dollars|euros|percent|minutes|people))?|[\p{L}-]+)\s*,?\s+(?:$englishMarker|i\s+mean)\s*,?\s*(?=(?:to|with|for|at|on|in|by|from)\s+\S)""",
+        """(?<![.!?]\s{0,3})\b(?:to|with|for|at|on|in|by|from)\s+(?:\d+(?::\d{2})?(?:\s*(?:am|pm|a\.m\.|p\.m\.))?|\d+(?:[.,]\d+)?(?:\s*(?:dollars|euros|percent|minutes|people))?|[\p{L}-]+)\s*,?\s+(?:$englishMarker|i\s+mean|no)\s*,?\s*(?=(?:to|with|for|at|on|in|by|from)\s+\S)""",
         RegexOption.IGNORE_CASE
     )
     private val englishGeneralCorrection = Regex(
-        """\b(?:\d{1,2}(?::\d{2})?(?:\s*(?:am|pm|a\.m\.|p\.m\.))?|\d+(?:[.,]\d+)?(?:\s*(?:dollars|euros|percent|minutes))?|[\p{L}-]+)\s*,?\s+$englishMarker\s*,?\s*(?=\S)""",
+        """\b(?:\d{1,2}(?::\d{2})?(?:\s*(?:am|pm|a\.m\.|p\.m\.))?|\d+(?:[.,]\d+)?(?:\s*(?:dollars|euros|percent|minutes))?|[\p{L}-]+)\s*,?\s+(?:$englishMarker|wait\s*,?\s*no|scratch\s+that)\s*,?\s*(?=\S)""",
         RegexOption.IGNORE_CASE
+    )
+
+    private val romanceAndOtherSelfCorrections: Map<String, Regex> = mapOf(
+        "fr" to Regex("""\b[\p{L}\d-]+\s*,\s*(?:non|pardon|en\s+fait|je\s+veux\s+dire)\s*,?\s*(?=\S)""", RegexOption.IGNORE_CASE),
+        "es" to Regex("""\b[\p{L}\d-]+\s*,\s*(?:no|perdón|perdon|mejor\s+dicho|quiero\s+decir)\s*,?\s*(?=\S)""", RegexOption.IGNORE_CASE),
+        "it" to Regex("""\b[\p{L}\d-]+\s*,\s*(?:no|scusa|anzi|cioè|cioe|voglio\s+dire)\s*,?\s*(?=\S)""", RegexOption.IGNORE_CASE),
+        "pt" to Regex("""\b[\p{L}\d-]+\s*,\s*(?:não|nao|desculpa|quer\s+dizer|aliás|alias)\s*,?\s*(?=\S)""", RegexOption.IGNORE_CASE),
+        "nl" to Regex("""\b[\p{L}\d-]+\s*,\s*(?:nee|sorry|ik\s+bedoel|eigenlijk)\s*,?\s*(?=\S)""", RegexOption.IGNORE_CASE),
+        "pl" to Regex("""\b[\p{L}\d-]+\s*,\s*(?:nie|przepraszam|to\s+znaczy|właściwie)\s*,?\s*(?=\S)""", RegexOption.IGNORE_CASE),
+        "tr" to Regex("""\b[\p{L}\d-]+\s*,\s*(?:hayır|hayir|pardon|yani|daha\s+doğrusu)\s*,?\s*(?=\S)""", RegexOption.IGNORE_CASE)
     )
 
     private val intentionalRepeatedWords = setOf(
@@ -187,7 +211,7 @@ object NaturalVoiceCleaner {
         RegexOption.IGNORE_CASE
     )
     private val spokenEmailRegex = Regex(
-        """\b([a-z0-9._+-]{2,})\s+(?:at|@)\s+([a-z0-9-]+(?:\s+(?:punkt|dot)\s+[a-z0-9-]+)*)\s+(?:punkt|dot)\s+(de|com|org|net|io|ch|at|eu|ai|dev)\b""",
+        """\b([a-z0-9._+-]{2,}(?:\s+(?:punkt|dot)\s+[a-z0-9._+-]+)*)\s+(?:at|@)\s+([a-z0-9-]+(?:\s+(?:punkt|dot)\s+[a-z0-9-]+)*)\s+(?:punkt|dot)\s+(de|com|org|net|io|ch|at|eu|ai|dev)\b""",
         RegexOption.IGNORE_CASE
     )
 
@@ -244,8 +268,50 @@ object NaturalVoiceCleaner {
         "es" to listOf(
             Regex("""\bnuevo párrafo\b""", RegexOption.IGNORE_CASE) to "\n\n",
             Regex("""\bnueva línea\b""", RegexOption.IGNORE_CASE) to "\n",
+            Regex("""\bsigno de interrogación\b""", RegexOption.IGNORE_CASE) to "?",
+            Regex("""\bsigno de exclamación\b""", RegexOption.IGNORE_CASE) to "!",
             Regex("""\bcoma\b""", RegexOption.IGNORE_CASE) to ",",
             Regex("""(?:,\s*\bpunto\b|\bpunto final\b)""", RegexOption.IGNORE_CASE) to "."
+        ),
+        "it" to listOf(
+            Regex("""\bnuovo paragrafo\b""", RegexOption.IGNORE_CASE) to "\n\n",
+            Regex("""\bnuova riga\b""", RegexOption.IGNORE_CASE) to "\n",
+            Regex("""\bpunto interrogativo\b""", RegexOption.IGNORE_CASE) to "?",
+            Regex("""\bpunto esclamativo\b""", RegexOption.IGNORE_CASE) to "!",
+            Regex("""\bvirgola\b""", RegexOption.IGNORE_CASE) to ",",
+            Regex("""(?:,\s*\bpunto\b|\bpunto fermo\b)""", RegexOption.IGNORE_CASE) to "."
+        ),
+        "pt" to listOf(
+            Regex("""\bnovo parágrafo\b""", RegexOption.IGNORE_CASE) to "\n\n",
+            Regex("""\bnova linha\b""", RegexOption.IGNORE_CASE) to "\n",
+            Regex("""\bponto de interrogação\b""", RegexOption.IGNORE_CASE) to "?",
+            Regex("""\bponto de exclamação\b""", RegexOption.IGNORE_CASE) to "!",
+            Regex("""\bvírgula\b""", RegexOption.IGNORE_CASE) to ",",
+            Regex("""(?:,\s*\bponto\b|\bponto final\b)""", RegexOption.IGNORE_CASE) to "."
+        ),
+        "nl" to listOf(
+            Regex("""\bnieuwe alinea\b""", RegexOption.IGNORE_CASE) to "\n\n",
+            Regex("""\bnieuwe regel\b""", RegexOption.IGNORE_CASE) to "\n",
+            Regex("""\bvraagteken\b""", RegexOption.IGNORE_CASE) to "?",
+            Regex("""\buitroepteken\b""", RegexOption.IGNORE_CASE) to "!",
+            Regex("""\bkomma\b""", RegexOption.IGNORE_CASE) to ",",
+            Regex("""(?:,\s*\bpunt\b|\bpunt\b(?=\s*$))""", RegexOption.IGNORE_CASE) to "."
+        ),
+        "pl" to listOf(
+            Regex("""\bnowy akapit\b""", RegexOption.IGNORE_CASE) to "\n\n",
+            Regex("""\bnowa linia\b""", RegexOption.IGNORE_CASE) to "\n",
+            Regex("""\bznak zapytania\b""", RegexOption.IGNORE_CASE) to "?",
+            Regex("""\bwykrzyknik\b""", RegexOption.IGNORE_CASE) to "!",
+            Regex("""\bprzecinek\b""", RegexOption.IGNORE_CASE) to ",",
+            Regex("""(?:,\s*\bkropka\b|\bkropka\b(?=\s*$))""", RegexOption.IGNORE_CASE) to "."
+        ),
+        "tr" to listOf(
+            Regex("""\byeni paragraf\b""", RegexOption.IGNORE_CASE) to "\n\n",
+            Regex("""\byeni satır\b""", RegexOption.IGNORE_CASE) to "\n",
+            Regex("""\bsoru işareti\b""", RegexOption.IGNORE_CASE) to "?",
+            Regex("""\bünlem işareti\b""", RegexOption.IGNORE_CASE) to "!",
+            Regex("""\bvirgül\b""", RegexOption.IGNORE_CASE) to ",",
+            Regex("""(?:,\s*\bnokta\b|\bnokta\b(?=\s*$))""", RegexOption.IGNORE_CASE) to "."
         ),
         "en" to listOf(
             Regex("""\bnew paragraph\b""", RegexOption.IGNORE_CASE) to "\n\n",
@@ -372,10 +438,17 @@ object NaturalVoiceCleaner {
                 return VoiceCommandResult.ReplaceText(editCmd.target, editCmd.replacement)
             }
             is VoiceEditCommand.AppendEmojis -> {
-                return VoiceCommandResult.AppendEmojis(editCmd.emojis)
+                return VoiceCommandResult.AppendEmojis(
+                    emojis = editCmd.emojis,
+                    isContextual = editCmd.isContextual,
+                    count = editCmd.count
+                )
             }
             is VoiceEditCommand.Rewrite -> {
                 return VoiceCommandResult.RewriteAction(editCmd.action)
+            }
+            is VoiceEditCommand.Plan -> {
+                return VoiceCommandResult.Plan(editCmd.plan)
             }
             null -> Unit
         }
@@ -392,6 +465,66 @@ object NaturalVoiceCleaner {
                 dialectProfile = dialectProfile
             )
         )
+    }
+
+    private val CONCISE_HEDGE_PREFIX_DE = Regex(
+        """^(?:ich wollte (?:dir |euch |ihnen )?(?:nur )?(?:mal )?(?:kurz )?(?:sagen|mitteilen|bescheid sagen),?\s*(?:dass\s+)?|eigentlich wollte ich (?:nur )?(?:kurz )?fragen,?\s*(?:ob\s+)?)""",
+        RegexOption.IGNORE_CASE
+    )
+    private val CONCISE_HEDGE_PREFIX_EN = Regex(
+        """^(?:i just wanted to (?:quickly )?(?:let you know|say|tell you|ask)\s*(?:that\s+|if\s+)?|basically,?\s*|actually,?\s*)""",
+        RegexOption.IGNORE_CASE
+    )
+
+    internal fun cleanForMode(
+        rawTranscript: String,
+        locale: String,
+        mode: VoiceDictationMode,
+        fieldCategory: DictationFieldCategory = DictationFieldCategory.GENERAL,
+        removeFillers: Boolean = true,
+        autoPunctuate: Boolean = true,
+        dictionaryStore: AdaptiveDictionaryStore? = null,
+        multilingual: Boolean = false,
+        autoBulletLists: Boolean = true,
+        dialectProfile: DialectProfile = DialectProfile.STANDARD
+    ): String {
+        val trimmed = rawTranscript.trim()
+        if (trimmed.isEmpty()) return ""
+        if (mode == VoiceDictationMode.VERBATIM) return trimmed
+
+        val effectivePunct = autoPunctuate && !fieldCategory.suppressAutoFormatting
+        val effectiveBullets = autoBulletLists && !fieldCategory.suppressAutoFormatting
+        val cleaned = clean(
+            rawTranscript = trimmed,
+            locale = locale,
+            removeFillers = removeFillers,
+            autoPunctuate = effectivePunct,
+            dictionaryStore = dictionaryStore,
+            multilingual = multilingual,
+            autoBulletLists = effectiveBullets,
+            dialectProfile = dialectProfile
+        )
+        if (mode != VoiceDictationMode.CONCISE) return cleaned
+        return condenseConciseRules(cleaned, KeyboardLocales.baseLang(locale))
+    }
+
+    internal fun condenseConciseRules(cleanedText: String, baseLang: String): String {
+        var out = cleanedText.trim()
+        if (out.isEmpty()) return ""
+        val hadAsk = out.contains("fragen", ignoreCase = true) || out.contains("ask", ignoreCase = true)
+        val afterDe = CONCISE_HEDGE_PREFIX_DE.replace(out, "")
+        val afterEn = CONCISE_HEDGE_PREFIX_EN.replace(afterDe, "")
+        if (afterEn.isNotBlank() && afterEn != out) {
+            out = afterEn.trim()
+            if (hadAsk && out.endsWith(".")) {
+                out = out.dropLast(1) + "?"
+            }
+        }
+        val cond = com.tapwing.keyboard.ai.LocalWritingAssistant.condenseOnly(
+            out,
+            baseLang
+        )
+        return cond.ifBlank { out }
     }
 
     fun clean(
@@ -461,7 +594,7 @@ object NaturalVoiceCleaner {
         var text = when (baseLang) {
             "de" -> applyGermanSelfCorrections(input)
             "en" -> applyEnglishSelfCorrections(input)
-            else -> input
+            else -> applyOtherLangSelfCorrections(input, baseLang)
         }
         if (multilingual) {
             if (baseLang != "en") text = applyEnglishSelfCorrections(text)
@@ -469,6 +602,13 @@ object NaturalVoiceCleaner {
         }
         return text
     }
+
+    private fun applyOtherLangSelfCorrections(input: String, baseLang: String): String {
+        val regex = romanceAndOtherSelfCorrections[baseLang] ?: return input
+        return regex.replace(input, "")
+    }
+
+    private val leadingEnFillerRegex = Regex("""^(?:um|uh),?\s+(?=[a-z']{2,})""", RegexOption.IGNORE_CASE)
 
     private fun applyGermanSelfCorrections(input: String): String {
         val discarded = germanDiscardClause.replace(input, "")
@@ -478,21 +618,29 @@ object NaturalVoiceCleaner {
             if (clockCorrected.startsWith("nach ", match.range.last + 1, ignoreCase = true)) "" else "nach "
         }
         val prepCorrected = germanPrepPairCorrection.replace(placeCorrected, "")
-        val commaCorrected = germanCommaMeanCorrection.replace(prepCorrected, "")
-        return germanPhraseCorrection.replace(commaCorrected, "")
+        val amountCorrected = germanAmountOrShortPhraseCorrection.replace(prepCorrected, "")
+        val phraseCorrected = germanPhraseCorrection.replace(amountCorrected, "")
+        return germanCommaMeanCorrection.replace(phraseCorrected, "")
     }
 
     private fun applyEnglishSelfCorrections(input: String): String {
         val discarded = englishDiscardClause.replace(input) { match ->
             if (englishNegatedDiscardPrefix.containsMatchIn(match.groupValues[1])) match.value else ""
         }
-        val dayCorrected = englishDayCorrection.replace(discarded, "")
+        val scratched = englishClauseScratchCorrection.replace(discarded, "")
+        val dayCorrected = englishDayCorrection.replace(scratched, "")
         val prepCorrected = englishPrepPairCorrection.replace(dayCorrected, "")
         return englishGeneralCorrection.replace(prepCorrected, "")
     }
 
     private fun stripFillers(input: String, baseLang: String, multilingual: Boolean): String {
         val withoutPrefixStutters = prefixStutterRegex.replace(input, "")
+        val preTrimmed = if (baseLang == "en") {
+            leadingEnFillerRegex.replace(withoutPrefixStutters) { m ->
+                val rest = withoutPrefixStutters.substring(m.range.last + 1)
+                if (rest.startsWith("8") || rest.contains(" Uhr", ignoreCase = true)) m.value else ""
+            }
+        } else withoutPrefixStutters
         val primaryFillers = fillersByLang[baseLang].orEmpty()
         val fillers = when {
             !multilingual -> primaryFillers
@@ -500,7 +648,7 @@ object NaturalVoiceCleaner {
             baseLang == "en" -> bilingualSafeEnglishFillers + fillersByLang["de"].orEmpty() + setOf("ah")
             else -> primaryFillers + bilingualSafeEnglishFillers
         }
-        val withoutFillers = nonWhitespaceRegex.replace(withoutPrefixStutters) { match ->
+        val withoutFillers = nonWhitespaceRegex.replace(preTrimmed) { match ->
             if (match.value.lowercase().trim(',', '.', '!', '?', '…') in fillers) "" else match.value
         }
         val withoutCommaDups = commaDuplicateWord.replace(withoutFillers) { match ->
@@ -535,6 +683,8 @@ object NaturalVoiceCleaner {
         if (text.contains(" at ", ignoreCase = true) || text.contains('@')) {
             text = spokenEmailRegex.replace(text) { m ->
                 val user = m.groupValues[1].lowercase()
+                    .replace(emailDotRegex, ".")
+                    .replace(" ", "")
                 val domain = m.groupValues[2].lowercase()
                     .replace(emailDotRegex, ".")
                     .replace(" ", "")

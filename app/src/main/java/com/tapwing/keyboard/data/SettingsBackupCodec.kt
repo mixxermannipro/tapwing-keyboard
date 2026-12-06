@@ -60,6 +60,10 @@ object SettingsBackupCodec {
             put("candidateEmojiSuggestions", prefs.candidateEmojiSuggestions)
             put("dialectProfile", prefs.dialectProfile.name)
             put("bavarianTypingEnabled", prefs.bavarianTypingEnabled)
+            put("voiceMode", prefs.voiceMode.name)
+            put("voiceEngineTier", prefs.voiceEngineTier.name)
+            put("voiceCloudSendContext", prefs.voiceCloudSendContext)
+            put("selectedAudioLlmModelId", prefs.selectedAudioLlmModelId)
             put("quickBarActions", JSONArray(prefs.quickBarActions.map { it.name }))
         }
         return root.toString(2)
@@ -137,6 +141,10 @@ object SettingsBackupCodec {
             candidateEmojiSuggestions = obj.optBoolean("candidateEmojiSuggestions", base.candidateEmojiSuggestions),
             dialectProfile = parseEnum(obj.optString("dialectProfile"), base.dialectProfile),
             bavarianTypingEnabled = obj.optBoolean("bavarianTypingEnabled", base.bavarianTypingEnabled),
+            voiceMode = if (obj.has("voiceMode")) TapwingPreferencesRepository.parseVoiceDictationMode(obj.optString("voiceMode")) else base.voiceMode,
+            voiceEngineTier = parseEnum(obj.optString("voiceEngineTier"), base.voiceEngineTier),
+            voiceCloudSendContext = obj.optBoolean("voiceCloudSendContext", base.voiceCloudSendContext),
+            selectedAudioLlmModelId = obj.optString("selectedAudioLlmModelId", base.selectedAudioLlmModelId).ifBlank { base.selectedAudioLlmModelId },
             quickBarActions = quickBarActions
         )
     }
