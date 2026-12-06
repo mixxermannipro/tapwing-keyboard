@@ -219,18 +219,18 @@ class SecurityAndHardeningTest {
         assertFalse(parts.userPrompt.contains("<|im_start|>"))
         assertFalse(parts.userPrompt.contains("<end_of_turn>"))
 
-        val openAiJson = CloudAiClient.buildOpenAiPayload("gpt-4.1-mini", parts, fastMode = true)
+        val openAiJson = CloudAiClient.buildOpenAiPayload("gpt-5.4-mini", parts, fastMode = true)
         val messages = openAiJson.getJSONArray("messages")
         assertEquals(2, messages.length())
         assertEquals("system", messages.getJSONObject(0).getString("role"))
         assertEquals("user", messages.getJSONObject(1).getString("role"))
 
-        val geminiJson = CloudAiClient.buildGeminiPayload("gemini-2.5-flash", parts, fastMode = true)
+        val geminiJson = CloudAiClient.buildGeminiPayload("gemini-3.8-flash", parts, fastMode = true)
         assertTrue(geminiJson.has("systemInstruction"))
         assertEquals("user", geminiJson.getJSONArray("contents").getJSONObject(0).getString("role"))
 
-        assertTrue(CloudAiClient.isValidGeminiModel("gemini-2.5-flash"))
-        assertFalse(CloudAiClient.isValidGeminiModel("gemini-2.5-flash/../../evil"))
+        assertTrue(CloudAiClient.isValidGeminiModel("gemini-3.8-flash"))
+        assertFalse(CloudAiClient.isValidGeminiModel("gemini-3.8-flash/../../evil"))
         assertFalse(CloudAiClient.isValidGeminiModel("gemini?key=leak"))
 
         val longText = List(600) { "wort" }.joinToString(" ")

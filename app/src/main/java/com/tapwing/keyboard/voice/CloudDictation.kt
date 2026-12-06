@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 package com.tapwing.keyboard.voice
 
 import com.tapwing.keyboard.ai.CleanupPromptBuilder
@@ -298,7 +300,7 @@ internal class CloudDictation(
     companion object {
         const val GEMINI_MODEL = "gemini-3.5-flash-lite"
         const val GROQ_MODEL = "whisper-large-v3-turbo"
-        const val OPENAI_MODEL = "gpt-4o-mini-transcribe"
+        const val OPENAI_MODEL = "gpt-transcribe"
         private const val GROQ_AUDIO_URL = "https://api.groq.com/openai/v1/audio/transcriptions"
         private const val OPENAI_AUDIO_URL = "https://api.openai.com/v1/audio/transcriptions"
         private const val MAX_CHUNK_SECONDS = 45
