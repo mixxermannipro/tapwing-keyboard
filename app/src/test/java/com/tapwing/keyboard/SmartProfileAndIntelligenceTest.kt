@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 package com.tapwing.keyboard
 
 import android.text.InputType

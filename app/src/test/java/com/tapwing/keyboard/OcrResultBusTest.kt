@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 package com.tapwing.keyboard.ocr
 
 import org.junit.After

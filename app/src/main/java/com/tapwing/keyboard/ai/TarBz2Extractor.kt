@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 package com.tapwing.keyboard.ai
 
 import org.apache.commons.compress.archivers.tar.TarArchiveEntry

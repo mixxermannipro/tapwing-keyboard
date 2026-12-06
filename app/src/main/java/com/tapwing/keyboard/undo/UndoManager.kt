@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 package com.tapwing.keyboard.undo
 
 enum class UndoReason {

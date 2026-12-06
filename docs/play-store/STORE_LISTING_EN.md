@@ -16,7 +16,7 @@ Clean Expressive keyboard with .zip dictionary, voice cleanup, OCR & glass UI.
 
 ## Full Description (max 4000 chars)
 ```text
-Tapwing is a fast, clean-room Android keyboard (English QWERTY & German QWERTZ) crafted around expressive capsule keys, privacy-first on-device intelligence, and zero ads or telemetry.
+Tapwing is a fast, independently built Android keyboard (English QWERTY & German QWERTZ) crafted around expressive capsule keys, privacy-first on-device intelligence, and zero ads or telemetry.
 
 KEY FEATURES
 

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 package com.tapwing.keyboard.dictionary
 
 import com.tapwing.keyboard.data.PersonalProfile
