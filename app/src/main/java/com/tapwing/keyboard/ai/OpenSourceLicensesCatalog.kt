@@ -58,10 +58,18 @@ object OpenSourceLicensesCatalog {
             url = "https://commons.apache.org/proper/commons-compress/"
         ),
         OpenSourceNotice(
-            name = "Google Play Services ML Kit (Text Recognition & GenAI)",
+            name = "Google Play Services ML Kit (Text Recognition & GenAI Prompt)",
             license = "Android Software Development Kit License / Google APIs Terms",
             copyrightOrAuthor = "Google LLC",
-            url = "https://developers.google.com/ml-kit/terms"
+            url = "https://developers.google.com/ml-kit/terms",
+            note = "Includes mlkit-genai-prompt, proofreading, and rewriting (covered by GPLv3 Sec. 7 exception)"
+        ),
+        OpenSourceNotice(
+            name = "LiteRT-LM (litertlm-android)",
+            license = "Apache-2.0",
+            copyrightOrAuthor = "Google LLC / LiteRT Contributors",
+            url = "https://github.com/google-ai-edge/LiteRT-LM",
+            note = "On-device multimodal Audio-LLM inference runtime (Gemma 4 E2B / E4B .litertlm)"
         )
     )
 

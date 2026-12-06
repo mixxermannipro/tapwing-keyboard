@@ -23,6 +23,15 @@ object AiModelCatalog {
     val allModels: Map<AiProviderType, List<AiModelPreset>> = mapOf(
         AiProviderType.GEMINI_API to listOf(
             AiModelPreset(
+                id = "gemini-3.5-transcribe",
+                label = "Gemini 3.5 Transcribe",
+                isFreeTier = true,
+                supportsAudio = true,
+                supportsText = false,
+                noteDe = "Free Tier · spezialisiertes Diktatmodell mit eigenem Vokabular",
+                noteEn = "Free tier · dedicated transcription model with custom vocabulary"
+            ),
+            AiModelPreset(
                 id = "gemini-3.8-flash",
                 label = "Gemini 3.8 Flash",
                 isFreeTier = true,
@@ -276,7 +285,7 @@ object AiModelCatalog {
     }
 
     fun defaultAudioModelFor(provider: AiProviderType): String = when (provider) {
-        AiProviderType.GEMINI_API -> "gemini-3.5-flash-lite"
+        AiProviderType.GEMINI_API -> "gemini-3.5-transcribe"
         AiProviderType.GROQ_API -> "whisper-large-v3-turbo"
         AiProviderType.OPENAI_COMPATIBLE -> "gpt-transcribe"
         else -> ""

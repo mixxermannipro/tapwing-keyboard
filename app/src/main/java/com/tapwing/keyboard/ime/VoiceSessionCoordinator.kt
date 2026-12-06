@@ -6,7 +6,9 @@ import android.content.Context
 import android.view.inputmethod.InputConnection
 import com.tapwing.keyboard.ai.AiModelCatalog
 import com.tapwing.keyboard.ai.CloudProviderPolicy
+import com.tapwing.keyboard.ai.GeminiNanoClient
 import com.tapwing.keyboard.ai.LocalModelManager
+import com.tapwing.keyboard.ai.NanoAvailability
 import com.tapwing.keyboard.ai.WritingAction
 import com.tapwing.keyboard.ai.WritingToolsEngine
 import com.tapwing.keyboard.data.AiProviderType
@@ -16,6 +18,7 @@ import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.data.TypingStatsStore
 import com.tapwing.keyboard.data.VoiceDictationMode
 import com.tapwing.keyboard.data.VoiceEngineMode
+import com.tapwing.keyboard.data.VoiceEngineTierPreference
 import com.tapwing.keyboard.dictionary.AdaptiveDictionaryStore
 import com.tapwing.keyboard.dictionary.BavarianVocabulary
 import com.tapwing.keyboard.ui.keyboard.KeyboardPanelMode
@@ -25,11 +28,13 @@ import com.tapwing.keyboard.voice.CloudSpeechProvider
 import com.tapwing.keyboard.voice.DictationContextPolicy
 import com.tapwing.keyboard.voice.GeminiLiveConfig
 import com.tapwing.keyboard.voice.NaturalVoiceCleaner
+import com.tapwing.keyboard.voice.ResolvedVoiceTier
 import com.tapwing.keyboard.voice.TapwingVoiceController
 import com.tapwing.keyboard.voice.VoiceCommandResult
 import com.tapwing.keyboard.voice.VoiceEditExecutor
 import com.tapwing.keyboard.voice.VoiceEditOp
 import com.tapwing.keyboard.voice.VoiceEditScope
+import com.tapwing.keyboard.voice.VoiceEngineTierSelector
 import com.tapwing.keyboard.voice.VoicePlan
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -45,7 +50,7 @@ private val VOICE_WORD_REGEX = Regex("""[\p{L}]{2,}""")
 internal class VoiceSessionCoordinator(
     private val context: Context,
     private val scope: CoroutineScope,
-    modelManager: LocalModelManager,
+    private val modelManager: LocalModelManager,
     private val secureKeyStorage: SecureKeyStorage,
     private val writingToolsEngine: WritingToolsEngine,
     private val dictionaryStoreProvider: () -> AdaptiveDictionaryStore,
@@ -81,6 +86,8 @@ internal class VoiceSessionCoordinator(
     private var voicePrefs: TapwingPrefs? = null
     private var voiceEditJob: Job? = null
     private var voiceEditGeneration = 0
+    @Volatile
+    private var cachedNanoPromptAvailable: Boolean = false
 
     fun clearLastInsertedWords() {
         lastVoiceInsertedWords = emptySet()
@@ -244,15 +251,27 @@ internal class VoiceSessionCoordinator(
             dictionaryStore = dictionaryStoreProvider(),
             appPackage = appPkg
         )
-        val vocabHint = (customVocab.asSequence() + BavarianVocabulary.dialectHotwordsFor(prefs.dialectProfile).asSequence())
-            .map { it.trim() }
-            .filter { it.length in 2..36 && it.any(Char::isLetter) }
-            .distinctBy { it.lowercase() }
-            .take(30)
+        val rawBeforeCursor = if (!snapshot.privateEditor && !prefs.incognitoMode && snapshot.languageToolsAllowed) {
+            connectionProvider()?.safeGetSurroundingSnapshot(beforeChars = 240, afterChars = 0)?.before.orEmpty()
+        } else {
+            ""
+        }
+        val contextBundle = DictationContextPolicy.buildContextBundle(
+            snapshot = snapshot,
+            prefs = prefs,
+            rawSurroundingBefore = rawBeforeCursor,
+            customVocabulary = customVocab
+        )
+        val collectedVocab = CloudDictation.collectCustomVocabularyTerms(
+            customVocabulary = contextBundle.customVocabulary,
+            dialectProfile = prefs.dialectProfile
+        )
+        val vocabHint = collectedVocab.take(30)
             .joinToString(", ")
             .takeIf { it.isNotEmpty() }
         val (multilingualTags, multilingualBadge) = resolveMultilingualLanguages(prefs)
         val isMultilingual = prefs.voiceMultilingualCodeSwitching && multilingualTags.size >= 2
+        val conciseMode = prefs.voiceMode == VoiceDictationMode.CONCISE
 
         fun buildCloudDictation(providerType: AiProviderType, modelId: String): CloudDictation? {
             val consent = CloudProviderPolicy.consentOrNull(prefs.consentedCloudProviders, providerType) ?: return null
@@ -268,12 +287,13 @@ internal class VoiceSessionCoordinator(
                 natural = natural,
                 removeFillers = prefs.voiceRemoveFillers,
                 autoPunctuate = prefs.voiceAutoPunctuate,
-                customVocabulary = customVocab,
+                customVocabulary = contextBundle.customVocabulary,
                 model = effectiveModel,
                 multilingualLanguages = if (isMultilingual) multilingualTags else emptyList(),
                 autoBulletLists = prefs.voiceAutoBulletLists,
                 consent = consent,
-                dialectProfile = prefs.dialectProfile
+                dialectProfile = prefs.dialectProfile,
+                concise = conciseMode
             )
         }
 
@@ -295,7 +315,8 @@ internal class VoiceSessionCoordinator(
                 },
                 languageCodes = if (isMultilingual) multilingualTags else emptyList(),
                 consent = geminiConsent,
-                dialectProfile = prefs.dialectProfile
+                dialectProfile = prefs.dialectProfile,
+                customVocabulary = collectedVocab
             )
         } else null
         val explicitFallbackCloud = buildCloudDictation(prefs.dictationFallbackProvider, prefs.dictationFallbackModel)
@@ -306,16 +327,50 @@ internal class VoiceSessionCoordinator(
                 natural = natural,
                 removeFillers = prefs.voiceRemoveFillers,
                 autoPunctuate = prefs.voiceAutoPunctuate,
-                customVocabulary = customVocab,
+                customVocabulary = contextBundle.customVocabulary,
                 model = prefs.dictationModel.trim().takeIf {
                     prefs.dictationProvider == AiProviderType.GEMINI_API && it.isNotEmpty()
                 } ?: CloudDictation.GEMINI_MODEL,
                 multilingualLanguages = if (isMultilingual) multilingualTags else emptyList(),
                 autoBulletLists = prefs.voiceAutoBulletLists,
                 consent = geminiConsent,
-                dialectProfile = prefs.dialectProfile
+                dialectProfile = prefs.dialectProfile,
+                concise = conciseMode
             )
         } else null
+
+        val caps = VoiceEngineTierSelector.queryCapabilities(
+            context = context,
+            prefs = prefs,
+            modelManager = modelManager,
+            hasConsentedCloudKey = (cloud != null || live != null || fallbackCloud != null),
+            isPrivateOrIncognito = snapshot.privateEditor || prefs.incognitoMode,
+            hasGeminiNanoPrompt = cachedNanoPromptAvailable
+        )
+        val tierChain = VoiceEngineTierSelector.resolveFallbackChain(
+            preference = prefs.voiceEngineTier,
+            caps = caps,
+            preferCloudWhenAuto = VoiceEngineTierSelector.shouldUseCloudAuto(prefs.voiceEngine)
+        )
+        val selectedAudioLlm = if (tierChain.firstOrNull() == ResolvedVoiceTier.LOCAL_AUDIO_LLM &&
+            !prefs.voiceEngine.usesCloudAudio
+        ) {
+            modelManager.bestInstalledAudioLlmModel(prefs.selectedAudioLlmModelId)
+        } else {
+            null
+        }
+        if ((prefs.voiceEngineTier == VoiceEngineTierPreference.GEMINI_NANO ||
+                prefs.voiceEngineTier == VoiceEngineTierPreference.AUTO) &&
+            !snapshot.privateEditor && !prefs.incognitoMode && !caps.isPowerSaveMode
+        ) {
+            scope.launch {
+                val available = GeminiNanoClient.checkPromptAvailability() == NanoAvailability.AVAILABLE
+                cachedNanoPromptAvailable = available
+                if (available) {
+                    GeminiNanoClient.warmupPrompt()
+                }
+            }
+        }
         onCloudBadgeChange(
             when {
                 prefs.voiceEngine == VoiceEngineMode.GEMINI_LIVE && live != null ->
@@ -337,7 +392,12 @@ internal class VoiceSessionCoordinator(
             fallbackCloud = fallbackCloud,
             vocabularyHint = vocabHint,
             multilingual = isMultilingual,
-            multilingualLabel = multilingualBadge
+            multilingualLabel = multilingualBadge,
+            audioLlmModel = selectedAudioLlm,
+            voiceMode = prefs.voiceMode,
+            dialectProfile = prefs.dialectProfile,
+            customVocabulary = contextBundle.customVocabulary,
+            cursorContextForLocal = contextBundle.surroundingBeforeForLocal
         )
     }
 

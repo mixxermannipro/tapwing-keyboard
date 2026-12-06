@@ -690,4 +690,27 @@
     <string name="dialect_swabian">Suábio (Schwäbisch)</string>
     <string name="dialect_franconian">Francônio (Fränkisch)</string>
     <string name="lang_bavarian_typing">Vocabulário bávaro ao digitar (extra alemão)</string>
+    <string name="voice_mode_title">Modo de ditado</string>
+    <string name="voice_mode_verbatim_title">Literal</string>
+    <string name="voice_mode_verbatim_desc">Mantém as palavras exatas faladas e pausas sem reformular.</string>
+    <string name="voice_mode_natural_title">Limpeza inteligente</string>
+    <string name="voice_mode_natural_desc">Remove muletas, resolve autocorreções e adiciona pontuação e listas.</string>
+    <string name="voice_mode_concise_title">Conciso</string>
+    <string name="voice_mode_concise_desc">Enxuga frases suavemente preservando nomes, números e fatos.</string>
+    <string name="voice_tier_title">Nível de processamento</string>
+    <string name="voice_tier_auto_title">Automático (adaptável)</string>
+    <string name="voice_tier_auto_desc">Escolhe Audio-LLM, IA do sistema, LLM local ou STT rápido por RAM, bateria e rede.</string>
+    <string name="voice_tier_basic_title">Local Básico (ultrarrápido)</string>
+    <string name="voice_tier_basic_desc">Reconhecimento Sherpa/Whisper local com regras offline.</string>
+    <string name="voice_tier_plus_title">Local Plus (LLM local)</string>
+    <string name="voice_tier_plus_desc">Reconhecimento local junto com modelo de texto no aparelho (4+ GB RAM).</string>
+    <string name="voice_tier_audio_llm_title">Audio-LLM local (Gemma 4)</string>
+    <string name="voice_tier_audio_llm_desc">Compreensão multimodal de áudio offline via LiteRT-LM (6+ GB RAM).</string>
+    <string name="voice_tier_nano_title">Gemini Nano (AICore)</string>
+    <string name="voice_tier_nano_desc">IA de sistema integrada em aparelhos compatíveis via ML Kit Prompt API.</string>
+    <string name="voice_tier_cloud_title">API Cloud / Gratuito</string>
+    <string name="voice_tier_cloud_desc">Usa sua chave Cloud configurada quando online e consentido.</string>
+    <string name="voice_cloud_send_context">Enviar contexto do editor à nuvem</string>
+    <string name="voice_audio_llm_title">Audio-LLM no aparelho (LiteRT-LM)</string>
+    <string name="voice_audio_llm_note">Compreensão multimodal e edição por voz offline (Gemma 4 E2B / E4B, Apache 2.0, 6+ GB RAM).</string>
 </resources>

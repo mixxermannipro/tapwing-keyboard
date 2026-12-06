@@ -36,6 +36,7 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import com.tapwing.keyboard.R
+import com.tapwing.keyboard.ai.LocalAudioLlmEngine
 import com.tapwing.keyboard.ai.LocalInferenceEngine
 import com.tapwing.keyboard.ai.LocalLlmEngine
 import com.tapwing.keyboard.ai.LocalModelManager
@@ -356,6 +357,7 @@ class TapwingInputMethodService :
                 }
                 LocalInferenceEngine.unloadAll()
                 LocalLlmEngine.unloadAll()
+                LocalAudioLlmEngine.unloadAll()
                 SherpaOnnxEngine.unloadAll()
             }
         }
@@ -607,11 +609,13 @@ class TapwingInputMethodService :
         if (level >= TRIM_MEMORY_BACKGROUND) {
             LocalInferenceEngine.unloadAll()
             LocalLlmEngine.unloadAll()
+            LocalAudioLlmEngine.unloadAll()
             SherpaOnnxEngine.unloadAll()
             if (::offlinePackManager.isInitialized) offlinePackManager.clearMemoryCache()
         } else if (level >= TRIM_MEMORY_UI_HIDDEN || level >= TRIM_MEMORY_RUNNING_LOW) {
             LocalInferenceEngine.unloadWhisper()
             LocalLlmEngine.unloadAll()
+            LocalAudioLlmEngine.unloadAll()
             SherpaOnnxEngine.unloadAll()
         }
     }
@@ -649,6 +653,7 @@ class TapwingInputMethodService :
         }
         LocalInferenceEngine.unloadAll()
         LocalLlmEngine.unloadAll()
+        LocalAudioLlmEngine.unloadAll()
         SherpaOnnxEngine.unloadAll()
         if (::voiceCoordinator.isInitialized) voiceCoordinator.voiceController.destroy()
         serviceScope.cancel()

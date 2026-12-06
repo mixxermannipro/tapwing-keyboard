@@ -82,7 +82,7 @@ class AiModelCatalogTest {
             AiModelCatalog.migrateDeprecatedModelId(AiProviderType.GEMINI_API, "gemini-2.5-flash", isAudio = false)
         )
         assertEquals(
-            "gemini-3.5-flash-lite",
+            "gemini-3.5-transcribe",
             AiModelCatalog.migrateDeprecatedModelId(AiProviderType.GEMINI_API, "gemini-2.5-flash", isAudio = true)
         )
         assertEquals(

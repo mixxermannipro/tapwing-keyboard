@@ -67,6 +67,7 @@ object LocalLlmEngine {
         if (loadedModelPath == modelFile.absolutePath) return
         SherpaOnnxEngine.unloadAllBlocking()
         LocalInferenceEngine.unloadWhisperBlocking()
+        LocalAudioLlmEngine.unloadAllBlocking()
     }
 
     suspend fun warmModel(modelFile: File, spec: LocalModelSpec? = null): Result<Unit> = withContext(Dispatchers.IO) {

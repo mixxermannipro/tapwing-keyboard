@@ -1,6 +1,6 @@
 # Google Play Console — Data Safety, App Content & Review Guide
 
-Target release: **Tapwing 2.9.0 (`versionCode = 17`, `applicationId = com.tapwing.keyboard`)**
+Target release: **Tapwing 2.9.3 (`versionCode = 21`, `applicationId = com.tapwing.keyboard`)**
 SDK targets: `minSdk = 29`, `targetSdk = 36`, `compileSdk = 37`, ABI: `arm64-v8a`
 Native 16 KB page alignment: **Verified OK** (`arm64-v8a` ELF `PT_LOAD` alignment `>= 16384`)
 
@@ -37,7 +37,7 @@ Tapwing declares only the runtime permissions listed below. Broad gallery/storag
 
 - **Personal profile, clipboard, dictionary & stats (at rest)**: Stored locally on-device in user-unlocked protected app storage (Credential-Encrypted / CE storage, protected by Android's device file-based encryption once unlocked). Only API keys (`SecureKeyStorage`) and personal profile fields (`PersonalProfileStorage`) are **additionally encrypted** with Android Keystore AES-256-GCM; clipboard history, learned dictionary, and typing stats are stored there as plain JSON and are **not** additionally encrypted with Android Keystore. Auto-learning of profile fields defaults to **Off** (explicit opt-in), and password/OTP/`IME_FLAG_NO_PERSONALIZED_LEARNING` editors are strictly excluded.
 - **Data encryption in transit**: Optional cloud AI and dictation features are disabled by default; when explicitly enabled and consented per provider, text/audio is transmitted over HTTPS/WSS (loopback-only HTTP permitted solely for `localhost`, `127.0.0.1`, `::1`).
-- **Audio files → Voice or sound recordings**: Strictly **optional**, only transmitted if the user explicitly selects a Cloud voice engine (`CLOUD` or `GEMINI_LIVE`), grants explicit per-provider cloud consent in-app, and supplies their own API key. Default speech modes (`LOCAL_WHISPER`, `AUTO_LOCAL_FIRST`, `ON_DEVICE_SPEECH`) never transmit audio off-device. Outside private/incognito fields, consented cloud dictation may include non-sensitive vocabulary hints (learned words and profile name/company/city; never secrets/emails/phones/payment data), and temporary WAV recordings are deleted right after processing or retry dismissal.
+- **Audio files → Voice or sound recordings**: Strictly **optional**, only transmitted if the user explicitly selects a Cloud voice engine (`CLOUD` or `GEMINI_LIVE`), grants explicit per-provider cloud consent in-app, and supplies their own API key. Default speech modes (`LOCAL_WHISPER`, `AUTO_LOCAL_FIRST`, `ON_DEVICE_SPEECH`, optional on-device Gemma 4 LiteRT-LM Audio-LLM, and ML Kit GenAI Prompt) never transmit audio off-device. Outside private/incognito fields, consented cloud dictation may include non-sensitive vocabulary hints (`customVocabulary`; never secrets/emails/phones/payment data), cloud cursor context (`voiceCloudSendContext`) defaults to **Off**, and temporary WAV recordings are deleted right after processing or retry dismissal.
 - **Other user-generated content**: Selected text is only transmitted over HTTPS if the user explicitly grants per-provider cloud consent, configures an API key, and invokes a cloud writing aid action.
 
 ---

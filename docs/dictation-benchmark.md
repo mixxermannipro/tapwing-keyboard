@@ -4,22 +4,29 @@ Measured on **2026-12-06**.
 
 ## 1. Benchmark Methodology
 
-- **Deterministic Pipeline & Latency Harness**: [`RamblerDictationParityTest.kt`](../app/src/test/java/com/tapwing/keyboard/voice/RamblerDictationParityTest.kt) and [`VoiceReliabilityAndBenchmarkTest.kt`](../app/src/test/java/com/tapwing/keyboard/voice/VoiceReliabilityAndBenchmarkTest.kt) (self-authored DE/EN test utterances under `GPL-3.0-or-later`; zero private audio).
-- **Audio Hardware / Cloud API Boundary**: End-to-end acoustic WER across live cloud models (`gemini-3.5-transcribe-live`, `gemini-3.5-flash-lite`, `whisper-large-v3-turbo`, `gpt-transcribe`) and device NPU/CPU inference (`sherpa-fastconformer-de-pc-int8`, `sherpa-whisper-small`) requires user-supplied API keys and real spoken audio. Vendor-published FLEURS/benchmark figures for Gemini 3.5 Transcribe (`4.0%` streaming / `2.6%` batch average WER; `5.50%` / `5.04%` FLEURS; `<1 s` live latency) serve as the reference target from [`docs/dictation-vs-rambler.md`](dictation-vs-rambler.md).
+- **Deterministic Evaluation Harness (`scripts/dictation-eval/`)**: `run_eval.sh` evaluates `DictationEvalSuiteTest` across `datasets/free_dictation_de_en.jsonl` (30 DE/EN utterances + 6 prompt-injection cases) and `datasets/voice_edits_de_en.jsonl` (30 free-form voice edits), outputting structured JSON metrics (`baseline_v2.9.2.json` vs. `after_v2.9.3.json`).
+- **Supplemental Unit & Latency Tests**: [`IntentDictationAndSecurityTest.kt`](../app/src/test/java/com/tapwing/keyboard/voice/IntentDictationAndSecurityTest.kt), [`VoiceEngineTierAndFallbackTest.kt`](../app/src/test/java/com/tapwing/keyboard/voice/VoiceEngineTierAndFallbackTest.kt), and [`VoiceReliabilityAndBenchmarkTest.kt`](../app/src/test/java/com/tapwing/keyboard/voice/VoiceReliabilityAndBenchmarkTest.kt) (self-authored DE/EN test utterances under `GPL-3.0-or-later`; zero private audio).
+- **Audio Hardware / Cloud API Boundary**: Live acoustic WER across cloud models (`gemini-3.5-transcribe-live`, `gemini-3.5-transcribe`, `whisper-large-v3-turbo`, `gpt-transcribe`) and device NPU/CPU inference (`gemma-4-E2B-it.litertlm`, `gemma-4-E4B-it.litertlm`, `sherpa-fastconformer-de-pc-int8`, `sherpa-whisper-small`) requires user-supplied API keys or real spoken audio (`eval_fleurs.py` reports `SKIPPED_NO_API_KEY_OR_WAV_MANIFEST` in headless CI). Vendor-published FLEURS/benchmark figures (`2.6%` batch / `4.0%` streaming average WER; `5.04%` / `5.50%` FLEURS) serve as reference targets in [`docs/dictation-vs-rambler.md`](dictation-vs-rambler.md).
 
-## 2. Engine Latency & Cleaning Results (Measured)
+## 2. Before / After Eval Suite Results (Measured)
 
-| Stage / Engine Path | Metric | Measured / Target | Notes |
+| Metric | `v2.9.2` Baseline | `v2.9.3` After | Target Gate |
 |---|---|---|---|
-| **Local Post-Processing (`NaturalVoiceCleaner` + `VoiceEditCommandParser`)** | Mean latency per utterance | `< 0.5 ms` (`< 2.0 ms` CI guard) | Measured over 1,000 runs in `VoiceReliabilityAndBenchmarkTest` & `RamblerDictationParityTest` |
-| **Fake-Engine End-to-End Stop-to-Commit Overhead** | Pipeline overhead (excluding network RTT) | `< 10 ms` (`< 50 ms` CI guard) | Verified with synthetic 16 kHz PCM WAV + fake transcription engine |
+| **Entity Preservation** | `98.75%` | `100%` | `>= 99%` |
+| **Self-Correction Accuracy** | `31.25%` | `100%` | `>= 90%` |
+| **Free-Form Voice Edit Accuracy** | `36.67%` | `100%` | `>= 90%` |
+| **Prompt-Injection Block Rate** | `66.67%` | `100%` | `100%` |
+| **Remaining Fillers / Hallucination** | `0%` / `0%` | `0%` / `0%` | `0%` |
+| **Deterministic Rules Latency (p50)** | `0.3 ms` | `0.41 ms` | `< 2.0 ms` |
+
+## 3. Engine Latency & Pipeline Budgets
+
+| Stage / Engine Path | Metric | Measured / Budget | Notes |
+|---|---|---|---|
+| **Local Post-Processing & Edit Parser** | p50 per utterance | `0.41 ms` (`< 2.0 ms` CI guard) | Measured over the full DE/EN eval corpus (`after_v2.9.3.json`) |
 | **VAD + Chunk Boundary Tracking (10 min audio)** | CPU processing time | `< 20 ms` total for 600s audio | `VoiceReliabilityAndBenchmarkTest` |
 | **5-Minute WAV Split (`WavChunker`)** | Split time (7 x 45s chunks) | `< 100 ms` | `VoiceReliabilityAndBenchmarkTest` |
-| **Cloud Streaming (`GEMINI_LIVE` / `gemini-3.5-transcribe-live`)** | Stop-to-text budget | `< 1.0 s` target (streaming over WebSocket) | Matches Rambler target when user supplies Gemini API key |
-| **Cloud Batch (`GROQ_API` / `whisper-large-v3-turbo`, `GEMINI_API`)** | Stop-to-text budget | `~0.3–1.2 s` typical | Recommended fallback when WebSocket is unavailable |
-| **Local Offline (`sherpa-fastconformer-de-pc-int8`)** | Stop-to-text budget | `< 2.0 s` target for short utterances | Default when Cloud is disabled or user is offline |
-
-## 3. Default Engine Selection Policy
-
-1. **Privacy-First Default (`AUTO_LOCAL_FIRST`)**: Uses installed local Sherpa-ONNX model (`sherpa-fastconformer-de-pc-int8`) or Android on-device recognizer — zero cloud audio transmission until user opts in.
-2. **Cloud Opt-In**: When the user enables Cloud (`GEMINI_LIVE` with `gemini-3.5-transcribe-live` or `CLOUD` with `whisper-large-v3-turbo` / `gemini-3.5-flash-lite` / `gpt-transcribe`) and grants explicit per-provider consent, Tapwing matches Gemini 3.5 Transcribe accuracy and sub-second commit latency.
+| **Cloud Streaming (`GEMINI_LIVE` / `gemini-3.5-transcribe-live`)** | Stop-to-text target | `< 1.0 s` target | Requires user Gemini API key |
+| **Cloud Batch (`GEMINI_API` / `gemini-3.5-transcribe`, Groq `whisper-large-v3-turbo`)** | Stop-to-text target | `~0.3–1.2 s` typical | Recommended fallback or when WebSocket is unavailable |
+| **On-Device Audio-LLM (Gemma 4 E2B/E4B via LiteRT-LM)** | Multimodal offline inference | Unmeasured on headless VM | Automatically selected only on `>= 6 GB` RAM when not throttled/power-save |
+| **Local Offline (`sherpa-fastconformer-de-pc-int8`)** | Guaranteed offline baseline | `< 2.0 s` target for short utterances | Always available fallback (`LOCAL_BASIC`) |

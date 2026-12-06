@@ -690,4 +690,27 @@
     <string name="dialect_swabian">Szwabski (Schwäbisch)</string>
     <string name="dialect_franconian">Frankoński (Fränkisch)</string>
     <string name="lang_bavarian_typing">Słownik bawarski przy pisaniu (dodatek do niemieckiego)</string>
+    <string name="voice_mode_title">Tryb dyktowania</string>
+    <string name="voice_mode_verbatim_title">Dosłowny</string>
+    <string name="voice_mode_verbatim_desc">Zachowuje dokładne słowa i zawahania bez przeredagowywania.</string>
+    <string name="voice_mode_natural_title">Inteligentne czyszczenie</string>
+    <string name="voice_mode_natural_desc">Usuwa wypełniacze, poprawki i dodaje interpunkcję oraz listy.</string>
+    <string name="voice_mode_concise_title">Zwięzły</string>
+    <string name="voice_mode_concise_desc">Delikatnie skraca wypowiedź, zachowując nazwy, liczby i fakty.</string>
+    <string name="voice_tier_title">Poziom przetwarzania</string>
+    <string name="voice_tier_auto_title">Automatyczny (wg urządzenia)</string>
+    <string name="voice_tier_auto_desc">Wybiera Audio-LLM, AI systemu, lokalne LLM lub szybkie STT wg RAM, baterii i sieci.</string>
+    <string name="voice_tier_basic_title">Lokalny Podstawowy (ultraszybki)</string>
+    <string name="voice_tier_basic_desc">Rozpoznawanie Sherpa/Whisper na urządzeniu z regułami offline.</string>
+    <string name="voice_tier_plus_title">Lokalny Plus (lokalne LLM)</string>
+    <string name="voice_tier_plus_desc">Lokalne rozpoznawanie mowy z modelem tekstowym na urządzeniu (4+ GB RAM).</string>
+    <string name="voice_tier_audio_llm_title">Lokalny Audio-LLM (Gemma 4)</string>
+    <string name="voice_tier_audio_llm_desc">Multimodalne rozumienie dźwięku offline przez LiteRT-LM (6+ GB RAM).</string>
+    <string name="voice_tier_nano_title">Gemini Nano (AICore)</string>
+    <string name="voice_tier_nano_desc">Wbudowana AI systemowa na wspieranych urządzeniach przez ML Kit Prompt API.</string>
+    <string name="voice_tier_cloud_title">API Chmury / Darmowy limit</string>
+    <string name="voice_tier_cloud_desc">Używa skonfigurowanego klucza chmury online po wyrażeniu zgody.</string>
+    <string name="voice_cloud_send_context">Wysyłaj kontekst edytora do chmury</string>
+    <string name="voice_audio_llm_title">Audio-LLM na urządzeniu (LiteRT-LM)</string>
+    <string name="voice_audio_llm_note">Multimodalne rozumienie mowy i edycja offline (Gemma 4 E2B / E4B, Apache 2.0, 6+ GB RAM).</string>
 </resources>

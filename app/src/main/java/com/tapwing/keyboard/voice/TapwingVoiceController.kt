@@ -18,12 +18,15 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.util.Log
 import androidx.core.content.ContextCompat
+import com.tapwing.keyboard.ai.LocalAudioLlmEngine
 import com.tapwing.keyboard.ai.LocalInferenceEngine
 import com.tapwing.keyboard.ai.LocalModelKind
 import com.tapwing.keyboard.ai.LocalModelManager
 import com.tapwing.keyboard.ai.LocalModelSpec
 import com.tapwing.keyboard.ai.SherpaOnnxEngine
+import com.tapwing.keyboard.data.DialectProfile
 import com.tapwing.keyboard.data.KeyboardLocales
+import com.tapwing.keyboard.data.VoiceDictationMode
 import com.tapwing.keyboard.data.VoiceEngineMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -83,6 +86,11 @@ internal class TapwingVoiceController(
     private var activeEngineMode: VoiceEngineMode = VoiceEngineMode.AUTO_LOCAL_FIRST
     private var activeWhisperModelId: String = "sherpa-fastconformer-de-pc-int8"
     private var activeLocalModel: Pair<LocalModelSpec, File>? = null
+    private var activeAudioLlmModel: Pair<LocalModelSpec, File>? = null
+    private var activeVoiceMode: VoiceDictationMode = VoiceDictationMode.NATURAL_CLEANUP
+    private var activeDialectProfile: DialectProfile = DialectProfile.STANDARD
+    private var activeCustomVocabulary: Set<String> = emptySet()
+    private var activeLocalCursorContext: String = ""
     private var activeCloud: CloudDictation? = null
     private var activeFallbackCloud: CloudDictation? = null
     private var activeFallbackLocalModel: Pair<LocalModelSpec, File>? = null
@@ -373,7 +381,12 @@ internal class TapwingVoiceController(
         fallbackCloud: CloudDictation? = null,
         vocabularyHint: String? = null,
         multilingual: Boolean = false,
-        multilingualLabel: String? = null
+        multilingualLabel: String? = null,
+        audioLlmModel: Pair<LocalModelSpec, File>? = null,
+        voiceMode: VoiceDictationMode = VoiceDictationMode.NATURAL_CLEANUP,
+        dialectProfile: DialectProfile = DialectProfile.STANDARD,
+        customVocabulary: Set<String> = emptySet(),
+        cursorContextForLocal: String = ""
     ) {
         if (sessionActive || _state.value.isProcessing) return
         activeLocale = locale
@@ -385,6 +398,10 @@ internal class TapwingVoiceController(
         activeFormatting = formatText
         activeOfflineOnly = offlineOnly
         activeVocabularyHint = vocabularyHint?.trim()?.takeIf { it.isNotEmpty() }
+        activeVoiceMode = voiceMode
+        activeDialectProfile = dialectProfile
+        activeCustomVocabulary = customVocabulary
+        activeLocalCursorContext = cursorContextForLocal
         stopStartedAt = 0L
         lastPartialChangedAt = 0L
 
@@ -470,6 +487,16 @@ internal class TapwingVoiceController(
             return
         }
         if (engineMode == VoiceEngineMode.LOCAL_WHISPER || engineMode == VoiceEngineMode.AUTO_LOCAL_FIRST) {
+            if (audioLlmModel != null) {
+                startAudioCapture(
+                    locale = locale,
+                    localModel = bestLocal,
+                    cloud = null,
+                    fallbackLocalModel = bestLocal,
+                    audioLlmModel = audioLlmModel
+                )
+                return
+            }
             if (bestLocal != null) {
                 startAudioCapture(locale, localModel = bestLocal, cloud = null)
                 return
@@ -508,7 +535,8 @@ internal class TapwingVoiceController(
         cloud: CloudDictation?,
         liveConfig: GeminiLiveConfig? = null,
         fallbackCloud: CloudDictation? = null,
-        fallbackLocalModel: Pair<LocalModelSpec, File>? = null
+        fallbackLocalModel: Pair<LocalModelSpec, File>? = null,
+        audioLlmModel: Pair<LocalModelSpec, File>? = null
     ) {
         clearPendingRetry()
         sessionGeneration++
@@ -518,6 +546,7 @@ internal class TapwingVoiceController(
         usingLocalAudioCapture = true
         liveFailed = false
         activeLocalModel = localModel
+        activeAudioLlmModel = audioLlmModel
         activeCloud = cloud
         activeFallbackCloud = fallbackCloud
         activeFallbackLocalModel = fallbackLocalModel
@@ -570,9 +599,11 @@ internal class TapwingVoiceController(
         } else {
             baseLang.takeIf { activeStrictLanguage && !activeMultilingual }
         }
-        val streamingPair = localModel?.takeIf {
-            it.first.kind == LocalModelKind.SHERPA_STREAMING && live == null && cloud == null
-        }
+        val streamingPair = if (audioLlmModel == null) {
+            localModel?.takeIf {
+                it.first.kind == LocalModelKind.SHERPA_STREAMING && live == null && cloud == null
+            }
+        } else null
         val isStreamingSherpa = streamingPair != null
 
         val hotwords = IncrementalWhisper.parseHotwords(activeVocabularyHint)
@@ -610,7 +641,7 @@ internal class TapwingVoiceController(
         } else null
         activeSherpaStreamJob = streamingDeferred
 
-        val incremental = if (!isStreamingSherpa && localModel != null) {
+        val incremental = if (audioLlmModel == null && !isStreamingSherpa && localModel != null) {
             IncrementalWhisper(
                 scope = controllerScope,
                 model = localModel.second,
@@ -695,13 +726,14 @@ internal class TapwingVoiceController(
         val engineLabel = when {
             live != null -> "Gemini Live"
             cloud != null -> "Cloud"
+            audioLlmModel != null -> audioLlmModel.first.shortEngineLabel
             localModel != null -> localModel.first.shortEngineLabel
             else -> if (de) "Lokal" else "Local"
         }
         _state.value = VoiceUiState(
             isListening = true,
             canPause = true,
-            isLocalWhisper = localModel != null,
+            isLocalWhisper = localModel != null || audioLlmModel != null,
             isCloud = cloud != null || live != null,
             processingLabel = if (de) "Mikrofon startet …" else "Starting microphone…",
             activeLocaleTag = KeyboardLocales.specFor(locale).bcp47Tag,
@@ -709,7 +741,11 @@ internal class TapwingVoiceController(
             isMultilingual = activeMultilingual,
             multilingualLabel = activeMultilingualLabel
         )
-        if (localModel != null && incremental == null && streamingDeferred == null) {
+        if (audioLlmModel != null && live == null && cloud == null) {
+            controllerScope.launch {
+                LocalAudioLlmEngine.warmModel(audioLlmModel.second, audioLlmModel.first)
+            }
+        } else if (localModel != null && incremental == null && streamingDeferred == null) {
             controllerScope.launch {
                 LocalInferenceEngine.warmSpeechModel(localModel.first, localModel.second, langHint)
             }
@@ -723,6 +759,7 @@ internal class TapwingVoiceController(
         stopRequested = false
         usingLocalAudioCapture = false
         activeLocalModel = null
+        activeAudioLlmModel = null
         activeCloud = null
         activeFallbackCloud = null
         activeFallbackLocalModel = null
@@ -939,6 +976,7 @@ internal class TapwingVoiceController(
         usingLocalAudioCapture = false
         liveFailed = false
         activeLocalModel = null
+        activeAudioLlmModel = null
         activeCloud = null
         activeFallbackCloud = null
         activeFallbackLocalModel = null
@@ -999,6 +1037,7 @@ internal class TapwingVoiceController(
 
     private fun transcribeCapture(generation: Int) {
         val localModel = activeLocalModel
+        val audioLlm = activeAudioLlmModel
         val cloud = activeCloud
         val fallbackCloud = activeFallbackCloud
         val fallbackLocal = activeFallbackLocalModel
@@ -1019,6 +1058,8 @@ internal class TapwingVoiceController(
                 live != null -> "Finishing dictation…"
                 cloud != null && de -> "Cloud transkribiert …"
                 cloud != null -> "Transcribing in the cloud…"
+                audioLlm != null && de -> "Audio-KI verarbeitet …"
+                audioLlm != null -> "Audio AI transcribing…"
                 de -> "Erkenne blitzschnell lokal …"
                 else -> "Transcribing locally…"
             }
@@ -1099,6 +1140,30 @@ internal class TapwingVoiceController(
                     }
                     fallbackLocal != null && liveFailed -> {
                         transcribeLocalWavSafely(recording.file, fallbackLocal, languageHint, vocabHint)
+                    }
+                    audioLlm != null -> {
+                        val audioRes = LocalAudioLlmEngine.transcribeAudio(
+                            wavPath = recording.file.absolutePath,
+                            modelFile = audioLlm.second,
+                            spec = audioLlm.first,
+                            mode = activeVoiceMode,
+                            languageCode = languageHint,
+                            customVocabulary = activeCustomVocabulary,
+                            dialectProfile = activeDialectProfile,
+                            cursorContext = activeLocalCursorContext
+                        )
+                        val audioText = audioRes.getOrNull().orEmpty()
+                        if (audioRes.isSuccess && audioText.isNotBlank()) {
+                            outputFormatted = activeVoiceMode != VoiceDictationMode.VERBATIM
+                            audioRes
+                        } else {
+                            val sttFallback = fallbackLocal ?: localModel
+                            if (sttFallback != null) {
+                                transcribeLocalWavSafely(recording.file, sttFallback, languageHint, vocabHint)
+                            } else {
+                                audioRes
+                            }
+                        }
                     }
                     streamDeferred != null && localModel != null -> {
                         val session = runCatching { streamDeferred.await() }.getOrNull()

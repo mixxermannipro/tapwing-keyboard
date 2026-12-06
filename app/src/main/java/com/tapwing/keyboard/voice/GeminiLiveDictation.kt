@@ -26,7 +26,8 @@ internal data class GeminiLiveConfig(
     val languageCode: String?,
     val languageCodes: List<String> = emptyList(),
     val consent: CloudConsent? = null,
-    val dialectProfile: DialectProfile = DialectProfile.STANDARD
+    val dialectProfile: DialectProfile = DialectProfile.STANDARD,
+    val customVocabulary: List<String> = emptyList()
 ) {
     // Avoid accidentally exposing the user's key in a debug string.
     override fun toString(): String =
@@ -36,9 +37,17 @@ internal data class GeminiLiveConfig(
         val resolvedCodes = (if (languageCodes.isNotEmpty()) languageCodes else listOfNotNull(languageCode))
             .mapNotNull { normalizeLiveLanguage(it) }
             .distinct()
+        val vocabTerms = customVocabulary
+            .map { it.trim() }
+            .filter { it.length in 2..36 && it.any(Char::isLetter) }
+            .distinctBy { it.lowercase() }
+            .take(CloudDictation.MAX_CUSTOM_VOCAB_TERMS)
         val transcription = JSONObject()
             .put("mode", if (smartFormatting) "SMART" else "VERBATIM")
             .put("languageCodes", JSONArray(resolvedCodes))
+        if (vocabTerms.isNotEmpty()) {
+            transcription.put("customVocabulary", JSONArray(vocabTerms))
+        }
         return JSONObject().put("setup", JSONObject()
             .put("model", "models/${GeminiLiveDictation.MODEL}")
             .put("generationConfig", JSONObject().put("responseModalities", JSONArray(listOf("TEXT"))))
