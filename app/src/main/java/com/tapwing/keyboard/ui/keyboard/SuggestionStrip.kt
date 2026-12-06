@@ -31,6 +31,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -67,6 +70,7 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Screenshot
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -92,6 +96,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -167,6 +172,7 @@ fun SuggestionStrip(
     onToggleVoiceMultilingual: () -> Unit = {},
     onQuickVoicePolish: (WritingAction) -> Unit = {},
     onDismissVoiceError: () -> Unit = {},
+    onRetryVoice: () -> Unit = {},
     reduceAnimations: Boolean = false
 ) {
     val kbColors = LocalTapwingKeyboardColors.current
@@ -367,39 +373,74 @@ fun SuggestionStrip(
                                 }
                             }
                             if (showVoiceError && !voiceState.errorMessage.isNullOrBlank()) {
-                                Surface(
-                                    shape = RoundedCornerShape(18.dp),
-                                    color = MaterialTheme.colorScheme.errorContainer,
-                                    modifier = Modifier.clickable {
-                                        view.tapHaptic(prefs.hapticFeedback)
-                                        onDismissVoiceError()
-                                    }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    Surface(
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = MaterialTheme.colorScheme.errorContainer,
+                                        modifier = Modifier.clickable {
+                                            view.tapHaptic(prefs.hapticFeedback)
+                                            onDismissVoiceError()
+                                        }
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.WarningAmber,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onErrorContainer,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Text(
-                                            text = voiceState.errorMessage,
-                                            color = MaterialTheme.colorScheme.onErrorContainer,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Icon(
-                                            imageVector = Icons.Rounded.Close,
-                                            contentDescription = stringResource(R.string.cd_dismiss_message),
-                                            tint = MaterialTheme.colorScheme.onErrorContainer,
-                                            modifier = Modifier.size(14.dp)
-                                        )
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.WarningAmber,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = voiceState.errorMessage,
+                                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                                fontSize = 12.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = stringResource(R.string.cd_dismiss_message),
+                                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
+                                    }
+                                    if (voiceState.canRetry) {
+                                        Surface(
+                                            shape = RoundedCornerShape(18.dp),
+                                            color = kbColors.actionSurface.copy(alpha = 0.24f),
+                                            modifier = Modifier.clickable(role = Role.Button) {
+                                                view.tapHaptic(prefs.hapticFeedback)
+                                                onRetryVoice()
+                                            }
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Refresh,
+                                                    contentDescription = stringResource(R.string.btn_retry),
+                                                    tint = kbColors.keyText,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                                Text(
+                                                    text = stringResource(R.string.btn_retry),
+                                                    color = kbColors.keyText,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 1
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -497,12 +538,12 @@ fun SuggestionStrip(
                 }
                 }
 
-                FlatStripButton(
-                    icon = Icons.Rounded.Mic,
+                VoiceMicStripButton(
                     contentDescription = stringResource(R.string.cd_voice_mic),
                     hapticEnabled = prefs.hapticFeedback,
-                    filled = true,
-                    onClick = onStartVoice
+                    onTap = onStartVoice,
+                    onHoldStart = onStartVoice,
+                    onHoldRelease = onFinishVoice
                 )
             }
         }
@@ -618,6 +659,52 @@ private fun ScreenshotPreviewStripChip(
                     view.tapHaptic(hapticEnabled)
                     onDismiss()
                 }
+        )
+    }
+}
+
+@Composable
+private fun VoiceMicStripButton(
+    contentDescription: String,
+    hapticEnabled: Boolean,
+    onTap: () -> Unit,
+    onHoldStart: () -> Unit,
+    onHoldRelease: () -> Unit
+) {
+    val kbColors = LocalTapwingKeyboardColors.current
+    val view = LocalView.current
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .clip(CircleShape)
+            .background(kbColors.modifierSurface)
+            .pointerInput(hapticEnabled) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    val quickUp = withTimeoutOrNull(260L) {
+                        waitForUpOrCancellation()
+                    }
+                    if (quickUp != null) {
+                        view.tapHaptic(hapticEnabled)
+                        onTap()
+                    } else {
+                        if (hapticEnabled) {
+                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                        }
+                        onHoldStart()
+                        waitForUpOrCancellation()
+                        view.confirmHaptic(hapticEnabled)
+                        onHoldRelease()
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Mic,
+            contentDescription = contentDescription,
+            tint = kbColors.modifierText,
+            modifier = Modifier.size(20.dp)
         )
     }
 }

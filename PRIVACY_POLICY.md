@@ -1,6 +1,6 @@
 # Privacy Policy — Tapwing Keyboard (`com.tapwing.keyboard`)
 
-**Effective Date / Stand:** `2026-12-03` (Version `2.9.0`, `versionCode = 17`)
+**Effective Date / Stand:** `2026-12-06` (Version `2.9.1`, `versionCode = 19`)
 **Hosted Privacy Policy URL:** `https://tapwing-keyboard.mixxermannipropvp.workers.dev/privacy`
 **Contact:** `mixxermannipropvp@gmail.com`
 
@@ -39,6 +39,7 @@ Tapwing declares only minimal permissions in `AndroidManifest.xml`:
 - All cloud features (`CLOUD` dictation, `GEMINI_LIVE`, and cloud AI writing providers) are **disabled unless explicitly configured and consented** by you per provider (`consentedCloudProviders`).
 - Before enabling or testing a cloud provider, Tapwing displays an in-app consent dialog linking to that provider's privacy policy. You can revoke any or all cloud consents anytime in **Settings -> Privacy & Cloud Consent**.
 - Custom self-hosted endpoints disallow cleartext HTTP except strictly local loopback addresses (`localhost`, `127.0.0.1`, `::1`); all remote endpoints require HTTPS.
+- During explicitly consented cloud dictation (outside private/incognito editors), Tapwing may pass non-sensitive vocabulary hints (learned dictionary words plus non-sensitive profile names/company/city—never passwords, OTPs, emails, phones, or payment data) to improve proper-noun spelling. Temporary audio WAV files are deleted immediately after transcription (or on dismissal/cancellation if retained transiently for one-tap Retry after a network failure).
 
 ### 6. Deletion & Contact
 All local profile data, learned words, clipboard entries, stats, downloaded models, and API keys can be deleted individually inside Tapwing Settings or removed completely by uninstalling the app.
@@ -76,6 +77,7 @@ Tapwing verarbeitet sämtliche Kernfunktionen **100 % lokal auf deinem Gerät**:
 - Cloud-Funktionen übertragen Text oder Audio **erst nach ausdrücklicher Opt-in-Zustimmung je Anbieter** und aktivem Abruf (inkl. sichtbarem Cloud-Badge in der Leiste).
 - Unter **Einstellungen -> Datenschutz & Cloud-Einwilligung** kann jede Freigabe einzeln oder gesammelt sofort widerrufen werden.
 - Klartext-HTTP ist ausschließlich für lokale Loopback-Adressen (`localhost`, `127.0.0.1`, `::1`) erlaubt; externe Endpunkte erfordern HTTPS.
+- Beim ausdrücklich freigegebenen Cloud-Diktat (außerhalb privater/Inkognito-Felder) kann Tapwing unkritische Vokabelhinweise (gelernte Wörter sowie Vor-/Nachname, Firma, Ort – niemals Passwörter, OTPs, E-Mails, Telefonnummern oder Zahlungsdaten) zur besseren Schreibweise von Eigennamen mitsenden. Temporäre Audio-WAV-Dateien werden unmittelbar nach der Verarbeitung (bzw. bei vorübergehender Vorhaltung für einmaliges „Wiederholen" nach Netzwerkfehler beim Verwerfen oder Abbruch) gelöscht.
 
 ### 6. Löschung & Kontakt
 Alle gespeicherten Daten können direkt in den Tapwing-Einstellungen oder durch Deinstallation der App vollständig gelöscht werden.

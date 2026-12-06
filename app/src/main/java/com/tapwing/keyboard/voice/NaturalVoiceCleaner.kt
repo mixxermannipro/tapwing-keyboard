@@ -9,6 +9,8 @@ import com.tapwing.keyboard.dictionary.AdaptiveDictionaryStore
 sealed interface VoiceCommandResult {
     data class Text(val cleanedText: String) : VoiceCommandResult
     data class RewriteAction(val action: WritingAction) : VoiceCommandResult
+    data class ReplaceText(val target: String, val replacement: String) : VoiceCommandResult
+    data class AppendEmojis(val emojis: String) : VoiceCommandResult
     data object DeleteLastWord : VoiceCommandResult
     data object DeleteLastSentence : VoiceCommandResult
     data object ClearAll : VoiceCommandResult
@@ -58,6 +60,11 @@ object NaturalVoiceCleaner {
     )
 
     private val germanMarker = """(?:nein\s*,?\s*warte(?:\s+mal)?|oder\s+nee|nee\s*,?\s*warte|sorry\s*,?\s*ich\s+meine|entschuldigung\s*,?\s*ich\s+meine|ich\s+meine|besser\s+gesagt|ach\s+nein|ach\s+nee|äh\s+nein|äh\s+warte|eigentlich\s+lieber)"""
+    private val germanWeekdays = "montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag"
+    private val germanSimpleValueCorrection = Regex(
+        """(?<![.!?]\s{0,3})\b(?:$germanWeekdays|\d{1,2}(?::\d{2})?(?:\s*uhr)?)\s*,\s*(?:nein|nee|also)\s*,?\s*(?=(?:$germanWeekdays|\d{1,2}(?::\d{2})?(?:\s*uhr)?)\b)""",
+        RegexOption.IGNORE_CASE
+    )
     private val germanClockCorrection = Regex(
         """\bum\s+(?:\d{1,2}(?::\d{2})?|ein(?:s)?|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|elf|zwölf|dreizehn|vierzehn|fünfzehn|sechzehn|siebzehn|achtzehn|neunzehn|zwanzig)\s+uhr\s*,?\s+$germanMarker\s*,?\s*(?=um\s+\S+\s+uhr\b)""",
         RegexOption.IGNORE_CASE
@@ -81,7 +88,7 @@ object NaturalVoiceCleaner {
     private val weekdays = "monday|tuesday|wednesday|thursday|friday|saturday|sunday"
     private val englishMarker = """(?:actually\s*,?\s*make\s+that|no\s*,?\s*wait|wait\s*,?\s*no|no\s*,?\s*sorry|sorry\s*,?\s*i\s+mean|or\s+rather|scratch\s+that)"""
     private val englishDayCorrection = Regex(
-        """\b(?:$weekdays)\s*,?\s+(?:$englishMarker|i\s+mean)\s*,?\s*(?=(?:$weekdays)\b)""",
+        """\b(?:$weekdays)\s*,?\s+(?:$englishMarker|i\s+mean|no)\s*,?\s*(?=(?:$weekdays)\b)""",
         RegexOption.IGNORE_CASE
     )
     private val englishPrepPairCorrection = Regex(
@@ -357,6 +364,19 @@ object NaturalVoiceCleaner {
             }
         }
 
+        when (val editCmd = VoiceEditCommandParser.parse(trimmed)) {
+            is VoiceEditCommand.ReplaceText -> {
+                return VoiceCommandResult.ReplaceText(editCmd.target, editCmd.replacement)
+            }
+            is VoiceEditCommand.AppendEmojis -> {
+                return VoiceCommandResult.AppendEmojis(editCmd.emojis)
+            }
+            is VoiceEditCommand.Rewrite -> {
+                return VoiceCommandResult.RewriteAction(editCmd.action)
+            }
+            null -> Unit
+        }
+
         return VoiceCommandResult.Text(
             clean(
                 rawTranscript = trimmed,
@@ -443,7 +463,8 @@ object NaturalVoiceCleaner {
 
     private fun applyGermanSelfCorrections(input: String): String {
         val discarded = germanDiscardClause.replace(input, "")
-        val clockCorrected = germanClockCorrection.replace(discarded, "")
+        val simpleCorrected = germanSimpleValueCorrection.replace(discarded, "")
+        val clockCorrected = germanClockCorrection.replace(simpleCorrected, "")
         val placeCorrected = germanPlaceCorrection.replace(clockCorrected) { match ->
             if (clockCorrected.startsWith("nach ", match.range.last + 1, ignoreCase = true)) "" else "nach "
         }
