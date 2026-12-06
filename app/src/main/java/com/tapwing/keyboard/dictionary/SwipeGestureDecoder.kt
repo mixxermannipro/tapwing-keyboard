@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 package com.tapwing.keyboard.dictionary
 
 import com.tapwing.keyboard.data.KeyboardLocales
@@ -17,7 +19,7 @@ data class SwipePoint(
 )
 
 /**
- * Clean-room on-device geometric glide/swipe decoder.
+ * Independent on-device geometric glide/swipe decoder.
  * Uses (startKey, endKey) spatial bucketing + reusable ThreadLocal Sakoe-Chiba banded DTW buffers
  * for sub-millisecond decoding across stock vocabularies, 50k packs, and user-learned words.
  */
