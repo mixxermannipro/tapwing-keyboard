@@ -2,7 +2,6 @@
 
 package com.tapwing.keyboard.ai
 
-import com.tapwing.keyboard.data.DialectProfile
 import com.tapwing.keyboard.data.KeyboardLocales
 import java.util.Locale
 
@@ -20,8 +19,7 @@ object CleanupPromptBuilder {
         systemLocale: Locale = Locale.getDefault(),
         activeKeyboardLocale: String = "de",
         useSystemLanguage: Boolean = true,
-        autoBulletLists: Boolean = true,
-        dialectProfile: DialectProfile = DialectProfile.STANDARD
+        autoBulletLists: Boolean = true
     ): String {
         val targetLocale = if (useSystemLanguage) {
             systemLocale
@@ -36,11 +34,6 @@ object CleanupPromptBuilder {
         } else {
             "5. Smart formatting: Format spoken numbers, dates, times, URLs, and emails cleanly."
         }
-        val dialectLine = if (dialectProfile != DialectProfile.STANDARD) {
-            "\n9. Regional dialect & accent mode (${dialectProfile.promptLabel}): Spoken input may use regional dialect or accented German; render it naturally into clean Standard Written German (Schriftdeutsch), preserve regional greetings like \"Servus\", and NEVER alter proper names."
-        } else {
-            ""
-        }
 
         return """
 You are the Tapwing dictation editor.
@@ -53,8 +46,7 @@ Transform the raw speech transcript into clean, ready-to-send written text by fo
 4. Grammar, casing & punctuation: Apply natural grammar, capitalization (nouns/names), commas, periods/question marks, and paragraph breaks where appropriate.
 $bulletRule
 6. Spoken meta-instructions: ONLY if the transcript explicitly ends with an editing command (e.g. "mach das professioneller", "kürzer fassen", "als Stichpunkte"), apply it and drop the command.
-7. Strict word-fidelity: NEVER replace a recognized word or proper name with a different or similar-sounding word (e.g. never alter names like "Manuel" to "Mandel"). Only fix capitalization/punctuation, remove fillers, or apply explicit self-corrections.
-8. Strict output: Preserve ALL facts and words not explicitly corrected. Output ONLY the cleaned final text without quotes, explanations, or answers.$dialectLine
+7. Strict output: Preserve ALL facts and words not explicitly corrected. Output ONLY the cleaned final text without quotes, explanations, or answers.
         """.trimIndent()
     }
 
@@ -64,16 +56,14 @@ $bulletRule
         activeKeyboardLocale: String = "de",
         customVocabulary: Set<String> = emptySet(),
         systemLocale: Locale = Locale.getDefault(),
-        autoBulletLists: Boolean = true,
-        dialectProfile: DialectProfile = DialectProfile.STANDARD
+        autoBulletLists: Boolean = true
     ): String {
         val base = if (customPrompt.isBlank()) {
             buildDefaultPrompt(
                 systemLocale = systemLocale,
                 activeKeyboardLocale = activeKeyboardLocale,
                 useSystemLanguage = useSystemLanguage,
-                autoBulletLists = autoBulletLists,
-                dialectProfile = dialectProfile
+                autoBulletLists = autoBulletLists
             )
         } else {
             val targetLocale = if (useSystemLanguage) {
@@ -169,17 +159,10 @@ Rules: Output ONLY the final rewritten text. No preamble, no quotes, no markdown
     private val THINK_BLOCK_REGEX = Regex("""<think>[\s\S]*?</think>""", RegexOption.IGNORE_CASE)
     private val THINK_UNCLOSED_REGEX = Regex("""<think>[\s\S]*$""", RegexOption.IGNORE_CASE)
     private val EOS_TOKEN_REGEX = Regex("""<\|im_end\|>|<\|eot_id\|>|<end_of_turn>|</s>""", RegexOption.IGNORE_CASE)
-    private val USER_CONTROL_TOKEN_REGEX = Regex(
-        """<\|im_start\|>|<\|im_end\|>|<\|eot_id\|>|<end_of_turn>|<start_of_turn>|</s>""",
-        RegexOption.IGNORE_CASE
-    )
     private val PREAMBLE_REGEX = Regex(
         """^(?:(?:Sure|Certainly|Of course|Gerne|Klar)[,!]?\s+)?(?:Here(?:'s| is) the (?:cleaned|rewritten|corrected|polished) text:|Hier ist der (?:bereinigte|korrigierte|überarbeitete) Text:|Output:|Ergebnis:)\s*""",
         RegexOption.IGNORE_CASE
     )
-
-    fun sanitizeUserInput(rawInput: String): String =
-        rawInput.replace(USER_CONTROL_TOKEN_REGEX, "")
 
     fun sanitizeModelOutput(rawOutput: String): String {
         var cleaned = rawOutput

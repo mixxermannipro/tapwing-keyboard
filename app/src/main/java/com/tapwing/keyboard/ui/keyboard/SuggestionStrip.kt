@@ -18,7 +18,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -26,15 +25,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -71,7 +66,6 @@ import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Screenshot
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VisibilityOff
@@ -90,14 +84,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -115,10 +105,8 @@ import com.tapwing.keyboard.data.QuickBarAction
 import com.tapwing.keyboard.data.SmartFillKind
 import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.dictionary.SuggestionChip
-import com.tapwing.keyboard.ime.PowerEfficiencyPolicy
 import com.tapwing.keyboard.settings.springPressScale
 import com.tapwing.keyboard.ui.theme.LocalTapwingKeyboardColors
-import com.tapwing.keyboard.ui.theme.TapwingMotion
 import com.tapwing.keyboard.undo.UndoReason
 import com.tapwing.keyboard.undo.UndoSnapshot
 import com.tapwing.keyboard.voice.VoiceUiState
@@ -173,20 +161,19 @@ fun SuggestionStrip(
     onToggleVoicePause: () -> Unit = {},
     onToggleVoiceMultilingual: () -> Unit = {},
     onQuickVoicePolish: (WritingAction) -> Unit = {},
-    onDismissVoiceError: () -> Unit = {},
-    onRetryVoice: () -> Unit = {},
-    reduceAnimations: Boolean = false
+    onDismissVoiceError: () -> Unit = {}
 ) {
     val kbColors = LocalTapwingKeyboardColors.current
     val view = LocalView.current
+    val de = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
 
     val voiceActive = voiceState.isListening || voiceState.isProcessing
-    val undoAvailable = proactiveUndo != null && prefs.proactiveUndo
-    val showAutofill = inlineAutofillViews.isNotEmpty() && !voiceActive && !undoAvailable
+    val showAutofill = inlineAutofillViews.isNotEmpty()
     val showCloudStatus = !activeCloudLabel.isNullOrBlank() && !voiceActive && !showAutofill
     val showVoiceError = !showAutofill && !voiceActive && !voiceState.errorMessage.isNullOrBlank()
     val hasSmartFill = suggestions.any { it.isSmartFill }
     val showNextWords = suggestions.any { it.isNextWord }
+    val undoAvailable = proactiveUndo != null && prefs.proactiveUndo
     val showUndo = !showCloudStatus && !showVoiceError && !showAutofill && undoAvailable && !showNextWords && !hasSmartFill
     val showClipboard = !showCloudStatus && !showVoiceError && !showAutofill && !undoAvailable && !hasSmartFill && !clipboardPreview.isNullOrBlank()
     val showShot = !showCloudStatus && !showClipboard && !showVoiceError && !undoAvailable && !showAutofill && !hasSmartFill &&
@@ -202,17 +189,13 @@ fun SuggestionStrip(
     }
 
     AnimatedContent(
-        targetState = voiceActive,
+        targetState = voiceActive && !showAutofill,
         transitionSpec = {
-            if (reduceAnimations) {
-                fadeIn(snap()) togetherWith fadeOut(snap())
-            } else {
-                (fadeIn(TapwingMotion.fastEffects()) +
-                    scaleIn(
-                        initialScale = 0.95f,
-                        animationSpec = TapwingMotion.fastSpatial()
-                    )) togetherWith fadeOut(TapwingMotion.fastEffects())
-            }
+            (fadeIn(tween(180, delayMillis = 25, easing = FastOutSlowInEasing)) +
+                scaleIn(
+                    initialScale = 0.96f,
+                    animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMedium)
+                )) togetherWith fadeOut(tween(110, easing = FastOutSlowInEasing))
         },
         label = "stripVoiceSwitch"
     ) { voice ->
@@ -221,7 +204,6 @@ fun SuggestionStrip(
                 prefs = prefs,
                 voiceState = voiceState,
                 activeCloudLabel = activeCloudLabel,
-                reduceAnimations = reduceAnimations,
                 onFinishVoice = onFinishVoice,
                 onCancelVoice = onCancelVoice,
                 onToggleMinimize = onToggleVoiceMinimize,
@@ -247,7 +229,6 @@ fun SuggestionStrip(
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
                             .horizontalScroll(rememberScrollState()),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -257,11 +238,6 @@ fun SuggestionStrip(
                                 AndroidView(
                                     factory = {
                                         (autofillView.parent as? ViewGroup)?.removeView(autofillView)
-                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-                                            autofillView is android.widget.inline.InlineContentView
-                                        ) {
-                                            autofillView.setZOrderedOnTop(false)
-                                        }
                                         autofillView
                                     },
                                     modifier = Modifier
@@ -379,74 +355,39 @@ fun SuggestionStrip(
                                 }
                             }
                             if (showVoiceError && !voiceState.errorMessage.isNullOrBlank()) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Surface(
-                                        shape = RoundedCornerShape(18.dp),
-                                        color = MaterialTheme.colorScheme.errorContainer,
-                                        modifier = Modifier.clickable {
-                                            view.tapHaptic(prefs.hapticFeedback)
-                                            onDismissVoiceError()
-                                        }
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.WarningAmber,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onErrorContainer,
-                                                modifier = Modifier.size(16.dp)
-                                            )
-                                            Text(
-                                                text = voiceState.errorMessage,
-                                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            Icon(
-                                                imageVector = Icons.Rounded.Close,
-                                                contentDescription = stringResource(R.string.cd_dismiss_message),
-                                                tint = MaterialTheme.colorScheme.onErrorContainer,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                        }
+                                Surface(
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = MaterialTheme.colorScheme.errorContainer,
+                                    modifier = Modifier.clickable {
+                                        view.tapHaptic(prefs.hapticFeedback)
+                                        onDismissVoiceError()
                                     }
-                                    if (voiceState.canRetry) {
-                                        Surface(
-                                            shape = RoundedCornerShape(18.dp),
-                                            color = kbColors.actionSurface.copy(alpha = 0.24f),
-                                            modifier = Modifier.clickable(role = Role.Button) {
-                                                view.tapHaptic(prefs.hapticFeedback)
-                                                onRetryVoice()
-                                            }
-                                        ) {
-                                            Row(
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.Refresh,
-                                                    contentDescription = stringResource(R.string.btn_retry),
-                                                    tint = kbColors.keyText,
-                                                    modifier = Modifier.size(15.dp)
-                                                )
-                                                Text(
-                                                    text = stringResource(R.string.btn_retry),
-                                                    color = kbColors.keyText,
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    maxLines = 1
-                                                )
-                                            }
-                                        }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.WarningAmber,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = voiceState.errorMessage,
+                                            color = MaterialTheme.colorScheme.onErrorContainer,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = if (de) "Meldung schließen" else "Dismiss message",
+                                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                                            modifier = Modifier.size(14.dp)
+                                        )
                                     }
                                 }
                             }
@@ -480,7 +421,7 @@ fun SuggestionStrip(
                                         )
                                         Icon(
                                             imageVector = Icons.Rounded.Close,
-                                            contentDescription = stringResource(R.string.cd_dismiss_undo),
+                                            contentDescription = if (de) "Rückgängig ausblenden" else "Dismiss undo",
                                             tint = kbColors.keyHintText,
                                             modifier = Modifier
                                                 .size(15.dp)
@@ -493,9 +434,9 @@ fun SuggestionStrip(
                                 }
                                 if (proactiveUndo.reason == UndoReason.VOICE_INSERT && prefs.aiWritingToolsEnabled) {
                                     val quickActions = listOf(
-                                        WritingAction.BULLET_LIST to stringResource(R.string.voice_quick_bullets),
-                                        WritingAction.CONCISE to stringResource(R.string.voice_quick_shorter),
-                                        WritingAction.PROFESSIONAL to stringResource(R.string.voice_quick_formal)
+                                        WritingAction.BULLET_LIST to (if (de) "• Liste" else "• Bullets"),
+                                        WritingAction.CONCISE to (if (de) "Kürzer" else "Shorter"),
+                                        WritingAction.PROFESSIONAL to (if (de) "Formell" else "Formal")
                                     )
                                     quickActions.forEach { (action, label) ->
                                         Surface(
@@ -529,6 +470,7 @@ fun SuggestionStrip(
                         }
                         else -> QuickBarRow(
                             prefs = prefs,
+                            de = de,
                             onQuickAction = { action ->
                                 view.tapHaptic(prefs.hapticFeedback)
                                 onQuickAction(action)
@@ -544,12 +486,12 @@ fun SuggestionStrip(
                 }
                 }
 
-                VoiceMicStripButton(
+                FlatStripButton(
+                    icon = Icons.Rounded.Mic,
                     contentDescription = stringResource(R.string.cd_voice_mic),
                     hapticEnabled = prefs.hapticFeedback,
-                    onTap = onStartVoice,
-                    onHoldStart = onStartVoice,
-                    onHoldRelease = onFinishVoice
+                    filled = true,
+                    onClick = onStartVoice
                 )
             }
         }
@@ -665,52 +607,6 @@ private fun ScreenshotPreviewStripChip(
                     view.tapHaptic(hapticEnabled)
                     onDismiss()
                 }
-        )
-    }
-}
-
-@Composable
-private fun VoiceMicStripButton(
-    contentDescription: String,
-    hapticEnabled: Boolean,
-    onTap: () -> Unit,
-    onHoldStart: () -> Unit,
-    onHoldRelease: () -> Unit
-) {
-    val kbColors = LocalTapwingKeyboardColors.current
-    val view = LocalView.current
-    Box(
-        modifier = Modifier
-            .size(36.dp)
-            .clip(CircleShape)
-            .background(kbColors.modifierSurface)
-            .pointerInput(hapticEnabled) {
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
-                    val quickUp = withTimeoutOrNull(260L) {
-                        waitForUpOrCancellation()
-                    }
-                    if (quickUp != null) {
-                        view.tapHaptic(hapticEnabled)
-                        onTap()
-                    } else {
-                        if (hapticEnabled) {
-                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                        }
-                        onHoldStart()
-                        waitForUpOrCancellation()
-                        view.confirmHaptic(hapticEnabled)
-                        onHoldRelease()
-                    }
-                }
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            imageVector = Icons.Rounded.Mic,
-            contentDescription = contentDescription,
-            tint = kbColors.modifierText,
-            modifier = Modifier.size(20.dp)
         )
     }
 }
@@ -849,6 +745,7 @@ private fun SuggestionCells(
 @Composable
 private fun QuickBarRow(
     prefs: TapwingPrefs,
+    de: Boolean,
     onQuickAction: (QuickBarAction) -> Unit,
     onLongPressQuickBar: () -> Unit,
     onHaptic: () -> Unit
@@ -900,7 +797,7 @@ private fun QuickBarRow(
         pinned.forEach { action ->
             QuickIconPill(
                 icon = action.icon(),
-                contentDescription = action.title(),
+                contentDescription = action.title(de),
                 highlighted = action.isHighlighted(prefs),
                 onClick = { onQuickAction(action) },
                 onLongClick = {
@@ -912,77 +809,50 @@ private fun QuickBarRow(
     }
 }
 
-private val RAMBLER_BAR_MULTIPLIERS = floatArrayOf(0.45f, 0.72f, 0.96f, 0.68f, 1.0f, 0.76f, 0.48f)
-
 @Composable
 private fun RamblerWaveform(
     rmsDb: Float,
-    isListening: Boolean,
-    reduceAnimations: Boolean = false
+    isListening: Boolean
 ) {
-    val targetNormalized = (rmsDb / 12f).coerceIn(0.08f, 1f)
-    val smoothedNormalizedState = animateFloatAsState(
-        targetValue = targetNormalized,
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
-        label = "waveRms"
+    val normalized = (rmsDb / 12f).coerceIn(0.08f, 1f)
+    val transition = rememberInfiniteTransition(label = "ramblerWave")
+    val shimmer by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "wavePulse"
     )
-    val animateWave = PowerEfficiencyPolicy.shouldRunDecorativeVoiceAnimation(
-        isListening = isListening,
-        isPaused = false,
-        isPowerSaveMode = reduceAnimations
+    val multipliers = listOf(0.45f, 0.72f, 0.96f, 0.68f, 1.0f, 0.76f, 0.48f)
+    val waveBrush = Brush.verticalGradient(
+        listOf(Color(0xFF4285F4), Color(0xFF9B72CB), Color(0xFFD96570))
     )
-    val shimmerState = if (animateWave) {
-        val transition = rememberInfiniteTransition(label = "ramblerWave")
-        transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "wavePulse"
-        )
-    } else {
-        null
-    }
-    val waveBrush = remember {
-        Brush.verticalGradient(
-            listOf(Color(0xFF4285F4), Color(0xFF9B72CB), Color(0xFFD96570))
-        )
-    }
 
-    val barCount = RAMBLER_BAR_MULTIPLIERS.size
-    val totalWidthDp = remember { (3f * barCount + 2.5f * (barCount - 1)).dp }
-
-    Canvas(
-        modifier = Modifier
-            .width(totalWidthDp)
-            .height(22.dp)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(2.5.dp),
+        modifier = Modifier.height(22.dp)
     ) {
-        val shimmer = shimmerState?.value ?: 0.5f
-        val normalized = smoothedNormalizedState.value
-        val barWidthPx = 3.dp.toPx()
-        val gapPx = 2.5.dp.toPx()
-        val cornerPx = 1.5.dp.toPx()
-        val cornerRadius = CornerRadius(cornerPx, cornerPx)
-        val maxHeightPx = size.height
-
-        for (idx in RAMBLER_BAR_MULTIPLIERS.indices) {
-            val mult = RAMBLER_BAR_MULTIPLIERS[idx]
+        multipliers.forEachIndexed { idx, mult ->
             val phase = if (idx % 2 == 0) shimmer else 1f - shimmer
-            val fraction = if (isListening) {
+            val rawHeight = if (isListening) {
                 (0.22f + normalized * mult * (0.65f + 0.35f * phase)).coerceIn(0.2f, 1f)
             } else {
                 (0.28f + 0.42f * phase).coerceIn(0.22f, 0.8f)
             }
-            val barHeightPx = maxHeightPx * fraction
-            val leftPx = idx * (barWidthPx + gapPx)
-            val topPx = (maxHeightPx - barHeightPx) * 0.5f
-            drawRoundRect(
-                brush = waveBrush,
-                topLeft = Offset(leftPx, topPx),
-                size = Size(barWidthPx, barHeightPx),
-                cornerRadius = cornerRadius
+            val barFraction by animateFloatAsState(
+                targetValue = rawHeight,
+                animationSpec = spring(stiffness = Spring.StiffnessMedium),
+                label = "waveBar$idx"
+            )
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .fillMaxHeight(barFraction)
+                    .clip(RoundedCornerShape(1.5.dp))
+                    .background(waveBrush)
             )
         }
     }
@@ -993,7 +863,6 @@ private fun VoiceToolbarRow(
     prefs: TapwingPrefs,
     voiceState: VoiceUiState,
     activeCloudLabel: String? = null,
-    reduceAnimations: Boolean = false,
     onFinishVoice: () -> Unit,
     onCancelVoice: () -> Unit,
     onToggleMinimize: () -> Unit,
@@ -1002,19 +871,15 @@ private fun VoiceToolbarRow(
 ) {
     val kbColors = LocalTapwingKeyboardColors.current
     val view = LocalView.current
+    val de = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
     val pulseBg by animateColorAsState(
         targetValue = if (voiceState.isListening && !voiceState.isPaused) kbColors.actionSurface else kbColors.modifierSurface,
         animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
         label = "voicePulseBg"
     )
-    val animateDonePulse = PowerEfficiencyPolicy.shouldRunDecorativeVoiceAnimation(
-        isListening = voiceState.isListening,
-        isPaused = voiceState.isPaused,
-        isPowerSaveMode = reduceAnimations
-    )
-    val doneBreathState = if (animateDonePulse) {
+    val doneBreathScale = if (voiceState.isListening && !voiceState.isPaused) {
         val pulseTransition = rememberInfiniteTransition(label = "voiceDonePulse")
-        pulseTransition.animateFloat(
+        val breath by pulseTransition.animateFloat(
             initialValue = 1.0f,
             targetValue = 1.045f,
             animationSpec = infiniteRepeatable(
@@ -1023,8 +888,9 @@ private fun VoiceToolbarRow(
             ),
             label = "voiceDoneBreath"
         )
+        breath
     } else {
-        null
+        1.0f
     }
     val cancelInteraction = remember { MutableInteractionSource() }
     val pauseInteraction = remember { MutableInteractionSource() }
@@ -1032,7 +898,7 @@ private fun VoiceToolbarRow(
     val doneInteraction = remember { MutableInteractionSource() }
     val previewScroll = rememberScrollState()
     val badgeText = voiceState.engineLabel?.takeIf { it.isNotBlank() }
-        ?: if (voiceState.isCloud) "Cloud" else stringResource(R.string.voice_badge_local)
+        ?: if (voiceState.isCloud) "Cloud" else if (de) "Lokal" else "Local"
 
     val timerText = if (voiceState.isListening) {
         val m = voiceState.elapsedSeconds / 60
@@ -1086,8 +952,7 @@ private fun VoiceToolbarRow(
 
         RamblerWaveform(
             rmsDb = if (voiceState.isPaused) 0f else voiceState.rmsDb,
-            isListening = voiceState.isListening && !voiceState.isPaused,
-            reduceAnimations = reduceAnimations
+            isListening = voiceState.isListening && !voiceState.isPaused
         )
 
         if (voiceState.isLocalWhisper || voiceState.isCloud || voiceState.isAndroidOffline || !voiceState.engineLabel.isNullOrBlank() || !activeCloudLabel.isNullOrBlank()) {
@@ -1129,10 +994,12 @@ private fun VoiceToolbarRow(
         } else {
             KeyboardLocales.baseLang(prefs.activeLocale).uppercase()
         }
-        val langPillLabel = if (prefs.voiceMultilingualCodeSwitching) {
-            stringResource(R.string.voice_lang_multilingual_on, langPillText)
+        val langPillLabel = if (de) {
+            if (prefs.voiceMultilingualCodeSwitching) "Mehrsprachiges Diktat aktiv: $langPillText"
+            else "Einsprachiges Diktat: $langPillText"
         } else {
-            stringResource(R.string.voice_lang_single, langPillText)
+            if (prefs.voiceMultilingualCodeSwitching) "Multilingual dictation on: $langPillText"
+            else "Single-language dictation: $langPillText"
         }
         Surface(
             shape = RoundedCornerShape(10.dp),
@@ -1240,9 +1107,8 @@ private fun VoiceToolbarRow(
             modifier = Modifier
                 .size(width = 44.dp, height = 36.dp)
                 .graphicsLayer {
-                    val scale = doneBreathState?.value ?: 1.0f
-                    scaleX = scale
-                    scaleY = scale
+                    scaleX = doneBreathScale
+                    scaleY = doneBreathScale
                 }
                 .springPressScale(doneInteraction, pressedScale = 0.92f)
                 .clip(RoundedCornerShape(percent = 50))

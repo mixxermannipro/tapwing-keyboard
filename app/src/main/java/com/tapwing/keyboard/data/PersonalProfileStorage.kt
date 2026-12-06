@@ -1,24 +1,16 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: LicenseRef-Tapwing-Source-Available
 
 package com.tapwing.keyboard.data
 
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
 import android.util.Base64
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
-import java.security.KeyStoreException
-import java.security.ProviderException
-import java.security.UnrecoverableKeyException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -32,8 +24,7 @@ import javax.crypto.spec.GCMParameterSpec
 class PersonalProfileStorage internal constructor(
     private val isUnlocked: () -> Boolean,
     private val kvStore: KvStore,
-    private val cipherBackend: CipherBackend,
-    loadInitialAsync: Boolean = false
+    private val cipherBackend: CipherBackend
 ) {
     internal interface KvStore {
         fun getString(key: String): String?
@@ -45,59 +36,32 @@ class PersonalProfileStorage internal constructor(
     internal interface CipherBackend {
         fun encrypt(plainText: String): Pair<String, String>
         fun decrypt(cipherB64: String, ivB64: String): String
-        fun resetKey() {}
     }
 
     constructor(context: Context) : this(
         isUnlocked = { TapwingPreferencesRepository.isUserUnlocked(context.applicationContext) },
         kvStore = SharedPrefsKvStore(context.applicationContext),
-        cipherBackend = AndroidKeyStoreCipherBackend(),
-        loadInitialAsync = true
+        cipherBackend = AndroidKeyStoreCipherBackend()
     )
 
-    private val ioScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val _profileFlow = MutableStateFlow(PersonalProfile())
+    private val _profileFlow = MutableStateFlow(loadInternal())
     val profileFlow: StateFlow<PersonalProfile> = _profileFlow.asStateFlow()
 
-    @Volatile
-    private var hasInitializedState = false
-
-    init {
-        if (loadInitialAsync && isUnlocked()) {
-            ioScope.launch {
-                synchronized(this@PersonalProfileStorage) {
-                    if (!hasInitializedState) {
-                        _profileFlow.value = loadInternal()
-                        hasInitializedState = true
-                    }
-                }
-            }
-        }
-    }
-
     @Synchronized
-    fun load(): PersonalProfile {
-        val loaded = loadInternal()
-        if (!hasInitializedState) {
-            _profileFlow.value = loaded
-            hasInitializedState = true
-        }
-        return loaded
-    }
+    fun load(): PersonalProfile = loadInternal()
 
     @Synchronized
     fun reloadAfterUnlock(): PersonalProfile {
         val loaded = loadInternal()
         _profileFlow.value = loaded
-        hasInitializedState = true
         return loaded
     }
 
     @Synchronized
-    fun save(profile: PersonalProfile): Boolean {
-        if (!isUnlocked()) return false
+    fun save(profile: PersonalProfile) {
+        if (!isUnlocked()) return
         val json = profile.toJson()
-        val (cipherB64, ivB64) = encryptWithRecovery(json).getOrNull() ?: return false
+        val (cipherB64, ivB64) = cipherBackend.encrypt(json)
         kvStore.putValues(
             strings = mapOf(
                 KEY_CIPHER to cipherB64,
@@ -106,8 +70,6 @@ class PersonalProfileStorage internal constructor(
             booleans = mapOf(KEY_INITIALIZED to true)
         )
         _profileFlow.value = profile
-        hasInitializedState = true
-        return true
     }
 
     @Synchronized
@@ -118,7 +80,6 @@ class PersonalProfileStorage internal constructor(
             booleans = mapOf(KEY_INITIALIZED to true)
         )
         _profileFlow.value = PersonalProfile()
-        hasInitializedState = true
     }
 
     /**
@@ -145,7 +106,8 @@ class PersonalProfileStorage internal constructor(
             legacyUserName = legacyUserName,
             legacyUserEmail = legacyUserEmail
         )
-        return save(migrated)
+        save(migrated)
+        return true
     }
 
     fun isInitialized(): Boolean = if (!isUnlocked()) false else kvStore.getBoolean(KEY_INITIALIZED, false)
@@ -155,20 +117,9 @@ class PersonalProfileStorage internal constructor(
         val cipherB64 = kvStore.getString(KEY_CIPHER).orEmpty()
         val ivB64 = kvStore.getString(KEY_IV).orEmpty()
         if (cipherB64.isBlank() || ivB64.isBlank()) return PersonalProfile()
-        val json = runCatching { cipherBackend.decrypt(cipherB64, ivB64) }.getOrDefault("")
+        val json = cipherBackend.decrypt(cipherB64, ivB64)
         if (json.isBlank()) return PersonalProfile()
         return PersonalProfile.fromJson(json)
-    }
-
-    private fun encryptWithRecovery(plainText: String): Result<Pair<String, String>> {
-        val firstAttempt = runCatching { cipherBackend.encrypt(plainText) }
-        if (firstAttempt.isSuccess) return firstAttempt
-        val err = firstAttempt.exceptionOrNull()
-        if (isRecoverableKeyStoreError(err)) {
-            runCatching { cipherBackend.resetKey() }
-            return runCatching { cipherBackend.encrypt(plainText) }
-        }
-        return firstAttempt
     }
 
     private class SharedPrefsKvStore(private val appContext: Context) : KvStore {
@@ -218,17 +169,6 @@ class PersonalProfileStorage internal constructor(
             }.getOrDefault("")
         }
 
-        override fun resetKey() {
-            synchronized(keyStoreLock) {
-                runCatching {
-                    val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-                    if (ks.containsAlias(KEYSTORE_ALIAS)) {
-                        ks.deleteEntry(KEYSTORE_ALIAS)
-                    }
-                }
-            }
-        }
-
         private fun getOrCreateKey(): SecretKey = synchronized(keyStoreLock) {
             val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
             val existing = ks.getKey(KEYSTORE_ALIAS, null) as? SecretKey
@@ -249,22 +189,6 @@ class PersonalProfileStorage internal constructor(
     }
 
     companion object {
-        @Volatile
-        private var instance: PersonalProfileStorage? = null
-
-        fun getInstance(context: Context): PersonalProfileStorage {
-            val appCtx = context.applicationContext
-            return instance ?: synchronized(this) {
-                instance ?: PersonalProfileStorage(appCtx).also { instance = it }
-            }
-        }
-
-        private fun isRecoverableKeyStoreError(err: Throwable?): Boolean =
-            err is KeyPermanentlyInvalidatedException ||
-                err is UnrecoverableKeyException ||
-                err is KeyStoreException ||
-                err is ProviderException
-
         private val keyStoreLock = Any()
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEYSTORE_ALIAS = "tapwing_personal_profile_v1"

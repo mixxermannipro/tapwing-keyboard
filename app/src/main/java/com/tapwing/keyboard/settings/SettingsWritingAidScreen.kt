@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: LicenseRef-Tapwing-Source-Available
 
 package com.tapwing.keyboard.settings
 
@@ -9,10 +9,6 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
@@ -62,7 +58,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.res.stringResource
 import com.tapwing.keyboard.R
-import com.tapwing.keyboard.ui.theme.TapwingMotion
 import com.tapwing.keyboard.ai.AiModelCatalog
 import com.tapwing.keyboard.ai.CloudProviderPolicy
 import com.tapwing.keyboard.ai.GeminiNanoClient
@@ -85,6 +80,7 @@ private enum class WritingAidMode {
 @Composable
 internal fun WritingToolsSettingsScreen(
     prefs: TapwingPrefs,
+    de: Boolean,
     secureKeyStorage: SecureKeyStorage,
     modelManager: LocalModelManager,
     onOpenApiKeys: () -> Unit,
@@ -154,6 +150,7 @@ internal fun WritingToolsSettingsScreen(
         CloudProviderPolicy.disclosureFor(prov)?.let { disclosure ->
             CloudConsentDialog(
                 disclosure = disclosure,
+                de = de,
                 onOpenPrivacyUrl = { url -> context.openSettingsLink(url) },
                 onConfirm = {
                     pendingConsentAction = null
@@ -219,7 +216,7 @@ internal fun WritingToolsSettingsScreen(
         item {
             AppleGroupedSurface {
                 MinimalToggleRow(
-                    title = stringResource(R.string.wa_enable),
+                    title = if (de) "Schreibhilfe aktivieren" else "Enable Writing Aid",
                     checked = prefs.aiWritingToolsEnabled
                 ) { enabled ->
                     onUpdatePrefs { it.copy(aiWritingToolsEnabled = enabled) }
@@ -231,25 +228,25 @@ internal fun WritingToolsSettingsScreen(
             // 2. Simple, crystal-clear 3-option mode selector
             item {
                 Column {
-                    AppleSectionHeader(stringResource(R.string.wa_mode))
+                    AppleSectionHeader(if (de) "Modus" else "Mode")
                     AppleGroupedSurface {
                         val options = listOf(
                             Triple(
                                 WritingAidMode.RULES,
-                                stringResource(R.string.wa_mode_instant),
-                                stringResource(R.string.wa_mode_instant_sub)
+                                if (de) "Sofort (Offline)" else "Instant (Offline)",
+                                if (de) "0 ms · kein Download" else "0 ms · no download"
                             ),
                             Triple(
                                 WritingAidMode.LOCAL_LLM,
-                                stringResource(R.string.wa_mode_local_ai),
+                                if (de) "Lokal-KI (Offline)" else "Local AI (Offline)",
                                 bestInstalledLlm?.first?.shortEngineLabel
-                                    ?: stringResource(R.string.wa_mode_local_ai_sub)
+                                    ?: (if (de) "Direkt auf dem Handy" else "Runs on your phone")
                             ),
                             Triple(
                                 WritingAidMode.CLOUD,
-                                stringResource(R.string.wa_mode_cloud_ai),
-                                if (savedCloudCount > 0) prefs.aiProvider.localizedLabel()
-                                else stringResource(R.string.wa_mode_cloud_ai_sub)
+                                if (de) "Cloud-KI" else "Cloud AI",
+                                if (savedCloudCount > 0) AiModelCatalog.displayName(prefs.aiProvider, de)
+                                else (if (de) "Mit eigenem API-Key" else "With your own API key")
                             )
                         )
                         options.forEachIndexed { idx, (mode, title, subtitle) ->
@@ -299,7 +296,7 @@ internal fun WritingToolsSettingsScreen(
                         item {
                             AppleGroupedSurface {
                                 MinimalToggleRow(
-                                    title = stringResource(R.string.wa_use_gemini_nano),
+                                    title = if (de) "Google Gemini Nano nutzen" else "Use Google Gemini Nano",
                                     checked = prefs.aiProvider == AiProviderType.GEMINI_NANO
                                 ) { enabled ->
                                     val next = if (enabled) AiProviderType.GEMINI_NANO else AiProviderType.LOCAL_RULES
@@ -308,8 +305,8 @@ internal fun WritingToolsSettingsScreen(
                                 if (nanoStatus == NanoAvailability.DOWNLOADABLE) {
                                     AppleHairlineDivider(startIndent = 16.dp)
                                     MinimalActionRow(
-                                        title = if (nanoDownloading) stringResource(R.string.wa_downloading)
-                                        else stringResource(R.string.wa_download_gemini_nano),
+                                        title = if (nanoDownloading) (if (de) "Wird geladen…" else "Downloading…")
+                                        else (if (de) "Gemini Nano laden" else "Download Gemini Nano"),
                                         textColor = MaterialTheme.colorScheme.primary
                                     ) {
                                         if (nanoDownloading) return@MinimalActionRow
@@ -325,7 +322,10 @@ internal fun WritingToolsSettingsScreen(
                         }
                     } else {
                         item {
-                            AppleSectionFooter(stringResource(R.string.wa_instant_footer))
+                            AppleSectionFooter(
+                                if (de) "Sofort einsatzbereit — korrigiert, kürzt und formatiert komplett offline ohne Speicherbedarf."
+                                else "Ready instantly — fixes, shortens, and formats completely offline with zero storage."
+                            )
                         }
                     }
                 }
@@ -334,11 +334,13 @@ internal fun WritingToolsSettingsScreen(
                     item {
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             LocalModelCatalogSection(
-                                title = stringResource(R.string.wa_local_model),
-                                recommendationNote = stringResource(R.string.wa_local_tip),
+                                title = if (de) "Lokales Modell" else "Local model",
+                                recommendationNote = if (de) "Tipp: LFM 2.5 1.2B für beste Qualität oder Qwen 3.5 0.8B für maximales Tempo."
+                                else "Tip: LFM 2.5 1.2B for best quality or Qwen 3.5 0.8B for fastest replies.",
                                 models = fastLlmModels,
                                 selectedModelId = bestInstalledLlm?.first?.id ?: prefs.selectedLlmModelId,
                                 states = modelStates,
+                                de = de,
                                 onSelectModel = { spec ->
                                     onUpdatePrefs {
                                         it.copy(
@@ -375,22 +377,17 @@ internal fun WritingToolsSettingsScreen(
                             if (flagshipLlmModels.isNotEmpty()) {
                                 AppleGroupedSurface {
                                     SettingsDisclosure(
-                                        title = stringResource(R.string.wa_more_models),
+                                        title = if (de) "Weitere Modelle (6+ GB RAM)" else "More models (6+ GB RAM)",
                                         expanded = moreModelsExpanded
                                     ) { moreModelsExpanded = !moreModelsExpanded }
-                                    AnimatedVisibility(
-                                        visible = moreModelsExpanded,
-                                        enter = expandVertically(TapwingMotion.defaultSpatial()) +
-                                            fadeIn(TapwingMotion.fastEffects()),
-                                        exit = shrinkVertically(TapwingMotion.fastSpatial()) +
-                                            fadeOut(TapwingMotion.fastEffects())
-                                    ) {
+                                    AnimatedVisibility(visible = moreModelsExpanded) {
                                         Column {
                                             AppleHairlineDivider(startIndent = 16.dp)
                                             LocalModelCatalogListContent(
                                                 models = flagshipLlmModels,
                                                 selectedModelId = bestInstalledLlm?.first?.id ?: prefs.selectedLlmModelId,
                                                 states = modelStates,
+                                                de = de,
                                                 onSelectModel = { spec ->
                                                     onUpdatePrefs {
                                                         it.copy(
@@ -426,17 +423,17 @@ internal fun WritingToolsSettingsScreen(
                 WritingAidMode.CLOUD -> {
                     item {
                         Column {
-                            AppleSectionHeader(stringResource(R.string.wa_cloud_setup))
+                            AppleSectionHeader(if (de) "Cloud-Konfiguration" else "Cloud setup")
                             AppleGroupedSurface {
                                 MinimalDropdownRow(
-                                    title = stringResource(R.string.wa_provider),
+                                    title = if (de) "Anbieter" else "Provider",
                                     selectedValue = prefs.aiProvider,
                                     options = cloudProviders.map { prov ->
                                         val hasKey = secureKeyStorage.hasKey(prov)
-                                        val label = prov.localizedLabel()
                                         DropdownOption(
                                             value = prov,
-                                            label = if (hasKey) label else "$label · 🔑"
+                                            label = if (hasKey) AiModelCatalog.displayName(prov, de)
+                                            else "${AiModelCatalog.displayName(prov, de)} · 🔑"
                                         )
                                     },
                                     onSelect = { prov ->
@@ -470,7 +467,7 @@ internal fun WritingToolsSettingsScreen(
                                         if (list.any { it.value == currentModel }) list else list + DropdownOption(currentModel, currentModel)
                                     }
                                     MinimalDropdownRow(
-                                        title = stringResource(R.string.wa_model),
+                                        title = if (de) "Modell" else "Model",
                                         selectedValue = currentModel,
                                         options = modelOptions,
                                         onSelect = { id -> onUpdatePrefs { it.copy(aiModel = id, cleanupModel = id) } }
@@ -480,9 +477,9 @@ internal fun WritingToolsSettingsScreen(
                                 MinimalNavRow(
                                     icon = Icons.Rounded.Key,
                                     badgeColor = Color(0xFFFF375F),
-                                    title = stringResource(R.string.wa_api_keys),
-                                    value = if (savedCloudCount > 0) stringResource(R.string.wa_keys_active, savedCloudCount)
-                                    else stringResource(R.string.wa_set_up),
+                                    title = if (de) "API-Schlüssel" else "API Keys",
+                                    value = if (savedCloudCount > 0) (if (de) "$savedCloudCount aktiv" else "$savedCloudCount active")
+                                    else (if (de) "Einrichten" else "Set up"),
                                     onClick = onOpenApiKeys
                                 )
                             }
@@ -494,31 +491,25 @@ internal fun WritingToolsSettingsScreen(
             // 4. Tiny, uncluttered Advanced disclosure
             item {
                 AppleGroupedSurface {
-                    SettingsDisclosure(stringResource(R.string.wa_advanced), advancedExpanded) {
+                    SettingsDisclosure(if (de) "Erweitert" else "Advanced", advancedExpanded) {
                         advancedExpanded = !advancedExpanded
                     }
-                    AnimatedVisibility(
-                        visible = advancedExpanded,
-                        enter = expandVertically(TapwingMotion.defaultSpatial()) +
-                            fadeIn(TapwingMotion.fastEffects()),
-                        exit = shrinkVertically(TapwingMotion.fastSpatial()) +
-                            fadeOut(TapwingMotion.fastEffects())
-                    ) {
+                    AnimatedVisibility(visible = advancedExpanded) {
                         Column {
                             AppleHairlineDivider(startIndent = 16.dp)
                             MinimalToggleRow(
-                                title = stringResource(R.string.wa_support_all_keyboards),
+                                title = if (de) "Alle Tastaturen unterstützen" else "Support all keyboards",
                                 checked = prefs.aiSupportAllKeyboards
                             ) { enabled -> onUpdatePrefs { it.copy(aiSupportAllKeyboards = enabled) } }
                             AppleHairlineDivider(startIndent = 16.dp)
                             val cleanupOptions = listOf(
-                                DropdownOption(AiProviderType.LOCAL_RULES, stringResource(R.string.wa_mode_instant)),
-                                DropdownOption(AiProviderType.LOCAL_LLM, stringResource(R.string.wa_mode_local_ai))
+                                DropdownOption(AiProviderType.LOCAL_RULES, if (de) "Sofort (Offline)" else "Instant (Offline)"),
+                                DropdownOption(AiProviderType.LOCAL_LLM, if (de) "Lokal-KI (Offline)" else "Local AI (Offline)")
                             ) + cloudProviders.filter { secureKeyStorage.hasKey(it) || it == prefs.cleanupProvider }.map {
-                                DropdownOption(it, it.localizedLabel())
+                                DropdownOption(it, AiModelCatalog.displayName(it, de))
                             }
                             MinimalDropdownRow(
-                                title = stringResource(R.string.wa_dictation_cleanup),
+                                title = if (de) "Diktat-Bereinigung" else "Dictation cleanup",
                                 selectedValue = prefs.cleanupProvider,
                                 options = cleanupOptions.distinctBy { it.value },
                                 onSelect = { prov ->
@@ -554,7 +545,7 @@ internal fun WritingToolsSettingsScreen(
                                 AppleHairlineDivider(startIndent = 16.dp)
                                 Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                                     Text(
-                                        text = stringResource(R.string.wa_custom_model_id),
+                                        text = if (de) "Eigene Modell-ID (optional)" else "Custom model ID (optional)",
                                         fontSize = 12.sp,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(bottom = 4.dp)

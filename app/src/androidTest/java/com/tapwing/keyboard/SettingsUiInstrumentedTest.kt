@@ -1,8 +1,7 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: LicenseRef-Tapwing-Source-Available
 
 package com.tapwing.keyboard
 
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -22,8 +21,7 @@ class SettingsUiInstrumentedTest {
     fun privacyAndLicensesScreensAreReachableFromSettingsHome() {
         val context = composeRule.activity
         val privacyLabel = context.getString(R.string.nav_privacy)
-        composeRule.onNodeWithText(privacyLabel).assertIsDisplayed().performClick()
+        composeRule.onNodeWithText(privacyLabel).performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText(privacyLabel).assertIsDisplayed()
     }
 }

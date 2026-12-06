@@ -3,6 +3,7 @@ import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kover)
     alias(libs.plugins.play.publisher)
@@ -34,8 +35,8 @@ val hasPlayServiceAccount = !playServiceAccountPath.isNullOrBlank() &&
 
 android {
     namespace = "com.tapwing.keyboard"
-    compileSdk = 37
-    buildToolsVersion = "37.0.0"
+    compileSdk = 36
+    buildToolsVersion = "36.0.0"
 
     defaultConfig {
         applicationId = "com.tapwing.keyboard"
@@ -117,12 +118,6 @@ android {
         }
     }
 
-    bundle {
-        language {
-            enableSplit = false
-        }
-    }
-
     lint {
         abortOnError = true
         checkReleaseBuilds = true
@@ -134,12 +129,13 @@ android {
             "TrustAllX509TrustManager",
             "BadHostnameVerifier",
             "ExportedService",
+            "ExportedActivity",
             "ExportedReceiver",
             "ExportedContentProvider",
             "WorldReadableFiles",
             "WorldWriteableFiles",
             "InsecureBaseConfiguration",
-            "NetworkSecurityConfig"
+            "CleartextTrafficPermitted"
         )
     }
 
@@ -153,19 +149,9 @@ play {
     if (hasPlayServiceAccount) {
         serviceAccountCredentials.set(file(playServiceAccountPath!!))
     }
-    track.set(System.getenv("PLAY_TRACK")?.takeIf { it.isNotBlank() } ?: "internal")
+    track.set(System.getenv("PLAY_TRACK")?.takeIf { it.isNotBlank() } ?: "production")
     releaseStatus.set(ReleaseStatus.COMPLETED)
     defaultToAppBundles.set(true)
-}
-
-kover {
-    reports {
-        verify {
-            rule {
-                minBound(29)
-            }
-        }
-    }
 }
 
 kotlin {

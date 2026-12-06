@@ -4,25 +4,21 @@ package com.tapwing.keyboard.ai
 
 import android.content.Context
 import android.net.Uri
-import com.tapwing.keyboard.data.TapwingPreferencesRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
-import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
@@ -39,17 +35,10 @@ sealed interface ModelInstallState {
  * Downloads, extracts, imports, validates, and deletes on-device speech and LLM models
  * (Sherpa-ONNX directory packages, Whisper .bin files, and GGUF language models) inside app-private noBackupFilesDir.
  */
-class LocalModelManager(
-    context: Context,
-    private val isUserUnlocked: () -> Boolean = {
-        TapwingPreferencesRepository.isUserUnlocked(context.applicationContext)
-    }
-) {
+class LocalModelManager(context: Context) {
 
     private val appContext = context.applicationContext
-    private val modelsRoot: File by lazy {
-        File(appContext.noBackupFilesDir ?: appContext.filesDir, "tapwing_models")
-    }
+    private val modelsRoot: File = File(appContext.noBackupFilesDir ?: appContext.filesDir, "tapwing_models")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val activeJobs = ConcurrentHashMap<String, Job>()
 
@@ -57,20 +46,10 @@ class LocalModelManager(
     val states: StateFlow<Map<String, ModelInstallState>> = _states.asStateFlow()
 
     init {
-        NativeModelMemoryGuard.init(appContext)
-        if (isUserUnlocked()) {
-            refreshStatesAsync()
-        }
-    }
-
-    fun onUserUnlocked() {
-        if (isUserUnlocked()) {
-            refreshStatesAsync()
-        }
+        refreshStatesAsync()
     }
 
     fun refreshStatesAsync() {
-        if (!isUserUnlocked()) return
         scope.launch { refreshStates() }
     }
 
@@ -81,23 +60,14 @@ class LocalModelManager(
     }
 
     fun refreshStates() {
-        if (!isUserUnlocked()) return
         _states.update { currentMap ->
             val next = LinkedHashMap<String, ModelInstallState>()
             LocalModelCatalog.allModels.forEach { spec ->
                 val current = currentMap[spec.id]
-                val isDownloadingOrExtracting =
-                    activeJobs[spec.id]?.isActive == true ||
-                        current is ModelInstallState.Downloading ||
-                        current is ModelInstallState.Extracting
-
-                if (isDownloadingOrExtracting && (current is ModelInstallState.Downloading || current is ModelInstallState.Extracting)) {
+                if (current is ModelInstallState.Downloading || current is ModelInstallState.Extracting) {
                     next[spec.id] = current
                 } else if (spec.kind.isSherpa) {
                     val dir = sherpaModelDirFor(spec)
-                    if (!isDownloadingOrExtracting && current !is ModelInstallState.Error) {
-                        cleanupOrphanArtifactsFor(spec)
-                    }
                     if (hasValidSherpaInstallation(spec, dir)) {
                         next[spec.id] = ModelInstallState.Installed(dir.absolutePath, directorySizeBytes(dir))
                     } else {
@@ -106,9 +76,6 @@ class LocalModelManager(
                     }
                 } else {
                     val file = modelFileFor(spec)
-                    if (!isDownloadingOrExtracting && current !is ModelInstallState.Error) {
-                        cleanupOrphanArtifactsFor(spec)
-                    }
                     if (file.isFile && file.length() > MIN_VALID_MODEL_BYTES && hasValidModelHeader(file, spec.kind)) {
                         next[spec.id] = ModelInstallState.Installed(file.absolutePath, file.length())
                     } else {
@@ -120,21 +87,6 @@ class LocalModelManager(
                 }
             }
             next
-        }
-    }
-
-    private fun cleanupOrphanArtifactsFor(spec: LocalModelSpec) {
-        if (spec.kind.isSherpa) {
-            val dir = sherpaModelDirFor(spec)
-            val parent = dir.parentFile ?: return
-            File(parent, "${spec.id}.tar.bz2.part").delete()
-            File(parent, "${spec.id}.tar.bz2.part.etag").delete()
-            File(parent, "${spec.id}.tmp").deleteRecursively()
-        } else {
-            val target = modelFileFor(spec)
-            val parent = target.parentFile ?: return
-            File(parent, "${spec.fileName}.part").delete()
-            File(parent, "${spec.fileName}.part.etag").delete()
         }
     }
 
@@ -161,7 +113,6 @@ class LocalModelManager(
     }
 
     fun installedModelFile(modelId: String): File? {
-        if (!isUserUnlocked()) return null
         val spec = LocalModelCatalog.findById(modelId) ?: return null
         return if (spec.kind.isSherpa) {
             val dir = sherpaModelDirFor(spec)
@@ -249,14 +200,6 @@ class LocalModelManager(
 
     fun startDownload(spec: LocalModelSpec) {
         if (activeJobs[spec.id]?.isActive == true) return
-        val totalRam = NativeModelMemoryGuard.deviceTotalRamBytes()
-        if (totalRam != null && !NativeModelMemoryGuard.hasEnoughRam(totalRam, spec.minRamGb)) {
-            updateState(
-                spec.id,
-                ModelInstallState.Error(NativeModelMemoryGuard.insufficientRamMessage(spec, totalRam))
-            )
-            return
-        }
         if (!modelsRoot.exists()) modelsRoot.mkdirs()
         if (!hasEnoughStorageForDownload(modelsRoot.usableSpace, spec)) {
             val needMb = requiredSpaceMbFor(spec)
@@ -284,10 +227,9 @@ class LocalModelManager(
         val target = modelFileFor(spec)
         val part = File(target.parentFile, "${spec.fileName}.part")
         val maxBytes = if (spec.exactSizeBytes > 0L) spec.exactSizeBytes else spec.approxSizeMb * 1_200_000L
-        val resumeOffset = if (part.isFile) part.length().coerceAtLeast(0L) else 0L
-        updateState(spec.id, ModelInstallState.Downloading((resumeOffset.toFloat() / maxBytes.coerceAtLeast(1L)).coerceIn(0f, 0.99f), resumeOffset, maxBytes))
+        updateState(spec.id, ModelInstallState.Downloading(0f, 0L, maxBytes))
         try {
-            val digest = downloadWithResume(spec.downloadUrl, part, maxBytes) { downloaded, total ->
+            val digest = downloadWithRedirects(spec.downloadUrl, part, maxBytes) { downloaded, total ->
                 val effectiveTotal = if (total > 0L) total else maxBytes
                 val progress = (downloaded.toFloat() / effectiveTotal.toFloat()).coerceIn(0f, 0.99f)
                 updateState(spec.id, ModelInstallState.Downloading(progress, downloaded, effectiveTotal))
@@ -300,37 +242,27 @@ class LocalModelManager(
             )
             if (integrity.isFailure || !part.isFile || part.length() <= MIN_VALID_MODEL_BYTES || !hasValidModelHeader(part, spec.kind)) {
                 part.delete()
-                File(part.parentFile, "${part.name}.etag").delete()
                 val msg = integrity.exceptionOrNull()?.localizedMessage ?: "Downloaded file failed integrity verification"
                 updateState(spec.id, ModelInstallState.Error(msg))
                 return
             }
             if (spec.kind.isLlm) {
-                LocalLlmEngine.unloadIfModelBlocking(target.absolutePath)
+                LocalLlmEngine.unloadIfModel(target.absolutePath)
             } else {
-                LocalInferenceEngine.unloadIfModelBlocking(target.absolutePath)
+                LocalInferenceEngine.unloadIfModel(target.absolutePath)
             }
             if (target.exists()) target.delete()
             if (!part.renameTo(target)) {
                 part.copyTo(target, overwrite = true)
                 part.delete()
             }
-            File(part.parentFile, "${part.name}.etag").delete()
             updateState(spec.id, ModelInstallState.Installed(target.absolutePath, target.length()))
         } catch (ce: CancellationException) {
             part.delete()
-            File(part.parentFile, "${part.name}.etag").delete()
             updateState(spec.id, ModelInstallState.NotInstalled)
             throw ce
-        } catch (se: SecurityException) {
-            part.delete()
-            File(part.parentFile, "${part.name}.etag").delete()
-            updateState(spec.id, ModelInstallState.Error(se.localizedMessage ?: "Download blocked"))
         } catch (ex: Exception) {
-            if (ex !is IOException) {
-                part.delete()
-                File(part.parentFile, "${part.name}.etag").delete()
-            }
+            part.delete()
             updateState(spec.id, ModelInstallState.Error(ex.localizedMessage ?: "Download failed"))
         }
     }
@@ -341,10 +273,9 @@ class LocalModelManager(
         val archivePart = File(parentDir, "${spec.id}.tar.bz2.part")
         val extractTmpDir = File(parentDir, "${spec.id}.tmp")
         val estBytes = if (spec.exactSizeBytes > 0L) spec.exactSizeBytes else spec.approxSizeMb * 1_000_000L
-        val resumeOffset = if (archivePart.isFile) archivePart.length().coerceAtLeast(0L) else 0L
-        updateState(spec.id, ModelInstallState.Downloading(((resumeOffset.toFloat() / estBytes.coerceAtLeast(1L)) * 0.85f).coerceIn(0f, 0.85f), resumeOffset, estBytes))
+        updateState(spec.id, ModelInstallState.Downloading(0f, 0L, estBytes))
         try {
-            val digest = downloadWithResume(spec.downloadUrl, archivePart, estBytes) { downloaded, total ->
+            val digest = downloadWithRedirects(spec.downloadUrl, archivePart, estBytes) { downloaded, total ->
                 val effectiveTotal = if (total > 0L) total else estBytes
                 val progress = ((downloaded.toFloat() / effectiveTotal.toFloat()) * 0.85f).coerceIn(0f, 0.85f)
                 updateState(spec.id, ModelInstallState.Downloading(progress, downloaded, effectiveTotal))
@@ -357,7 +288,6 @@ class LocalModelManager(
             )
             if (integrity.isFailure || !archivePart.isFile || archivePart.length() <= MIN_VALID_MODEL_BYTES) {
                 archivePart.delete()
-                File(archivePart.parentFile, "${archivePart.name}.etag").delete()
                 val msg = integrity.exceptionOrNull()?.localizedMessage ?: "Downloaded archive failed integrity check"
                 updateState(spec.id, ModelInstallState.Error(msg))
                 return
@@ -366,17 +296,11 @@ class LocalModelManager(
             if (extractTmpDir.exists()) extractTmpDir.deleteRecursively()
             extractTmpDir.mkdirs()
 
-            val coroutineCtx = currentCoroutineContext()
-            TarBz2Extractor.extract(
-                archiveFile = archivePart,
-                targetDir = extractTmpDir,
-                checkCancelled = { coroutineCtx.ensureActive() }
-            ) { count, _ ->
+            TarBz2Extractor.extract(archivePart, extractTmpDir) { count, _ ->
                 val frac = (0.86f + (count.coerceAtMost(5) / 5f) * 0.12f).coerceIn(0.86f, 0.99f)
                 updateState(spec.id, ModelInstallState.Extracting(frac))
             }
             archivePart.delete()
-            File(archivePart.parentFile, "${archivePart.name}.etag").delete()
 
             if (!hasValidSherpaInstallation(spec, extractTmpDir)) {
                 extractTmpDir.deleteRecursively()
@@ -384,7 +308,7 @@ class LocalModelManager(
                 return
             }
 
-            SherpaOnnxEngine.unloadIfModelBlocking(spec.id)
+            SherpaOnnxEngine.unloadIfModel(spec.id)
             if (targetDir.exists()) targetDir.deleteRecursively()
             if (!extractTmpDir.renameTo(targetDir)) {
                 extractTmpDir.copyRecursively(targetDir, overwrite = true)
@@ -393,20 +317,11 @@ class LocalModelManager(
             updateState(spec.id, ModelInstallState.Installed(targetDir.absolutePath, directorySizeBytes(targetDir)))
         } catch (ce: CancellationException) {
             archivePart.delete()
-            File(archivePart.parentFile, "${archivePart.name}.etag").delete()
             extractTmpDir.deleteRecursively()
             updateState(spec.id, ModelInstallState.NotInstalled)
             throw ce
-        } catch (se: SecurityException) {
-            archivePart.delete()
-            File(archivePart.parentFile, "${archivePart.name}.etag").delete()
-            extractTmpDir.deleteRecursively()
-            updateState(spec.id, ModelInstallState.Error(se.localizedMessage ?: "Archive failed security validation"))
         } catch (ex: Exception) {
-            if (ex !is IOException) {
-                archivePart.delete()
-                File(archivePart.parentFile, "${archivePart.name}.etag").delete()
-            }
+            archivePart.delete()
             extractTmpDir.deleteRecursively()
             updateState(spec.id, ModelInstallState.Error(ex.localizedMessage ?: "Download failed"))
         }
@@ -416,56 +331,40 @@ class LocalModelManager(
         activeJobs.remove(modelId)?.cancel()
         val spec = LocalModelCatalog.findById(modelId)
         if (spec != null) {
-            cleanupOrphanArtifactsFor(spec)
-        }
-        _states.update { current ->
-            val next = LinkedHashMap(current)
-            next.remove(modelId)
-            next
+            if (spec.kind.isSherpa) {
+                val dir = sherpaModelDirFor(spec)
+                File(dir.parentFile, "${spec.id}.tar.bz2.part").delete()
+                File(dir.parentFile, "${spec.id}.tmp").deleteRecursively()
+            } else {
+                File(modelFileFor(spec).parentFile, "${spec.fileName}.part").delete()
+            }
         }
         refreshStates()
     }
 
     fun deleteModel(modelId: String) {
         activeJobs.remove(modelId)?.cancel()
-        scope.launch {
-            deleteModelBlocking(modelId)
-        }
-    }
-
-    suspend fun deleteModelBlocking(modelId: String) = withContext(Dispatchers.IO) {
-        activeJobs.remove(modelId)?.cancel()
-        val spec = LocalModelCatalog.findById(modelId) ?: return@withContext
+        val spec = LocalModelCatalog.findById(modelId) ?: return
         if (spec.kind.isSherpa) {
-            SherpaOnnxEngine.unloadIfModelBlocking(spec.id)
+            SherpaOnnxEngine.unloadIfModel(spec.id)
             val dir = sherpaModelDirFor(spec)
             if (dir.exists()) dir.deleteRecursively()
+            File(dir.parentFile, "${spec.id}.tar.bz2.part").delete()
+            File(dir.parentFile, "${spec.id}.tmp").deleteRecursively()
         } else {
             val target = modelFileFor(spec)
             if (spec.kind.isLlm) {
-                LocalLlmEngine.unloadIfModelBlocking(target.absolutePath)
+                LocalLlmEngine.unloadIfModel(target.absolutePath)
             } else {
-                LocalInferenceEngine.unloadIfModelBlocking(target.absolutePath)
+                LocalInferenceEngine.unloadIfModel(target.absolutePath)
             }
             if (target.exists()) target.delete()
-        }
-        cleanupOrphanArtifactsFor(spec)
-        _states.update { current ->
-            val next = LinkedHashMap(current)
-            next.remove(modelId)
-            next
+            File(target.parentFile, "${spec.fileName}.part").delete()
         }
         refreshStates()
     }
 
     suspend fun importModelFromUri(spec: LocalModelSpec, uri: Uri): Boolean = withContext(Dispatchers.IO) {
-        if (!modelsRoot.exists()) modelsRoot.mkdirs()
-        if (!hasEnoughStorageForDownload(modelsRoot.usableSpace, spec)) {
-            val needMb = requiredSpaceMbFor(spec)
-            updateState(spec.id, ModelInstallState.Error("Not enough free storage (need ~${needMb} MB)"))
-            return@withContext false
-        }
-
         if (spec.kind.isSherpa) {
             val targetDir = sherpaModelDirFor(spec)
             val parentDir = targetDir.parentFile ?: modelsRoot
@@ -473,17 +372,22 @@ class LocalModelManager(
             val extractTmpDir = File(parentDir, "${spec.id}.tmp")
             updateState(spec.id, ModelInstallState.Downloading(0.15f, 0L, spec.approxSizeMb * 1_000_000L))
             return@withContext runCatching {
-                copyUriWithSizeLimit(uri, archivePart, MAX_IMPORT_BYTES)
+                appContext.contentResolver.openInputStream(uri)?.use { input ->
+                    FileOutputStream(archivePart).use { output ->
+                        val buffer = ByteArray(32 * 1024)
+                        while (true) {
+                            val n = input.read(buffer)
+                            if (n <= 0) break
+                            output.write(buffer, 0, n)
+                        }
+                        output.flush()
+                    }
+                } ?: error("Cannot open selected archive")
 
                 updateState(spec.id, ModelInstallState.Extracting(0.86f))
                 if (extractTmpDir.exists()) extractTmpDir.deleteRecursively()
                 extractTmpDir.mkdirs()
-                val ctx = currentCoroutineContext()
-                TarBz2Extractor.extract(
-                    archiveFile = archivePart,
-                    targetDir = extractTmpDir,
-                    checkCancelled = { ctx.ensureActive() }
-                )
+                TarBz2Extractor.extract(archivePart, extractTmpDir)
                 archivePart.delete()
 
                 if (!hasValidSherpaInstallation(spec, extractTmpDir)) {
@@ -491,7 +395,7 @@ class LocalModelManager(
                     updateState(spec.id, ModelInstallState.Error("Selected archive is missing required model files"))
                     return@withContext false
                 }
-                SherpaOnnxEngine.unloadIfModelBlocking(spec.id)
+                SherpaOnnxEngine.unloadIfModel(spec.id)
                 if (targetDir.exists()) targetDir.deleteRecursively()
                 if (!extractTmpDir.renameTo(targetDir)) {
                     extractTmpDir.copyRecursively(targetDir, overwrite = true)
@@ -502,7 +406,6 @@ class LocalModelManager(
             }.getOrElse { ex ->
                 archivePart.delete()
                 extractTmpDir.deleteRecursively()
-                if (ex is CancellationException) throw ex
                 updateState(spec.id, ModelInstallState.Error(ex.localizedMessage ?: "Import failed"))
                 false
             }
@@ -512,7 +415,17 @@ class LocalModelManager(
         val part = File(target.parentFile, "${spec.fileName}.part")
         updateState(spec.id, ModelInstallState.Downloading(0.1f, 0L, spec.approxSizeMb * 1_000_000L))
         return@withContext runCatching {
-            copyUriWithSizeLimit(uri, part, MAX_IMPORT_BYTES)
+            appContext.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(part).use { output ->
+                    val buffer = ByteArray(16 * 1024)
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n <= 0) break
+                        output.write(buffer, 0, n)
+                    }
+                    output.flush()
+                }
+            } ?: error("Cannot open selected file")
 
             if (!part.isFile || part.length() <= MIN_VALID_MODEL_BYTES || !hasValidModelHeader(part, spec.kind)) {
                 part.delete()
@@ -525,9 +438,9 @@ class LocalModelManager(
                 return@withContext false
             }
             if (spec.kind.isLlm) {
-                LocalLlmEngine.unloadIfModelBlocking(target.absolutePath)
+                LocalLlmEngine.unloadIfModel(target.absolutePath)
             } else {
-                LocalInferenceEngine.unloadIfModelBlocking(target.absolutePath)
+                LocalInferenceEngine.unloadIfModel(target.absolutePath)
             }
             if (target.exists()) target.delete()
             if (!part.renameTo(target)) {
@@ -538,92 +451,22 @@ class LocalModelManager(
             true
         }.getOrElse { ex ->
             part.delete()
-            if (ex is CancellationException) throw ex
             updateState(spec.id, ModelInstallState.Error(ex.localizedMessage ?: "Import failed"))
             false
         }
     }
 
-    private suspend fun copyUriWithSizeLimit(uri: Uri, dest: File, maxBytes: Long) {
-        val ctx = currentCoroutineContext()
-        appContext.contentResolver.openInputStream(uri)?.use { input ->
-            FileOutputStream(dest).use { output ->
-                val buffer = ByteArray(32 * 1024)
-                var total = 0L
-                while (true) {
-                    ctx.ensureActive()
-                    val n = input.read(buffer)
-                    if (n <= 0) break
-                    total += n
-                    if (total > maxBytes) {
-                        throw SecurityException("Imported model exceeds max allowed size ($maxBytes bytes)")
-                    }
-                    output.write(buffer, 0, n)
-                }
-                output.flush()
-            }
-        } ?: error("Cannot open selected model file")
-    }
-
-    internal suspend fun downloadWithResume(
+    private suspend fun downloadWithRedirects(
         startUrl: String,
         dest: File,
         maxBytes: Long,
-        allowLoopbackHttpForTests: Boolean = false,
-        maxRetries: Int = 2,
-        retryDelayMs: Long = 800L,
         onProgress: (Long, Long) -> Unit
     ): String {
-        val etagFile = File(dest.parentFile, "${dest.name}.etag")
-        var attempt = 0
-        while (true) {
-            currentCoroutineContext().ensureActive()
-            try {
-                downloadSingleAttempt(
-                    startUrl = startUrl,
-                    dest = dest,
-                    etagFile = etagFile,
-                    maxBytes = maxBytes,
-                    allowLoopbackHttpForTests = allowLoopbackHttpForTests,
-                    onProgress = onProgress
-                )
-                return DownloadIntegrityVerifier.sha256Of(dest)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (se: SecurityException) {
-                throw se
-            } catch (ioe: IOException) {
-                if (attempt >= maxRetries) throw ioe
-                attempt++
-                delay(retryDelayMs * attempt)
-            }
-        }
-    }
-
-    private suspend fun downloadSingleAttempt(
-        startUrl: String,
-        dest: File,
-        etagFile: File,
-        maxBytes: Long,
-        allowLoopbackHttpForTests: Boolean,
-        onProgress: (Long, Long) -> Unit
-    ) {
-        var existingBytes = if (dest.isFile) dest.length().coerceAtLeast(0L) else 0L
-        if (maxBytes > 0L && existingBytes > maxBytes) {
-            dest.delete()
-            etagFile.delete()
-            existingBytes = 0L
-        }
-        val savedEtag = if (existingBytes > 0L && etagFile.isFile) {
-            etagFile.readText().trim().takeIf { it.isNotEmpty() }
-        } else null
-
         var currentUrl = startUrl
         var redirects = 0
         var conn: HttpURLConnection
         while (true) {
-            currentCoroutineContext().ensureActive()
-            if (!isAllowedDownloadUrl(currentUrl, allowLoopbackHttpForTests)) {
+            if (!isHttpsUrl(currentUrl)) {
                 throw SecurityException("Blocked non-HTTPS model download URL")
             }
             conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
@@ -631,19 +474,13 @@ class LocalModelManager(
                 connectTimeout = 20_000
                 readTimeout = 30_000
                 setRequestProperty("User-Agent", "TapwingKeyboard/2.9 (Android)")
-                if (existingBytes > 0L) {
-                    setRequestProperty("Range", "bytes=$existingBytes-")
-                    if (savedEtag != null) {
-                        setRequestProperty("If-Range", savedEtag)
-                    }
-                }
             }
             val code = conn.responseCode
             if (code in 300..399) {
                 val loc = conn.getHeaderField("Location") ?: error("Redirect without Location")
                 conn.disconnect()
                 val nextUrl = URL(URL(currentUrl), loc).toString()
-                if (!isAllowedDownloadUrl(nextUrl, allowLoopbackHttpForTests)) {
+                if (!isHttpsUrl(nextUrl)) {
                     throw SecurityException("Blocked non-HTTPS redirect target")
                 }
                 currentUrl = nextUrl
@@ -651,66 +488,32 @@ class LocalModelManager(
                 if (redirects > 10) error("Too many redirects")
                 continue
             }
-            if (code == HttpURLConnection.HTTP_ENTITY_TOO_LARGE || code == 416) {
+            if (code !in 200..299) {
                 conn.disconnect()
-                dest.delete()
-                etagFile.delete()
-                if (existingBytes > 0L) {
-                    existingBytes = 0L
-                    redirects = 0
-                    currentUrl = startUrl
-                    continue
-                }
-                throw IOException("HTTP $code")
-            }
-            if (code != HttpURLConnection.HTTP_OK && code != HttpURLConnection.HTTP_PARTIAL) {
-                conn.disconnect()
-                if (code in 500..599 || code == 429) {
-                    throw IOException("HTTP $code")
-                }
                 error("HTTP $code")
             }
             break
         }
 
-        val cancelHandle = currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
-            if (cause != null) runCatching { conn.disconnect() }
-        }
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
         try {
-            val isPartial = conn.responseCode == HttpURLConnection.HTTP_PARTIAL && existingBytes > 0L
-            val contentLength = conn.contentLengthLong
-            val total = if (isPartial) {
-                parseContentRangeTotal(conn.getHeaderField("Content-Range"))
-                    ?: if (contentLength > 0L) existingBytes + contentLength else -1L
-            } else {
-                contentLength
-            }
+            val total = conn.contentLengthLong
             if (maxBytes > 0L && total > maxBytes) {
                 throw SecurityException("Model download exceeds expected size ($total > $maxBytes)")
             }
-
-            conn.getHeaderField("ETag")?.trim()?.takeIf { it.isNotEmpty() }?.let { etag ->
-                runCatching { etagFile.writeText(etag) }
-            }
-
-            val appendMode = isPartial
-            if (!appendMode && existingBytes > 0L) {
-                existingBytes = 0L
-            }
-
             conn.inputStream.use { input ->
-                FileOutputStream(dest, appendMode).use { output ->
+                FileOutputStream(dest).use { output ->
                     val buffer = ByteArray(32 * 1024)
-                    var downloaded = existingBytes
+                    var downloaded = 0L
                     var lastReportMs = 0L
-                    while (currentCoroutineContext().isActive) {
-                        currentCoroutineContext().ensureActive()
+                    while (kotlinx.coroutines.currentCoroutineContext().isActive) {
                         val read = input.read(buffer)
                         if (read <= 0) break
                         downloaded += read
                         if (maxBytes > 0L && downloaded > maxBytes) {
                             throw SecurityException("Downloaded stream exceeded expected size limit ($maxBytes bytes)")
                         }
+                        digest.update(buffer, 0, read)
                         output.write(buffer, 0, read)
                         val now = System.currentTimeMillis()
                         if (now - lastReportMs >= 160L) {
@@ -718,15 +521,15 @@ class LocalModelManager(
                             onProgress(downloaded, total)
                         }
                     }
-                    currentCoroutineContext().ensureActive()
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
                     output.flush()
                     onProgress(downloaded, total)
                 }
             }
         } finally {
-            cancelHandle?.dispose()
             conn.disconnect()
         }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun updateState(id: String, state: ModelInstallState) {
@@ -740,52 +543,19 @@ class LocalModelManager(
     companion object {
         private const val MIN_VALID_MODEL_BYTES = 1_000_000L
         private const val MIN_VALID_ONNX_BYTES = 10_240L
-        private const val MAX_IMPORT_BYTES = 3_500_000_000L
-
-        @Volatile
-        private var instance: LocalModelManager? = null
-
-        fun getInstance(context: Context): LocalModelManager {
-            return instance ?: synchronized(this) {
-                instance ?: LocalModelManager(context.applicationContext).also { instance = it }
-            }
-        }
 
         internal fun isHttpsUrl(raw: String): Boolean = runCatching {
             val u = URL(raw.trim())
             u.protocol.equals("https", ignoreCase = true) && u.host.isNotBlank()
         }.getOrDefault(false)
 
-        private fun isAllowedDownloadUrl(raw: String, allowLoopbackHttpForTests: Boolean): Boolean {
-            if (isHttpsUrl(raw)) return true
-            if (!allowLoopbackHttpForTests) return false
-            return runCatching {
-                val u = URL(raw.trim())
-                u.protocol.equals("http", ignoreCase = true) &&
-                    (u.host == "127.0.0.1" || u.host.equals("localhost", ignoreCase = true))
-            }.getOrDefault(false)
-        }
-
-        private fun parseContentRangeTotal(header: String?): Long? {
-            if (header.isNullOrBlank()) return null
-            val slashIdx = header.lastIndexOf('/')
-            if (slashIdx < 0 || slashIdx + 1 >= header.length) return null
-            val totalPart = header.substring(slashIdx + 1).trim()
-            if (totalPart == "*") return null
-            return totalPart.toLongOrNull()
-        }
-
         internal fun requiredSpaceMbFor(spec: LocalModelSpec): Long {
-            val factor = if (spec.kind.isSherpa) 2.8 else 1.15
+            val factor = if (spec.kind.isSherpa) 2.2 else 1.15
             return (spec.approxSizeMb * factor).toLong().coerceAtLeast(spec.approxSizeMb + 20L)
         }
 
-        internal fun hasEnoughStorageForDownload(
-            usableSpaceBytes: Long,
-            spec: LocalModelSpec,
-            allowUnknownZeroSpace: Boolean = false
-        ): Boolean {
-            if (usableSpaceBytes <= 0L) return allowUnknownZeroSpace
+        internal fun hasEnoughStorageForDownload(usableSpaceBytes: Long, spec: LocalModelSpec): Boolean {
+            if (usableSpaceBytes <= 0L) return true // Unknown/unmounted test fs
             val neededBytes = requiredSpaceMbFor(spec) * 1_000_000L
             return usableSpaceBytes >= neededBytes
         }

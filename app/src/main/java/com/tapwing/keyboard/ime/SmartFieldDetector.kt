@@ -19,7 +19,7 @@ object SmartFieldDetector {
     private val FIRST_NAME_HINTS = setOf(
         "vorname", "vornamen", "first name", "firstname", "given name", "givenname", "fname",
         "forename", "prenom", "prénom", "nombre", "primer nombre", "nome", "voornaam",
-        "imie", "imię", "isim", "adınız", "adiniz", "rufname"
+        "imie", "imię", "isim", "ad", "adınız", "rufname"
     )
     private val LAST_NAME_HINTS = setOf(
         "nachname", "nachnamen", "familienname", "zuname", "last name", "lastname",
@@ -35,10 +35,7 @@ object SmartFieldDetector {
     private val EXCLUDED_NAME_MODIFIERS = setOf(
         "user", "benutzer", "nutzer", "login", "account", "file", "datei", "domain", "host",
         "server", "company", "firma", "product", "produkt", "project", "projekt", "search",
-        "suche", "card", "karte", "bank", "wifi", "wlan", "device", "gerät", "geraet",
-        "nick", "spitz", "ad", "title", "titel", "campaign", "kampagne", "channel", "kanal",
-        "app", "package", "paket", "subject", "betreff", "item", "artikel", "topic", "thema",
-        "folder", "ordner", "tag", "label", "room", "raum", "group", "gruppe", "team", "chat"
+        "suche", "card", "karte", "bank", "wifi", "wlan", "device", "gerät", "geraet", "nick", "spitz"
     )
     private val EMAIL_HINTS = setOf(
         "email", "e mail", "email address", "email adresse", "e mail address", "e mail adresse",
@@ -48,7 +45,7 @@ object SmartFieldDetector {
     private val PHONE_HINTS = setOf(
         "phone", "phone number", "phonenumber", "mobile", "mobile number", "cell", "cell phone",
         "telephone", "tel", "telefon", "telefonnummer", "handy", "handynummer", "mobil",
-        "mobilnummer", "rufnummer", "kontaktnummer", "telefono", "teléfono",
+        "mobilnummer", "rufnummer", "kontaktnummer", "nummer", "telefono", "teléfono",
         "téléphone", "numero de telephone", "telefoon", "telefoonnummer", "numer telefonu", "telefon numarası"
     )
     private val STREET_HINTS = setOf(
@@ -56,7 +53,7 @@ object SmartFieldDetector {
         "shipping address", "delivery address", "straße", "strasse", "straße und hausnummer",
         "strasse und hausnummer", "straße hausnummer", "strasse hausnummer", "anschrift",
         "adresse", "lieferadresse", "rechnungsadresse", "wohnadresse", "rue", "adresse postale",
-        "calle", "direccion", "dirección", "indirizzo", "via e numero", "straat", "adres", "ulica"
+        "calle", "direccion", "dirección", "indirizzo", "via", "straat", "adres", "ulica"
     )
     private val POSTAL_CODE_HINTS = setOf(
         "plz", "postleitzahl", "zip", "zip code", "zipcode", "postal", "postal code",
@@ -91,11 +88,7 @@ object SmartFieldDetector {
     )
     private val PHONE_ALLOWED_REGEX = Regex("""^[+\d][\d\s\-/()]{5,22}$""")
     private val POSTAL_VALUE_REGEX = Regex("""^[A-Za-z0-9][A-Za-z0-9 \-]{2,10}$""")
-    private const val NAME_PARTICLE =
-        "(?:van|von|de|der|den|het|del|della|di|da|dos|das|zu|zum|zur|ten|ter|te|la|le|el|al)"
-    private val PERSON_NAME_TOKEN_REGEX = Regex(
-        """^[\p{Lu}][\p{L}'\-]{1,28}(?:\s+(?:$NAME_PARTICLE\s+)*[\p{Lu}][\p{L}'\-]{1,28}){0,3}$"""
-    )
+    private val PERSON_NAME_TOKEN_REGEX = Regex("""^[\p{Lu}][\p{L}'\-]{1,28}(?:\s+[\p{Lu}][\p{L}'\-]{1,28}){0,2}$""")
 
     private val NON_NAME_COMMON_WORDS = setOf(
         "hallo", "hello", "hey", "danke", "thanks", "bitte", "please", "guten", "morgen",
@@ -170,7 +163,6 @@ object SmartFieldDetector {
         for (raw in candidates) {
             val tokens = raw.split(' ')
             if (tokens.size > 5) continue // Skip full-sentence prose hints like "Write an email to the team"
-            val hasExcludedNameModifier = tokens.any { it in EXCLUDED_NAME_MODIFIERS }
 
             if (raw in EMAIL_HINTS || (tokens.size <= 3 && tokens.any { it == "email" || it == "mailadresse" })) {
                 return SmartFieldType.EMAIL
@@ -178,14 +170,10 @@ object SmartFieldDetector {
             if (raw in PHONE_HINTS || (tokens.size <= 3 && tokens.any { it in setOf("telefonnummer", "handynummer", "mobilnummer", "rufnummer", "phonenumber") })) {
                 return SmartFieldType.PHONE
             }
-            if (!hasExcludedNameModifier &&
-                (raw in FIRST_NAME_HINTS || (tokens.size <= 3 && tokens.any { it in setOf("vorname", "firstname", "givenname", "fname") }))
-            ) {
+            if (raw in FIRST_NAME_HINTS || (tokens.size <= 3 && tokens.any { it in setOf("vorname", "firstname", "givenname", "fname") })) {
                 return SmartFieldType.FIRST_NAME
             }
-            if (!hasExcludedNameModifier &&
-                (raw in LAST_NAME_HINTS || (tokens.size <= 3 && tokens.any { it in setOf("nachname", "familienname", "lastname", "familyname", "surname", "lname") }))
-            ) {
+            if (raw in LAST_NAME_HINTS || (tokens.size <= 3 && tokens.any { it in setOf("nachname", "familienname", "lastname", "familyname", "surname", "lname") })) {
                 return SmartFieldType.LAST_NAME
             }
             if (raw in POSTAL_CODE_HINTS || (tokens.size <= 3 && tokens.any { it in setOf("plz", "postleitzahl", "zipcode", "postcode") })) {
@@ -212,7 +200,7 @@ object SmartFieldDetector {
             if (raw in WEBSITE_HINTS) {
                 return SmartFieldType.WEBSITE
             }
-            if (!hasExcludedNameModifier && raw in FULL_NAME_HINTS) {
+            if (raw in FULL_NAME_HINTS && tokens.none { it in EXCLUDED_NAME_MODIFIERS }) {
                 return SmartFieldType.FULL_NAME
             }
         }
@@ -276,7 +264,7 @@ object SmartFieldDetector {
         if (textBeforeCursor.length < 4) return null
         val tail = if (textBeforeCursor.length > 90) textBeforeCursor.substring(textBeforeCursor.length - 90) else textBeforeCursor
 
-        // Extract optional trailing partial token being typed right after the cue (or after ':')
+        // Extract optional trailing partial token being typed right after the cue
         val endsWithSpaceOrNewline = tail.last().isWhitespace()
         val partial: String
         val promptPart: String
@@ -284,12 +272,11 @@ object SmartFieldDetector {
             partial = ""
             promptPart = tail
         } else {
-            val splitIdx = tail.indexOfLast { it.isWhitespace() || it == ':' }
-            if (splitIdx < 0) return null
-            if (splitIdx == 0 && tail[splitIdx].isWhitespace()) return null
-            partial = tail.substring(splitIdx + 1)
+            val lastWs = tail.indexOfLast { it.isWhitespace() }
+            if (lastWs <= 0) return null
+            partial = tail.substring(lastWs + 1)
             if (partial.length > 32) return null
-            promptPart = tail.substring(0, splitIdx + 1)
+            promptPart = tail.substring(0, lastWs + 1)
         }
 
         // Check signature greeting followed by newline (e.g. "Viele Grüße,\n" or "Best regards,\nMa")

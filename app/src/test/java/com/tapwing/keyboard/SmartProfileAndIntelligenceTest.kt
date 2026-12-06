@@ -258,26 +258,4 @@ class SmartProfileAndIntelligenceTest {
         assertEquals("TapwingSuperFast", top)
         assertTrue("200 indexed prefix lookups over 2,000 words took ${elapsedMs}ms (expected < 500ms)", elapsedMs < 500.0)
     }
-
-    @Test
-    fun smartFieldDetectorRejectsFalsePositivesSupportsNameParticlesAndColonIntents() {
-        val text = InputType.TYPE_CLASS_TEXT
-        assertEquals(SmartFieldType.NONE, SmartFieldDetector.detectField(text, hint = "Ad title"))
-        assertEquals(SmartFieldType.NONE, SmartFieldDetector.detectField(text, hint = "Sent via"))
-        assertEquals(SmartFieldType.NONE, SmartFieldDetector.detectField(text, hint = "Bestellnummer"))
-        assertEquals(SmartFieldType.NONE, SmartFieldDetector.detectField(text, hint = "User name"))
-
-        assertTrue(SmartFieldDetector.isValidAutoLearnValue(SmartFieldType.FULL_NAME, "Ludwig van Beethoven"))
-        assertTrue(SmartFieldDetector.isValidAutoLearnValue(SmartFieldType.FULL_NAME, "Jan de Vries"))
-
-        val emailNoSpace = SmartFieldDetector.detectConversationalIntent("E-Mail:max")
-        assertNotNull(emailNoSpace)
-        assertEquals(SmartFieldType.EMAIL, emailNoSpace!!.fieldType)
-        assertEquals("max", emailNoSpace.partialTyped)
-
-        val phoneColonOnly = SmartFieldDetector.detectConversationalIntent("Tel:")
-        assertNotNull(phoneColonOnly)
-        assertEquals(SmartFieldType.PHONE, phoneColonOnly!!.fieldType)
-        assertEquals("", phoneColonOnly.partialTyped)
-    }
 }

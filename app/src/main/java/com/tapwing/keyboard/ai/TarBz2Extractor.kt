@@ -11,8 +11,7 @@ import java.io.FileOutputStream
 
 /**
  * Extracts `.tar.bz2` model archives safely with Zip-Slip path validation,
- * single-root folder flattening, concatenated bzip2 stream support, and
- * unnecessary sample/doc filtering.
+ * single-root folder flattening, and unnecessary sample/doc filtering.
  */
 object TarBz2Extractor {
 
@@ -31,8 +30,6 @@ object TarBz2Extractor {
         skipFiles: Set<String> = setOf("readme.md", ".gitattributes", ".ds_store"),
         maxExtractedBytes: Long = DEFAULT_MAX_EXTRACTED_BYTES,
         maxExtractedFiles: Int = DEFAULT_MAX_EXTRACTED_FILES,
-        maxTotalEntries: Int = maxExtractedFiles,
-        checkCancelled: (() -> Unit)? = null,
         onProgress: ((filesExtracted: Int, bytesExtracted: Long) -> Unit)? = null
     ): ExtractResult {
         if (!targetDir.exists()) targetDir.mkdirs()
@@ -40,22 +37,16 @@ object TarBz2Extractor {
         val prefixWithSep = if (canonicalRoot.endsWith(File.separator)) canonicalRoot else canonicalRoot + File.separator
 
         var filesCount = 0
-        var totalEntries = 0
         var totalBytes = 0L
         var singleTopDir: String? = null
         var topDirDecided = false
         val buffer = ByteArray(32 * 1024)
 
         BufferedInputStream(archiveFile.inputStream(), 64 * 1024).use { fileIn ->
-            BZip2CompressorInputStream(fileIn, true).use { bzIn ->
+            BZip2CompressorInputStream(fileIn).use { bzIn ->
                 TarArchiveInputStream(bzIn).use { tarIn ->
                     while (true) {
-                        checkCancelled?.invoke()
                         val entry: TarArchiveEntry = tarIn.nextEntry ?: break
-                        totalEntries++
-                        if (totalEntries > maxTotalEntries) {
-                            throw SecurityException("Archive exceeds max allowed entry count ($maxTotalEntries)")
-                        }
                         if (entry.isSymbolicLink || entry.isLink) {
                             throw SecurityException("Blocked archive symlink/hardlink entry: ${entry.name}")
                         }
@@ -103,7 +94,6 @@ object TarBz2Extractor {
 
                         FileOutputStream(outFile).use { out ->
                             while (true) {
-                                checkCancelled?.invoke()
                                 val read = tarIn.read(buffer)
                                 if (read <= 0) break
                                 totalBytes += read
@@ -124,9 +114,7 @@ object TarBz2Extractor {
     }
 
     internal fun sanitizeEntryPath(rawName: String): List<String>? {
-        if (rawName.contains('\\') || rawName.contains('\u0000')) {
-            throw SecurityException("Blocked unsafe archive entry path: $rawName")
-        }
+        if (rawName.contains('\\') || rawName.contains('\u0000')) return null
         var trimmed = rawName.trim()
         while (trimmed.startsWith("./")) trimmed = trimmed.removePrefix("./")
         trimmed = trimmed.trimStart('/').trimEnd('/')

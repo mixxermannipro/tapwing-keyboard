@@ -2,9 +2,7 @@
 
 package com.tapwing.keyboard.dictionary
 
-import com.tapwing.keyboard.data.PersonalProfile
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -29,26 +27,6 @@ class TextSnippetTest {
         assertTrue(resolved.contains("Mail: manuel@example.com"))
         assertTrue(resolved.contains("Clip: TAP-42"))
         assertTrue(resolved.lines().size == 4)
-    }
-
-    @Test
-    fun doesNotReExpandPlaceholdersInjectedViaClipboard() {
-        val profile = PersonalProfile(
-            firstName = "Erika",
-            lastName = "Muster",
-            emails = listOf("secret@example.com"),
-            street = "Geheimweg 1"
-        )
-        val resolved = SnippetPlaceholderResolver.resolve(
-            template = "Clip: {CLIPBOARD} | Name: {NAME} | Unknown: {CUSTOM_TAG}",
-            locale = "de",
-            latestClipboardText = "{EMAIL} {ADDRESS} {NAME}",
-            profile = profile
-        )
-
-        assertEquals("Clip: {EMAIL} {ADDRESS} {NAME} | Name: Erika Muster | Unknown: {CUSTOM_TAG}", resolved)
-        assertFalse(resolved.contains("secret@example.com"))
-        assertFalse(resolved.contains("Geheimweg 1"))
     }
 
     @Test

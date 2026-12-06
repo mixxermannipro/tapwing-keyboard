@@ -3,17 +3,14 @@
 package com.tapwing.keyboard.ocr
 
 import android.Manifest
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
-import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
@@ -39,8 +36,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.FlashOff
-import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -51,7 +46,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -63,19 +57,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -86,8 +77,6 @@ import com.tapwing.keyboard.ui.theme.TapwingTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.util.Locale
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 
 class ScanTextActivity : ComponentActivity() {
 
@@ -103,9 +92,9 @@ class ScanTextActivity : ComponentActivity() {
                 themeMode = prefs.themeMode,
                 darkModePreference = prefs.darkMode
             ) {
-                val uiLang = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]?.language.orEmpty()
                 ScanTextScreen(
-                    isGerman = prefs.activeLocale.startsWith("de") || uiLang == "de",
+                    isGerman = prefs.activeLocale.startsWith("de") ||
+                        Locale.getDefault().language == "de",
                     onInsertText = { text ->
                         OcrResultBus.publish(text)
                         finish()
@@ -134,18 +123,14 @@ private fun ScanTextScreen(
                 PackageManager.PERMISSION_GRANTED
         )
     }
-    var recognizedText by rememberSaveable { mutableStateOf("") }
-    var statusText by rememberSaveable {
+    var recognizedText by remember { mutableStateOf("") }
+    var statusText by remember {
         mutableStateOf(
             if (isGerman) "Richte die Kamera auf Text und tippe auf Scannen."
             else "Point camera at text and tap Scan."
         )
     }
     var isScanning by remember { mutableStateOf(false) }
-    var cameraError by remember { mutableStateOf<String?>(null) }
-    var boundCamera by remember { mutableStateOf<Camera?>(null) }
-    var hasTorch by remember { mutableStateOf(false) }
-    var torchEnabled by remember { mutableStateOf(false) }
 
     val imageCapture = remember {
         ImageCapture.Builder()
@@ -155,53 +140,30 @@ private fun ScanTextScreen(
     val recognizer = remember {
         TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
     }
-    val recognizerDisposed = remember { AtomicBoolean(false) }
-    val activeRecognitions = remember { AtomicInteger(0) }
 
-    DisposableEffect(lifecycleOwner) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                hasCameraPermission = ContextCompat.checkSelfPermission(
-                    context,
-                    Manifest.permission.CAMERA
-                ) == PackageManager.PERMISSION_GRANTED
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose {
-            lifecycleOwner.lifecycle.removeObserver(observer)
-            recognizerDisposed.set(true)
-            if (activeRecognitions.get() == 0) {
-                runCatching { recognizer.close() }
-            }
-        }
+    DisposableEffect(Unit) {
+        onDispose { recognizer.close() }
     }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { granted ->
         hasCameraPermission = granted
-        if (granted) {
-            cameraError = null
-        }
     }
 
     val galleryLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
-        if (uri != null && !isScanning) {
+        if (uri != null) {
             isScanning = true
             scope.launch {
-                try {
-                    val extracted = ScreenshotMonitor.extractTextFromImageUri(context, uri)
-                    if (extracted.isNotBlank()) {
-                        recognizedText = extracted
-                        statusText = if (isGerman) "Text aus Bild erkannt" else "Text extracted from image"
-                    } else {
-                        statusText = if (isGerman) "Kein Text im Bild gefunden" else "No text found in image"
-                    }
-                } finally {
-                    isScanning = false
+                val extracted = ScreenshotMonitor.extractTextFromImageUri(context, uri)
+                isScanning = false
+                if (extracted.isNotBlank()) {
+                    recognizedText = extracted
+                    statusText = if (isGerman) "Text aus Bild erkannt" else "Text extracted from image"
+                } else {
+                    statusText = if (isGerman) "Kein Text im Bild gefunden" else "No text found in image"
                 }
             }
         }
@@ -232,25 +194,6 @@ private fun ScanTextScreen(
                             contentDescription = if (isGerman) "Zurück" else "Back"
                         )
                     }
-                },
-                actions = {
-                    if (hasCameraPermission && hasTorch && boundCamera != null) {
-                        IconButton(
-                            onClick = {
-                                val next = !torchEnabled
-                                runCatching {
-                                    boundCamera?.cameraControl?.enableTorch(next)
-                                }.onSuccess {
-                                    torchEnabled = next
-                                }
-                            }
-                        ) {
-                            Icon(
-                                imageVector = if (torchEnabled) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
-                                contentDescription = if (isGerman) "Taschenlampe umschalten" else "Toggle flashlight"
-                            )
-                        }
-                    }
                 }
             )
         }
@@ -270,80 +213,30 @@ private fun ScanTextScreen(
                     .background(MaterialTheme.colorScheme.surfaceVariant),
                 contentAlignment = Alignment.Center
             ) {
-                if (hasCameraPermission && cameraError == null) {
+                if (hasCameraPermission) {
                     AndroidView(
                         modifier = Modifier.fillMaxSize(),
                         factory = { ctx ->
                             val previewView = PreviewView(ctx)
                             val cameraProviderFuture = ProcessCameraProvider.getInstance(ctx)
                             cameraProviderFuture.addListener({
-                                val provider = runCatching { cameraProviderFuture.get() }.getOrElse { err ->
-                                    boundCamera = null
-                                    hasTorch = false
-                                    cameraError = if (isGerman) {
-                                        "Kamera konnte nicht gestartet werden: ${err.localizedMessage ?: "Unbekannter Fehler"}"
-                                    } else {
-                                        "Failed to initialize camera: ${err.localizedMessage ?: "Unknown error"}"
-                                    }
-                                    return@addListener
-                                }
-                                val selector = when {
-                                    runCatching { provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA) }.getOrDefault(false) ->
-                                        CameraSelector.DEFAULT_BACK_CAMERA
-                                    runCatching { provider.hasCamera(CameraSelector.DEFAULT_FRONT_CAMERA) }.getOrDefault(false) ->
-                                        CameraSelector.DEFAULT_FRONT_CAMERA
-                                    else -> null
-                                }
-                                if (selector == null) {
-                                    boundCamera = null
-                                    hasTorch = false
-                                    cameraError = if (isGerman) {
-                                        "Keine unterstützte Kamera gefunden. Nutze stattdessen die Bildauswahl."
-                                    } else {
-                                        "No supported camera found. Use the image picker instead."
-                                    }
-                                    return@addListener
-                                }
+                                val provider = cameraProviderFuture.get()
                                 val preview = Preview.Builder().build().also {
                                     it.surfaceProvider = previewView.surfaceProvider
                                 }
                                 runCatching {
                                     provider.unbindAll()
-                                    val camera = provider.bindToLifecycle(
+                                    provider.bindToLifecycle(
                                         lifecycleOwner,
-                                        selector,
+                                        CameraSelector.DEFAULT_BACK_CAMERA,
                                         preview,
                                         imageCapture
                                     )
-                                    boundCamera = camera
-                                    hasTorch = camera.cameraInfo.hasFlashUnit()
-                                    torchEnabled = false
-                                    cameraError = null
-                                }.onFailure { err ->
-                                    boundCamera = null
-                                    hasTorch = false
-                                    cameraError = if (isGerman) {
-                                        "Kamera-Vorschau fehlgeschlagen: ${err.localizedMessage ?: "Unbekannter Fehler"}"
-                                    } else {
-                                        "Camera preview failed: ${err.localizedMessage ?: "Unknown error"}"
-                                    }
                                 }
                             }, ContextCompat.getMainExecutor(ctx))
                             previewView
                         }
                     )
-                } else if (cameraError != null) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.padding(24.dp)
-                    ) {
-                        Text(
-                            text = cameraError.orEmpty(),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
                 } else {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -360,17 +253,6 @@ private fun ScanTextScreen(
                         )
                         Button(onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) }) {
                             Text(if (isGerman) "Kamera erlauben" else "Allow camera")
-                        }
-                        OutlinedButton(
-                            onClick = {
-                                val settingsIntent = Intent(
-                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                    Uri.fromParts("package", context.packageName, null)
-                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                runCatching { context.startActivity(settingsIntent) }
-                            }
-                        ) {
-                            Text(if (isGerman) "App-Einstellungen öffnen" else "Open app settings")
                         }
                     }
                 }
@@ -420,7 +302,6 @@ private fun ScanTextScreen(
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                 )
                             },
-                            enabled = !isScanning,
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -430,7 +311,6 @@ private fun ScanTextScreen(
 
                         Button(
                             onClick = {
-                                if (isScanning) return@Button
                                 if (!hasCameraPermission) {
                                     permissionLauncher.launch(Manifest.permission.CAMERA)
                                     return@Button
@@ -441,51 +321,33 @@ private fun ScanTextScreen(
                                     object : ImageCapture.OnImageCapturedCallback() {
                                         @androidx.camera.core.ExperimentalGetImage
                                         override fun onCaptureSuccess(imageProxy: ImageProxy) {
-                                            var handoffToTask = false
-                                            try {
-                                                val mediaImage = imageProxy.image
-                                                if (mediaImage == null || recognizerDisposed.get()) {
-                                                    isScanning = false
-                                                    return
-                                                }
-                                                val input = InputImage.fromMediaImage(
-                                                    mediaImage,
-                                                    imageProxy.imageInfo.rotationDegrees
-                                                )
-                                                activeRecognitions.incrementAndGet()
-                                                handoffToTask = true
-                                                recognizer.process(input)
-                                                    .addOnSuccessListener { result ->
-                                                        if (recognizerDisposed.get()) return@addOnSuccessListener
-                                                        val text = result.text.trim()
-                                                        if (text.isNotEmpty()) {
-                                                            recognizedText = text
-                                                            statusText = if (isGerman) "Text erfolgreich erkannt" else "Text recognized"
-                                                        } else {
-                                                            statusText = if (isGerman) "Kein Text erkannt" else "No text detected"
-                                                        }
-                                                    }
-                                                    .addOnFailureListener { err ->
-                                                        if (!recognizerDisposed.get()) {
-                                                            statusText = err.localizedMessage ?: "OCR Error"
-                                                        }
-                                                    }
-                                                    .addOnCompleteListener {
-                                                        imageProxy.close()
-                                                        isScanning = false
-                                                        val remaining = activeRecognitions.decrementAndGet()
-                                                        if (recognizerDisposed.get() && remaining == 0) {
-                                                            runCatching { recognizer.close() }
-                                                        }
-                                                    }
-                                            } catch (err: Throwable) {
+                                            val mediaImage = imageProxy.image
+                                            if (mediaImage == null) {
+                                                imageProxy.close()
                                                 isScanning = false
-                                                statusText = err.localizedMessage ?: "OCR Error"
-                                            } finally {
-                                                if (!handoffToTask) {
-                                                    imageProxy.close()
-                                                }
+                                                return
                                             }
+                                            val input = InputImage.fromMediaImage(
+                                                mediaImage,
+                                                imageProxy.imageInfo.rotationDegrees
+                                            )
+                                            recognizer.process(input)
+                                                .addOnSuccessListener { result ->
+                                                    val text = result.text.trim()
+                                                    if (text.isNotEmpty()) {
+                                                        recognizedText = text
+                                                        statusText = if (isGerman) "Text erfolgreich erkannt" else "Text recognized"
+                                                    } else {
+                                                        statusText = if (isGerman) "Kein Text erkannt" else "No text detected"
+                                                    }
+                                                }
+                                                .addOnFailureListener { err ->
+                                                    statusText = err.localizedMessage ?: "OCR Error"
+                                                }
+                                                .addOnCompleteListener {
+                                                    imageProxy.close()
+                                                    isScanning = false
+                                                }
                                         }
 
                                         override fun onError(exception: ImageCaptureException) {
@@ -495,7 +357,6 @@ private fun ScanTextScreen(
                                     }
                                 )
                             },
-                            enabled = !isScanning && cameraError == null,
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -506,7 +367,7 @@ private fun ScanTextScreen(
 
                     Button(
                         onClick = { onInsertText(recognizedText) },
-                        enabled = recognizedText.isNotBlank() && !isScanning,
+                        enabled = recognizedText.isNotBlank(),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(18.dp))

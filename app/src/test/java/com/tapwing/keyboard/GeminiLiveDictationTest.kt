@@ -2,8 +2,6 @@
 
 package com.tapwing.keyboard.voice
 
-import com.tapwing.keyboard.ai.CloudProviderPolicy
-import com.tapwing.keyboard.data.AiProviderType
 import com.tapwing.keyboard.data.SecureKeyStorage
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -25,9 +23,8 @@ class GeminiLiveDictationTest {
     fun sendsAudioDuringRecordingAndFinalizesWithoutAnotherUpload() = runTest {
         val server = FakeSocketFactory()
         val previews = mutableListOf<String>()
-        val consent = CloudProviderPolicy.requireConsent(setOf(AiProviderType.GEMINI_API.name), AiProviderType.GEMINI_API)
         GeminiLiveDictation(
-            GeminiLiveConfig("fixture-key", smartFormatting = true, languageCode = "de-DE", consent = consent),
+            GeminiLiveConfig("fixture-key", smartFormatting = true, languageCode = "de-DE"),
             onPreview = { previews += it },
             onFailure = { error("Fixture failed") },
             socketFactory = server

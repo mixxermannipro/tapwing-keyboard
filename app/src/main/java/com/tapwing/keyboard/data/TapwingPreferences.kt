@@ -2,10 +2,8 @@
 
 package com.tapwing.keyboard.data
 
-import android.annotation.SuppressLint
 import android.content.Context
 import android.os.UserManager
-import androidx.compose.runtime.Immutable
 import androidx.core.content.ContextCompat
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
@@ -17,7 +15,6 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
-import com.tapwing.keyboard.ai.AiModelCatalog
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
@@ -61,15 +58,6 @@ enum class VoiceDictationMode {
     STANDARD
 }
 
-enum class DialectProfile(val promptLabel: String) {
-    STANDARD("Standard"),
-    BAVARIAN("Bavarian (Bairisch)"),
-    AUSTRIAN("Austrian German"),
-    SWISS_GERMAN("Swiss German (Schweizerdeutsch)"),
-    SWABIAN("Swabian (Schwäbisch)"),
-    FRANCONIAN("Franconian (Fränkisch)")
-}
-
 enum class VoiceEngineMode {
     AUTO_LOCAL_FIRST,
     LOCAL_WHISPER,
@@ -100,21 +88,9 @@ enum class ClipboardRetention(val durationMs: Long) {
     NEVER(-1L)
 }
 
-fun defaultActiveLocale(systemLanguage: String = java.util.Locale.getDefault().language): String {
-    val lang = systemLanguage.lowercase(java.util.Locale.ROOT).trim()
-    val supported = KeyboardLocales.allTypingLocales.firstOrNull { it.baseLanguage == lang || it.code == lang }
-    return supported?.code ?: "en"
-}
-
-fun defaultEnabledLocales(primaryLocale: String = defaultActiveLocale()): List<String> {
-    val secondary = if (KeyboardLocales.baseLang(primaryLocale) == "en") "de" else "en"
-    return listOf(primaryLocale, secondary).distinct()
-}
-
-@Immutable
 data class TapwingPrefs(
-    val activeLocale: String = defaultActiveLocale(),
-    val enabledLocales: List<String> = defaultEnabledLocales(activeLocale),
+    val activeLocale: String = "de",
+    val enabledLocales: List<String> = listOf("de", "en"),
     val appUiLocale: String = "system",
     val multilingualPredictions: Boolean = true,
     val showNumberRow: Boolean = true,
@@ -123,7 +99,6 @@ data class TapwingPrefs(
     val enterKeyAlwaysNewline: Boolean = false,
     val roundedExpressiveKeys: Boolean = true,
     val showKeyBorders: Boolean = false,
-    val showKeyPopupPreview: Boolean = true,
     val keyboardHeight: KeyboardHeightMode = KeyboardHeightMode.NORMAL,
     val keyboardScalePercent: Int = 100,
     val keyboardBottomLiftDp: Int = 0,
@@ -138,8 +113,6 @@ data class TapwingPrefs(
     val appleModeEnabled: Boolean = false,
 
     val autoCorrect: Boolean = true,
-    val autoCapitalize: Boolean = true,
-    val blockOffensiveWords: Boolean = true,
     val spellGrammarChips: Boolean = true,
     val proactiveUndo: Boolean = true,
     val smartBackspaceUndo: Boolean = true,
@@ -178,8 +151,6 @@ data class TapwingPrefs(
     val voiceRotationGraceMs: Long = 1500L,
     val voiceAiPolish: Boolean = true,
     val voiceOnboardingSeen: Boolean = false,
-    val dialectProfile: DialectProfile = DialectProfile.STANDARD,
-    val bavarianTypingEnabled: Boolean = false,
 
     val aiWritingToolsEnabled: Boolean = true,
     val aiSupportAllKeyboards: Boolean = true,
@@ -216,30 +187,22 @@ private val Context.tapwingDataStore: DataStore<Preferences> by preferencesDataS
     name = "tapwing_preferences"
 )
 
-class TapwingPreferencesRepository private constructor(
-    private val dataStore: DataStore<Preferences>,
-    private val profileStorage: PersonalProfileStorage,
-    private val isUserUnlockedProvider: () -> Boolean
-) {
+class TapwingPreferencesRepository(context: Context) {
 
-    constructor(context: Context) : this(
-        dataStore = (ContextCompat.createDeviceProtectedStorageContext(context.applicationContext)
-            ?: context.applicationContext).tapwingDataStore,
-        profileStorage = PersonalProfileStorage.getInstance(context.applicationContext),
-        isUserUnlockedProvider = { isUserUnlocked(context.applicationContext) }
-    )
+    private val appContext: Context = context.applicationContext
 
-    internal constructor(
-        dataStore: DataStore<Preferences>,
-        profileStorage: PersonalProfileStorage,
-        isUserUnlockedProvider: () -> Boolean,
-        @Suppress("UNUSED_PARAMETER") forTesting: Unit = Unit
-    ) : this(dataStore, profileStorage, isUserUnlockedProvider)
+    // Non-secret keyboard configuration lives in device-protected storage so Direct Boot IME works cleanly.
+    // Personal profile data lives strictly in Credential-Encrypted storage via PersonalProfileStorage.
+    private val storageContext: Context =
+        ContextCompat.createDeviceProtectedStorageContext(appContext)
+            ?: appContext
+
+    private val profileStorage = PersonalProfileStorage(appContext)
 
     @Volatile
     private var legacyDeCleanedUp = false
 
-    internal object Keys {
+    private object Keys {
         val ACTIVE_LOCALE = stringPreferencesKey("active_locale")
         val ENABLED_LOCALES = stringPreferencesKey("enabled_locales")
         val APP_UI_LOCALE = stringPreferencesKey("app_ui_locale")
@@ -250,7 +213,6 @@ class TapwingPreferencesRepository private constructor(
         val ENTER_KEY_ALWAYS_NEWLINE = booleanPreferencesKey("enter_key_always_newline")
         val ROUNDED_EXPRESSIVE_KEYS = booleanPreferencesKey("rounded_expressive_keys")
         val SHOW_KEY_BORDERS = booleanPreferencesKey("show_key_borders")
-        val SHOW_KEY_POPUP_PREVIEW = booleanPreferencesKey("show_key_popup_preview")
         val KEYBOARD_HEIGHT = stringPreferencesKey("keyboard_height")
         val KEYBOARD_SCALE_PERCENT = intPreferencesKey("keyboard_scale_percent")
         val KEYBOARD_BOTTOM_LIFT_DP = intPreferencesKey("keyboard_bottom_lift_dp")
@@ -267,8 +229,6 @@ class TapwingPreferencesRepository private constructor(
         val LARGE_KEY_LABELS = booleanPreferencesKey("large_key_labels")
 
         val AUTO_CORRECT = booleanPreferencesKey("auto_correct")
-        val AUTO_CAPITALIZE = booleanPreferencesKey("auto_capitalize")
-        val BLOCK_OFFENSIVE_WORDS = booleanPreferencesKey("block_offensive_words")
         val SPELL_GRAMMAR_CHIPS = booleanPreferencesKey("spell_grammar_chips")
         val PROACTIVE_UNDO = booleanPreferencesKey("proactive_undo")
         val SMART_BACKSPACE_UNDO = booleanPreferencesKey("smart_backspace_undo")
@@ -307,8 +267,6 @@ class TapwingPreferencesRepository private constructor(
         val VOICE_ROTATION_GRACE_MS = longPreferencesKey("voice_rotation_grace_ms")
         val VOICE_AI_POLISH = booleanPreferencesKey("voice_ai_polish")
         val VOICE_ONBOARDING_SEEN = booleanPreferencesKey("voice_onboarding_seen")
-        val DIALECT_PROFILE = stringPreferencesKey("dialect_profile")
-        val BAVARIAN_TYPING_ENABLED = booleanPreferencesKey("bavarian_typing_enabled")
 
         val AI_WRITING_TOOLS_ENABLED = booleanPreferencesKey("ai_writing_tools_enabled")
         val AI_SUPPORT_ALL_KEYBOARDS = booleanPreferencesKey("ai_support_all_keyboards")
@@ -343,7 +301,7 @@ class TapwingPreferencesRepository private constructor(
     }
 
     val prefsFlow: Flow<TapwingPrefs> = combine(
-        dataStore.data
+        storageContext.tapwingDataStore.data
             .catch { exception ->
                 if (exception is IOException) {
                     emit(emptyPreferences())
@@ -352,41 +310,31 @@ class TapwingPreferencesRepository private constructor(
                 }
             }
             .onEach { p ->
-                val needsPersonalMigration = !legacyDeCleanedUp && isUserUnlockedProvider() && hasLegacyPersonalKeys(p)
-                val needsModelMigration = hasDeprecatedModels(p)
-                if (needsPersonalMigration || needsModelMigration) {
-                    dataStore.edit { mutable ->
-                        if (needsPersonalMigration) {
-                            migrateAndStripLegacyPersonalKeys(mutable)
-                        }
-                        if (needsModelMigration) {
-                            migrateDeprecatedModels(mutable)
-                        }
-                    }
-                    if (needsPersonalMigration) {
-                        legacyDeCleanedUp = true
+                if (!legacyDeCleanedUp && isUserUnlocked(appContext) && hasLegacyPersonalKeys(p)) {
+                    legacyDeCleanedUp = true
+                    storageContext.tapwingDataStore.edit { mutable ->
+                        migrateAndStripLegacyPersonalKeys(mutable)
                     }
                 }
             },
         profileStorage.profileFlow
     ) { prefs, ceProfile ->
-        val resolvedProfile = if (isUserUnlockedProvider()) ceProfile else PersonalProfile()
+        val resolvedProfile = if (isUserUnlocked(appContext)) ceProfile else PersonalProfile()
         fromPreferences(prefs, resolvedProfile)
     }
 
     suspend fun update(transform: (TapwingPrefs) -> TapwingPrefs) {
-        dataStore.edit { mutable ->
-            val unlocked = isUserUnlockedProvider()
-            if (unlocked) {
+        storageContext.tapwingDataStore.edit { mutable ->
+            if (isUserUnlocked(appContext)) {
                 migrateAndStripLegacyPersonalKeys(mutable)
             }
-            val activeProfile = if (unlocked) profileStorage.load() else PersonalProfile()
+            val activeProfile = if (isUserUnlocked(appContext)) profileStorage.load() else PersonalProfile()
             val current = fromPreferences(mutable, activeProfile)
             val next = transform(current)
-            if (unlocked && next.personalProfile != activeProfile) {
+            if (isUserUnlocked(appContext) && next.personalProfile != activeProfile) {
                 profileStorage.save(next.personalProfile)
             }
-            writePreferences(mutable, next, stripLegacyPersonalKeys = unlocked)
+            writePreferences(mutable, next)
         }
     }
 
@@ -394,39 +342,6 @@ class TapwingPreferencesRepository private constructor(
         p.contains(Keys.PERSONAL_PROFILE_JSON) ||
             p.contains(Keys.SNIPPET_USER_NAME) ||
             p.contains(Keys.SNIPPET_USER_EMAIL)
-
-    private fun hasDeprecatedModels(p: Preferences): Boolean =
-        listOf(
-            p[Keys.AI_MODEL],
-            p[Keys.AI_FALLBACK_MODEL],
-            p[Keys.DICTATION_MODEL],
-            p[Keys.DICTATION_FALLBACK_MODEL],
-            p[Keys.CLEANUP_MODEL],
-            p[Keys.CLEANUP_FALLBACK_MODEL]
-        ).any { !it.isNullOrBlank() && AiModelCatalog.isDeprecatedModelId(it) }
-
-    private fun migrateDeprecatedModels(mutable: MutablePreferences) {
-        val aiProv = parseEnum(mutable[Keys.AI_PROVIDER], AiProviderType.LOCAL_RULES)
-        val aiFallbackProv = parseEnum(mutable[Keys.AI_FALLBACK_PROVIDER], AiProviderType.LOCAL_RULES)
-        val dictProv = parseEnum(mutable[Keys.DICTATION_PROVIDER], AiProviderType.GROQ_API)
-        val dictFallbackProv = parseEnum(mutable[Keys.DICTATION_FALLBACK_PROVIDER], AiProviderType.LOCAL_RULES)
-        val cleanupProv = mutable[Keys.CLEANUP_PROVIDER]?.let { parseEnum(it, AiProviderType.LOCAL_RULES) } ?: aiProv
-        val cleanupFallbackProv = parseEnum(mutable[Keys.CLEANUP_FALLBACK_PROVIDER], AiProviderType.LOCAL_RULES)
-
-        fun migrateKey(key: Preferences.Key<String>, prov: AiProviderType, isAudio: Boolean) {
-            val current = mutable[key] ?: return
-            val migrated = AiModelCatalog.migrateDeprecatedModelId(prov, current, isAudio)
-            if (migrated != current) {
-                mutable[key] = migrated
-            }
-        }
-        migrateKey(Keys.AI_MODEL, aiProv, isAudio = false)
-        migrateKey(Keys.AI_FALLBACK_MODEL, aiFallbackProv, isAudio = false)
-        migrateKey(Keys.DICTATION_MODEL, dictProv, isAudio = true)
-        migrateKey(Keys.DICTATION_FALLBACK_MODEL, dictFallbackProv, isAudio = true)
-        migrateKey(Keys.CLEANUP_MODEL, cleanupProv, isAudio = false)
-        migrateKey(Keys.CLEANUP_FALLBACK_MODEL, cleanupFallbackProv, isAudio = false)
-    }
 
     private fun migrateAndStripLegacyPersonalKeys(mutable: MutablePreferences) {
         val legacyJson = mutable[Keys.PERSONAL_PROFILE_JSON]
@@ -452,12 +367,7 @@ class TapwingPreferencesRepository private constructor(
                 showClipboard = showClipboardLegacy,
                 showScanText = showScanLegacy
             )
-        val rawEnabled = p[Keys.ENABLED_LOCALES]
-        val enabledLocales = if (rawEnabled.isNullOrBlank()) {
-            defaultEnabledLocales()
-        } else {
-            KeyboardLocales.parseEnabledLocales(rawEnabled)
-        }
+        val enabledLocales = KeyboardLocales.parseEnabledLocales(p[Keys.ENABLED_LOCALES])
         val activeLocale = (p[Keys.ACTIVE_LOCALE] ?: enabledLocales.first()).let { loc ->
             if (loc in enabledLocales) loc else enabledLocales.first()
         }
@@ -473,7 +383,6 @@ class TapwingPreferencesRepository private constructor(
             enterKeyAlwaysNewline = p[Keys.ENTER_KEY_ALWAYS_NEWLINE] ?: false,
             roundedExpressiveKeys = p[Keys.ROUNDED_EXPRESSIVE_KEYS] ?: true,
             showKeyBorders = p[Keys.SHOW_KEY_BORDERS] ?: false,
-            showKeyPopupPreview = p[Keys.SHOW_KEY_POPUP_PREVIEW] ?: true,
             keyboardHeight = parseEnum(p[Keys.KEYBOARD_HEIGHT], KeyboardHeightMode.NORMAL),
             keyboardScalePercent = (p[Keys.KEYBOARD_SCALE_PERCENT] ?: 100).coerceIn(75, 135),
             keyboardBottomLiftDp = (p[Keys.KEYBOARD_BOTTOM_LIFT_DP] ?: 0).coerceIn(0, 48),
@@ -488,8 +397,6 @@ class TapwingPreferencesRepository private constructor(
             appleModeEnabled = p[Keys.APPLE_MODE_ENABLED] ?: false,
 
             autoCorrect = p[Keys.AUTO_CORRECT] ?: true,
-            autoCapitalize = p[Keys.AUTO_CAPITALIZE] ?: true,
-            blockOffensiveWords = p[Keys.BLOCK_OFFENSIVE_WORDS] ?: true,
             spellGrammarChips = p[Keys.SPELL_GRAMMAR_CHIPS] ?: true,
             proactiveUndo = p[Keys.PROACTIVE_UNDO] ?: true,
             smartBackspaceUndo = p[Keys.SMART_BACKSPACE_UNDO] ?: true,
@@ -528,25 +435,15 @@ class TapwingPreferencesRepository private constructor(
             voiceRotationGraceMs = (p[Keys.VOICE_ROTATION_GRACE_MS] ?: 1500L).coerceIn(500L, 4000L),
             voiceAiPolish = p[Keys.VOICE_AI_POLISH] ?: true,
             voiceOnboardingSeen = p[Keys.VOICE_ONBOARDING_SEEN] ?: false,
-            dialectProfile = parseEnum(p[Keys.DIALECT_PROFILE], DialectProfile.STANDARD),
-            bavarianTypingEnabled = p[Keys.BAVARIAN_TYPING_ENABLED] ?: false,
 
             aiWritingToolsEnabled = p[Keys.AI_WRITING_TOOLS_ENABLED] ?: true,
             aiSupportAllKeyboards = p[Keys.AI_SUPPORT_ALL_KEYBOARDS] ?: true,
             selectedLlmModelId = p[Keys.SELECTED_LLM_MODEL_ID] ?: "llm-lfm2.5-1.2b-q4km",
             aiProvider = parseEnum(p[Keys.AI_PROVIDER], AiProviderType.LOCAL_RULES),
-            aiModel = AiModelCatalog.migrateDeprecatedModelId(
-                parseEnum(p[Keys.AI_PROVIDER], AiProviderType.LOCAL_RULES),
-                p[Keys.AI_MODEL] ?: "gemini-3.8-flash",
-                isAudio = false
-            ),
+            aiModel = p[Keys.AI_MODEL] ?: "gemini-3.8-flash",
             aiCustomEndpoint = p[Keys.AI_CUSTOM_ENDPOINT] ?: "",
             aiFallbackProvider = parseEnum(p[Keys.AI_FALLBACK_PROVIDER], AiProviderType.LOCAL_RULES),
-            aiFallbackModel = AiModelCatalog.migrateDeprecatedModelId(
-                parseEnum(p[Keys.AI_FALLBACK_PROVIDER], AiProviderType.LOCAL_RULES),
-                p[Keys.AI_FALLBACK_MODEL] ?: "",
-                isAudio = false
-            ),
+            aiFallbackModel = p[Keys.AI_FALLBACK_MODEL] ?: "",
             dictationProvider = p[Keys.DICTATION_PROVIDER]?.let { parseEnum(it, AiProviderType.GROQ_API) }
                 ?: run {
                     val legacyAi = parseEnum(p[Keys.AI_PROVIDER], AiProviderType.LOCAL_RULES)
@@ -556,45 +453,14 @@ class TapwingPreferencesRepository private constructor(
                         AiProviderType.GROQ_API
                     }
                 },
-            dictationModel = run {
-                val dictProv = p[Keys.DICTATION_PROVIDER]?.let { parseEnum(it, AiProviderType.GROQ_API) }
-                    ?: run {
-                        val legacyAi = parseEnum(p[Keys.AI_PROVIDER], AiProviderType.LOCAL_RULES)
-                        if (legacyAi == AiProviderType.GEMINI_API || legacyAi == AiProviderType.OPENAI_COMPATIBLE) {
-                            legacyAi
-                        } else {
-                            AiProviderType.GROQ_API
-                        }
-                    }
-                AiModelCatalog.migrateDeprecatedModelId(
-                    dictProv,
-                    p[Keys.DICTATION_MODEL] ?: "whisper-large-v3-turbo",
-                    isAudio = true
-                )
-            },
+            dictationModel = p[Keys.DICTATION_MODEL] ?: "whisper-large-v3-turbo",
             dictationFallbackProvider = parseEnum(p[Keys.DICTATION_FALLBACK_PROVIDER], AiProviderType.LOCAL_RULES),
-            dictationFallbackModel = AiModelCatalog.migrateDeprecatedModelId(
-                parseEnum(p[Keys.DICTATION_FALLBACK_PROVIDER], AiProviderType.LOCAL_RULES),
-                p[Keys.DICTATION_FALLBACK_MODEL] ?: "",
-                isAudio = true
-            ),
+            dictationFallbackModel = p[Keys.DICTATION_FALLBACK_MODEL] ?: "",
             cleanupProvider = p[Keys.CLEANUP_PROVIDER]?.let { parseEnum(it, AiProviderType.LOCAL_RULES) }
                 ?: parseEnum(p[Keys.AI_PROVIDER], AiProviderType.LOCAL_RULES),
-            cleanupModel = run {
-                val cleanupProv = p[Keys.CLEANUP_PROVIDER]?.let { parseEnum(it, AiProviderType.LOCAL_RULES) }
-                    ?: parseEnum(p[Keys.AI_PROVIDER], AiProviderType.LOCAL_RULES)
-                AiModelCatalog.migrateDeprecatedModelId(
-                    cleanupProv,
-                    p[Keys.CLEANUP_MODEL] ?: (p[Keys.AI_MODEL] ?: ""),
-                    isAudio = false
-                )
-            },
+            cleanupModel = p[Keys.CLEANUP_MODEL] ?: (p[Keys.AI_MODEL] ?: ""),
             cleanupFallbackProvider = parseEnum(p[Keys.CLEANUP_FALLBACK_PROVIDER], AiProviderType.LOCAL_RULES),
-            cleanupFallbackModel = AiModelCatalog.migrateDeprecatedModelId(
-                parseEnum(p[Keys.CLEANUP_FALLBACK_PROVIDER], AiProviderType.LOCAL_RULES),
-                p[Keys.CLEANUP_FALLBACK_MODEL] ?: "",
-                isAudio = false
-            ),
+            cleanupFallbackModel = p[Keys.CLEANUP_FALLBACK_MODEL] ?: "",
             consentedCloudProviders = parseStringSet(p[Keys.CLOUD_CONSENTED_PROVIDERS]),
             aiOnboardingSeen = p[Keys.AI_ONBOARDING_SEEN] ?: false,
 
@@ -611,11 +477,7 @@ class TapwingPreferencesRepository private constructor(
         )
     }
 
-    private fun writePreferences(
-        mutable: MutablePreferences,
-        next: TapwingPrefs,
-        stripLegacyPersonalKeys: Boolean
-    ) {
+    private fun writePreferences(mutable: MutablePreferences, next: TapwingPrefs) {
         val cleanEnabled = KeyboardLocales.serializeEnabledLocales(next.enabledLocales)
         val enabledList = KeyboardLocales.parseEnabledLocales(cleanEnabled)
         val cleanActive = if (next.activeLocale in enabledList) next.activeLocale else enabledList.first()
@@ -630,7 +492,6 @@ class TapwingPreferencesRepository private constructor(
         mutable[Keys.ENTER_KEY_ALWAYS_NEWLINE] = next.enterKeyAlwaysNewline
         mutable[Keys.ROUNDED_EXPRESSIVE_KEYS] = next.roundedExpressiveKeys
         mutable[Keys.SHOW_KEY_BORDERS] = next.showKeyBorders
-        mutable[Keys.SHOW_KEY_POPUP_PREVIEW] = next.showKeyPopupPreview
         mutable[Keys.KEYBOARD_HEIGHT] = next.keyboardHeight.name
         mutable[Keys.KEYBOARD_SCALE_PERCENT] = next.keyboardScalePercent.coerceIn(75, 135)
         mutable[Keys.KEYBOARD_BOTTOM_LIFT_DP] = next.keyboardBottomLiftDp.coerceIn(0, 48)
@@ -645,8 +506,6 @@ class TapwingPreferencesRepository private constructor(
         mutable[Keys.HIGH_CONTRAST_KEYS] = next.highContrastKeys
         mutable[Keys.LARGE_KEY_LABELS] = next.largeKeyLabels
         mutable[Keys.AUTO_CORRECT] = next.autoCorrect
-        mutable[Keys.AUTO_CAPITALIZE] = next.autoCapitalize
-        mutable[Keys.BLOCK_OFFENSIVE_WORDS] = next.blockOffensiveWords
         mutable[Keys.SPELL_GRAMMAR_CHIPS] = next.spellGrammarChips
         mutable[Keys.PROACTIVE_UNDO] = next.proactiveUndo
         mutable[Keys.SMART_BACKSPACE_UNDO] = next.smartBackspaceUndo
@@ -658,12 +517,10 @@ class TapwingPreferencesRepository private constructor(
         mutable[Keys.SMART_FILL_ENABLED] = next.smartFillEnabled
         mutable[Keys.SMART_PROFILE_AUTO_LEARN] = next.smartProfileAutoLearn
         mutable[Keys.PROFILE_AUTO_LEARN_NOTICE_SEEN] = next.profileAutoLearnNoticeSeen
+        mutable.remove(Keys.PERSONAL_PROFILE_JSON)
         mutable[Keys.INCOGNITO_MODE] = next.incognitoMode
-        if (stripLegacyPersonalKeys) {
-            mutable.remove(Keys.PERSONAL_PROFILE_JSON)
-            mutable.remove(Keys.SNIPPET_USER_NAME)
-            mutable.remove(Keys.SNIPPET_USER_EMAIL)
-        }
+        mutable.remove(Keys.SNIPPET_USER_NAME)
+        mutable.remove(Keys.SNIPPET_USER_EMAIL)
         mutable[Keys.INLINE_MATH_ENABLED] = next.inlineMathEnabled
         mutable[Keys.SWIPE_BACKSPACE_WORD] = next.swipeBackspaceDeleteWord
         mutable[Keys.QUICK_SEARCH_ENGINE] = next.quickSearchEngine.name
@@ -686,8 +543,6 @@ class TapwingPreferencesRepository private constructor(
         mutable[Keys.VOICE_ROTATION_GRACE_MS] = next.voiceRotationGraceMs.coerceIn(500L, 4000L)
         mutable[Keys.VOICE_AI_POLISH] = next.voiceAiPolish
         mutable[Keys.VOICE_ONBOARDING_SEEN] = next.voiceOnboardingSeen
-        mutable[Keys.DIALECT_PROFILE] = next.dialectProfile.name
-        mutable[Keys.BAVARIAN_TYPING_ENABLED] = next.bavarianTypingEnabled
         mutable[Keys.AI_WRITING_TOOLS_ENABLED] = next.aiWritingToolsEnabled
         mutable[Keys.AI_SUPPORT_ALL_KEYBOARDS] = next.aiSupportAllKeyboards
         mutable[Keys.SELECTED_LLM_MODEL_ID] = next.selectedLlmModelId
@@ -720,20 +575,9 @@ class TapwingPreferencesRepository private constructor(
     }
 
     companion object {
-        @SuppressLint("StaticFieldLeak")
-        @Volatile
-        private var instance: TapwingPreferencesRepository? = null
-
-        fun getInstance(context: Context): TapwingPreferencesRepository {
-            val appCtx = context.applicationContext
-            return instance ?: synchronized(this) {
-                instance ?: TapwingPreferencesRepository(appCtx).also { instance = it }
-            }
-        }
-
         fun isUserUnlocked(context: Context): Boolean {
             val um = context.getSystemService(UserManager::class.java)
-            return um?.isUserUnlocked ?: false
+            return um?.isUserUnlocked ?: true
         }
 
         internal fun parseThemeMode(raw: String?): ThemeMode = when (raw?.trim()) {

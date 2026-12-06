@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: LicenseRef-Tapwing-Source-Available
 
 package com.tapwing.keyboard.settings
 
@@ -46,7 +46,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,8 +54,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.collectAsState
-import androidx.compose.ui.res.stringResource
-import com.tapwing.keyboard.R
 import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.dictionary.AdaptiveDictionaryStore
 import com.tapwing.keyboard.dictionary.OfflineDictionaryPackManager
@@ -70,13 +67,13 @@ import kotlin.math.roundToInt
 @Composable
 internal fun DictionaryLearningScreen(
     prefs: TapwingPrefs,
+    de: Boolean,
     dictionaryStore: AdaptiveDictionaryStore,
     packManager: OfflineDictionaryPackManager,
     onDictionaryChanged: () -> Unit,
     onUpdatePrefs: ((TapwingPrefs) -> TapwingPrefs) -> Unit
 ) {
     val context = LocalContext.current
-    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val packStates by packManager.states.collectAsState()
     var revision by remember { mutableIntStateOf(0) }
@@ -87,8 +84,8 @@ internal fun DictionaryLearningScreen(
     var newSnippetTrigger by remember { mutableStateOf("") }
     var newSnippetTitle by remember { mutableStateOf("") }
     var newSnippetBody by remember { mutableStateOf("") }
-    var profileName by remember(prefs.personalProfile.fullName) { mutableStateOf(prefs.personalProfile.fullName) }
-    var profileEmail by remember(prefs.personalProfile.primaryEmail) { mutableStateOf(prefs.personalProfile.primaryEmail) }
+    var profileName by remember(prefs.snippetUserName) { mutableStateOf(prefs.snippetUserName) }
+    var profileEmail by remember(prefs.snippetUserEmail) { mutableStateOf(prefs.snippetUserEmail) }
 
     val stats = remember(revision) { dictionaryStore.stats() }
     val customWords = remember(revision) { dictionaryStore.listCustomWords().take(25) }
@@ -106,15 +103,30 @@ internal fun DictionaryLearningScreen(
                     withContext(Dispatchers.IO) {
                         context.contentResolver.openInputStream(uri)?.use { stream ->
                             dictionaryStore.importStream(stream)
-                        } ?: throw IllegalStateException(resources.getString(R.string.dict_err_read_file))
+                        } ?: throw IllegalStateException("Datei konnte nicht gelesen werden")
                     }
                 }.onSuccess { result ->
                     revision++
                     onDictionaryChanged()
+                    val wordTextDe = if (result.addedWords == 1) "1 neues Wort" else "${result.addedWords} neue Wörter"
+                    val wordTextEn = if (result.addedWords == 1) "1 word" else "${result.addedWords} words"
+                    val shortcutTextEn = if (result.addedShortcuts == 1) "1 shortcut" else "${result.addedShortcuts} shortcuts"
                     statusMessage = when (result.sourceFormat) {
-                        "gboard_zip" -> resources.getString(R.string.dict_import_zip_fmt, result.addedWords, result.addedShortcuts)
-                        "gboard_tsv" -> resources.getString(R.string.dict_import_tsv_fmt, result.addedWords, result.addedShortcuts)
-                        else -> resources.getString(R.string.dict_import_default_fmt, result.addedWords, result.addedShortcuts)
+                        "gboard_zip" -> if (de) {
+                            "Wörterbuch-.zip importiert: $wordTextDe, ${result.addedShortcuts} Kürzel."
+                        } else {
+                            "Dictionary .zip imported: $wordTextEn and $shortcutTextEn."
+                        }
+                        "gboard_tsv" -> if (de) {
+                            "Wörterbuch importiert: $wordTextDe, ${result.addedShortcuts} Kürzel."
+                        } else {
+                            "Dictionary imported: $wordTextEn and $shortcutTextEn."
+                        }
+                        else -> if (de) {
+                            "Importiert: $wordTextDe, ${result.addedShortcuts} Kürzel."
+                        } else {
+                            "Imported $wordTextEn and $shortcutTextEn."
+                        }
                     }
                 }.onFailure { err ->
                     statusMessage = err.localizedMessage ?: "Import error"
@@ -130,17 +142,17 @@ internal fun DictionaryLearningScreen(
             scope.launch {
                 runCatching {
                     withContext(Dispatchers.IO) {
-                        val localeTag = when {
-                            prefs.activeLocale.startsWith("de") -> "de-DE"
-                            prefs.activeLocale.startsWith("en") -> "en-US"
-                            else -> prefs.activeLocale
-                        }
+                        val localeTag = if (de) "de-DE" else "en-US"
                         context.contentResolver.openOutputStream(uri)?.use { out ->
                             dictionaryStore.exportGboardZip(out, defaultLocaleTag = localeTag)
                         } ?: 0
                     }
                 }.onSuccess { count ->
-                    statusMessage = resources.getString(R.string.dict_export_zip_fmt, count)
+                    statusMessage = if (de) {
+                        "Wörterbuch-.zip exportiert ($count Einträge)."
+                    } else {
+                        "Dictionary .zip exported ($count entries)."
+                    }
                 }.onFailure { err ->
                     statusMessage = err.localizedMessage ?: "Export error"
                 }
@@ -160,7 +172,7 @@ internal fun DictionaryLearningScreen(
                         }
                     }
                 }.onSuccess {
-                    statusMessage = resources.getString(R.string.dict_export_json_ok)
+                    statusMessage = if (de) "JSON-Backup exportiert." else "JSON backup exported."
                 }.onFailure { err ->
                     statusMessage = err.localizedMessage ?: "Export error"
                 }
@@ -175,28 +187,36 @@ internal fun DictionaryLearningScreen(
     ) {
         item {
             Column {
-                AppleSectionHeader(stringResource(R.string.dict_stats_header))
+                AppleSectionHeader(if (de) "Lernen & Statistik" else "Learning")
                 AppleGroupedSurface {
+                    MinimalToggleRow(
+                        title = if (de) "Adaptives Lernen" else "Adaptive learning",
+                        checked = prefs.learningEnabled
+                    ) { v -> onUpdatePrefs { it.copy(learningEnabled = v) } }
+                    AppleHairlineDivider(startIndent = 16.dp)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        StatBadge(stringResource(R.string.dict_stat_words), stats.customWordCount.toString())
-                        StatBadge(stringResource(R.string.dict_stat_shortcuts), stats.shortcutCount.toString())
-                        StatBadge(stringResource(R.string.dict_stat_learned), stats.learnedWordCount.toString())
-                        StatBadge(stringResource(R.string.dict_stat_bigrams), stats.learnedBigramCount.toString())
-                        StatBadge(stringResource(R.string.dict_stat_trigrams), stats.learnedTrigramCount.toString())
+                        StatBadge(if (de) "Wörter" else "Words", stats.customWordCount.toString())
+                        StatBadge(if (de) "Kürzel" else "Shortcuts", stats.shortcutCount.toString())
+                        StatBadge(if (de) "Gelernt" else "Learned", stats.learnedWordCount.toString())
+                        StatBadge(if (de) "Paare" else "Bigrams", stats.learnedBigramCount.toString())
+                        StatBadge(if (de) "3-Gramm" else "Trigrams", stats.learnedTrigramCount.toString())
                     }
                 }
-                AppleSectionFooter(stringResource(R.string.dict_stats_footer))
+                AppleSectionFooter(
+                    if (de) "Lernt deine Wörter, Wortpaare und respektiert rückgängig gemachte Korrekturen."
+                    else "Learns your vocabulary and respects undone corrections."
+                )
             }
         }
 
         item {
             Column {
-                AppleSectionHeader("Import & Export")
+                AppleSectionHeader(if (de) "Import & Export" else "Import & Export")
                 AppleGroupedSurface {
                     Row(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
@@ -220,7 +240,7 @@ internal fun DictionaryLearningScreen(
                         ) {
                             Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(5.dp))
-                            Text(stringResource(R.string.dict_import_btn), fontSize = 13.sp)
+                            Text(if (de) "Importieren" else "Import", fontSize = 13.sp)
                         }
                         FilledTonalButton(
                             onClick = { exportZipLauncher.launch("Tapwing-PersonalDictionary.zip") },
@@ -229,12 +249,12 @@ internal fun DictionaryLearningScreen(
                         ) {
                             Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(5.dp))
-                            Text("Export (.zip)", fontSize = 13.sp)
+                            Text(if (de) "Export (.zip)" else "Export (.zip)", fontSize = 13.sp)
                         }
                     }
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalActionRow(
-                        title = stringResource(R.string.dict_export_json_btn),
+                        title = if (de) "JSON-Backup exportieren" else "Export JSON backup",
                         textColor = MaterialTheme.colorScheme.primary
                     ) {
                         exportJsonLauncher.launch("tapwing-dictionary.json")
@@ -249,13 +269,16 @@ internal fun DictionaryLearningScreen(
                         )
                     }
                 }
-                AppleSectionFooter(stringResource(R.string.dict_import_export_footer))
+                AppleSectionFooter(
+                    if (de) "Kompatibel mit Wörterbuch-.zip (Gboard-Export / dictionary.txt), .txt, .csv/.tsv und .json."
+                    else "Compatible with dictionary .zip (Gboard exports), .txt, .csv/.tsv, and .json."
+                )
             }
         }
 
         item {
             Column {
-                AppleSectionHeader(stringResource(R.string.dict_custom_words_header))
+                AppleSectionHeader(if (de) "Eigenes Wort" else "Custom words")
                 AppleGroupedSurface {
                     Row(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -265,7 +288,7 @@ internal fun DictionaryLearningScreen(
                         AppleInlineField(
                             value = newWordInput,
                             onValueChange = { newWordInput = it },
-                            placeholder = stringResource(R.string.dict_add_word_hint),
+                            placeholder = if (de) "Wort hinzufügen…" else "Add word…",
                             modifier = Modifier.weight(1f)
                         )
                         FilledTonalButton(
@@ -282,7 +305,7 @@ internal fun DictionaryLearningScreen(
                         ) {
                             Icon(
                                 Icons.Rounded.Add,
-                                contentDescription = stringResource(R.string.dict_cd_add_word),
+                                contentDescription = if (de) "Wort hinzufügen" else "Add word",
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -307,7 +330,7 @@ internal fun DictionaryLearningScreen(
                             ) {
                                 Icon(
                                     Icons.Rounded.DeleteOutline,
-                                    contentDescription = stringResource(R.string.dict_cd_delete_word, word),
+                                    contentDescription = if (de) "$word löschen" else "Delete $word",
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -316,7 +339,11 @@ internal fun DictionaryLearningScreen(
                     if (stats.customWordCount > customWords.size) {
                         AppleHairlineDivider(startIndent = 16.dp)
                         Text(
-                            text = stringResource(R.string.dict_showing_top_fmt, customWords.size, stats.customWordCount),
+                            text = if (de) {
+                                "Zeige Top ${customWords.size} von ${stats.customWordCount} Wörtern"
+                            } else {
+                                "Showing top ${customWords.size} of ${stats.customWordCount} words"
+                            },
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
@@ -328,7 +355,7 @@ internal fun DictionaryLearningScreen(
 
         item {
             Column {
-                AppleSectionHeader(stringResource(R.string.dict_shortcuts_header))
+                AppleSectionHeader(if (de) "Textkürzel" else "Text shortcuts")
                 AppleGroupedSurface {
                     Column(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -338,13 +365,13 @@ internal fun DictionaryLearningScreen(
                             AppleInlineField(
                                 value = newShortcutTrigger,
                                 onValueChange = { newShortcutTrigger = it },
-                                placeholder = stringResource(R.string.dict_shortcut_trigger_hint),
+                                placeholder = if (de) "Kürzel" else "Trigger",
                                 modifier = Modifier.weight(0.38f)
                             )
                             AppleInlineField(
                                 value = newShortcutExpansion,
                                 onValueChange = { newShortcutExpansion = it },
-                                placeholder = stringResource(R.string.dict_shortcut_phrase_hint),
+                                placeholder = if (de) "Text" else "Phrase",
                                 modifier = Modifier.weight(0.62f)
                             )
                         }
@@ -360,7 +387,7 @@ internal fun DictionaryLearningScreen(
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(stringResource(R.string.dict_save_shortcut), fontSize = 13.sp)
+                            Text(if (de) "Kürzel speichern" else "Save shortcut", fontSize = 13.sp)
                         }
                     }
                     shortcuts.forEach { (trigger, expansion) ->
@@ -389,20 +416,20 @@ internal fun DictionaryLearningScreen(
                             ) {
                                 Icon(
                                     Icons.Rounded.DeleteOutline,
-                                    contentDescription = stringResource(R.string.dict_cd_delete_shortcut, trigger),
+                                    contentDescription = if (de) "Kürzel $trigger löschen" else "Delete shortcut $trigger",
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
                     }
                 }
-                AppleSectionFooter(stringResource(R.string.dict_builtin_triggers_footer))
+                AppleSectionFooter(if (de) "Dynamisch eingebaut: /datum, /zeit, /woche, /monat, /jahr" else "Built-in triggers: /date, /time, /week, /month, /year")
             }
         }
 
         item {
             Column {
-                AppleSectionHeader(stringResource(R.string.dict_packs_header))
+                AppleSectionHeader(if (de) "Offline-Wörterbuch-Pakete (50.000 Wörter)" else "Offline Dictionary Packs (50k words)")
                 AppleGroupedSurface {
                     OfflineDictionaryPackManager.availablePacks.forEachIndexed { idx, spec ->
                         if (idx > 0) AppleHairlineDivider(startIndent = 16.dp)
@@ -423,7 +450,11 @@ internal fun DictionaryLearningScreen(
                                     val sub = when (state) {
                                         PackInstallState.NotInstalled -> "~${spec.approxSizeKb} KB · Offline"
                                         is PackInstallState.Downloading -> "${(state.progress * 100).roundToInt()}%"
-                                        is PackInstallState.Installed -> stringResource(R.string.dict_pack_installed_fmt, state.wordCount)
+                                        is PackInstallState.Installed -> if (de) {
+                                            "Installiert · ${state.wordCount} Wörter"
+                                        } else {
+                                            "Installed · ${state.wordCount} words"
+                                        }
                                         is PackInstallState.Error -> state.message
                                     }
                                     Text(
@@ -435,7 +466,7 @@ internal fun DictionaryLearningScreen(
                                 when (state) {
                                     is PackInstallState.Downloading -> {
                                         TextButton(onClick = { packManager.cancelDownload(spec.langCode) }) {
-                                            Text(stringResource(R.string.dict_pack_stop), fontSize = 12.sp)
+                                            Text(if (de) "Stopp" else "Cancel", fontSize = 12.sp)
                                         }
                                     }
                                     is PackInstallState.Installed -> {
@@ -445,7 +476,7 @@ internal fun DictionaryLearningScreen(
                                         ) {
                                             Icon(
                                                 Icons.Rounded.DeleteOutline,
-                                                contentDescription = stringResource(R.string.dict_cd_delete_word, spec.displayName),
+                                                contentDescription = if (de) "${spec.displayName} löschen" else "Delete ${spec.displayName}",
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         }
@@ -458,7 +489,7 @@ internal fun DictionaryLearningScreen(
                                         ) {
                                             Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(15.dp))
                                             Spacer(Modifier.width(4.dp))
-                                            Text(stringResource(R.string.dict_pack_download), fontSize = 12.sp)
+                                            Text(if (de) "Laden" else "Download", fontSize = 12.sp)
                                         }
                                     }
                                 }
@@ -472,13 +503,16 @@ internal fun DictionaryLearningScreen(
                         }
                     }
                 }
-                AppleSectionFooter(stringResource(R.string.dict_packs_footer))
+                AppleSectionFooter(
+                    if (de) "Lädt bis zu 50.000 häufige Wörter pro Sprache lokal aufs Gerät — verbessert Wisch-Tippen & Korrektur ohne Internet."
+                    else "Downloads 50,000 high-frequency words locally per language — improves swipe typing & autocorrection offline."
+                )
             }
         }
 
         item {
             Column {
-                AppleSectionHeader(stringResource(R.string.dict_snippets_header))
+                AppleSectionHeader(if (de) "Textbausteine & Platzhalter" else "Multi-line Snippets & Placeholders")
                 AppleGroupedSurface {
                     Column(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -489,7 +523,7 @@ internal fun DictionaryLearningScreen(
                                 value = profileName,
                                 onValueChange = {
                                     profileName = it
-                                    onUpdatePrefs { p -> p.copy(personalProfile = p.personalProfile.withFullName(it)) }
+                                    onUpdatePrefs { p -> p.copy(snippetUserName = it) }
                                 },
                                 placeholder = "{NAME}",
                                 modifier = Modifier.weight(1f)
@@ -498,7 +532,7 @@ internal fun DictionaryLearningScreen(
                                 value = profileEmail,
                                 onValueChange = {
                                     profileEmail = it
-                                    onUpdatePrefs { p -> p.copy(personalProfile = p.personalProfile.withPrimaryEmail(it)) }
+                                    onUpdatePrefs { p -> p.copy(snippetUserEmail = it) }
                                 },
                                 placeholder = "{EMAIL}",
                                 modifier = Modifier.weight(1f)
@@ -508,13 +542,13 @@ internal fun DictionaryLearningScreen(
                             AppleInlineField(
                                 value = newSnippetTrigger,
                                 onValueChange = { newSnippetTrigger = it },
-                                placeholder = stringResource(R.string.dict_snippet_trigger_hint),
+                                placeholder = if (de) "Kürzel (z.B. /sig)" else "Trigger (e.g. /sig)",
                                 modifier = Modifier.weight(0.4f)
                             )
                             AppleInlineField(
                                 value = newSnippetTitle,
                                 onValueChange = { newSnippetTitle = it },
-                                placeholder = stringResource(R.string.dict_snippet_title_hint),
+                                placeholder = if (de) "Titel" else "Title",
                                 modifier = Modifier.weight(0.6f)
                             )
                         }
@@ -523,7 +557,8 @@ internal fun DictionaryLearningScreen(
                             onValueChange = { newSnippetBody = it },
                             placeholder = {
                                 Text(
-                                    stringResource(R.string.dict_snippet_body_hint),
+                                    if (de) "Mehrzeiliger Text mit {DATUM}, {ZEIT}, {NAME}, {EMAIL}, {ZWISCHENABLAGE}…"
+                                    else "Multi-line text with {DATE}, {TIME}, {NAME}, {EMAIL}, {CLIPBOARD}…",
                                     fontSize = 13.sp
                                 )
                             },
@@ -548,7 +583,7 @@ internal fun DictionaryLearningScreen(
                             shape = RoundedCornerShape(10.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(stringResource(R.string.dict_save_snippet), fontSize = 13.sp)
+                            Text(if (de) "Textbaustein speichern" else "Save snippet", fontSize = 13.sp)
                         }
                     }
                     snippets.forEach { snippet ->
@@ -579,21 +614,24 @@ internal fun DictionaryLearningScreen(
                             ) {
                                 Icon(
                                     Icons.Rounded.DeleteOutline,
-                                    contentDescription = stringResource(R.string.dict_cd_delete_snippet, snippet.title),
+                                    contentDescription = if (de) "Textbaustein ${snippet.title} löschen" else "Delete snippet ${snippet.title}",
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
                     }
                 }
-                AppleSectionFooter(stringResource(R.string.dict_snippets_footer))
+                AppleSectionFooter(
+                    if (de) "Platzhalter: {DATUM}, {ZEIT}, {WOCHE}, {MONAT}, {JAHR}, {WOCHENTAG}, {NAME}, {EMAIL}, {ZWISCHENABLAGE}"
+                    else "Placeholders: {DATE}, {TIME}, {WEEK}, {MONTH}, {YEAR}, {WEEKDAY}, {NAME}, {EMAIL}, {CLIPBOARD}"
+                )
             }
         }
 
         if (learnedWords.isNotEmpty() || rejectedWords.isNotEmpty()) {
             item {
                 Column {
-                    AppleSectionHeader(stringResource(R.string.dict_top_learned_header))
+                    AppleSectionHeader(if (de) "Häufig gelernte Wörter" else "Top learned words")
                     AppleGroupedSurface {
                         learnedWords.forEachIndexed { idx, (word, count) ->
                             Row(
@@ -614,7 +652,7 @@ internal fun DictionaryLearningScreen(
                                 ) {
                                     Icon(
                                         Icons.Rounded.DeleteOutline,
-                                        contentDescription = stringResource(R.string.dict_cd_remove_word, word),
+                                        contentDescription = if (de) "$word entfernen" else "Remove $word",
                                         modifier = Modifier.size(17.dp)
                                     )
                                 }
@@ -624,7 +662,7 @@ internal fun DictionaryLearningScreen(
                     }
                     if (rejectedWords.isNotEmpty()) {
                         Spacer(Modifier.height(14.dp))
-                        AppleSectionHeader(stringResource(R.string.dict_ignored_header))
+                        AppleSectionHeader(if (de) "Ignorierte Autokorrekturen" else "Ignored autocorrections")
                         AppleGroupedSurface {
                             rejectedWords.forEachIndexed { idx, word ->
                                 Row(
@@ -640,7 +678,7 @@ internal fun DictionaryLearningScreen(
                                         revision++
                                         onDictionaryChanged()
                                     }) {
-                                        Text(stringResource(R.string.dict_allow), fontSize = 12.sp)
+                                        Text(if (de) "Freigeben" else "Allow", fontSize = 12.sp)
                                     }
                                 }
                                 if (idx < rejectedWords.lastIndex) AppleHairlineDivider(startIndent = 16.dp)
@@ -654,23 +692,23 @@ internal fun DictionaryLearningScreen(
         item {
             AppleGroupedSurface {
                 MinimalActionRow(
-                    title = stringResource(R.string.dict_reset_learned),
+                    title = if (de) "Lerndaten leeren" else "Reset learned data",
                     textColor = MaterialTheme.colorScheme.error
                 ) {
                     dictionaryStore.clearLearnedData()
                     revision++
                     onDictionaryChanged()
-                    statusMessage = resources.getString(R.string.dict_learned_cleared)
+                    statusMessage = if (de) "Gelernte Daten gelöscht." else "Learned data cleared."
                 }
                 AppleHairlineDivider(startIndent = 16.dp)
                 MinimalActionRow(
-                    title = stringResource(R.string.dict_clear_custom),
+                    title = if (de) "Eigene Wörter leeren" else "Clear custom words",
                     textColor = MaterialTheme.colorScheme.error
                 ) {
                     dictionaryStore.clearCustomWords()
                     revision++
                     onDictionaryChanged()
-                    statusMessage = resources.getString(R.string.dict_custom_cleared)
+                    statusMessage = if (de) "Importierte Wörter gelöscht." else "Custom words cleared."
                 }
             }
         }

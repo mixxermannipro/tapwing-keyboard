@@ -98,26 +98,17 @@ fun QuickSearchPanel(
                 }
             }
         }
-        val searchGridPrefs = remember(prefs) {
-            prefs.copy(showNumberRow = false, oneHandedMode = OneHandedMode.OFF, glideTypingEnabled = false)
-        }
-        val lastShiftTapMsHolder = remember { longArrayOf(0L) }
         KeyboardGrid(
-            prefs = searchGridPrefs,
+            prefs = prefs.copy(showNumberRow = false, oneHandedMode = OneHandedMode.OFF, glideTypingEnabled = false),
             layoutPage = page,
             shiftState = shift,
             imeActionLabel = KeyActionLabel.SEARCH,
             onKeyPress = { key, output ->
                 when (key.type) {
-                    KeyActionType.SHIFT -> {
-                        val res = resolveShiftTap(
-                            currentState = shift,
-                            activatedByAutoCap = false,
-                            lastManualTapUptimeMs = lastShiftTapMsHolder[0],
-                            nowUptimeMs = android.os.SystemClock.uptimeMillis()
-                        )
-                        shift = res.nextState
-                        lastShiftTapMsHolder[0] = res.lastManualTapUptimeMs
+                    KeyActionType.SHIFT -> shift = when (shift) {
+                        ShiftState.OFF -> ShiftState.ONCE
+                        ShiftState.ONCE -> ShiftState.CAPS_LOCK
+                        ShiftState.CAPS_LOCK -> ShiftState.OFF
                     }
                     KeyActionType.BACKSPACE -> backspace()
                     KeyActionType.SYMBOLS_TOGGLE -> page = if (page == KeyboardLayoutPage.LETTERS) {
@@ -138,14 +129,8 @@ fun QuickSearchPanel(
             },
             onSwipeWord = { _, _ -> },
             onCursorMove = { dx, _ ->
-                if (dx != 0 && query.text.isNotEmpty()) {
-                    val cur = query.selection.end.coerceIn(0, query.text.length)
-                    val target = runCatching {
-                        Character.offsetByCodePoints(query.text, cur, dx)
-                    }.getOrElse {
-                        if (dx > 0) query.text.length else 0
-                    }.coerceIn(0, query.text.length)
-                    query = query.copy(selection = TextRange(target))
+                if (dx != 0) {
+                    query = query.copy(selection = TextRange((query.selection.end + dx).coerceIn(0, query.text.length)))
                 }
             },
             onDeletePreviousWord = {

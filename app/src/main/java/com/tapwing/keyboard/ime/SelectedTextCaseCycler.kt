@@ -30,8 +30,7 @@ object SelectedTextCaseCycler {
     private fun toTitleCase(text: String, locale: Locale): String {
         val sb = StringBuilder(text.length)
         var startOfWord = true
-        for (i in text.indices) {
-            val ch = text[i]
+        for (ch in text) {
             if (ch.isLetter()) {
                 if (startOfWord) {
                     sb.append(ch.toString().uppercase(locale))
@@ -41,10 +40,7 @@ object SelectedTextCaseCycler {
                 }
             } else {
                 sb.append(ch)
-                val isIntraWordApostrophe = (ch == '\'' || ch == '’') &&
-                    i > 0 && text[i - 1].isLetter() &&
-                    i + 1 < text.length && text[i + 1].isLetter()
-                if (!isIntraWordApostrophe && (ch.isWhitespace() || ch in "-/(\"[{'’")) {
+                if (ch.isWhitespace() || ch in "-/(\"[{'’") {
                     startOfWord = true
                 }
             }

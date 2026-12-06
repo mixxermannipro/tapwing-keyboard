@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: LicenseRef-Tapwing-Source-Available
 
 package com.tapwing.keyboard.settings
 
@@ -6,18 +6,12 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.selection.toggleable
@@ -50,7 +44,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -63,13 +56,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.TextButton
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -77,114 +70,13 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import com.tapwing.keyboard.R
-import com.tapwing.keyboard.ai.AiModelCatalog
 import com.tapwing.keyboard.ai.CloudProviderDisclosure
 import com.tapwing.keyboard.ai.LocalModelSpec
 import com.tapwing.keyboard.ai.ModelInstallState
-import com.tapwing.keyboard.data.AiProviderType
 import com.tapwing.keyboard.ui.keyboard.icon
 import com.tapwing.keyboard.ui.keyboard.title
-import com.tapwing.keyboard.ui.theme.TapwingMotion
 import java.io.File
 import kotlin.math.roundToInt
-
-@Composable
-internal fun AiProviderType.localizedLabel(): String = when (this) {
-    AiProviderType.LOCAL_RULES -> stringResource(R.string.provider_local_rules)
-    AiProviderType.LOCAL_LLM -> stringResource(R.string.provider_local_llm)
-    AiProviderType.GEMINI_NANO -> "Gemini Nano (AICore)"
-    AiProviderType.GEMINI_API -> "Google Gemini"
-    AiProviderType.GROQ_API -> "Groq (LPU)"
-    AiProviderType.OPENROUTER_API -> "OpenRouter"
-    AiProviderType.XAI_API -> "xAI Grok"
-    AiProviderType.OPENAI_COMPATIBLE -> stringResource(R.string.provider_openai_custom)
-}
-
-@Composable
-internal fun AiProviderType.localizedFreeTierSummary(): String = when (this) {
-    AiProviderType.GEMINI_API -> stringResource(R.string.freetier_gemini)
-    AiProviderType.GROQ_API -> stringResource(R.string.freetier_groq)
-    AiProviderType.OPENROUTER_API -> stringResource(R.string.freetier_openrouter)
-    AiProviderType.XAI_API -> stringResource(R.string.freetier_xai)
-    AiProviderType.OPENAI_COMPATIBLE -> stringResource(R.string.freetier_openai)
-    else -> ""
-}
-
-@Composable
-internal fun CloudProviderDisclosure.localizedSummary(): String = when (provider) {
-    AiProviderType.GEMINI_API -> stringResource(R.string.cloud_disc_gemini)
-    AiProviderType.GROQ_API -> stringResource(R.string.cloud_disc_groq)
-    AiProviderType.OPENROUTER_API -> stringResource(R.string.cloud_disc_openrouter)
-    AiProviderType.XAI_API -> stringResource(R.string.cloud_disc_xai)
-    AiProviderType.OPENAI_COMPATIBLE -> stringResource(R.string.cloud_disc_openai)
-    else -> summaryEn
-}
-
-@Composable
-internal fun LocalModelSpec.localizedSummary(): String = when (id) {
-    "sherpa-fastconformer-de-pc-int8" -> stringResource(R.string.model_sum_fastconformer_de)
-    "sherpa-nemotron-3.5-streaming-multilingual-int8" -> stringResource(R.string.model_sum_nemotron)
-    "sherpa-streaming-zipformer-de" -> stringResource(R.string.model_sum_zipformer_de)
-    "sherpa-parakeet-ultra-0.6b-int8" -> stringResource(R.string.model_sum_parakeet_ultra)
-    "sherpa-parakeet-v3-0.6b-int8" -> stringResource(R.string.model_sum_parakeet_v3)
-    "sherpa-parakeet-v2-en-int8" -> stringResource(R.string.model_sum_parakeet_en)
-    "sherpa-canary-180m-flash-int8" -> stringResource(R.string.model_sum_canary)
-    "whisper-base-q5_1" -> stringResource(R.string.model_sum_whisper_base)
-    "whisper-tiny-q5_1" -> stringResource(R.string.model_sum_whisper_tiny)
-    "whisper-small-q5_1" -> stringResource(R.string.model_sum_whisper_small)
-    "whisper-large-v3-turbo-q5_0" -> stringResource(R.string.model_sum_whisper_turbo)
-    "llm-lfm2.5-1.2b-q4km" -> stringResource(R.string.model_sum_lfm_12b)
-    "llm-qwen3.5-0.8b-q4km" -> stringResource(R.string.model_sum_qwen_08b)
-    "llm-qwen3.5-2b-q4km" -> stringResource(R.string.model_sum_qwen_2b)
-    "llm-gemma3-1b-q4km" -> stringResource(R.string.model_sum_gemma_1b)
-    "llm-lfm2.5-2.6b-q4km" -> stringResource(R.string.model_sum_lfm_26b)
-    "llm-qwen3.5-4b-q4km" -> stringResource(R.string.model_sum_qwen_4b)
-    else -> summaryEn
-}
-
-@Composable
-internal fun LocalModelSpec.localizedSpeedBadge(): String = when (id) {
-    "sherpa-fastconformer-de-pc-int8" -> stringResource(R.string.model_spd_025s)
-    "sherpa-nemotron-3.5-streaming-multilingual-int8" -> stringResource(R.string.model_spd_live_multi)
-    "sherpa-streaming-zipformer-de" -> stringResource(R.string.model_spd_live_01s)
-    "sherpa-parakeet-ultra-0.6b-int8",
-    "sherpa-parakeet-v3-0.6b-int8",
-    "sherpa-parakeet-v2-en-int8" -> stringResource(R.string.model_spd_035s)
-    "sherpa-canary-180m-flash-int8" -> stringResource(R.string.model_spd_030s)
-    "whisper-base-q5_1" -> stringResource(R.string.model_spd_08_15s)
-    "whisper-tiny-q5_1" -> stringResource(R.string.model_spd_05_10s)
-    "whisper-small-q5_1" -> stringResource(R.string.model_spd_15_30s)
-    "whisper-large-v3-turbo-q5_0" -> stringResource(R.string.model_spd_25_50s)
-    "llm-lfm2.5-1.2b-q4km" -> stringResource(R.string.model_spd_06_12s)
-    "llm-qwen3.5-0.8b-q4km" -> stringResource(R.string.model_spd_04_09s)
-    "llm-qwen3.5-2b-q4km" -> stringResource(R.string.model_spd_10_20s)
-    "llm-gemma3-1b-q4km" -> stringResource(R.string.model_spd_06_13s)
-    "llm-lfm2.5-2.6b-q4km" -> stringResource(R.string.model_spd_12_22s)
-    "llm-qwen3.5-4b-q4km" -> stringResource(R.string.model_spd_20_35s)
-    else -> speedBadgeEn
-}
-
-@Composable
-internal fun LocalModelSpec.localizedHighlightTag(): String = when (id) {
-    "sherpa-fastconformer-de-pc-int8" -> stringResource(R.string.model_tag_fast_de)
-    "sherpa-nemotron-3.5-streaming-multilingual-int8" -> stringResource(R.string.model_tag_live_deen)
-    "sherpa-streaming-zipformer-de" -> stringResource(R.string.model_tag_realtime_54mb)
-    "sherpa-parakeet-ultra-0.6b-int8" -> stringResource(R.string.model_tag_top_25langs)
-    "sherpa-parakeet-v3-0.6b-int8" -> stringResource(R.string.model_tag_nvidia_25langs)
-    "sherpa-parakeet-v2-en-int8" -> stringResource(R.string.model_tag_best_en)
-    "sherpa-canary-180m-flash-int8" -> stringResource(R.string.model_tag_compact_4langs)
-    "whisper-base-q5_1" -> stringResource(R.string.model_tag_99langs_60mb)
-    "whisper-tiny-q5_1" -> stringResource(R.string.model_tag_ultra_32mb)
-    "whisper-small-q5_1" -> stringResource(R.string.model_tag_99langs_190mb)
-    "whisper-large-v3-turbo-q5_0" -> stringResource(R.string.model_tag_flagship_574mb)
-    "llm-lfm2.5-1.2b-q4km" -> stringResource(R.string.model_tag_rec_ultrafast)
-    "llm-qwen3.5-0.8b-q4km" -> stringResource(R.string.model_tag_compact_533mb)
-    "llm-qwen3.5-2b-q4km" -> stringResource(R.string.model_tag_best_balance)
-    "llm-gemma3-1b-q4km" -> stringResource(R.string.model_tag_google_806mb)
-    "llm-lfm2.5-2.6b-q4km" -> stringResource(R.string.model_tag_flagship_fast)
-    "llm-qwen3.5-4b-q4km" -> stringResource(R.string.model_tag_max_quality_8gb)
-    else -> highlightTagEn
-}
 
 internal fun Context.openSettingsLink(url: String) {
     if (runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }.isFailure) {
@@ -198,6 +90,7 @@ internal fun LocalModelCatalogSection(
     models: List<LocalModelSpec>,
     selectedModelId: String,
     states: Map<String, ModelInstallState>,
+    de: Boolean,
     onSelectModel: (LocalModelSpec) -> Unit,
     onDownloadModel: (LocalModelSpec) -> Unit,
     onCancelDownload: (LocalModelSpec) -> Unit,
@@ -221,6 +114,7 @@ internal fun LocalModelCatalogSection(
                 models = models,
                 selectedModelId = selectedModelId,
                 states = states,
+                de = de,
                 onSelectModel = onSelectModel,
                 onDownloadModel = onDownloadModel,
                 onCancelDownload = onCancelDownload,
@@ -237,6 +131,7 @@ internal fun LocalModelCatalogListContent(
     models: List<LocalModelSpec>,
     selectedModelId: String,
     states: Map<String, ModelInstallState>,
+    de: Boolean,
     onSelectModel: (LocalModelSpec) -> Unit,
     onDownloadModel: (LocalModelSpec) -> Unit,
     onCancelDownload: (LocalModelSpec) -> Unit,
@@ -280,7 +175,7 @@ internal fun LocalModelCatalogListContent(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
-                        val tag = spec.localizedHighlightTag()
+                        val tag = if (de) spec.highlightTagDe else spec.highlightTagEn
                         if (tag.isNotEmpty()) {
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
@@ -302,7 +197,7 @@ internal fun LocalModelCatalogListContent(
                             }
                         }
                     }
-                    val speedBadge = spec.localizedSpeedBadge()
+                    val speedBadge = if (de) spec.speedBadgeDe else spec.speedBadgeEn
                     val metaText = listOfNotNull(
                         speedBadge.takeIf { it.isNotEmpty() },
                         "${spec.approxSizeMb} MB",
@@ -331,7 +226,7 @@ internal fun LocalModelCatalogListContent(
                             }
                             if (spec.licenseUrl.isNotEmpty()) {
                                 Text(
-                                    text = stringResource(R.string.model_license_link),
+                                    text = if (de) "Lizenz ↗" else "License ↗",
                                     fontSize = 11.sp,
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.clickable { onOpenUrl(spec.licenseUrl) }
@@ -340,13 +235,7 @@ internal fun LocalModelCatalogListContent(
                         }
                     }
                 }
-                AnimatedVisibility(
-                    visible = isSelected && state is ModelInstallState.Installed,
-                    enter = scaleIn(animationSpec = TapwingMotion.fastSpatial()) +
-                        fadeIn(animationSpec = TapwingMotion.fastEffects()),
-                    exit = scaleOut(animationSpec = TapwingMotion.fastSpatial()) +
-                        fadeOut(animationSpec = TapwingMotion.fastEffects())
-                ) {
+                if (isSelected && state is ModelInstallState.Installed) {
                     Box(
                         modifier = Modifier
                             .size(24.dp)
@@ -366,7 +255,7 @@ internal fun LocalModelCatalogListContent(
 
             if (showTechnicalDetails) {
                 Text(
-                    text = spec.localizedSummary(),
+                    text = if (de) spec.summaryDe else spec.summaryEn,
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     lineHeight = 16.sp
@@ -385,11 +274,7 @@ internal fun LocalModelCatalogListContent(
                     val totMb = (state.totalBytes / 1_000_000L).coerceAtLeast(1L)
                     LinearProgressIndicator(
                         progress = { animatedProgress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp),
-                        strokeCap = StrokeCap.Round,
-                        gapSize = 4.dp
+                        modifier = Modifier.fillMaxWidth().clip(CircleShape)
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -398,7 +283,7 @@ internal fun LocalModelCatalogListContent(
                     ) {
                         Text("$pct% ($dlMb / $totMb MB)", fontSize = 12.sp)
                         TextButton(onClick = { onCancelDownload(spec) }) {
-                            Text(stringResource(R.string.btn_cancel), fontSize = 12.sp)
+                            Text(if (de) "Abbrechen" else "Cancel", fontSize = 12.sp)
                         }
                     }
                 }
@@ -410,14 +295,10 @@ internal fun LocalModelCatalogListContent(
                     )
                     LinearProgressIndicator(
                         progress = { animatedProgress },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp),
-                        strokeCap = StrokeCap.Round,
-                        gapSize = 4.dp
+                        modifier = Modifier.fillMaxWidth().clip(CircleShape)
                     )
                     Text(
-                        text = stringResource(R.string.model_extracting_onnx),
+                        text = if (de) "Entpacke ONNX-Modell…" else "Extracting ONNX model…",
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -435,8 +316,8 @@ internal fun LocalModelCatalogListContent(
                             modifier = Modifier.weight(1f)
                         ) {
                             Text(
-                                text = if (isSelected) stringResource(R.string.model_active)
-                                else stringResource(R.string.model_use_mb, mb),
+                                text = if (isSelected) (if (de) "Aktiv ✓" else "Active ✓")
+                                else (if (de) "Auswählen ($mb MB)" else "Use ($mb MB)"),
                                 fontSize = 12.sp
                             )
                         }
@@ -461,7 +342,7 @@ internal fun LocalModelCatalogListContent(
                             shape = CircleShape,
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text(stringResource(R.string.model_retry), fontSize = 12.sp)
+                            Text(if (de) "Erneut laden" else "Retry", fontSize = 12.sp)
                         }
                         if (showTechnicalDetails) TextButton(onClick = { onOpenUrl(spec.repoUrl) }) {
                             Text("Repo", fontSize = 12.sp)
@@ -480,13 +361,13 @@ internal fun LocalModelCatalogListContent(
                         ) {
                             Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.model_download), fontSize = 12.sp)
+                            Text(if (de) "Laden" else "Download", fontSize = 12.sp)
                         }
                         if (showTechnicalDetails) FilledTonalButton(
                             onClick = { onImportModel(spec) },
                             shape = CircleShape
                         ) {
-                            Text(stringResource(R.string.model_file), fontSize = 12.sp)
+                            Text(if (de) "Datei" else "File", fontSize = 12.sp)
                         }
                         if (showTechnicalDetails) TextButton(onClick = { onOpenUrl(spec.repoUrl) }) {
                             Text("Info", fontSize = 12.sp)
@@ -500,6 +381,7 @@ internal fun LocalModelCatalogListContent(
 @Composable
 internal fun CloudConsentDialog(
     disclosure: CloudProviderDisclosure,
+    de: Boolean,
     onOpenPrivacyUrl: (String) -> Unit,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
@@ -508,7 +390,7 @@ internal fun CloudConsentDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = stringResource(R.string.consent_dialog_title),
+                text = if (de) "Cloud-Datenübertragung erlauben?" else "Allow cloud data transmission?",
                 fontWeight = FontWeight.SemiBold
             )
         },
@@ -520,30 +402,34 @@ internal fun CloudConsentDialog(
                     color = MaterialTheme.colorScheme.primary
                 )
                 Text(
-                    text = disclosure.localizedSummary(),
+                    text = if (de) disclosure.summaryDe else disclosure.summaryEn,
                     fontSize = 13.sp,
                     lineHeight = 18.sp
                 )
                 Text(
-                    text = stringResource(R.string.consent_dialog_note),
+                    text = if (de) {
+                        "Es werden niemals Hintergrund-Tippdaten übertragen. Du kannst diese Einwilligung jederzeit unter „Datenschutz & Cloud-Einwilligung“ widerrufen."
+                    } else {
+                        "Background typing is never transmitted. You can revoke this consent anytime under Privacy & Cloud Consent."
+                    },
                     fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 TextButton(
                     onClick = { onOpenPrivacyUrl(disclosure.privacyPolicyUrl) }
                 ) {
-                    Text(stringResource(R.string.consent_open_privacy_policy))
+                    Text(if (de) "Datenschutz des Anbieters öffnen ↗" else "Open provider privacy policy ↗")
                 }
             }
         },
         confirmButton = {
             Button(onClick = onConfirm) {
-                Text(stringResource(R.string.consent_agree))
+                Text(if (de) "Einverstanden" else "Agree & Enable")
             }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.btn_cancel))
+                Text(if (de) "Abbrechen" else "Cancel")
             }
         }
     )
@@ -611,7 +497,6 @@ internal fun MinimalToggleRow(
     onCheckedChange: (Boolean) -> Unit
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -639,14 +524,14 @@ internal fun MinimalToggleRow(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-        AppleSwitch(checked = checked, pressed = pressed)
+        AppleSwitch(checked = checked)
     }
 }
 @Composable
 internal fun SettingsDisclosure(title: String, expanded: Boolean, onToggle: () -> Unit) {
     val rotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = TapwingMotion.fastSpatial(),
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium),
         label = "disclosureChevron"
     )
     val interaction = remember { MutableInteractionSource() }

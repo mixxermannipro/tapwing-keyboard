@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: LicenseRef-Tapwing-Source-Available
 
 package com.tapwing.keyboard.settings
 
@@ -49,13 +49,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.tapwing.keyboard.R
 import com.tapwing.keyboard.ai.AiModelCatalog
 import com.tapwing.keyboard.ai.CloudAiClient
 import com.tapwing.keyboard.ai.CloudAiResult
@@ -69,11 +66,11 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun ApiKeysVaultScreen(
     prefs: TapwingPrefs,
+    de: Boolean,
     secureKeyStorage: SecureKeyStorage,
     onUpdatePrefs: ((TapwingPrefs) -> TapwingPrefs) -> Unit
 ) {
     val context = LocalContext.current
-    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     var vaultRevision by remember { mutableIntStateOf(0) }
     var globalNotice by remember { mutableStateOf<String?>(null) }
@@ -83,6 +80,7 @@ internal fun ApiKeysVaultScreen(
         CloudProviderPolicy.disclosureFor(prov)?.let { disclosure ->
             CloudConsentDialog(
                 disclosure = disclosure,
+                de = de,
                 onOpenPrivacyUrl = { url -> context.openSettingsLink(url) },
                 onConfirm = {
                     pendingTestConsent = null
@@ -117,7 +115,13 @@ internal fun ApiKeysVaultScreen(
         }
 
         item {
-            AppleSectionFooter(stringResource(R.string.apikeys_footer))
+            AppleSectionFooter(
+                if (de) {
+                    "Alle Schlüssel liegen Hardware-verschlüsselt im Android Keystore. Du kannst Anbieter beliebig mischen (z. B. Gemini fürs Diktat + Groq/Grok für Text) und Schlüssel jederzeit anzeigen, kopieren oder testen."
+                } else {
+                    "All API keys are encrypted via hardware Android Keystore. Mix providers freely across dictation, cleanup, and writing tools, or view, copy, and test keys anytime."
+                }
+            )
         }
 
         SecureKeyStorage.CLOUD_PROVIDERS.forEach { provider ->
@@ -134,14 +138,13 @@ internal fun ApiKeysVaultScreen(
                     AiProviderType.OPENROUTER_API
                 )
                 val signupUrl = AiModelCatalog.signupUrl(provider)
-                val providerLabel = provider.localizedLabel()
 
                 Column {
                     AppleSectionHeader(
-                        text = providerLabel,
-                        trailingActionText = if (signupUrl.isNotEmpty()) stringResource(R.string.apikeys_get_key) else null,
+                        text = AiModelCatalog.displayName(provider, de),
+                        trailingActionText = if (signupUrl.isNotEmpty()) (if (de) "Key holen ↗" else "Get key ↗") else null,
                         onTrailingAction = if (signupUrl.isNotEmpty()) {
-                            { context.openSettingsLink(signupUrl) }
+                            { runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(signupUrl))) } }
                         } else null
                     )
                     AppleGroupedSurface {
@@ -157,9 +160,9 @@ internal fun ApiKeysVaultScreen(
                             ) {
                                 Text(
                                     text = if (savedKey.isNotBlank()) {
-                                        stringResource(R.string.apikeys_saved)
+                                        if (de) "Gespeichert ✓" else "Saved ✓"
                                     } else {
-                                        stringResource(R.string.apikeys_not_configured)
+                                        if (de) "Nicht hinterlegt" else "Not configured"
                                     },
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.SemiBold,
@@ -183,7 +186,7 @@ internal fun ApiKeysVaultScreen(
                             }
 
                             Text(
-                                text = provider.localizedFreeTierSummary(),
+                                text = AiModelCatalog.freeTierSummary(provider, de),
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -211,7 +214,7 @@ internal fun ApiKeysVaultScreen(
                                         ) {
                                             Icon(
                                                 imageVector = if (revealKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                                contentDescription = stringResource(R.string.apikeys_reveal),
+                                                contentDescription = if (de) "Anzeigen" else "Reveal",
                                                 modifier = Modifier.size(18.dp)
                                             )
                                         }
@@ -223,13 +226,17 @@ internal fun ApiKeysVaultScreen(
                                                     }
                                                 }
                                                 context.getSystemService(ClipboardManager::class.java)?.setPrimaryClip(clip)
-                                                globalNotice = resources.getString(R.string.apikeys_copied_notice, providerLabel)
+                                                globalNotice = if (de) {
+                                                    "${AiModelCatalog.displayName(provider, true)}-Schlüssel kopiert"
+                                                } else {
+                                                    "Copied ${AiModelCatalog.displayName(provider, false)} key"
+                                                }
                                             },
                                             modifier = Modifier.size(32.dp)
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Rounded.ContentCopy,
-                                                contentDescription = stringResource(R.string.edit_copy),
+                                                contentDescription = if (de) "Kopieren" else "Copy",
                                                 tint = MaterialTheme.colorScheme.primary,
                                                 modifier = Modifier.size(18.dp)
                                             )
@@ -239,14 +246,14 @@ internal fun ApiKeysVaultScreen(
                                                 secureKeyStorage.deleteKey(provider)
                                                 savedKey = ""
                                                 revealKey = false
-                                                testResult = resources.getString(R.string.apikeys_removed)
+                                                testResult = if (de) "Schlüssel entfernt." else "Key removed."
                                                 vaultRevision++
                                             },
                                             modifier = Modifier.size(32.dp)
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Rounded.DeleteOutline,
-                                                contentDescription = stringResource(R.string.cd_delete),
+                                                contentDescription = if (de) "Löschen" else "Delete",
                                                 tint = MaterialTheme.colorScheme.error,
                                                 modifier = Modifier.size(18.dp)
                                             )
@@ -267,9 +274,9 @@ internal fun ApiKeysVaultScreen(
                                 value = keyInput,
                                 onValueChange = { keyInput = it },
                                 placeholder = if (savedKey.isNotBlank()) {
-                                    stringResource(R.string.apikeys_paste_replace)
+                                    if (de) "Neuen Schlüssel einfügen zum Ersetzen" else "Paste new key to replace"
                                 } else {
-                                    stringResource(R.string.apikeys_paste_new)
+                                    if (de) "API-Schlüssel einfügen" else "Paste API key"
                                 },
                                 isPassword = true
                             )
@@ -278,12 +285,13 @@ internal fun ApiKeysVaultScreen(
                                 Button(
                                     onClick = {
                                         if (!SecureKeyStorage.isValidApiKey(keyInput)) {
-                                            testResult = resources.getString(R.string.apikeys_invalid)
+                                            testResult = if (de) "Ungültige Zeichen oder Leerzeichen im Schlüssel."
+                                            else "Invalid characters or spaces in key."
                                         } else {
                                             secureKeyStorage.saveKey(provider, keyInput)
                                             savedKey = secureKeyStorage.readKey(provider)
                                             keyInput = ""
-                                            testResult = resources.getString(R.string.apikeys_saved_vault)
+                                            testResult = if (de) "Sicher im Tresor gespeichert." else "Saved securely in vault."
                                             vaultRevision++
                                         }
                                     },
@@ -291,47 +299,39 @@ internal fun ApiKeysVaultScreen(
                                     shape = RoundedCornerShape(10.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text(stringResource(R.string.btn_save), fontSize = 13.sp)
+                                    Text(if (de) "Speichern" else "Save", fontSize = 13.sp)
                                 }
                                 FilledTonalButton(
                                     onClick = {
                                         val keyToTest = savedKey
                                         if (keyToTest.isBlank()) return@FilledTonalButton
-                                        val runConnectionTest = { consentedSet: Set<String> ->
-                                            val consent = CloudProviderPolicy.consentOrNull(consentedSet, provider)
-                                            if (consent == null) {
-                                                testResult = "✗ Cloud consent required"
-                                            } else {
-                                                testing = true
-                                                testResult = null
-                                                scope.launch {
-                                                    val modelToTest = when (provider) {
-                                                        prefs.aiProvider -> prefs.aiModel
-                                                        prefs.cleanupProvider -> prefs.cleanupModel
-                                                        else -> AiModelCatalog.defaultTextModelFor(provider)
-                                                    }.ifBlank { AiModelCatalog.defaultTextModelFor(provider) }
-                                                    val res = CloudAiClient.testConnection(
-                                                        provider = provider,
-                                                        apiKey = keyToTest,
-                                                        model = modelToTest,
-                                                        customEndpoint = prefs.aiCustomEndpoint,
-                                                        locale = prefs.activeLocale,
-                                                        consent = consent
-                                                    )
-                                                    testing = false
-                                                    testResult = when (res) {
-                                                        is CloudAiResult.Success -> "✓ ${res.providerLabel}: ${res.text}"
-                                                        is CloudAiResult.Failure -> "✗ ${res.message}"
-                                                    }
+                                        val runConnectionTest = {
+                                            testing = true
+                                            testResult = null
+                                            scope.launch {
+                                                val modelToTest = when (provider) {
+                                                    prefs.aiProvider -> prefs.aiModel
+                                                    prefs.cleanupProvider -> prefs.cleanupModel
+                                                    else -> AiModelCatalog.defaultTextModelFor(provider)
+                                                }.ifBlank { AiModelCatalog.defaultTextModelFor(provider) }
+                                                val res = CloudAiClient.testConnection(
+                                                    provider = provider,
+                                                    apiKey = keyToTest,
+                                                    model = modelToTest,
+                                                    customEndpoint = prefs.aiCustomEndpoint,
+                                                    locale = prefs.activeLocale
+                                                )
+                                                testing = false
+                                                testResult = when (res) {
+                                                    is CloudAiResult.Success -> "✓ ${res.providerLabel}: ${res.text}"
+                                                    is CloudAiResult.Failure -> "✗ ${res.message}"
                                                 }
                                             }
                                         }
                                         if (CloudProviderPolicy.hasConsent(prefs.consentedCloudProviders, provider)) {
-                                            runConnectionTest(prefs.consentedCloudProviders)
+                                            runConnectionTest()
                                         } else {
-                                            pendingTestConsent = provider to {
-                                                runConnectionTest(prefs.consentedCloudProviders + provider.name)
-                                            }
+                                            pendingTestConsent = provider to { runConnectionTest() }
                                         }
                                     },
                                     enabled = savedKey.isNotBlank() && !testing,
@@ -341,7 +341,7 @@ internal fun ApiKeysVaultScreen(
                                     if (testing) {
                                         CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
                                     } else {
-                                        Text(stringResource(R.string.btn_test), fontSize = 13.sp)
+                                        Text(if (de) "Testen" else "Test", fontSize = 13.sp)
                                     }
                                 }
                             }

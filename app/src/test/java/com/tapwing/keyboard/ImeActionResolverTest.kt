@@ -13,7 +13,7 @@ import org.junit.Test
 class ImeActionResolverTest {
 
     @Test
-    fun alwaysNewlineOverridesSendButRespectsSingleLineDoneSearchGoNextAndPrevious() {
+    fun alwaysNewlineOverridesSendAndDoneInMessagingFields() {
         val sendRes = ImeActionResolver.resolve(
             imeOptions = EditorInfo.IME_ACTION_SEND,
             inputType = InputType.TYPE_CLASS_TEXT,
@@ -27,24 +27,8 @@ class ImeActionResolverTest {
             inputType = InputType.TYPE_CLASS_TEXT,
             alwaysNewline = true
         )
-        assertEquals(KeyActionLabel.DONE, doneRes.label)
-        assertFalse(doneRes.insertNewlineDirectly)
-
-        val doneMultilineRes = ImeActionResolver.resolve(
-            imeOptions = EditorInfo.IME_ACTION_DONE,
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE,
-            alwaysNewline = true
-        )
-        assertEquals(KeyActionLabel.ENTER, doneMultilineRes.label)
-        assertTrue(doneMultilineRes.insertNewlineDirectly)
-
-        val prevRes = ImeActionResolver.resolve(
-            imeOptions = EditorInfo.IME_ACTION_PREVIOUS,
-            inputType = InputType.TYPE_CLASS_TEXT,
-            alwaysNewline = true
-        )
-        assertEquals(KeyActionLabel.PREVIOUS, prevRes.label)
-        assertFalse(prevRes.insertNewlineDirectly)
+        assertEquals(KeyActionLabel.ENTER, doneRes.label)
+        assertTrue(doneRes.insertNewlineDirectly)
     }
 
     @Test
@@ -75,33 +59,24 @@ class ImeActionResolverTest {
     }
 
     @Test
-    fun whatsappRespectsExplicitSendOrSearchAndUsesNewlineWhenNoEnterActionOrMultilineNone() {
-        val explicitSend = ImeActionResolver.resolve(
+    fun whatsappChatUsesEnterParagraphWhileWhatsappSearchExecutesSearch() {
+        val chatRes = ImeActionResolver.resolve(
             imeOptions = EditorInfo.IME_ACTION_SEND,
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE,
             alwaysNewline = false,
             packageName = "com.whatsapp"
         )
-        assertEquals(KeyActionLabel.SEND, explicitSend.label)
-        assertFalse(explicitSend.insertNewlineDirectly)
+        assertEquals(KeyActionLabel.ENTER, chatRes.label)
+        assertTrue(chatRes.insertNewlineDirectly)
 
-        val chatWithNoEnter = ImeActionResolver.resolve(
-            imeOptions = EditorInfo.IME_ACTION_SEND or EditorInfo.IME_FLAG_NO_ENTER_ACTION,
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE,
+        val chatSingleSend = ImeActionResolver.resolve(
+            imeOptions = EditorInfo.IME_ACTION_SEND,
+            inputType = InputType.TYPE_CLASS_TEXT,
             alwaysNewline = false,
             packageName = "com.whatsapp"
         )
-        assertEquals(KeyActionLabel.ENTER, chatWithNoEnter.label)
-        assertTrue(chatWithNoEnter.insertNewlineDirectly)
-
-        val chatWithoutSend = ImeActionResolver.resolve(
-            imeOptions = EditorInfo.IME_ACTION_NONE,
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_MULTI_LINE,
-            alwaysNewline = false,
-            packageName = "com.whatsapp"
-        )
-        assertEquals(KeyActionLabel.ENTER, chatWithoutSend.label)
-        assertTrue(chatWithoutSend.insertNewlineDirectly)
+        assertEquals(KeyActionLabel.ENTER, chatSingleSend.label)
+        assertTrue(chatSingleSend.insertNewlineDirectly)
 
         val searchRes = ImeActionResolver.resolve(
             imeOptions = EditorInfo.IME_ACTION_SEARCH,
@@ -138,7 +113,7 @@ class ImeActionResolverTest {
     }
 
     @Test
-    fun dynamicModeRespectsFormNextPreviousDoneAndMultilineEmailBody() {
+    fun dynamicModeRespectsFormNextDoneAndMultilineEmailBody() {
         val nextRes = ImeActionResolver.resolve(
             imeOptions = EditorInfo.IME_ACTION_NEXT,
             inputType = InputType.TYPE_CLASS_TEXT,
@@ -146,15 +121,6 @@ class ImeActionResolverTest {
         )
         assertEquals(KeyActionLabel.NEXT, nextRes.label)
         assertFalse(nextRes.insertNewlineDirectly)
-
-        val prevRes = ImeActionResolver.resolve(
-            imeOptions = EditorInfo.IME_ACTION_PREVIOUS,
-            inputType = InputType.TYPE_CLASS_TEXT,
-            alwaysNewline = false
-        )
-        assertEquals(KeyActionLabel.PREVIOUS, prevRes.label)
-        assertFalse(prevRes.insertNewlineDirectly)
-        assertEquals(EditorInfo.IME_ACTION_PREVIOUS, prevRes.editorActionId)
 
         val doneRes = ImeActionResolver.resolve(
             imeOptions = EditorInfo.IME_ACTION_DONE,
@@ -175,29 +141,13 @@ class ImeActionResolverTest {
     }
 
     @Test
-    fun noEnterActionFlagAlwaysForcesNewlineEvenWithSearchOrGo() {
-        val sendRes = ImeActionResolver.resolve(
+    fun noEnterActionFlagAlwaysForcesNewline() {
+        val res = ImeActionResolver.resolve(
             imeOptions = EditorInfo.IME_ACTION_SEND or EditorInfo.IME_FLAG_NO_ENTER_ACTION,
             inputType = InputType.TYPE_CLASS_TEXT,
             alwaysNewline = false
         )
-        assertEquals(KeyActionLabel.ENTER, sendRes.label)
-        assertTrue(sendRes.insertNewlineDirectly)
-
-        val searchRes = ImeActionResolver.resolve(
-            imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_ENTER_ACTION,
-            inputType = InputType.TYPE_CLASS_TEXT,
-            alwaysNewline = false
-        )
-        assertEquals(KeyActionLabel.ENTER, searchRes.label)
-        assertTrue(searchRes.insertNewlineDirectly)
-
-        val goRes = ImeActionResolver.resolve(
-            imeOptions = EditorInfo.IME_ACTION_GO or EditorInfo.IME_FLAG_NO_ENTER_ACTION,
-            inputType = InputType.TYPE_CLASS_TEXT,
-            alwaysNewline = false
-        )
-        assertEquals(KeyActionLabel.ENTER, goRes.label)
-        assertTrue(goRes.insertNewlineDirectly)
+        assertEquals(KeyActionLabel.ENTER, res.label)
+        assertTrue(res.insertNewlineDirectly)
     }
 }

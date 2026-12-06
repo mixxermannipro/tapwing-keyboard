@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: LicenseRef-Tapwing-Source-Available
 
 package com.tapwing.keyboard.clipboard
 
@@ -8,7 +8,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
-import android.os.Build
 import androidx.core.content.FileProvider
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
@@ -69,20 +68,14 @@ object ScreenshotMonitor {
                 val decoded = resolver.openInputStream(sourceUri)?.use {
                     BitmapFactory.decodeStream(it, null, options)
                 } ?: return@withContext null
-                val scaled = downscaleIfNeeded(decoded, maxDimension = 1440)
+                val scaled = downscaleIfNeeded(decoded, maxDimension = 2160)
                 var outFile: File? = null
                 try {
-                    val file = File.createTempFile("image_", ".webp", dir)
+                    val file = File.createTempFile("image_", ".png", dir)
                     outFile = file
                     val digest = MessageDigest.getInstance("SHA-256")
-                    val format = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        Bitmap.CompressFormat.WEBP_LOSSY
-                    } else {
-                        @Suppress("DEPRECATION")
-                        Bitmap.CompressFormat.WEBP
-                    }
                     DigestOutputStream(file.outputStream().buffered(), digest).use { output ->
-                        check(scaled.compress(format, 85, output))
+                        check(scaled.compress(Bitmap.CompressFormat.PNG, 100, output))
                     }
                     CachedImage(file, digest.digest().toHexString())
                 } catch (failure: Exception) {

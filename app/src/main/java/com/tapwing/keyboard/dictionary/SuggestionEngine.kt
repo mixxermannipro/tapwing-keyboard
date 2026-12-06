@@ -2,7 +2,6 @@
 
 package com.tapwing.keyboard.dictionary
 
-import androidx.compose.runtime.Immutable
 import com.tapwing.keyboard.data.KeyboardLocales
 import com.tapwing.keyboard.data.PersonalProfile
 import com.tapwing.keyboard.data.SmartFieldType
@@ -12,7 +11,6 @@ import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 import kotlin.math.min
 
-@Immutable
 data class SuggestionChip(
     val text: String,
     val isCorrection: Boolean = false,
@@ -92,9 +90,7 @@ object SuggestionEngine {
         userEmail: String = "",
         smartFieldType: SmartFieldType = SmartFieldType.NONE,
         personalProfile: PersonalProfile? = null,
-        smartFillEnabled: Boolean = true,
-        blockOffensiveWords: Boolean = true,
-        bavarianEnabled: Boolean = false
+        smartFillEnabled: Boolean = true
     ): List<SuggestionChip> {
         val results = ArrayList<SuggestionChip>(4)
         val baseLocale = KeyboardLocales.baseLang(locale)
@@ -315,7 +311,7 @@ object SuggestionEngine {
             val nextWord = textBeforeCursor.lastOrNull()?.isWhitespace() == true && prevWord.isNotEmpty() && !atSentenceStart
             val candidates = when {
                 nextWord -> {
-                    val learnedScored = dictionaryStore?.predictNextWordsScored(
+                    val learned = dictionaryStore?.predictNextWords(
                         previousWord = prevWord,
                         limit = 6,
                         previousTwoWord = prevTwoWord,
@@ -324,23 +320,9 @@ object SuggestionEngine {
                     val contextual = activeLangOrder.firstNotNullOfOrNull { language ->
                         LanguageVocabularies.commonNextWords(language, prevWord, prevTwoWord).takeIf { it.isNotEmpty() }
                     }.orEmpty()
-                    val bavarianNext = if (bavarianEnabled && primaryBase == "de") {
-                        BavarianVocabulary.commonNextWords(prevWord)
-                    } else emptyList()
-                    val combinedContextual = if (bavarianNext.isEmpty()) {
-                        contextual
-                    } else {
-                        (bavarianNext + contextual).distinctBy { it.lowercase() }
-                    }
-                    blendNextWordCandidates(learnedScored, combinedContextual)
+                    learned + contextual
                 }
-                atSentenceStart -> {
-                    val learnedStarts = if (textBeforeCursor.isNotBlank()) {
-                        dictionaryStore?.predictSentenceStartWords(limit = 3, appPackage = appPackage).orEmpty()
-                    } else emptyList()
-                    (learnedStarts + LanguageVocabularies.defaultEmptyChipsFor(locale))
-                        .distinctBy { it.lowercase() }
-                }
+                atSentenceStart -> LanguageVocabularies.defaultEmptyChipsFor(locale)
                 else -> emptyList()
             }
             for (word in candidates) {
@@ -354,8 +336,7 @@ object SuggestionEngine {
         }
 
         val lower = currentWord.lowercase()
-        val knownBavarian = bavarianEnabled && primaryBase == "de" && BavarianVocabulary.contains(currentWord)
-        val knownByUser = dictionaryStore?.isKnownWord(currentWord) == true || knownBavarian
+        val knownByUser = dictionaryStore?.isKnownWord(currentWord) == true
         val personalFix = dictionaryStore?.preferredCorrectionFor(currentWord)
         if (personalFix != null && personalFix != currentWord && results.size < 3) {
             results += SuggestionChip(
@@ -447,11 +428,6 @@ object SuggestionEngine {
         } else emptySet()
 
         val vocabPrefixMatches = primaryIndex.prefixMatches(lower, limit = 6)
-        val bavarianPrefixMatches = if (bavarianEnabled && primaryBase == "de") {
-            val typo = BavarianVocabulary.typoFixes[lower]?.takeIf { !it.equals(currentWord, ignoreCase = true) }
-            val prefixes = BavarianVocabulary.prefixMatches(lower, limit = 4)
-            listOfNotNull(typo) + prefixes
-        } else emptyList()
         val packPrefixes = if (primaryBase == baseLocale) offlinePack?.prefixMatches(lower, limit = 6).orEmpty() else emptyList()
 
         // O(1) diacritic/umlaut restoration across ALL 9 languages (e.g. "uber"->"über", "francais"->"français", "manana"->"mañana")
@@ -482,7 +458,6 @@ object SuggestionEngine {
         } else emptyList()
 
         val prefixMatches = LinkedHashSet<String>(16).apply {
-            addAll(bavarianPrefixMatches)
             addAll(vocabPrefixMatches)
             addAll(packPrefixes)
             addAll(diacriticMatches)
@@ -536,8 +511,7 @@ object SuggestionEngine {
         // Algorithmic Missing-Space Word Split (Gboard-grade: "ichbin" -> "ich bin", "thankyou" -> "thank you")
         val isKnownInVocab = knownByUser ||
             primaryIndex.lowerToCanonical.containsKey(lower) ||
-            (primaryBase == baseLocale && offlinePack?.contains(lower) == true) ||
-            (primaryBase == "de" && isLikelyValidGermanCompoundOrInflection(lower, primaryIndex, offlinePack, dictionaryStore))
+            (primaryBase == baseLocale && offlinePack?.contains(lower) == true)
         if (results.size < 3 && lower.length in 4..22 && !isKnownInVocab) {
             val splitFix = findWordSplitCorrection(
                 lower = lower,
@@ -599,9 +573,13 @@ object SuggestionEngine {
                     considerCandidate(cand, 25)
                 }
             }
-            // 3. User's learned vocabulary via O(1) SymSpell 1-delete index (no 8,000-word set copy)
-            dictionaryStore?.symSpellCandidates(lower, limit = 32)?.forEach { w ->
-                considerCandidate(w, 30)
+            // 3. User's learned vocabulary (bounded scan)
+            dictionaryStore?.allKnownVocabularyWords()?.let { userWords ->
+                var count = 0
+                for (w in userWords) {
+                    if (count++ >= 1_200) break
+                    considerCandidate(w, 30)
+                }
             }
             // 4. Primary built-in vocab fallback for distance ~2 typos not caught by 1-delete SymSpell
             for (w in primaryIndex.words) {
@@ -630,25 +608,7 @@ object SuggestionEngine {
             }
         }
 
-        return results
-            .asSequence()
-            .filter { chip ->
-                if (chip.isSmartFill || chip.isEmoji || chip.isMath || chip.isOtp || chip.isShortcut) return@filter true
-                if (dictionaryStore?.isBlockedWord(chip.text) == true) return@filter false
-                if (blockOffensiveWords && LanguageVocabularies.isOffensiveWord(chip.text)) return@filter false
-                true
-            }
-            .map { chip ->
-                if (chip.isSmartFill || chip.isEmoji || chip.isMath || chip.isOtp || chip.isShortcut) {
-                    chip
-                } else {
-                    val localized = LanguageVocabularies.applySwissGermanOrthography(chip.text, locale)
-                    if (localized != chip.text) chip.copy(text = localized) else chip
-                }
-            }
-            .distinctBy { it.text }
-            .take(3)
-            .toList()
+        return results.take(3)
     }
 
     private fun resolveSmartProfileSuggestions(
@@ -726,20 +686,18 @@ object SuggestionEngine {
         if (prevWord.isEmpty()) return listOf(primaryLocale) + filteredSecondary
 
         val p1 = prevWord.lowercase()
-        val p1Base = p1.substringBefore('\'').substringBefore('’')
         val p2 = prevTwoWord.lowercase()
-        val p2Base = p2.substringBefore('\'').substringBefore('’')
         val primaryIndex = LanguageVocabularies.indexFor(primaryLocale)
-        val primaryScore = (if (primaryIndex.lowerToCanonical.containsKey(p1) || (p1Base != p1 && primaryIndex.lowerToCanonical.containsKey(p1Base))) 1 else 0) +
-            (if (p2.isNotEmpty() && (primaryIndex.lowerToCanonical.containsKey(p2) || (p2Base != p2 && primaryIndex.lowerToCanonical.containsKey(p2Base)))) 1 else 0) +
+        val primaryScore = (if (primaryIndex.lowerToCanonical.containsKey(p1)) 1 else 0) +
+            (if (p2.isNotEmpty() && primaryIndex.lowerToCanonical.containsKey(p2)) 1 else 0) +
             (if (LanguageVocabularies.commonNextWords(primaryLocale, p1, p2).isNotEmpty()) 1 else 0)
 
         var bestSec: String? = null
         var bestSecScore = primaryScore
         for (sec in filteredSecondary) {
             val secIndex = LanguageVocabularies.indexFor(sec)
-            val secScore = (if (secIndex.lowerToCanonical.containsKey(p1) || (p1Base != p1 && secIndex.lowerToCanonical.containsKey(p1Base))) 1 else 0) +
-                (if (p2.isNotEmpty() && (secIndex.lowerToCanonical.containsKey(p2) || (p2Base != p2 && secIndex.lowerToCanonical.containsKey(p2Base)))) 1 else 0) +
+            val secScore = (if (secIndex.lowerToCanonical.containsKey(p1)) 1 else 0) +
+                (if (p2.isNotEmpty() && secIndex.lowerToCanonical.containsKey(p2)) 1 else 0) +
                 (if (LanguageVocabularies.commonNextWords(sec, p1, p2).isNotEmpty()) 2 else 0)
             if (secScore > bestSecScore) {
                 bestSecScore = secScore
@@ -751,89 +709,6 @@ object SuggestionEngine {
         } else {
             listOf(primaryLocale) + filteredSecondary
         }
-    }
-
-    private fun blendNextWordCandidates(
-        learnedScored: List<Pair<String, Double>>,
-        contextual: List<String>
-    ): List<String> {
-        if (learnedScored.isEmpty()) return contextual
-        if (contextual.isEmpty()) return learnedScored.map { it.first }
-        val combined = linkedMapOf<String, Double>()
-        val forms = linkedMapOf<String, String>()
-        for ((word, score) in learnedScored) {
-            val k = word.lowercase()
-            forms.putIfAbsent(k, word)
-            combined[k] = (combined[k] ?: 0.0) + score * 1.4
-        }
-        contextual.forEachIndexed { idx, word ->
-            val k = word.lowercase()
-            forms.putIfAbsent(k, word)
-            val backoffScore = 0.14 / (idx + 1)
-            combined[k] = (combined[k] ?: 0.0) + backoffScore
-        }
-        return combined.entries
-            .sortedByDescending { it.value }
-            .map { forms.getValue(it.key) }
-    }
-
-    /**
-     * Recognizes valid German compound nouns (with optional Fugen-s/n/en/es/er) and common
-     * inflected/derived forms so valid words are not falsely autocorrected when not listed verbatim.
-     */
-    internal fun isLikelyValidGermanCompoundOrInflection(
-        lower: String,
-        primaryIndex: LanguageVocabularies.VocabIndex,
-        offlinePack: LoadedDictionaryPack?,
-        dictionaryStore: AdaptiveDictionaryStore?
-    ): Boolean {
-        if (lower.length < 6) return false
-        fun isKnownStem(stem: String): Boolean {
-            if (stem.length < 3) return false
-            return primaryIndex.lowerToCanonical.containsKey(stem) ||
-                offlinePack?.contains(stem) == true ||
-                dictionaryStore?.isKnownWord(stem) == true
-        }
-
-        // 1. Common German inflectional & derivational suffixes
-        val suffixes = arrayOf(
-            "ungen", "heiten", "keiten", "schaften", "lichen", "licher", "liches",
-            "baren", "barer", "bares", "eten", "eren", "eres", "erem", "enen",
-            "ung", "heit", "keit", "schaft", "lich", "bar", "sam", "ete", "tet",
-            "ten", "ern", "ers", "te", "en", "er", "es", "em"
-        )
-        for (suffix in suffixes) {
-            if (lower.endsWith(suffix) && lower.length - suffix.length >= 4) {
-                val stem = lower.substring(0, lower.length - suffix.length)
-                if (isKnownStem(stem) || isKnownStem("${stem}e") || isKnownStem("${stem}en")) {
-                    return true
-                }
-            }
-        }
-
-        // 2. Two-part compound split with optional Fugen elements (s, n, en, es, er),
-        // strictly avoiding missing-space function-word merges like "ichbin" or "dasmacht".
-        if (lower.length < 7) return false
-        val maxSplit = lower.length - 3
-        for (i in 3..maxSplit) {
-            val left = lower.substring(0, i)
-            val right = lower.substring(i)
-            if (right in LanguageVocabularies.germanNeverAutoCapMidSentence) continue
-            if (!isKnownStem(right)) continue
-            val rightIsNoun = primaryIndex.lowerToCanonical[right]?.firstOrNull()?.isUpperCase() == true ||
-                right in LanguageVocabularies.germanCapitalNouns
-            val baseLeftValid = rightIsNoun || (left !in LanguageVocabularies.germanNeverAutoCapMidSentence && right.length >= 4)
-            if (!baseLeftValid) continue
-            if (isKnownStem(left)) return true
-            for (fuge in arrayOf("s", "n", "en", "es", "er")) {
-                if (left.endsWith(fuge) && left.length - fuge.length >= 3 &&
-                    isKnownStem(left.substring(0, left.length - fuge.length))
-                ) {
-                    return true
-                }
-            }
-        }
-        return false
     }
 
     /**
@@ -915,37 +790,6 @@ object SuggestionEngine {
         return sb.toString()
     }
 
-    internal fun shouldSkipAutoCorrectToken(word: String): Boolean {
-        if (word.length < 2) return true
-        // Skip URLs, emails, paths, domains, and code identifiers containing '_', digits, '/', '@', '.'
-        for (i in word.indices) {
-            val ch = word[i]
-            if (ch == '_' || ch == '/' || ch == '@' || ch == ':' || ch.isDigit()) return true
-            if (ch == '.' && i > 0 && i < word.lastIndex) return true
-        }
-        // Skip ALL-CAPS acronyms of length >= 2 (e.g. "IM", "API", "PDF")
-        if (word.length >= 2 && word.all { !it.isLetter() || it.isUpperCase() } && word.any { it.isLetter() }) {
-            return true
-        }
-        // Skip camelCase / mixed-case brand names (e.g. "iPhone", "eBay", "macOS", "myVar")
-        for (i in 1 until word.length) {
-            if (word[i].isUpperCase()) return true
-        }
-        // Preserve names / words containing Turkish, Slavic, or Arabic transliteration diacritics
-        for (ch in word) {
-            if (ch in EXTENDED_NAME_DIACRITICS) return true
-        }
-        return false
-    }
-
-    private val EXTENDED_NAME_DIACRITICS: Set<Char> = setOf(
-        'ç', 'Ç', 'ğ', 'Ğ', 'ı', 'İ', 'ş', 'Ş',
-        'č', 'Č', 'ć', 'Ć', 'đ', 'Đ', 'ď', 'Ď', 'ě', 'Ě', 'ł', 'Ł',
-        'ń', 'Ń', 'ň', 'Ň', 'ř', 'Ř', 'š', 'Š', 'ś', 'Ś', 'ť', 'Ť',
-        'ž', 'Ž', 'ź', 'Ź', 'ż', 'Ż', 'ů', 'Ů',
-        'ā', 'Ā', 'ī', 'Ī', 'ū', 'Ū', 'ḥ', 'Ḥ', 'ṣ', 'Ṣ', 'ṭ', 'Ṭ', 'ḍ', 'Ḍ', 'ẓ', 'Ẓ'
-    )
-
     fun autoCorrectionFor(
         word: String,
         locale: String,
@@ -955,24 +799,12 @@ object SuggestionEngine {
         offlinePack: LoadedDictionaryPack? = null,
         previousWord: String? = null,
         previousTwoWord: String? = null,
-        appPackage: String? = null,
-        secondaryOfflinePacks: Map<String, LoadedDictionaryPack> = emptyMap(),
-        blockOffensiveWords: Boolean = true,
-        liveKeyCenters: List<KeyCenter> = emptyList(),
-        bavarianEnabled: Boolean = false
+        appPackage: String? = null
     ): String? {
         val baseLocale = KeyboardLocales.baseLang(locale)
         val hasEnglishSecondary = secondaryLocales.any { KeyboardLocales.baseLang(it) == "en" }
         val prevLower = previousWord?.trim()?.lowercase().orEmpty()
         val prev2Lower = previousTwoWord?.trim()?.lowercase().orEmpty()
-
-        fun finalizeCandidate(raw: String?): String? {
-            val cand = raw?.takeIf { it.isNotEmpty() } ?: return null
-            if (dictionaryStore?.isBlockedWord(cand) == true) return null
-            if (blockOffensiveWords && LanguageVocabularies.isOffensiveWord(cand)) return null
-            val localized = LanguageVocabularies.applySwissGermanOrthography(cand, locale)
-            return if (localized == word) null else localized
-        }
 
         // Standalone English pronoun "i" -> "I" (active EN or bilingual EN sentence context)
         if (word == "i" && (baseLocale == "en" ||
@@ -981,7 +813,6 @@ object SuggestionEngine {
             return "I"
         }
         if (word.length < 2) return null
-        if (shouldSkipAutoCorrectToken(word)) return null
         if (dictionaryStore?.isKnownWord(word) == true) {
             return null
         }
@@ -989,50 +820,18 @@ object SuggestionEngine {
 
         val canonical = dictionaryStore?.canonicalMidSentenceCasingFor(word, locale)
         if (canonical != null && canonical != word) {
-            return finalizeCandidate(canonical)
+            return canonical
         }
 
         val personalCorrection = dictionaryStore?.preferredCorrectionFor(word)
         if (personalCorrection != null && personalCorrection != word) {
-            return finalizeCandidate(preserveLeadingCase(word, personalCorrection))
-        }
-
-        val primaryIndex = LanguageVocabularies.indexFor(locale)
-        val bavarianExactValid = bavarianEnabled && baseLocale == "de" && BavarianVocabulary.contains(word)
-        if (bavarianExactValid) {
-            return null
-        }
-        if (bavarianEnabled && baseLocale == "de") {
-            BavarianVocabulary.fuzzyCorrection(word)?.let { bavFix ->
-                return finalizeCandidate(preserveLeadingCase(word, bavFix))
-            }
-        }
-        val primaryExactValid = primaryIndex.lowerToCanonical.containsKey(lower) ||
-            offlinePack?.contains(word) == true ||
-            (baseLocale == "de" && isLikelyValidGermanCompoundOrInflection(lower, primaryIndex, offlinePack, dictionaryStore))
-
-        // Check exact validity in secondary languages (stock + cached 50k packs) BEFORE typoMap & German suffix cap
-        // so valid bilingual words like "function", "comment", or "im" are never corrupted!
-        val secondaryExactValid = secondaryLocales.any { sec ->
-            val secBase = KeyboardLocales.baseLang(sec)
-            if (secBase == baseLocale) return@any false
-            val secIndex = LanguageVocabularies.indexFor(sec)
-            secIndex.lowerToCanonical.containsKey(lower) ||
-                secondaryOfflinePacks[secBase]?.contains(word) == true ||
-                secondaryOfflinePacks[sec]?.contains(word) == true
-        }
-        if (secondaryExactValid) {
-            return if (LanguageVocabularies.isSwissGerman(locale) && word.contains('ß')) {
-                finalizeCandidate(word)
-            } else {
-                null
-            }
+            return preserveLeadingCase(word, personalCorrection)
         }
 
         val typoMap = LanguageVocabularies.typoMapFor(locale)
         val mapped = typoMap[lower]
         if (mapped != null) {
-            return finalizeCandidate(preserveLeadingCase(word, mapped))
+            return preserveLeadingCase(word, mapped)
         }
 
         if (baseLocale == "de" &&
@@ -1040,9 +839,10 @@ object SuggestionEngine {
             word.first().isLowerCase() &&
             (lower in LanguageVocabularies.germanCapitalNouns || LanguageVocabularies.isLikelyGermanNounBySuffix(lower))
         ) {
-            return finalizeCandidate(word.replaceFirstChar { it.uppercaseChar() })
+            return word.replaceFirstChar { it.uppercaseChar() }
         }
 
+        val primaryIndex = LanguageVocabularies.indexFor(locale)
         // German article-triggered noun capitalization (O(1) lookup!)
         if (baseLocale == "de" &&
             prevLower in LanguageVocabularies.germanNounPrecursors &&
@@ -1050,45 +850,28 @@ object SuggestionEngine {
             !LanguageVocabularies.isNeverAutoCapitalizeMidSentence(lower, locale)
         ) {
             val capitalNoun = primaryIndex.lowerToCanonical[lower]
-            if (capitalNoun != null && capitalNoun.firstOrNull()?.isUpperCase() == true) {
-                return finalizeCandidate(capitalNoun)
-            }
+            if (capitalNoun != null && capitalNoun.firstOrNull()?.isUpperCase() == true) return capitalNoun
         }
 
-        // Valid in primary language (stock or 50k pack)
-        if (primaryExactValid) {
-            return if (LanguageVocabularies.isSwissGerman(locale) && word.contains('ß')) {
-                finalizeCandidate(word)
-            } else {
-                null
-            }
-        }
-
-        // Secondary language typoMap (only when NOT valid in primary language!)
+        // Check secondary languages for valid words or clear typos
         for (sec in secondaryLocales) {
             if (KeyboardLocales.baseLang(sec) == baseLocale) continue
+            val secIndex = LanguageVocabularies.indexFor(sec)
+            if (secIndex.lowerToCanonical.containsKey(lower)) return null // Valid word in secondary language
             val secMapped = LanguageVocabularies.typoMapFor(sec)[lower]
-            if (secMapped != null) return finalizeCandidate(preserveLeadingCase(word, secMapped))
+            if (secMapped != null) return preserveLeadingCase(word, secMapped)
         }
 
-        // Safe German ASCII-digraph umlaut restoration (e.g. "muenchen" -> "München", "fruehstueck" -> "Frühstück")
-        if (baseLocale == "de" && lower.length >= 4 &&
-            (lower.contains("ae") || lower.contains("oe") || lower.contains("ue"))
-        ) {
-            val foldedMatch = primaryIndex.foldedPrefix2[lower.substring(0, 2)]
-                ?.firstOrNull { LanguageVocabularies.foldDiacritics(it, isGerman = true) == lower }
-                ?: offlinePack?.foldedPrefixMatches(lower, limit = 4)
-                    ?.firstOrNull { LanguageVocabularies.foldDiacritics(it, isGerman = true) == lower }
-            if (foldedMatch != null && !foldedMatch.equals(word, ignoreCase = true)) {
-                return finalizeCandidate(adjustCandidateCase(word, foldedMatch, locale, atSentenceStart, dictionaryStore))
-            }
+        // O(1) validity check in stock vocab or downloaded 50k pack
+        if (primaryIndex.lowerToCanonical.containsKey(lower) || offlinePack?.contains(word) == true) {
+            return null
         }
 
         // High-confidence missing-space word split (e.g. "ichbin" -> "ich bin")
         if (lower.length in 5..18) {
             val split = findWordSplitCorrection(lower, locale, primaryIndex, offlinePack, dictionaryStore)
             if (split != null) {
-                return finalizeCandidate(preserveLeadingCase(word, split))
+                return preserveLeadingCase(word, split)
             }
         }
 
@@ -1105,13 +888,13 @@ object SuggestionEngine {
                 .forEach { contextNext += it.lowercase() }
         }
 
-        // Check high-confidence keyboard-proximity / transposition typo in user's learned words via O(1) SymSpell index
+        // Check high-confidence keyboard-proximity / transposition typo in user's learned words
         if (word.length >= 4 && dictionaryStore != null && !atSentenceStart) {
-            val learnedMatch = dictionaryStore.symSpellCandidates(lower, limit = 32)
+            val learnedMatch = dictionaryStore.allKnownVocabularyWords()
                 .asSequence()
                 .filter { abs(it.length - word.length) <= 1 && dictionaryStore.wordScore(it) >= 15 }
                 .map { cand ->
-                    val rawDist = weightedKeyboardDistance(lower, cand.lowercase(), locale, maxDistance = 0.85, liveKeyCenters = liveKeyCenters)
+                    val rawDist = weightedKeyboardDistance(lower, cand.lowercase(), locale, maxDistance = 0.85)
                     val ctxDiscount = if (cand.lowercase() in contextNext) 0.18 else 0.0
                     cand to (rawDist - ctxDiscount).coerceAtLeast(0.01)
                 }
@@ -1119,64 +902,37 @@ object SuggestionEngine {
                 .minWithOrNull(compareBy<Pair<String, Double>> { it.second }.thenByDescending { dictionaryStore.wordScore(it.first) })
                 ?.first
             if (learnedMatch != null && !learnedMatch.equals(word, ignoreCase = true)) {
-                return finalizeCandidate(adjustCandidateCase(word, learnedMatch, locale, atSentenceStart, dictionaryStore))
+                return adjustCandidateCase(word, learnedMatch, locale, atSentenceStart, dictionaryStore)
             }
         }
 
-        // Safe context-aware & frequency-weighted proximity/transposition/omission/insertion autocorrect
-        // across primary stock vocab, primary 50k offlinePack, and secondary cached offlinePacks
+        // Safe context-aware proximity/transposition/double-letter autocorrect against primary vocabulary
         if (word.length >= 3) {
             var bestWord: String? = null
             var bestScore = 99.0
             var secondScore = 99.0
-            val maxAllowed = when {
-                word.length == 3 -> 0.50
-                word.length == 4 -> 0.68
-                else -> 0.78
-            }
-            val minMargin = if (word.length >= 5) 0.12 else 0.18
-            val candidates = LinkedHashSet<String>(96).apply {
+            val maxAllowed = if (word.length == 3) 0.50 else 0.68
+            val candidates = LinkedHashSet<String>(64).apply {
                 addAll(primaryIndex.symSpellCandidates(lower))
-                offlinePack?.symSpellCandidates(lower, limit = 32)?.let { addAll(it) }
-                for (sec in secondaryLocales) {
-                    val secBase = KeyboardLocales.baseLang(sec)
-                    if (secBase == baseLocale) continue
-                    (secondaryOfflinePacks[secBase] ?: secondaryOfflinePacks[sec])
-                        ?.symSpellCandidates(lower, limit = 16)
-                        ?.let { addAll(it) }
-                }
                 val collapsed = collapseRepeatedLetters(lower)
                 if (collapsed != lower) {
                     primaryIndex.lowerToCanonical[collapsed]?.let { add(it) }
-                    if (offlinePack?.contains(collapsed) == true) add(collapsed)
                 }
-                // Include primary vocab for short words (<= 6 chars) to catch pure substitutions
+                // Include primary vocab for short words (<= 5 chars) to catch pure substitutions
                 if (word.length <= 6) {
                     for (w in primaryIndex.words) {
                         if (abs(w.length - word.length) <= 1) add(w)
                     }
                 }
             }
-            val maxRawDist = if (word.length >= 4) 1.05 else 0.95
             for (cand in candidates) {
                 if (abs(cand.length - word.length) > 1) continue
                 val cl = cand.lowercase()
-                if (dictionaryStore?.isBlockedWord(cl) == true) continue
-                if (blockOffensiveWords && LanguageVocabularies.isOffensiveWord(cl)) continue
                 val inContext = cl in contextNext
-                val stockRank = primaryIndex.frequencyRank[cl]
-                val rawDist = weightedKeyboardDistance(lower, cl, locale, maxDistance = maxRawDist, liveKeyCenters = liveKeyCenters)
-                if (rawDist <= 0.0 || rawDist > maxRawDist) continue
-                val highConfidenceShortWord = word.length == 3 && rawDist <= 0.65 && stockRank != null && stockRank < 120
-                if (word.length == 3 && !inContext && !highConfidenceShortWord) continue
-                val packFreq = offlinePack?.wordFreq?.get(cl) ?: 0
-                val freqBonus = when {
-                    (stockRank != null && stockRank < 450) || packFreq >= 500 -> 0.28
-                    (stockRank != null && stockRank < 1_500) || packFreq >= 100 -> 0.16
-                    else -> 0.0
-                }
-                val ctxBonus = if (inContext) 0.22 else 0.0
-                val effectiveScore = (rawDist - ctxBonus - freqBonus).coerceAtLeast(0.01)
+                if (word.length == 3 && !inContext) continue
+                val rawDist = weightedKeyboardDistance(lower, cl, locale, maxDistance = 0.95)
+                if (rawDist <= 0.0 || rawDist >= 0.95) continue
+                val effectiveScore = (rawDist - if (inContext) 0.22 else 0.0).coerceAtLeast(0.01)
                 if (effectiveScore < bestScore) {
                     secondScore = bestScore
                     bestScore = effectiveScore
@@ -1185,8 +941,8 @@ object SuggestionEngine {
                     secondScore = effectiveScore
                 }
             }
-            if (bestWord != null && bestScore <= maxAllowed && (secondScore - bestScore) >= minMargin) {
-                return finalizeCandidate(adjustCandidateCase(word, bestWord, locale, atSentenceStart, dictionaryStore))
+            if (bestWord != null && bestScore <= maxAllowed && (secondScore - bestScore) >= 0.18) {
+                return adjustCandidateCase(word, bestWord, locale, atSentenceStart, dictionaryStore)
             }
         }
 
@@ -1329,34 +1085,15 @@ object SuggestionEngine {
     }
 
     /** Zero-allocation backward scan for sentence-start detection on the typing hot path. */
-    private val sentenceDotAbbreviations = setOf(
-        "dr.", "prof.", "hr.", "fr.", "mr.", "mrs.", "ms.", "st.", "ca.", "nr.", "tel.", "str.",
-        "z.b.", "d.h.", "u.a.", "bzw.", "usw.", "evtl.", "inkl.", "zzgl.", "max.", "min.", "mio.", "mrd.",
-        "e.g.", "i.e.", "etc.", "vs.", "fig.", "no.", "approx."
-    )
-
     fun isAtSentenceStart(textBeforeCursor: String, currentWord: String = extractTrailingWord(textBeforeCursor)): Boolean {
         var i = textBeforeCursor.length - currentWord.length - 1
-        var sawWhitespace = false
         while (i >= 0 && textBeforeCursor[i].isWhitespace()) {
             if (textBeforeCursor[i] == '\n' || textBeforeCursor[i] == '\r') return true
-            sawWhitespace = true
             i--
         }
         if (i < 0) return true
         val ch = textBeforeCursor[i]
-        if (ch != '.' && ch != '!' && ch != '?') return false
-        // Require whitespace after '.', '!', '?' so mid-token dots like "foo.", "v2.0", "name@domain." never auto-cap
-        if (!sawWhitespace) return false
-        if (ch == '.') {
-            var tokenStart = i
-            while (tokenStart > 0 && !textBeforeCursor[tokenStart - 1].isWhitespace()) {
-                tokenStart--
-            }
-            val token = textBeforeCursor.substring(tokenStart, i + 1).lowercase()
-            if (token in sentenceDotAbbreviations) return false
-        }
-        return true
+        return ch == '.' || ch == '!' || ch == '?'
     }
 
     fun extractTrailingWord(textBeforeCursor: String): String {
@@ -1554,31 +1291,17 @@ object SuggestionEngine {
         return diacriticBaseTable[ac] == diacriticBaseTable[bc]
     }
 
-    private fun buildLiveKeyCoordTable(liveKeyCenters: List<KeyCenter>): FloatArray {
-        val table = FloatArray(COORD_TABLE_CHARS * 2) { Float.NaN }
-        val keyW = SwipeGestureDecoder.estimateKeyWidth(liveKeyCenters).coerceAtLeast(20f)
-        for (kc in liveKeyCenters) {
-            val code = kc.char.lowercaseChar().code
-            if (code in 0 until COORD_TABLE_CHARS) {
-                table[code * 2] = kc.x / keyW
-                table[code * 2 + 1] = kc.y / keyW
-            }
-        }
-        return table
-    }
-
     fun weightedKeyboardDistance(
         a: String,
         b: String,
         locale: String = "de",
-        maxDistance: Double = Double.MAX_VALUE,
-        liveKeyCenters: List<KeyCenter> = emptyList()
+        maxDistance: Double = Double.MAX_VALUE
     ): Double {
         if (a == b) return 0.0
         val n = a.length
         val m = b.length
         if (abs(n - m) > 2) return 99.0
-        val table = if (liveKeyCenters.size >= 10) buildLiveKeyCoordTable(liveKeyCenters) else keyGridCoordTable(locale)
+        val table = keyGridCoordTable(locale)
         val scratch = dpRowScratch.get()
         var prev2: DoubleArray
         var prev1: DoubleArray
@@ -1620,9 +1343,9 @@ object SuggestionEngine {
                             val dy = ay - table[cbCode * 2 + 1]
                             val distSq = dx * dx + dy * dy
                             when {
-                                distSq <= 1.25f -> 0.28 + 0.16 * kotlin.math.sqrt(distSq.toDouble())
-                                distSq <= 3.4225f -> 0.38 + 0.20 * kotlin.math.sqrt(distSq.toDouble())
-                                else -> 1.15
+                                distSq <= 1.5625f -> 0.45
+                                distSq <= 3.4225f -> 0.55
+                                else -> 1.1
                             }
                         } else {
                             1.0

@@ -19,10 +19,6 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.locks.ReentrantReadWriteLock
-import kotlin.concurrent.read
-import kotlin.concurrent.write
 
 data class DictionaryStats(
     val customWordCount: Int,
@@ -52,9 +48,6 @@ class AdaptiveDictionaryStore(
     private val synchronousPersistence: Boolean = true
 ) {
 
-    private val rwLock = ReentrantReadWriteLock()
-    private val isLoaded = AtomicBoolean(false)
-
     private val customWords = linkedMapOf<String, Int>()
     private val customWordsLower = linkedMapOf<String, String>()
     private val shortcuts = linkedMapOf<String, String>()
@@ -62,10 +55,8 @@ class AdaptiveDictionaryStore(
 
     private val learnedUnigrams = linkedMapOf<String, Int>()
     private val learnedUnigramsLower = linkedMapOf<String, String>()
-    // O(1) 1-char & 2-char prefix bucket indices + 1-delete SymSpell index across customWords + learnedUnigrams
-    private val prefix1Index = HashMap<Char, LinkedHashSet<String>>(32)
+    // O(1) 2-char prefix bucket index across customWords + learnedUnigrams (avoids O(N) scans per keystroke)
     private val prefix2Index = HashMap<String, LinkedHashSet<String>>(256)
-    private val symSpell1Deletes = HashMap<String, LinkedHashSet<String>>(512)
     // Tracks mid-sentence exact casing counts: lowercase -> (exactForm -> count)
     private val midSentenceCaseCounts = linkedMapOf<String, LinkedHashMap<String, Int>>()
     // Monotonic order index for recency weighting
@@ -74,8 +65,6 @@ class AdaptiveDictionaryStore(
 
     private val learnedBigrams = linkedMapOf<String, LinkedHashMap<String, Int>>()
     private val learnedTrigrams = linkedMapOf<String, LinkedHashMap<String, Int>>()
-    private val sentenceStartWords = linkedMapOf<String, Int>()
-    private val perAppSentenceStarts = linkedMapOf<String, LinkedHashMap<String, Int>>()
     private val learnedEmojis = linkedMapOf<String, LinkedHashMap<String, Int>>()
     private val perAppUnigrams = linkedMapOf<String, LinkedHashMap<String, Int>>()
     private val perAppBigrams = linkedMapOf<String, LinkedHashMap<String, LinkedHashMap<String, Int>>>()
@@ -85,13 +74,11 @@ class AdaptiveDictionaryStore(
     private val recentEmojis = mutableListOf<String>()
     private val snippets = mutableListOf<TextSnippet>()
     private val rejectedCorrections = linkedSetOf<String>()
-    private val blockedWords = linkedSetOf<String>()
     // Dynamic auto-learned personal smart-fill entries: SmartFieldType.name -> (value -> usageScore)
     private val learnedProfileFields = linkedMapOf<String, LinkedHashMap<String, Int>>()
     // Per-app preferred profile choice: appPackage -> (SmartFieldType.name -> preferredValue)
     private val perAppProfileChoices = linkedMapOf<String, LinkedHashMap<String, String>>()
 
-    @Volatile
     private var lastLoadedModMs: Long = -1L
     @Volatile
     private var dirty: Boolean = false
@@ -100,117 +87,52 @@ class AdaptiveDictionaryStore(
     init {
         seedDefaultShortcutsIfEmpty()
         seedDefaultSnippetsIfEmpty()
-        if (synchronousPersistence || storageFile == null) {
-            loadFromDisk(mergeWithExisting = false)
-            isLoaded.set(true)
-        } else {
-            ioExecutor.execute {
-                loadFromDisk(mergeWithExisting = true)
-                isLoaded.set(true)
-            }
-        }
+        loadFromDisk()
     }
 
     private fun indexWord(word: String) {
-        if (word.isEmpty()) return
-        val lower = word.lowercase()
-        prefix1Index.getOrPut(lower[0]) { linkedSetOf() }.add(word)
-        if (lower.length >= 2) {
-            val key = lower.substring(0, 2)
-            prefix2Index.getOrPut(key) { linkedSetOf() }.add(word)
-        }
-        if (lower.length in 3..24) {
-            val sb = StringBuilder(lower.length - 1)
-            for (i in lower.indices) {
-                sb.setLength(0)
-                sb.append(lower, 0, i)
-                sb.append(lower, i + 1, lower.length)
-                val del = sb.toString()
-                val bucket = symSpell1Deletes.getOrPut(del) { linkedSetOf() }
-                if (bucket.size < 8) bucket.add(word)
-            }
-        }
+        if (word.length < 2) return
+        val key = word.substring(0, 2).lowercase()
+        prefix2Index.getOrPut(key) { linkedSetOf() }.add(word)
     }
 
     private fun unindexWord(word: String) {
-        if (word.isEmpty()) return
-        val lower = word.lowercase()
-        prefix1Index[lower[0]]?.let { bucket ->
-            bucket.remove(word)
-            if (bucket.isEmpty()) prefix1Index.remove(lower[0])
-        }
-        if (lower.length >= 2) {
-            val key = lower.substring(0, 2)
-            prefix2Index[key]?.let { bucket ->
-                bucket.remove(word)
-                if (bucket.isEmpty()) prefix2Index.remove(key)
-            }
-        }
-        if (lower.length in 3..24) {
-            val sb = StringBuilder(lower.length - 1)
-            for (i in lower.indices) {
-                sb.setLength(0)
-                sb.append(lower, 0, i)
-                sb.append(lower, i + 1, lower.length)
-                val del = sb.toString()
-                symSpell1Deletes[del]?.let { bucket ->
-                    bucket.remove(word)
-                    if (bucket.isEmpty()) symSpell1Deletes.remove(del)
-                }
-            }
-        }
+        if (word.length < 2) return
+        val key = word.substring(0, 2).lowercase()
+        val bucket = prefix2Index[key] ?: return
+        bucket.remove(word)
+        if (bucket.isEmpty()) prefix2Index.remove(key)
     }
 
     private fun rebuildPrefixIndex() {
-        prefix1Index.clear()
         prefix2Index.clear()
-        symSpell1Deletes.clear()
         for (w in customWords.keys) indexWord(w)
         for (w in learnedUnigrams.keys) indexWord(w)
     }
 
-    /**
-     * O(1) SymSpell 1-delete candidate lookup over custom + learned words,
-     * avoiding full 8,000-word set copies on every keystroke.
-     */
-    fun symSpellCandidates(lowerQuery: String, limit: Int = 32): List<String> = rwLock.read {
-        if (lowerQuery.length < 3) return emptyList()
-        val out = LinkedHashSet<String>(limit)
-        symSpell1Deletes[lowerQuery]?.forEach { if (out.size < limit) out += it }
-        val sb = StringBuilder(lowerQuery.length - 1)
-        for (i in lowerQuery.indices) {
-            if (out.size >= limit) break
-            sb.setLength(0)
-            sb.append(lowerQuery, 0, i)
-            sb.append(lowerQuery, i + 1, lowerQuery.length)
-            val del = sb.toString()
-            customWordsLower[del]?.let { if (out.size < limit) out += it }
-            learnedUnigramsLower[del]?.let { if (out.size < limit) out += it }
-            symSpell1Deletes[del]?.forEach { if (out.size < limit) out += it }
-        }
-        return out.toList()
-    }
-
+    @Synchronized
     fun reloadIfModifiedOnDisk() {
         if (dirty) return
         val file = storageFile ?: return
         if (!file.isFile) return
         val mod = file.lastModified()
         if (mod != lastLoadedModMs) {
-            loadFromDisk(mergeWithExisting = false)
-            isLoaded.set(true)
+            loadFromDisk()
         }
     }
 
-    fun importText(rawContent: String): ImportSummary = rwLock.write {
+    @Synchronized
+    fun importText(rawContent: String): ImportSummary {
         return mergeParsed(CustomDictionaryParser.parse(rawContent))
     }
 
-    fun importBytes(bytes: ByteArray): ImportSummary = rwLock.write {
+    @Synchronized
+    fun importBytes(bytes: ByteArray): ImportSummary {
         return mergeParsed(CustomDictionaryParser.parseBytes(bytes))
     }
 
-    fun importStream(inputStream: InputStream): ImportSummary = rwLock.write {
+    @Synchronized
+    fun importStream(inputStream: InputStream): ImportSummary {
         return mergeParsed(CustomDictionaryParser.parseStream(inputStream))
     }
 
@@ -254,7 +176,8 @@ class AdaptiveDictionaryStore(
         )
     }
 
-    fun addCustomWord(word: String, weight: Int = 20) = rwLock.write {
+    @Synchronized
+    fun addCustomWord(word: String, weight: Int = 20) {
         val clean = word.trim()
         if (clean.length < 2) return
         customWords[clean] = maxOf(customWords[clean] ?: 0, weight)
@@ -263,14 +186,16 @@ class AdaptiveDictionaryStore(
         saveToDisk()
     }
 
-    fun removeCustomWord(word: String) = rwLock.write {
+    @Synchronized
+    fun removeCustomWord(word: String) {
         customWords.remove(word)
         customWordsLower.remove(word.lowercase())
         if (!learnedUnigrams.containsKey(word)) unindexWord(word)
         saveToDisk()
     }
 
-    fun addShortcut(trigger: String, expansion: String) = rwLock.write {
+    @Synchronized
+    fun addShortcut(trigger: String, expansion: String) {
         val t = trigger.trim().lowercase()
         val e = expansion.trim()
         if (t.isEmpty() || e.isEmpty()) return
@@ -278,11 +203,13 @@ class AdaptiveDictionaryStore(
         saveToDisk()
     }
 
-    fun removeShortcut(trigger: String) = rwLock.write {
+    @Synchronized
+    fun removeShortcut(trigger: String) {
         shortcuts.remove(trigger.lowercase())
         saveToDisk()
     }
 
+    @Synchronized
     fun recordTypedWord(
         word: String,
         previousWord: String?,
@@ -292,7 +219,7 @@ class AdaptiveDictionaryStore(
         wasSentenceStart: Boolean = false,
         locale: String = "de",
         appPackage: String? = null
-    ) = rwLock.write {
+    ) {
         if (!learningEnabled || incognito) return
         if (learnWord(word, previousWord, previousTwoWord, wasSentenceStart, locale, appPackage)) saveToDisk()
     }
@@ -359,7 +286,7 @@ class AdaptiveDictionaryStore(
 
         val prev = previousWord?.trim()?.lowercase().orEmpty()
         if (prev.isNotEmpty()) {
-            val nextMap = touchOrPutLru(learnedBigrams, prev) { linkedMapOf() }
+            val nextMap = learnedBigrams.getOrPut(prev) { linkedMapOf() }
             val nextStored = if (wasSentenceStart && isSingleLeadingCap && lower in LanguageVocabularies.germanNeverAutoCapMidSentence) {
                 lower
             } else {
@@ -372,7 +299,7 @@ class AdaptiveDictionaryStore(
             val prev2 = previousTwoWord?.trim()?.lowercase().orEmpty()
             if (prev2.isNotEmpty()) {
                 val trigramKey = "$prev2 $prev"
-                val triMap = touchOrPutLru(learnedTrigrams, trigramKey) { linkedMapOf() }
+                val triMap = learnedTrigrams.getOrPut(trigramKey) { linkedMapOf() }
                 triMap[nextStored] = ((triMap[nextStored] ?: 0) + 1).coerceAtMost(10_000)
                 trimSubMap(triMap, MAX_TRIGRAM_FOLLOWERS)
                 trimOuterMap(learnedTrigrams, MAX_TRIGRAM_CONTEXTS)
@@ -380,25 +307,15 @@ class AdaptiveDictionaryStore(
         }
 
         val cleanPkg = appPackage?.trim()?.takeIf { it.isNotEmpty() }
-        if (wasSentenceStart) {
-            sentenceStartWords[storedForm] = ((sentenceStartWords[storedForm] ?: 0) + 1).coerceAtMost(5_000)
-            trimSubMap(sentenceStartWords, MAX_SENTENCE_START_WORDS)
-            if (cleanPkg != null) {
-                val appStarts = touchOrPutLru(perAppSentenceStarts, cleanPkg) { linkedMapOf() }
-                appStarts[storedForm] = ((appStarts[storedForm] ?: 0) + 1).coerceAtMost(5_000)
-                trimSubMap(appStarts, MAX_SENTENCE_START_WORDS)
-                trimOuterMap(perAppSentenceStarts, MAX_APP_PROFILES)
-            }
-        }
         if (cleanPkg != null) {
-            val appMap = touchOrPutLru(perAppUnigrams, cleanPkg) { linkedMapOf() }
+            val appMap = perAppUnigrams.getOrPut(cleanPkg) { linkedMapOf() }
             appMap[storedForm] = ((appMap[storedForm] ?: 0) + 1).coerceAtMost(5_000)
             trimSubMap(appMap, MAX_PER_APP_WORDS)
             trimOuterMap(perAppUnigrams, MAX_APP_PROFILES)
 
             if (prev.isNotEmpty()) {
-                val appBiHead = touchOrPutLru(perAppBigrams, cleanPkg) { linkedMapOf() }
-                val appFollowers = touchOrPutLru(appBiHead, prev) { linkedMapOf() }
+                val appBiHead = perAppBigrams.getOrPut(cleanPkg) { linkedMapOf() }
+                val appFollowers = appBiHead.getOrPut(prev) { linkedMapOf() }
                 val nextStored = if (wasSentenceStart && isSingleLeadingCap && lower in LanguageVocabularies.germanNeverAutoCapMidSentence) {
                     lower
                 } else {
@@ -413,18 +330,19 @@ class AdaptiveDictionaryStore(
         return true
     }
 
-    fun recordAppWritingAction(appPackage: String?, action: WritingAction, learningEnabled: Boolean, incognito: Boolean) = rwLock.write {
-        if (!learningEnabled || incognito) return@write
-        val pkg = appPackage?.trim()?.takeIf { it.isNotEmpty() } ?: return@write
+    @Synchronized
+    fun recordAppWritingAction(appPackage: String?, action: WritingAction, learningEnabled: Boolean, incognito: Boolean) {
+        if (!learningEnabled || incognito) return
+        val pkg = appPackage?.trim()?.takeIf { it.isNotEmpty() } ?: return
         if (action in setOf(WritingAction.PROFESSIONAL, WritingAction.CASUAL, WritingAction.CONCISE, WritingAction.EMOTIVE)) {
-            perAppTones.remove(pkg)
             perAppTones[pkg] = action.name
             trimOuterMap(perAppTones, MAX_APP_PROFILES)
             saveToDisk()
         }
     }
 
-    fun preferredToneForApp(appPackage: String?): WritingAction? = rwLock.read {
+    @Synchronized
+    fun preferredToneForApp(appPackage: String?): WritingAction? {
         val pkg = appPackage?.trim()?.takeIf { it.isNotEmpty() } ?: return null
         perAppTones[pkg]?.let { raw ->
             return runCatching { WritingAction.valueOf(raw) }.getOrNull()
@@ -441,11 +359,11 @@ class AdaptiveDictionaryStore(
         }
     }
 
-    fun listSnippets(): List<TextSnippet> = rwLock.read {
-        snippets.toList()
-    }
+    @Synchronized
+    fun listSnippets(): List<TextSnippet> = snippets.toList()
 
-    fun addOrUpdateSnippet(trigger: String, title: String, body: String, existingId: String? = null) = rwLock.write {
+    @Synchronized
+    fun addOrUpdateSnippet(trigger: String, title: String, body: String, existingId: String? = null) {
         val cleanTrigger = trigger.trim().lowercase().let {
             if (it.startsWith("/")) it else "/$it"
         }
@@ -469,18 +387,21 @@ class AdaptiveDictionaryStore(
         saveToDisk()
     }
 
-    fun deleteSnippet(id: String) = rwLock.write {
+    @Synchronized
+    fun deleteSnippet(id: String) {
         snippets.removeAll { it.id == id }
         saveToDisk()
     }
 
-    fun lookupSnippet(token: String): TextSnippet? = rwLock.read {
+    @Synchronized
+    fun lookupSnippet(token: String): TextSnippet? {
         val lower = token.trim().lowercase()
         if (lower.isEmpty()) return null
         return snippets.firstOrNull { it.trigger.equals(lower, ignoreCase = true) }
     }
 
-    fun recordEmojiAfterWord(word: String, emoji: String, learningEnabled: Boolean, incognito: Boolean) = rwLock.write {
+    @Synchronized
+    fun recordEmojiAfterWord(word: String, emoji: String, learningEnabled: Boolean, incognito: Boolean) {
         if (!learningEnabled || incognito) return
         val lower = word.trim().lowercase()
         val cleanEmoji = emoji.trim()
@@ -492,12 +413,14 @@ class AdaptiveDictionaryStore(
         saveToDisk()
     }
 
-    fun preferredEmojiFor(word: String): String? = rwLock.read {
+    @Synchronized
+    fun preferredEmojiFor(word: String): String? {
         val lower = word.trim().lowercase()
         return learnedEmojis[lower]?.maxByOrNull { it.value }?.key
     }
 
-    fun recordRecentEmoji(emoji: String, learningEnabled: Boolean, incognito: Boolean) = rwLock.write {
+    @Synchronized
+    fun recordRecentEmoji(emoji: String, learningEnabled: Boolean, incognito: Boolean) {
         if (!learningEnabled || incognito) return
         val clean = emoji.trim()
         if (clean.isEmpty()) return
@@ -509,16 +432,16 @@ class AdaptiveDictionaryStore(
         saveToDisk()
     }
 
-    fun listRecentEmojis(): List<String> = rwLock.read {
-        recentEmojis.toList()
-    }
+    @Synchronized
+    fun listRecentEmojis(): List<String> = recentEmojis.toList()
 
+    @Synchronized
     fun recordChosenCorrection(
         mistypedWord: String,
         chosenWord: String,
         learningEnabled: Boolean,
         incognito: Boolean
-    ) = rwLock.write {
+    ) {
         if (!learningEnabled || incognito) return
         val rawLower = mistypedWord.trim().lowercase()
         val chosen = chosenWord.trim()
@@ -532,7 +455,8 @@ class AdaptiveDictionaryStore(
         saveToDisk()
     }
 
-    fun preferredCorrectionFor(word: String): String? = rwLock.read {
+    @Synchronized
+    fun preferredCorrectionFor(word: String): String? {
         val lower = word.trim().lowercase()
         if (lower in rejectedCorrections) return null
         return learnedCorrections[lower]
@@ -542,12 +466,13 @@ class AdaptiveDictionaryStore(
      * Records a user correction made after voice dictation (e.g. ASR heard "Maier" -> user corrected to "Meyer").
      * Future voice transcripts automatically apply this mapping and also boost the target word in the custom vocabulary.
      */
+    @Synchronized
     fun recordVoiceCorrection(
         heardWord: String,
         correctedWord: String,
         learningEnabled: Boolean,
         incognito: Boolean
-    ) = rwLock.write {
+    ) {
         if (!learningEnabled || incognito) return
         val heardLower = heardWord.trim().lowercase()
         val target = correctedWord.trim()
@@ -567,7 +492,8 @@ class AdaptiveDictionaryStore(
         saveToDisk()
     }
 
-    fun preferredVoiceCorrectionFor(word: String): String? = rwLock.read {
+    @Synchronized
+    fun preferredVoiceCorrectionFor(word: String): String? {
         val lower = word.trim().lowercase()
         if (lower.length < 2) return null
         return voiceCorrections[lower]
@@ -577,7 +503,8 @@ class AdaptiveDictionaryStore(
      * Returns the highest-signal personal vocabulary for STT biasing and LLM cleanup/writing prompts:
      * custom dictionary entries, voice-corrected spellings, per-app frequent terms, and top learned words.
      */
-    fun topVocabularyForVoice(appPackage: String? = null, limit: Int = 30): Set<String> = rwLock.read {
+    @Synchronized
+    fun topVocabularyForVoice(appPackage: String? = null, limit: Int = 30): Set<String> {
         val out = linkedSetOf<String>()
         val seenLower = hashSetOf<String>()
         fun add(raw: String) {
@@ -622,15 +549,15 @@ class AdaptiveDictionaryStore(
     /**
      * Conservative fuzzy match against explicit custom dictionary words for STT post-processing.
      * Fixes near-miss ASR spellings of personal names/brands (e.g. "Tapwig" -> "Tapwing", "Kubernetis" -> "Kubernetes")
-     * while NEVER overwriting already-known words, common given names, or minimal-pair nouns (e.g. Manuel vs Mandel).
+     * while NEVER touching words that are already standard vocabulary words.
      */
-    fun bestFuzzyCustomMatch(word: String, locale: String): String? = rwLock.read {
+    @Synchronized
+    fun bestFuzzyCustomMatch(word: String, locale: String): String? {
         val clean = word.trim()
         if (clean.length < 5 || customWords.isEmpty()) return null
         val lower = clean.lowercase()
-        // Exact/learned match is handled elsewhere; never rewrite already-known standard words or common names.
-        if (customWordsLower.containsKey(lower) || learnedUnigramsLower.containsKey(lower)) return null
-        if (lower in PROTECTED_DISTINCT_WORDS) return null
+        // Exact match is handled elsewhere; never rewrite already-known standard words.
+        if (customWordsLower.containsKey(lower)) return null
         if (LanguageVocabularies.isNeverAutoCapitalizeMidSentence(clean, locale)) return null
         if (LanguageVocabularies.containsStandardWord(clean, locale)) return null
 
@@ -642,11 +569,8 @@ class AdaptiveDictionaryStore(
         for ((customWord, weight) in customWords) {
             if (customWord.length < 5) continue
             val customLower = customWord.lowercase()
-            if (rejectedCorrections.contains("$lower->$customLower")) continue
             if (kotlin.math.abs(customLower.length - lower.length) > maxDist) continue
-            // Never swap words that differ solely by a trailing 1-char inflection/gender letter (e.g. Manuel vs Manuela).
-            if (isSingleTrailingSuffixDiff(lower, customLower)) continue
-            // Require matching first letter (or German phonetic pair c/k, f/v, v/w, s/z) to avoid false hits.
+            // Require matching first letter (or German phonetic pair c/k, f/v, p/b, t/d, s/z) to avoid false hits
             if (!compatibleInitial(lower[0], customLower[0])) continue
             val dist = levenshteinBounded(lower, customLower, maxDist)
             if (dist in 1..maxDist && (dist < bestDist || (dist == bestDist && weight > bestWeight))) {
@@ -656,13 +580,6 @@ class AdaptiveDictionaryStore(
             }
         }
         return bestCandidate
-    }
-
-    private fun isSingleTrailingSuffixDiff(a: String, b: String): Boolean {
-        if (kotlin.math.abs(a.length - b.length) != 1) return false
-        val shorter = if (a.length < b.length) a else b
-        val longer = if (a.length < b.length) b else a
-        return longer.startsWith(shorter) && longer.last() in TRAILING_INFLECTION_CHARS
     }
 
     private fun compatibleInitial(a: Char, b: Char): Boolean {
@@ -706,13 +623,14 @@ class AdaptiveDictionaryStore(
         return prev[m]
     }
 
+    @Synchronized
     fun recordTextBatch(
         text: String,
         learningEnabled: Boolean,
         incognito: Boolean,
         locale: String = "de",
         appPackage: String? = null
-    ) = rwLock.write {
+    ) {
         if (!learningEnabled || incognito || text.isBlank()) return
         val sentences = text.split(BATCH_SENTENCE_SPLIT_REGEX)
         for (sentence in sentences) {
@@ -735,7 +653,8 @@ class AdaptiveDictionaryStore(
         saveToDisk()
     }
 
-    fun recordCorrectionRejected(originalWord: String, learningEnabled: Boolean, incognito: Boolean) = rwLock.write {
+    @Synchronized
+    fun recordCorrectionRejected(originalWord: String, learningEnabled: Boolean, incognito: Boolean) {
         if (!learningEnabled || incognito) return
         val clean = originalWord.trim()
         if (clean.length < 2) return
@@ -751,77 +670,31 @@ class AdaptiveDictionaryStore(
         saveToDisk()
     }
 
-    fun unrejectCorrection(word: String) = rwLock.write {
+    @Synchronized
+    fun unrejectCorrection(word: String) {
         rejectedCorrections.remove(word.trim().lowercase())
         saveToDisk()
     }
 
-    fun removeLearnedWord(word: String) = rwLock.write {
-        val clean = word.trim()
-        val lower = clean.lowercase()
-        if (lower.isEmpty()) return@write
+    @Synchronized
+    fun removeLearnedWord(word: String) {
+        val lower = word.trim().lowercase()
         val existingKey = learnedUnigramsLower.remove(lower)
         if (existingKey != null) {
             learnedUnigrams.remove(existingKey)
             if (!customWords.containsKey(existingKey)) unindexWord(existingKey)
         }
-        learnedUnigrams.remove(clean)
-        if (!customWords.containsKey(clean)) unindexWord(clean)
+        learnedUnigrams.remove(word)
+        if (!customWords.containsKey(word)) unindexWord(word)
         midSentenceCaseCounts.remove(lower)
         wordRecency.remove(lower)
-
-        // Clean bigram heads & followers
-        learnedBigrams.remove(lower)
-        learnedBigrams.values.forEach { followers ->
-            followers.entries.removeIf { it.key.equals(lower, ignoreCase = true) }
-        }
-        // Clean trigram contexts & followers
-        learnedTrigrams.entries.removeIf { (ctx, _) ->
-            ctx.split(' ').any { it.equals(lower, ignoreCase = true) }
-        }
-        learnedTrigrams.values.forEach { followers ->
-            followers.entries.removeIf { it.key.equals(lower, ignoreCase = true) }
-        }
-        // Clean emoji habits
-        learnedEmojis.remove(lower)
-        // Clean per-app unigrams & bigrams
-        perAppUnigrams.values.forEach { appWords ->
-            appWords.entries.removeIf { it.key.equals(lower, ignoreCase = true) }
-        }
-        perAppBigrams.values.forEach { appHeads ->
-            appHeads.remove(lower)
-            appHeads.values.forEach { followers ->
-                followers.entries.removeIf { it.key.equals(lower, ignoreCase = true) }
-            }
-        }
-        // Clean learned & voice corrections referencing this word
-        sentenceStartWords.entries.removeIf { it.key.equals(lower, ignoreCase = true) }
-        perAppSentenceStarts.values.forEach { appStarts ->
-            appStarts.entries.removeIf { it.key.equals(lower, ignoreCase = true) }
-        }
-        learnedCorrections.entries.removeIf { (k, v) ->
-            k.equals(lower, ignoreCase = true) || v.equals(lower, ignoreCase = true)
-        }
-        voiceCorrections.entries.removeIf { (k, v) ->
-            k.equals(lower, ignoreCase = true) || v.equals(lower, ignoreCase = true)
-        }
-        rejectedCorrections.remove(lower)
-        // Permanently suppress stock / 50k suggestions for removed word
-        blockedWords += lower
+        learnedBigrams.values.forEach { it.remove(word); it.remove(lower) }
+        learnedTrigrams.values.forEach { it.remove(word); it.remove(lower) }
         saveToDisk()
     }
 
-    fun isBlockedWord(word: String): Boolean = rwLock.read {
-        word.trim().lowercase() in blockedWords
-    }
-
-    fun unblockWord(word: String) = rwLock.write {
-        if (blockedWords.remove(word.trim().lowercase())) {
-            saveToDisk()
-        }
-    }
-
-    fun isKnownWord(word: String): Boolean = rwLock.read {
+    @Synchronized
+    fun isKnownWord(word: String): Boolean {
         val lower = word.lowercase()
         if (lower in rejectedCorrections) return true
         if (customWordsLower.containsKey(lower)) return true
@@ -834,7 +707,8 @@ class AdaptiveDictionaryStore(
      * custom dictionary OR has been consistently typed with that casing mid-sentence.
      * Never forces uppercase on words that were merely capitalized at sentence starts.
      */
-    fun canonicalMidSentenceCasingFor(word: String, locale: String): String? = rwLock.read {
+    @Synchronized
+    fun canonicalMidSentenceCasingFor(word: String, locale: String): String? {
         val lower = word.lowercase()
         customWords[word]?.let { return word }
         customWordsLower[lower]?.let { custom ->
@@ -865,7 +739,8 @@ class AdaptiveDictionaryStore(
         }
     }
 
-    fun lookupShortcut(token: String, locale: String): String? = rwLock.read {
+    @Synchronized
+    fun lookupShortcut(token: String, locale: String): String? {
         val lower = token.trim().lowercase()
         val spec = KeyboardLocales.specFor(locale)
         val cal = Calendar.getInstance()
@@ -878,17 +753,11 @@ class AdaptiveDictionaryStore(
             }
             "/monat", "/month" -> SimpleDateFormat("MMMM", Locale.forLanguageTag(spec.bcp47Tag)).format(Date())
             "/jahr", "/year" -> SimpleDateFormat("yyyy", Locale.getDefault()).format(Date())
-            else -> {
-                val entryLocale = entryLocales[lower]
-                if (entryLocale != null && KeyboardLocales.baseLang(entryLocale) != KeyboardLocales.baseLang(locale)) {
-                    null
-                } else {
-                    shortcuts[lower]
-                }
-            }
+            else -> shortcuts[lower]
         }
     }
 
+    @Synchronized
     fun rankedPrefixCandidates(
         prefix: String,
         limit: Int = 5,
@@ -896,7 +765,7 @@ class AdaptiveDictionaryStore(
         previousTwoWord: String? = null,
         atSentenceStart: Boolean = false,
         appPackage: String? = null
-    ): List<String> = rwLock.read {
+    ): List<String> {
         val lower = prefix.lowercase()
         if (lower.isEmpty()) return emptyList()
         val scored = linkedMapOf<String, Double>()
@@ -933,32 +802,34 @@ class AdaptiveDictionaryStore(
             scored[cleanWord] = maxOf(scored[cleanWord] ?: 0.0, total)
         }
 
-        val bucket = if (lower.length >= 2) {
-            prefix2Index[lower.substring(0, 2)]
-        } else {
-            prefix1Index[lower[0]]
-        }
-        if (bucket != null) {
-            for (word in bucket) {
-                val customWeight = customWords[word]
-                if (customWeight != null) {
-                    addScore(word, 1_000.0 + customWeight)
+        if (lower.length >= 2) {
+            val bucket = prefix2Index[lower.substring(0, 2)]
+            if (bucket != null) {
+                for (word in bucket) {
+                    val customWeight = customWords[word]
+                    if (customWeight != null) {
+                        addScore(word, 1_000.0 + customWeight)
+                    }
+                    val learnedCount = learnedUnigrams[word]
+                    if (learnedCount != null) {
+                        addScore(word, 500.0 + learnedCount * 15.0)
+                    }
                 }
-                val learnedCount = learnedUnigrams[word]
-                val hasContextConfirmation = (bigramMap?.get(word) ?: bigramMap?.get(word.lowercase()) ?: 0) > 0 ||
-                    (trigramMap?.get(word) ?: trigramMap?.get(word.lowercase()) ?: 0) > 0 ||
-                    (appBigramFollowers?.get(word) ?: appBigramFollowers?.get(word.lowercase()) ?: 0) > 0 ||
-                    (appMap?.get(word) ?: appMap?.get(word.lowercase()) ?: 0) >= 2
-                // Require at least 2 observations (or explicit context/custom confirmation) so 1-time typos do not pollute suggestions.
-                if (learnedCount != null && (learnedCount >= 2 || hasContextConfirmation || customWeight != null)) {
-                    addScore(word, 500.0 + learnedCount * 15.0)
+            }
+        } else {
+            customWords.forEach { (word, weight) ->
+                if (word.isNotEmpty() && word[0].lowercaseChar() == lower[0]) {
+                    addScore(word, 1_000.0 + weight)
+                }
+            }
+            learnedUnigrams.forEach { (word, count) ->
+                if (word.isNotEmpty() && word[0].lowercaseChar() == lower[0]) {
+                    addScore(word, 500.0 + count * 15.0)
                 }
             }
         }
         appMap?.forEach { (word, count) ->
-            if (count >= 2 || customWords.containsKey(word) || (learnedUnigrams[word] ?: 0) >= 2) {
-                addScore(word, 650.0 + count * 30.0)
-            }
+            addScore(word, 650.0 + count * 30.0)
         }
         appBigramFollowers?.forEach { (word, count) ->
             addScore(word, 780.0 + count * 40.0)
@@ -980,13 +851,14 @@ class AdaptiveDictionaryStore(
      * Dynamically auto-learns a verified personal info value (e.g. email, phone, name, address)
      * entered by the user, plus tracks per-app preference (e.g. work email in Outlook, private in Chrome).
      */
+    @Synchronized
     fun recordLearnedProfileValue(
         fieldType: SmartFieldType,
         rawValue: String,
         appPackage: String? = null,
         learningEnabled: Boolean = true,
         incognito: Boolean = false
-    ) = rwLock.write {
+    ) {
         if (!learningEnabled || incognito || fieldType == SmartFieldType.NONE) return
         val clean = rawValue.trim()
         if (!SmartFieldDetector.isValidAutoLearnValue(fieldType, clean)) return
@@ -1026,13 +898,14 @@ class AdaptiveDictionaryStore(
     }
 
     /** Records that the user picked a specific Smart-Fill chip in an app so that app prefers it next time. */
+    @Synchronized
     fun recordProfileSelection(
         fieldType: SmartFieldType,
         value: String,
         appPackage: String? = null,
         learningEnabled: Boolean = true,
         incognito: Boolean = false
-    ) = rwLock.write {
+    ) {
         if (!learningEnabled || incognito || fieldType == SmartFieldType.NONE) return
         val clean = value.trim()
         if (clean.isEmpty()) return
@@ -1049,6 +922,7 @@ class AdaptiveDictionaryStore(
      * Merges explicitly configured PersonalProfile entries with dynamically auto-learned values,
      * ranking the per-app preferred choice first and filtering smoothly by any typed prefix.
      */
+    @Synchronized
     fun suggestProfileValues(
         fieldType: SmartFieldType,
         profile: PersonalProfile?,
@@ -1056,7 +930,7 @@ class AdaptiveDictionaryStore(
         prefix: String = "",
         appPackage: String? = null,
         limit: Int = 3
-    ): List<String> = rwLock.read {
+    ): List<String> {
         if (fieldType == SmartFieldType.NONE || limit <= 0) return emptyList()
         val ordered = LinkedHashMap<String, String>() // lower -> display
 
@@ -1138,7 +1012,8 @@ class AdaptiveDictionaryStore(
         return filtered.take(limit)
     }
 
-    fun listLearnedProfileValues(): Map<SmartFieldType, List<String>> = rwLock.read {
+    @Synchronized
+    fun listLearnedProfileValues(): Map<SmartFieldType, List<String>> {
         val out = linkedMapOf<SmartFieldType, List<String>>()
         learnedProfileFields.forEach { (typeName, values) ->
             val type = runCatching { SmartFieldType.valueOf(typeName) }.getOrNull() ?: return@forEach
@@ -1148,7 +1023,8 @@ class AdaptiveDictionaryStore(
         return out
     }
 
-    fun removeLearnedProfileValue(fieldType: SmartFieldType, value: String) = rwLock.write {
+    @Synchronized
+    fun removeLearnedProfileValue(fieldType: SmartFieldType, value: String) {
         val bucket = learnedProfileFields[fieldType.name] ?: return
         bucket.remove(value)
         if (bucket.isEmpty()) learnedProfileFields.remove(fieldType.name)
@@ -1160,167 +1036,100 @@ class AdaptiveDictionaryStore(
         saveToDisk()
     }
 
-    fun clearAllLearnedProfileValues() = rwLock.write {
+    @Synchronized
+    fun clearAllLearnedProfileValues() {
         if (learnedProfileFields.isEmpty() && perAppProfileChoices.isEmpty()) return
         learnedProfileFields.clear()
         perAppProfileChoices.clear()
         saveToDisk()
     }
 
-    fun allKnownVocabularyWords(): Set<String> = rwLock.read {
+    @Synchronized
+    fun allKnownVocabularyWords(): Set<String> {
         val out = linkedSetOf<String>()
         out.addAll(customWords.keys)
         out.addAll(learnedUnigrams.keys)
         return out
     }
 
-    fun wordScore(word: String): Int = rwLock.read {
+    @Synchronized
+    fun wordScore(word: String): Int {
         val custom = customWords[word] ?: customWords[customWordsLower[word.lowercase()]] ?: 0
         val learned = learnedUnigrams[word] ?: learnedUnigrams[learnedUnigramsLower[word.lowercase()]] ?: 0
         val recency = ((wordRecency[word.lowercase()] ?: 0L) * 20 / maxOf(1L, recencyClock)).toInt()
         return custom * 2 + learned * 5 + recency
     }
 
+    @Synchronized
     fun predictNextWords(
         previousWord: String,
         limit: Int = 3,
         previousTwoWord: String? = null,
         appPackage: String? = null
-    ): List<String> = predictNextWordsScored(
-        previousWord = previousWord,
-        limit = limit,
-        previousTwoWord = previousTwoWord,
-        appPackage = appPackage
-    ).map { it.first }
-
-    /**
-     * Interpolated Stupid-Backoff next-word predictor combining trigram, per-app bigram,
-     * global bigram, unigram frequency prior, and recency decay.
-     */
-    fun predictNextWordsScored(
-        previousWord: String,
-        limit: Int = 3,
-        previousTwoWord: String? = null,
-        appPackage: String? = null
-    ): List<Pair<String, Double>> = rwLock.read {
+    ): List<String> {
         val prevLower = previousWord.trim().lowercase()
-        if (prevLower.isEmpty() || limit <= 0) return emptyList()
+        if (prevLower.isEmpty()) return emptyList()
         val scores = linkedMapOf<String, Double>()
         val forms = linkedMapOf<String, String>()
         val cleanPkg = appPackage?.trim()?.takeIf { it.isNotEmpty() }
-        val maxClock = maxOf(1L, recencyClock).toDouble()
 
         fun addContext(words: Map<String, Int>?, weight: Double) {
             if (words.isNullOrEmpty()) return
-            val total = words.values.sum().toDouble() + 1.0
-            for ((word, count) in words.entries) {
+            val total = words.values.sum().toDouble() + 1
+            for ((word, count) in words.entries.sortedByDescending { it.value }) {
                 val key = word.lowercase()
                 forms.putIfAbsent(key, word)
-                val prob = count.toDouble() / total
-                scores[key] = (scores[key] ?: 0.0) + weight * prob
+                scores[key] = (scores[key] ?: 0.0) + weight * count / total
             }
         }
 
         val prev2Lower = previousTwoWord?.trim()?.lowercase().orEmpty()
-        if (prev2Lower.isNotEmpty()) {
-            addContext(learnedTrigrams["$prev2Lower $prevLower"], 0.62)
+        if (prev2Lower.isNotEmpty()) addContext(learnedTrigrams["$prev2Lower $prevLower"], 9.0)
+        addContext(cleanPkg?.let { perAppBigrams[it]?.get(prevLower) }, 4.0)
+        addContext(learnedBigrams[prevLower], 2.0)
+
+        return scores.entries.sortedWith(
+            compareByDescending<Map.Entry<String, Double>> { it.value }
+                .thenByDescending { wordRecency[it.key] ?: 0L }
+        ).take(limit.coerceAtLeast(0)).map { (key, _) ->
+            dominantMidSentenceForm(key) ?: forms.getValue(key)
         }
-        addContext(cleanPkg?.let { perAppBigrams[it]?.get(prevLower) }, 0.22)
-        addContext(learnedBigrams[prevLower], 0.12)
-
-        if (scores.isEmpty()) return emptyList()
-
-        // Smooth interpolation with recency decay and unigram frequency prior (Stupid-Backoff tail)
-        for (key in scores.keys) {
-            val recencyRatio = (wordRecency[key] ?: 0L).toDouble() / maxClock
-            val unigramForm = learnedUnigramsLower[key]
-            val uniCount = unigramForm?.let { learnedUnigrams[it] } ?: 0
-            val prior = kotlin.math.ln1p(uniCount.toDouble()) * 0.008
-            scores[key] = (scores[key] ?: 0.0) + recencyRatio * 0.04 + prior
-        }
-
-        return scores.entries
-            .sortedWith(
-                compareByDescending<Map.Entry<String, Double>> { it.value }
-                    .thenByDescending { wordRecency[it.key] ?: 0L }
-            )
-            .take(limit)
-            .map { (key, score) ->
-                (dominantMidSentenceForm(key) ?: forms.getValue(key)) to score
-            }
     }
 
-    /**
-     * Returns confirmed user sentence-start words (requiring count >= 2 or custom word status
-     * so single-occurrence typos never pollute sentence starts), blending per-app and global priors.
-     */
-    fun predictSentenceStartWords(
-        limit: Int = 3,
-        appPackage: String? = null
-    ): List<String> = rwLock.read {
-        if (limit <= 0) return emptyList()
-        val scores = linkedMapOf<String, Double>()
-        val forms = linkedMapOf<String, String>()
-        val cleanPkg = appPackage?.trim()?.takeIf { it.isNotEmpty() }
-        val maxClock = maxOf(1L, recencyClock).toDouble()
-
-        fun accumulate(map: Map<String, Int>?, weight: Double) {
-            if (map.isNullOrEmpty()) return
-            val total = map.values.sum().toDouble() + 1.0
-            for ((word, count) in map) {
-                val lower = word.lowercase()
-                if (count < 2 && !customWordsLower.containsKey(lower)) continue
-                forms.putIfAbsent(lower, word)
-                scores[lower] = (scores[lower] ?: 0.0) + weight * (count.toDouble() / total)
-            }
-        }
-
-        accumulate(cleanPkg?.let { perAppSentenceStarts[it] }, 2.5)
-        accumulate(sentenceStartWords, 1.0)
-        if (scores.isEmpty()) return emptyList()
-
-        return scores.entries
-            .sortedByDescending { (k, v) -> v + ((wordRecency[k] ?: 0L).toDouble() / maxClock) * 0.1 }
-            .take(limit)
-            .map { (k, _) -> forms.getValue(k) }
-    }
-
-    fun listCustomWords(): List<Pair<String, Int>> = rwLock.read {
+    @Synchronized
+    fun listCustomWords(): List<Pair<String, Int>> =
         customWords.entries.sortedByDescending { it.value }.map { it.key to it.value }
-    }
 
-    fun listTopLearnedWords(limit: Int = 40): List<Pair<String, Int>> = rwLock.read {
+    @Synchronized
+    fun listTopLearnedWords(limit: Int = 40): List<Pair<String, Int>> =
         learnedUnigrams.entries.sortedByDescending { it.value }.take(limit).map { it.key to it.value }
-    }
 
-    fun listRejectedCorrections(): List<String> = rwLock.read {
-        rejectedCorrections.sorted()
-    }
+    @Synchronized
+    fun listRejectedCorrections(): List<String> = rejectedCorrections.sorted()
 
-    fun listShortcuts(): List<Pair<String, String>> = rwLock.read {
+    @Synchronized
+    fun listShortcuts(): List<Pair<String, String>> =
         shortcuts.entries.sortedBy { it.key }.map { it.key to it.value }
-    }
 
-    fun exportJson(): String = rwLock.read {
-        CustomDictionaryParser.exportToJson(
-            words = customWords,
-            shortcuts = shortcuts,
-            learnedUnigrams = learnedUnigrams,
-            entryLocales = entryLocales
-        )
-    }
+    @Synchronized
+    fun exportJson(): String = CustomDictionaryParser.exportToJson(
+        words = customWords,
+        shortcuts = shortcuts,
+        learnedUnigrams = learnedUnigrams,
+        entryLocales = entryLocales
+    )
 
-    fun exportGboardTsv(defaultLocaleTag: String = "de-DE"): String = rwLock.read {
-        CustomDictionaryParser.exportToGboardTsv(
-            words = customWords,
-            shortcuts = shortcuts,
-            learnedUnigrams = learnedUnigrams,
-            defaultLocaleTag = defaultLocaleTag,
-            entryLocales = entryLocales
-        )
-    }
+    @Synchronized
+    fun exportGboardTsv(defaultLocaleTag: String = "de-DE"): String = CustomDictionaryParser.exportToGboardTsv(
+        words = customWords,
+        shortcuts = shortcuts,
+        learnedUnigrams = learnedUnigrams,
+        defaultLocaleTag = defaultLocaleTag,
+        entryLocales = entryLocales
+    )
 
-    fun exportGboardZip(outputStream: OutputStream, defaultLocaleTag: String = "de-DE"): Int = rwLock.read {
+    @Synchronized
+    fun exportGboardZip(outputStream: OutputStream, defaultLocaleTag: String = "de-DE"): Int =
         CustomDictionaryParser.exportToGboardZip(
             outputStream = outputStream,
             words = customWords,
@@ -1329,17 +1138,15 @@ class AdaptiveDictionaryStore(
             defaultLocaleTag = defaultLocaleTag,
             entryLocales = entryLocales
         )
-    }
 
-    fun clearLearnedData() = rwLock.write {
+    @Synchronized
+    fun clearLearnedData() {
         learnedUnigrams.clear()
         learnedUnigramsLower.clear()
         midSentenceCaseCounts.clear()
         wordRecency.clear()
         learnedBigrams.clear()
         learnedTrigrams.clear()
-        sentenceStartWords.clear()
-        perAppSentenceStarts.clear()
         learnedEmojis.clear()
         perAppUnigrams.clear()
         perAppBigrams.clear()
@@ -1348,14 +1155,14 @@ class AdaptiveDictionaryStore(
         voiceCorrections.clear()
         recentEmojis.clear()
         rejectedCorrections.clear()
-        blockedWords.clear()
         learnedProfileFields.clear()
         perAppProfileChoices.clear()
         rebuildPrefixIndex()
         saveToDisk()
     }
 
-    fun clearCustomWords() = rwLock.write {
+    @Synchronized
+    fun clearCustomWords() {
         customWords.clear()
         customWordsLower.clear()
         val shortcutKeys = shortcuts.keys
@@ -1364,7 +1171,8 @@ class AdaptiveDictionaryStore(
         saveToDisk()
     }
 
-    fun stats(): DictionaryStats = rwLock.read {
+    @Synchronized
+    fun stats(): DictionaryStats {
         val bigramPairs = learnedBigrams.values.sumOf { it.size }
         val trigramPairs = learnedTrigrams.values.sumOf { it.size }
         return DictionaryStats(
@@ -1431,95 +1239,43 @@ class AdaptiveDictionaryStore(
         if (lowest != null) map.remove(lowest)
     }
 
-    private inline fun <K, V> touchOrPutLru(map: LinkedHashMap<K, V>, key: K, create: () -> V): V {
-        val existing = map.remove(key)
-        val value = existing ?: create()
-        map[key] = value
-        return value
-    }
-
     private fun <V> trimOuterMap(map: MutableMap<String, V>, maxSize: Int) {
         if (map.size <= maxSize) return
-        // Prefer LFU eviction (lowest total frequency) for count maps, breaking ties by LRU order;
-        // fall back to LRU oldest key (head of LinkedHashMap maintained by touchOrPutLru) for non-count maps.
-        var victimKey: String? = null
-        var lowestScore = Long.MAX_VALUE
-        var hasNumericScores = false
-        for ((k, v) in map) {
-            if (v is Map<*, *>) {
-                var sum = 0L
-                for (subVal in v.values) {
-                    if (subVal is Int) {
-                        sum += subVal
-                        hasNumericScores = true
-                    } else if (subVal is Map<*, *>) {
-                        for (innerVal in subVal.values) {
-                            if (innerVal is Int) {
-                                sum += innerVal
-                                hasNumericScores = true
-                            }
-                        }
-                    }
-                }
-                if (hasNumericScores && sum < lowestScore) {
-                    lowestScore = sum
-                    victimKey = k
-                }
-            }
-        }
-        val toRemove = if (hasNumericScores && victimKey != null) victimKey else map.keys.firstOrNull()
-        if (toRemove != null) map.remove(toRemove)
+        val oldestKey = map.keys.firstOrNull()
+        if (oldestKey != null) map.remove(oldestKey)
     }
 
-    private fun loadFromDisk(mergeWithExisting: Boolean = false) {
+    private fun loadFromDisk() {
         val file = storageFile ?: return
         if (!file.isFile) return
-        val rawText = runCatching { file.readText() }.getOrNull() ?: return
-        val root = runCatching { JSONObject(rawText) }.getOrNull() ?: return
-        val modMs = file.lastModified()
-        rwLock.write {
-            runCatching {
-                if (!mergeWithExisting) {
-                    customWords.clear()
-                    customWordsLower.clear()
+        runCatching {
+            val root = JSONObject(file.readText())
+            customWords.clear()
+            customWordsLower.clear()
+            root.optJSONObject("customWords")?.let { obj ->
+                obj.keys().forEach { k ->
+                    customWords[k] = obj.optInt(k, 10)
+                    customWordsLower[k.lowercase()] = k
                 }
-                root.optJSONObject("customWords")?.let { obj ->
-                    obj.keys().forEach { k ->
-                        val v = obj.optInt(k, 10)
-                        if (!mergeWithExisting || !customWords.containsKey(k)) {
-                            customWords[k] = v
-                            customWordsLower[k.lowercase()] = k
-                        }
-                    }
-                }
+            }
 
-                root.optJSONObject("shortcuts")?.let { obj ->
-                    if (!mergeWithExisting) shortcuts.clear()
-                    obj.keys().forEach { k ->
-                        val v = obj.optString(k, "")
-                        if (v.isNotEmpty() && (!mergeWithExisting || !shortcuts.containsKey(k))) {
-                            shortcuts[k] = v
-                        }
-                    }
-                    if (shortcuts.isEmpty()) seedDefaultShortcutsIfEmpty()
+            root.optJSONObject("shortcuts")?.let { obj ->
+                shortcuts.clear()
+                obj.keys().forEach { k ->
+                    val v = obj.optString(k, "")
+                    if (v.isNotEmpty()) shortcuts[k] = v
                 }
+                if (shortcuts.isEmpty()) seedDefaultShortcutsIfEmpty()
+            }
 
-                if (!mergeWithExisting) {
-                    learnedUnigrams.clear()
-                    learnedUnigramsLower.clear()
+            learnedUnigrams.clear()
+            learnedUnigramsLower.clear()
+            root.optJSONObject("learnedUnigrams")?.let { obj ->
+                obj.keys().forEach { k ->
+                    learnedUnigrams[k] = obj.optInt(k, 1)
+                    learnedUnigramsLower[k.lowercase()] = k
                 }
-                root.optJSONObject("learnedUnigrams")?.let { obj ->
-                    obj.keys().forEach { k ->
-                        val diskCount = obj.optInt(k, 1)
-                        val existing = learnedUnigrams[k]
-                        learnedUnigrams[k] = if (mergeWithExisting && existing != null) {
-                            (existing + diskCount).coerceAtMost(50_000)
-                        } else {
-                            diskCount
-                        }
-                        learnedUnigramsLower[k.lowercase()] = k
-                    }
-                }
+            }
 
             midSentenceCaseCounts.clear()
             root.optJSONObject("midSentenceCases")?.let { obj ->
@@ -1656,19 +1412,11 @@ class AdaptiveDictionaryStore(
                 }
             }
 
-            if (!mergeWithExisting) rejectedCorrections.clear()
+            rejectedCorrections.clear()
             root.optJSONArray("rejected")?.let { arr ->
                 for (i in 0 until arr.length()) {
                     val v = arr.optString(i, "")
                     if (v.isNotEmpty()) rejectedCorrections += v
-                }
-            }
-
-            if (!mergeWithExisting) blockedWords.clear()
-            root.optJSONArray("blockedWords")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val v = arr.optString(i, "").trim().lowercase()
-                    if (v.isNotEmpty()) blockedWords += v
                 }
             }
 
@@ -1698,20 +1446,20 @@ class AdaptiveDictionaryStore(
                 }
             }
 
-                rebuildPrefixIndex()
-                lastLoadedModMs = modMs
-            }
+            rebuildPrefixIndex()
+            lastLoadedModMs = file.lastModified()
         }
     }
 
     fun flush() {
         val file = storageFile ?: return
-        val json: String? = rwLock.write {
+        val json: String?
+        synchronized(this) {
             pendingFlush?.cancel(false)
             pendingFlush = null
-            if (!dirty) return@write null
+            if (!dirty) return
+            json = serializeStateLocked()
             dirty = false
-            serializeStateLocked()
         }
         if (json != null) {
             writeSnapshot(file, json)
@@ -1731,7 +1479,7 @@ class AdaptiveDictionaryStore(
         }
         pendingFlush?.cancel(false)
         pendingFlush = ioExecutor.schedule({
-            val json = rwLock.read {
+            val json = synchronized(this) {
                 if (!dirty) return@schedule
                 dirty = false
                 serializeStateLocked()
@@ -1742,7 +1490,9 @@ class AdaptiveDictionaryStore(
 
     private fun writeSnapshot(file: File, json: String) {
         if (com.tapwing.keyboard.data.AtomicFileWriter.writeTextAtomically(file, json, tempPrefix = "dict-")) {
-            lastLoadedModMs = file.lastModified()
+            synchronized(this) {
+                lastLoadedModMs = file.lastModified()
+            }
         }
     }
 
@@ -1824,9 +1574,6 @@ class AdaptiveDictionaryStore(
         root.put("rejected", JSONArray().apply {
             rejectedCorrections.forEach { put(it) }
         })
-        root.put("blockedWords", JSONArray().apply {
-            blockedWords.forEach { put(it) }
-        })
         root.put("learnedProfileFields", JSONObject().apply {
             learnedProfileFields.forEach { (typeName, sub) ->
                 put(typeName, JSONObject().apply { sub.forEach { (v, c) -> put(v, c) } })
@@ -1847,7 +1594,6 @@ class AdaptiveDictionaryStore(
         private const val MAX_FOLLOWERS_PER_HEAD = 30
         private const val MAX_TRIGRAM_CONTEXTS = 2_000
         private const val MAX_TRIGRAM_FOLLOWERS = 15
-        private const val MAX_SENTENCE_START_WORDS = 300
         private const val MAX_APP_PROFILES = 40
         private const val MAX_PER_APP_WORDS = 200
         private const val MAX_PER_APP_BIGRAMS = 250
@@ -1858,17 +1604,6 @@ class AdaptiveDictionaryStore(
 
         private val BATCH_SENTENCE_SPLIT_REGEX = Regex("""[.!?\n]+""")
         private val BATCH_WORD_REGEX = Regex("""[\p{L}][\p{L}'-]*""")
-        private val TRAILING_INFLECTION_CHARS = setOf('a', 'e', 'i', 'l', 'n', 'r', 's')
-        private val PROTECTED_DISTINCT_WORDS = setOf(
-            // Confusable proper names & everyday German nouns/adjectives (Issue #108)
-            "manuel", "mandel", "manuell", "manuelle", "manuellen", "manueller", "manuelles",
-            "manuela", "emanuel", "daniel", "daniela", "martin", "martina", "stefan", "stefanie",
-            "michael", "michaela", "christian", "christiane", "thomas", "lukas", "julia", "julius",
-            "tobias", "florian", "andreas", "sebastian", "alexander", "alexandra", "katharina",
-            "wieder", "wider", "seite", "saite", "mahlen", "malen", "wagen", "waagen",
-            "stadt", "staat", "leere", "lehre", "weise", "waise", "mine", "miene",
-            "style", "stile"
-        )
 
         private val ioExecutor = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { r ->
             Thread(r, "tapwing-dict-io").apply { isDaemon = true }

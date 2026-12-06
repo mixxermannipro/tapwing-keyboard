@@ -3,7 +3,6 @@
 package com.tapwing.keyboard.ime
 
 import android.os.Build
-import android.view.KeyEvent
 import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import com.tapwing.keyboard.undo.UndoAnchor
@@ -11,172 +10,11 @@ import com.tapwing.keyboard.undo.UndoAnchor
 private const val ANCHOR_WINDOW = 24
 private const val WRITING_LIMIT = 8_000
 
-data class SurroundingSnapshot(
-    val before: String = "",
-    val selected: String = "",
-    val after: String = ""
-)
-
-/**
- * Computes the UTF-16 length of the trailing grapheme cluster in [text],
- * keeping surrogate pairs, combining marks, variation selectors, ZWJ emoji sequences,
- * regional-indicator flag pairs, and CRLF intact.
- */
-internal fun lastGraphemeClusterLength(text: String): Int {
-    if (text.isEmpty()) return 0
-    var idx = text.length
-
-    // CRLF is a single grapheme cluster
-    if (idx >= 2 && text[idx - 1] == '\n' && text[idx - 2] == '\r') {
-        return 2
-    }
-
-    // Regional indicator flag pairs (e.g. 🇩🇪 = two RI codepoints)
-    val lastCp = Character.codePointBefore(text, idx)
-    if (isRegionalIndicator(lastCp)) {
-        var riStart = idx
-        var riCount = 0
-        while (riStart > 0) {
-            val cp = Character.codePointBefore(text, riStart)
-            if (!isRegionalIndicator(cp)) break
-            riStart -= Character.charCount(cp)
-            riCount++
-        }
-        val toConsume = if (riCount >= 2 && riCount % 2 == 0) 2 else 1
-        var consumed = 0
-        var pos = idx
-        repeat(toConsume) {
-            val cp = Character.codePointBefore(text, pos)
-            val cc = Character.charCount(cp)
-            pos -= cc
-            consumed += cc
-        }
-        return consumed
-    }
-
-    // Scan backward over combining/extending marks and ZWJ chains
-    while (idx > 0) {
-        val cp = Character.codePointBefore(text, idx)
-        idx -= Character.charCount(cp)
-
-        if (isGraphemeExtend(cp)) {
-            continue
-        }
-
-        // Base character consumed; if preceded by ZWJ (0x200D), keep joining the previous emoji
-        if (idx > 0 && Character.codePointBefore(text, idx) == ZWJ_CODEPOINT) {
-            idx -= Character.charCount(ZWJ_CODEPOINT)
-            continue
-        }
-        break
-    }
-
-    return (text.length - idx).coerceAtLeast(1)
-}
-
-internal fun lastGraphemeCodePointCount(text: String): Int {
-    val len = lastGraphemeClusterLength(text)
-    if (len == 0) return 0
-    return Character.codePointCount(text, text.length - len, text.length)
-}
-
-private const val ZWJ_CODEPOINT = 0x200D
-
-private fun isRegionalIndicator(cp: Int): Boolean = cp in 0x1F1E6..0x1F1FF
-
-private fun isGraphemeExtend(cp: Int): Boolean {
-    if (cp in 0xFE00..0xFE0F || cp in 0xE0100..0xE01EF) return true // Variation selectors
-    if (cp in 0x1F3FB..0x1F3FF) return true // Emoji skin-tone modifiers
-    if (cp in 0xE0020..0xE007F) return true // Tag characters (subdivision flags)
-    if (cp == 0x20E3) return true // Combining enclosing keycap
-    return when (Character.getType(cp)) {
-        Character.NON_SPACING_MARK.toInt(),
-        Character.COMBINING_SPACING_MARK.toInt(),
-        Character.ENCLOSING_MARK.toInt() -> true
-        else -> false
-    }
-}
-
 internal fun InputConnection.safeGetTextBeforeCursor(n: Int): String =
     runCatching { getTextBeforeCursor(n, 0)?.toString().orEmpty() }.getOrDefault("")
 
-internal fun InputConnection.safeGetTextAfterCursor(n: Int): String =
-    runCatching { getTextAfterCursor(n, 0)?.toString().orEmpty() }.getOrDefault("")
-
 internal fun InputConnection.safeGetSelectedText(): String =
     runCatching { getSelectedText(0)?.toString().orEmpty() }.getOrDefault("")
-
-internal fun InputConnection.safeGetSurroundingSnapshot(
-    beforeChars: Int = 160,
-    afterChars: Int = 32
-): SurroundingSnapshot = runCatching {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        getSurroundingText(beforeChars, afterChars, 0)?.let { surrounding ->
-            val start = surrounding.selectionStart
-            val end = surrounding.selectionEnd
-            if (start in 0..surrounding.text.length && end in start..surrounding.text.length) {
-                return SurroundingSnapshot(
-                    before = surrounding.text.subSequence(0, start).toString(),
-                    selected = surrounding.text.subSequence(start, end).toString(),
-                    after = surrounding.text.subSequence(end, surrounding.text.length).toString()
-                )
-            }
-        }
-    }
-    SurroundingSnapshot(
-        before = safeGetTextBeforeCursor(beforeChars),
-        selected = safeGetSelectedText(),
-        after = safeGetTextAfterCursor(afterChars)
-    )
-}.getOrDefault(SurroundingSnapshot())
-
-internal fun InputConnection.safeCommitText(text: CharSequence, newCursorPosition: Int = 1): Boolean =
-    runCatching { commitText(text, newCursorPosition) }.getOrDefault(false)
-
-internal fun InputConnection.safeFinishComposingText(): Boolean =
-    runCatching { finishComposingText() }.getOrDefault(false)
-
-internal fun InputConnection.safePerformEditorAction(editorAction: Int): Boolean =
-    runCatching { performEditorAction(editorAction) }.getOrDefault(false)
-
-internal fun InputConnection.safePerformContextMenuAction(id: Int): Boolean =
-    runCatching { performContextMenuAction(id) }.getOrDefault(false)
-
-internal fun InputConnection.safeSendKeyEvent(event: KeyEvent): Boolean =
-    runCatching { sendKeyEvent(event) }.getOrDefault(false)
-
-internal fun InputConnection.safeSetSelection(start: Int, end: Int): Boolean =
-    runCatching { setSelection(start, end) }.getOrDefault(false)
-
-internal inline fun InputConnection.safeBatchEdit(block: () -> Unit) {
-    runCatching { beginBatchEdit() }
-    try {
-        block()
-    } finally {
-        runCatching { endBatchEdit() }
-    }
-}
-
-internal fun InputConnection.safeDeleteSurroundingCodePoints(
-    beforeCodePoints: Int,
-    afterCodePoints: Int = 0
-): Boolean = runCatching {
-    if (beforeCodePoints <= 0 && afterCodePoints <= 0) return true
-    deleteSurroundingTextInCodePoints(beforeCodePoints.coerceAtLeast(0), afterCodePoints.coerceAtLeast(0))
-}.getOrDefault(false)
-
-internal fun InputConnection.safeDeleteBeforeText(textToDelete: String): Boolean {
-    if (textToDelete.isEmpty()) return true
-    val cpCount = Character.codePointCount(textToDelete, 0, textToDelete.length)
-    return safeDeleteSurroundingCodePoints(cpCount, 0)
-}
-
-internal fun InputConnection.safeDeleteLastGrapheme(): Boolean {
-    val tail = safeGetTextBeforeCursor(48)
-    if (tail.isEmpty()) return false
-    val cpCount = lastGraphemeCodePointCount(tail).coerceAtLeast(1)
-    return safeDeleteSurroundingCodePoints(cpCount, 0)
-}
 
 internal fun InputConnection.readUndoAnchor(): UndoAnchor? = runCatching {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -236,30 +74,10 @@ internal fun InputConnection.replaceEditorText(
 ): Boolean = runCatching {
     beginBatchEdit()
     try {
-        val hasMatchedLengths = beforeLength >= 0 && afterLength >= 0 &&
-            beforeLength + afterLength == original.length
-        if (beforeLength > 0 || afterLength > 0) {
-            val deleted = if (hasMatchedLengths) {
-                val beforeCp = Character.codePointCount(original, 0, beforeLength)
-                val afterCp = Character.codePointCount(original, beforeLength, original.length)
-                deleteSurroundingTextInCodePoints(beforeCp, afterCp)
-            } else {
-                deleteSurroundingText(beforeLength, afterLength)
-            }
-            if (!deleted) return false
-        }
+        if ((beforeLength > 0 || afterLength > 0) && !deleteSurroundingText(beforeLength, afterLength)) return false
         if (replacement.isEmpty() && (beforeLength > 0 || afterLength > 0)) return true
         if (commitText(replacement, 1)) return true
-        if (beforeLength > 0 || afterLength > 0) {
-            if (afterLength > 0 && hasMatchedLengths) {
-                val beforePart = original.substring(0, beforeLength)
-                val afterPart = original.substring(beforeLength)
-                if (beforePart.isNotEmpty()) commitText(beforePart, 1)
-                if (afterPart.isNotEmpty()) commitText(afterPart, 0)
-            } else {
-                commitText(original, 1)
-            }
-        }
+        if (beforeLength > 0 || afterLength > 0) commitText(original, 1)
         return false
     } finally {
         runCatching { endBatchEdit() }

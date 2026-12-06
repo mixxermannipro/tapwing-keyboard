@@ -4,7 +4,6 @@ package com.tapwing.keyboard.dictionary
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
@@ -110,29 +109,5 @@ class CustomDictionaryParserTest {
         assertEquals(1, summary.addedShortcuts)
         assertTrue(importedStore.isKnownWord("TapwingKeyboard"))
         assertEquals("Guten Morgen zusammen!", importedStore.lookupShortcut("gutenmorgen", "de"))
-    }
-
-    @Test
-    fun preservesNumericGboardShortcutsTsvArrowsPlainCommasAndLocaleLookup() {
-        val tsv = "# Gboard Dictionary version:1\n" +
-            "plz\t10115\tde-DE\n" +
-            "arr\ta -> b\tde-DE\n" +
-            "brb\tBe right back\ten-US\n"
-        val parsedTsv = CustomDictionaryParser.parse(tsv)
-        assertEquals("10115", parsedTsv.shortcuts["plz"])
-        assertEquals("a -> b", parsedTsv.shortcuts["arr"])
-        assertFalse(parsedTsv.words.containsKey("plz"))
-
-        val store = AdaptiveDictionaryStore(storageFile = null)
-        store.importBytes(tsv.toByteArray(Charsets.UTF_8))
-        assertEquals("10115", store.lookupShortcut("plz", "de"))
-        assertNull(store.lookupShortcut("plz", "en"))
-        assertEquals("Be right back", store.lookupShortcut("brb", "en"))
-        assertNull(store.lookupShortcut("brb", "de"))
-
-        val plainProse = CustomDictionaryParser.parse("Hallo, Welt")
-        assertTrue(plainProse.shortcuts.isEmpty())
-        assertTrue(plainProse.words.containsKey("Hallo"))
-        assertTrue(plainProse.words.containsKey("Welt"))
     }
 }

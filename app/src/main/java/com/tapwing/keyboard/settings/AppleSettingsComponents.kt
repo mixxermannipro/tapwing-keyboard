@@ -2,17 +2,12 @@
 
 package com.tapwing.keyboard.settings
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -64,12 +59,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.tapwing.keyboard.ui.theme.LocalTapwingIsDark
-import com.tapwing.keyboard.ui.theme.TapwingMotion
-import com.tapwing.keyboard.ui.theme.pixelCardColor
 
 /**
- * Applies a silky Material 3 Expressive spring scale feedback on press.
+ * Applies a silky spring scale feedback on press for butter-smooth tactile UI feel.
  */
 fun Modifier.springPressScale(
     interactionSource: MutableInteractionSource,
@@ -79,7 +71,10 @@ fun Modifier.springPressScale(
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (enabled && pressed) pressedScale else 1f,
-        animationSpec = TapwingMotion.fastSpatial(),
+        animationSpec = spring(
+            dampingRatio = 0.72f,
+            stiffness = Spring.StiffnessMedium
+        ),
         label = "springPressScale"
     )
     graphicsLayer {
@@ -89,13 +84,13 @@ fun Modifier.springPressScale(
 }
 
 /**
- * Material 3 Expressive segmented list item shape (Android 16 / Pixel Settings).
- * Outer corners use a generous 24dp radius while adjacent inner corners use 4dp so
- * grouped items read as a cohesive Pixel-style cluster with crisp tonal separation.
+ * Material 3 Expressive segmented list item shape (Android 16 / Pixel Gboard Settings).
+ * Outer corners use a generous 22dp radius while adjacent inner corners use 6dp so
+ * grouped items read as a cohesive Pixel-style cluster with crisp visual separation.
  */
 fun expressiveItemShape(index: Int, count: Int): RoundedCornerShape {
-    val outer = 24.dp
-    val inner = 4.dp
+    val outer = 22.dp
+    val inner = 6.dp
     return when {
         count <= 1 -> RoundedCornerShape(outer)
         index == 0 -> RoundedCornerShape(topStart = outer, topEnd = outer, bottomStart = inner, bottomEnd = inner)
@@ -105,57 +100,38 @@ fun expressiveItemShape(index: Int, count: Int): RoundedCornerShape {
 }
 
 /**
- * Material 3 Expressive toggle switch (Pixel / Android 16 style):
- * pill track, press-expanding spring thumb, and smoothly animated checkmark icon.
+ * Material 3 Expressive toggle switch (Pixel / Gboard style):
+ * pill track, animated growing thumb, and crisp checkmark icon when enabled.
  */
 @Composable
 fun AppleSwitch(
-    checked: Boolean,
-    pressed: Boolean = false
+    checked: Boolean
 ) {
     val scheme = MaterialTheme.colorScheme
-    val effectsSpec = TapwingMotion.fastEffects<Color>()
-    val spatialDpSpec = TapwingMotion.fastSpatial<Dp>()
-    val spatialFloatSpec = TapwingMotion.fastSpatial<Float>()
-
     val trackColor by animateColorAsState(
         targetValue = if (checked) scheme.primary else scheme.surfaceContainerHighest,
-        animationSpec = effectsSpec,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 420f),
         label = "m3eSwitchTrack"
     )
     val borderColor by animateColorAsState(
         targetValue = if (checked) scheme.primary else scheme.outline,
-        animationSpec = effectsSpec,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 420f),
         label = "m3eSwitchBorder"
     )
     val thumbColor by animateColorAsState(
         targetValue = if (checked) scheme.onPrimary else scheme.outline,
-        animationSpec = effectsSpec,
+        animationSpec = spring(dampingRatio = 0.85f, stiffness = 420f),
         label = "m3eSwitchThumbColor"
     )
     val thumbSize by animateDpAsState(
-        targetValue = when {
-            pressed -> 28.dp
-            checked -> 24.dp
-            else -> 16.dp
-        },
-        animationSpec = spatialDpSpec,
+        targetValue = if (checked) 24.dp else 16.dp,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
         label = "m3eSwitchThumbSize"
     )
     val thumbOffset by animateDpAsState(
-        targetValue = when {
-            pressed && checked -> 22.dp
-            pressed -> 2.dp
-            checked -> 24.dp
-            else -> 7.dp
-        },
-        animationSpec = spatialDpSpec,
+        targetValue = if (checked) 24.dp else 7.dp,
+        animationSpec = spring(dampingRatio = 0.78f, stiffness = 420f),
         label = "m3eSwitchThumbOffset"
-    )
-    val checkProgress by animateFloatAsState(
-        targetValue = if (checked) 1f else 0f,
-        animationSpec = spatialFloatSpec,
-        label = "m3eSwitchCheck"
     )
 
     Box(
@@ -175,19 +151,12 @@ fun AppleSwitch(
                 .background(thumbColor),
             contentAlignment = Alignment.Center
         ) {
-            if (checkProgress > 0.05f) {
+            if (checked) {
                 Icon(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = null,
                     tint = scheme.primary,
-                    modifier = Modifier
-                        .size(16.dp)
-                        .graphicsLayer {
-                            val clamped = checkProgress.coerceIn(0f, 1.25f)
-                            scaleX = clamped
-                            scaleY = clamped
-                            alpha = checkProgress.coerceIn(0f, 1f)
-                        }
+                    modifier = Modifier.size(15.dp)
                 )
             }
         }
@@ -269,7 +238,6 @@ fun AppleSectionFooter(text: String) {
 
 /**
  * Material 3 Expressive rounded container surface for grouped settings controls.
- * Uses pure Pixel tonal separation instead of heavy outlines.
  */
 @Composable
 fun AppleGroupedSurface(
@@ -277,14 +245,18 @@ fun AppleGroupedSurface(
     content: @Composable ColumnScope.() -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(24.dp),
-        color = pixelCardColor(),
+        shape = RoundedCornerShape(22.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)),
         modifier = Modifier
             .fillMaxWidth()
             .animateContentSize(
-                animationSpec = TapwingMotion.defaultSpatial()
+                animationSpec = spring(
+                    dampingRatio = 0.86f,
+                    stiffness = Spring.StiffnessMediumLow
+                )
             )
     ) {
         Column(content = content)
@@ -296,12 +268,12 @@ fun AppleHairlineDivider(startIndent: Dp = 68.dp) {
     HorizontalDivider(
         modifier = Modifier.padding(start = startIndent, end = 16.dp),
         thickness = 0.75.dp,
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)
+        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
     )
 }
 
 /**
- * Pixel / Gboard style pill-shaped Search Bar with smooth spring clear affordance.
+ * Pixel / Gboard style pill-shaped Search Bar.
  */
 @Composable
 fun AppleSearchPill(
@@ -310,19 +282,13 @@ fun AppleSearchPill(
     placeholder: String,
     modifier: Modifier = Modifier
 ) {
-    val isDark = LocalTapwingIsDark.current
-    val pillColor = if (isDark) {
-        MaterialTheme.colorScheme.surfaceContainerHigh
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerLowest
-    }
     Surface(
         shape = CircleShape,
-        color = pillColor,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = 0.dp,
         modifier = modifier
             .fillMaxWidth()
-            .height(56.dp)
+            .height(52.dp)
     ) {
         Row(
             modifier = Modifier
@@ -362,15 +328,7 @@ fun AppleSearchPill(
                     modifier = Modifier.fillMaxWidth()
                 )
             }
-            AnimatedVisibility(
-                visible = query.isNotEmpty(),
-                enter = scaleIn(
-                    animationSpec = TapwingMotion.fastSpatial()
-                ) + fadeIn(animationSpec = TapwingMotion.fastEffects()),
-                exit = scaleOut(
-                    animationSpec = TapwingMotion.fastSpatial()
-                ) + fadeOut(animationSpec = TapwingMotion.fastEffects())
-            ) {
+            if (query.isNotEmpty()) {
                 Box(
                     modifier = Modifier
                         .size(28.dp)
@@ -473,8 +431,8 @@ fun AppleInlineField(
 }
 
 /**
- * Pixel / Android 16 Material 3 Expressive segmented navigation row:
- * pure tonal rounded surface card with circular tonal icon medallion, clear title,
+ * Pixel / Gboard Material 3 Expressive segmented navigation row:
+ * individual rounded surface card with circular tonal icon medallion, clear title,
  * live dynamic summary underneath, optional accent swatch dot, and subtle chevron.
  */
 @Composable
@@ -487,17 +445,11 @@ fun ExpressiveNavCard(
     swatchColor: Color? = null,
     onClick: () -> Unit
 ) {
-    val scheme = MaterialTheme.colorScheme
     val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val cardColor by animateColorAsState(
-        targetValue = if (pressed) scheme.surfaceContainerHigh else pixelCardColor(),
-        animationSpec = TapwingMotion.fastEffects(),
-        label = "navCardSurface"
-    )
     Surface(
         shape = shape,
-        color = cardColor,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.28f)),
         modifier = Modifier
             .fillMaxWidth()
             .springPressScale(interactionSource, pressedScale = 0.985f)
@@ -507,7 +459,7 @@ fun ExpressiveNavCard(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 68.dp)
+                .heightIn(min = 66.dp)
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp)
@@ -521,7 +473,7 @@ fun ExpressiveNavCard(
                     text = title,
                     style = MaterialTheme.typography.bodyLarge,
                     fontWeight = FontWeight.Medium,
-                    color = scheme.onSurface,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -529,7 +481,7 @@ fun ExpressiveNavCard(
                     Text(
                         text = subtitle,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = scheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -541,13 +493,13 @@ fun ExpressiveNavCard(
                         .size(16.dp)
                         .clip(CircleShape)
                         .background(swatchColor)
-                        .border(1.dp, scheme.outlineVariant, CircleShape)
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
                 )
             }
             Icon(
                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                 contentDescription = null,
-                tint = scheme.onSurfaceVariant.copy(alpha = 0.65f),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -555,7 +507,7 @@ fun ExpressiveNavCard(
 }
 
 /**
- * Visual mini-keyboard theme preview tile (inspired by Gboard's Theme picker, styled for Pixel M3 Expressive).
+ * Visual mini-keyboard theme preview tile (inspired by Gboard's Theme picker, styled for Tapwing).
  */
 @Composable
 fun ExpressiveThemeTile(
@@ -568,31 +520,29 @@ fun ExpressiveThemeTile(
     modifier: Modifier = Modifier
 ) {
     val scheme = MaterialTheme.colorScheme
-    val effectsSpec = TapwingMotion.defaultEffects<Color>()
-    val spatialDpSpec = TapwingMotion.fastSpatial<Dp>()
     val interactionSource = remember { MutableInteractionSource() }
     val tileBg by animateColorAsState(
-        targetValue = if (selected) scheme.primaryContainer.copy(alpha = 0.48f) else pixelCardColor(),
-        animationSpec = effectsSpec,
+        targetValue = if (selected) scheme.primaryContainer.copy(alpha = 0.45f) else scheme.surfaceContainerLow,
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "themeTileBg"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (selected) scheme.primary else Color.Transparent,
-        animationSpec = effectsSpec,
+        targetValue = if (selected) scheme.primary else scheme.outlineVariant.copy(alpha = 0.45f),
+        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "themeTileBorder"
     )
     val borderWidth by animateDpAsState(
-        targetValue = if (selected) 2.dp else 0.dp,
-        animationSpec = spatialDpSpec,
+        targetValue = if (selected) 2.dp else 0.75.dp,
+        animationSpec = spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMedium),
         label = "themeTileBorderWidth"
     )
     Surface(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(20.dp),
         color = tileBg,
-        border = if (borderWidth > 0.dp) BorderStroke(width = borderWidth, color = borderColor) else null,
+        border = BorderStroke(width = borderWidth, color = borderColor),
         modifier = modifier
             .springPressScale(interactionSource, pressedScale = 0.97f)
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(20.dp))
             .clickable(interactionSource = interactionSource, indication = androidx.compose.material3.ripple(), onClick = onClick)
     ) {
         Column(
@@ -604,7 +554,7 @@ fun ExpressiveThemeTile(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(64.dp)
-                    .clip(RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(boardColor)
                     .padding(6.dp)
             ) {
@@ -655,16 +605,10 @@ fun ExpressiveThemeTile(
                         )
                     }
                 }
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = selected,
-                    modifier = Modifier.align(Alignment.TopEnd),
-                    enter = scaleIn(animationSpec = TapwingMotion.fastSpatial()) +
-                        fadeIn(animationSpec = TapwingMotion.fastEffects()),
-                    exit = scaleOut(animationSpec = TapwingMotion.fastSpatial()) +
-                        fadeOut(animationSpec = TapwingMotion.fastEffects())
-                ) {
+                if (selected) {
                     Box(
                         modifier = Modifier
+                            .align(Alignment.TopEnd)
                             .size(20.dp)
                             .clip(CircleShape)
                             .background(scheme.primary),

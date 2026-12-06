@@ -1,7 +1,11 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: LicenseRef-Tapwing-Source-Available
 
 package com.tapwing.keyboard.settings
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,21 +14,23 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.tapwing.keyboard.R
 import com.tapwing.keyboard.data.DarkModePreference
 import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.data.ThemeMode
@@ -33,13 +39,14 @@ import com.tapwing.keyboard.ui.keyboard.title
 @Composable
 internal fun AppearanceScreen(
     prefs: TapwingPrefs,
+    de: Boolean,
     onUpdatePrefs: ((TapwingPrefs) -> TapwingPrefs) -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
     val themeCards = listOf(
         Triple(
             ThemeMode.SLATE,
-            stringResource(R.string.theme_slate),
+            if (de) "Schiefer" else "Slate",
             Triple(Color(0xFF1F2124), Color(0xFF33363B), Color(0xFF8AB4F8))
         ),
         Triple(
@@ -49,12 +56,12 @@ internal fun AppearanceScreen(
         ),
         Triple(
             ThemeMode.COBALT,
-            stringResource(R.string.theme_cobalt),
+            if (de) "Kobaltblau" else "Cobalt Blue",
             Triple(Color(0xFF11151C), Color(0xFF232934), Color(0xFF8AB4F8))
         ),
         Triple(
             ThemeMode.EXPRESSIVE_LAVENDER,
-            stringResource(R.string.theme_lavender),
+            if (de) "Lavendel" else "Lavender",
             Triple(Color(0xFF1E1A26), Color(0xFF302A3C), Color(0xFFD0BCFF))
         ),
         Triple(
@@ -72,7 +79,7 @@ internal fun AppearanceScreen(
         // Visual Gboard-inspired Theme Gallery
         item {
             Column {
-                AppleSectionHeader(stringResource(R.string.appearance_colors))
+                AppleSectionHeader(if (de) "Farbschema" else "Colors")
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     themeCards.chunked(2).forEach { rowItems ->
                         Row(
@@ -99,36 +106,22 @@ internal fun AppearanceScreen(
             }
         }
 
-        // Light / Dark / System (Material 3 Segmented Button Row)
+        // Light / Dark / System
         item {
             Column {
-                AppleSectionHeader(stringResource(R.string.appearance_header))
-                val darkOptions = listOf(
-                    DarkModePreference.SYSTEM to stringResource(R.string.appearance_dark_system),
-                    DarkModePreference.LIGHT to stringResource(R.string.appearance_dark_light),
-                    DarkModePreference.DARK to stringResource(R.string.appearance_dark_dark)
-                )
-                SingleChoiceSegmentedButtonRow(
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    darkOptions.forEachIndexed { index, (mode, label) ->
-                        val isSelected = prefs.darkMode == mode
-                        SegmentedButton(
-                            selected = isSelected,
-                            onClick = { onUpdatePrefs { it.copy(darkMode = mode) } },
-                            shape = SegmentedButtonDefaults.itemShape(index = index, count = darkOptions.size),
-                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
-                            icon = {}
-                        ) {
-                            Text(
-                                text = label,
-                                fontSize = 12.5.sp,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
+                AppleSectionHeader(if (de) "Erscheinungsbild" else "Appearance")
+                AppleGroupedSurface {
+                    val darkOptions = listOf(
+                        DropdownOption(DarkModePreference.SYSTEM, if (de) "Systemstandard" else "System auto"),
+                        DropdownOption(DarkModePreference.LIGHT, if (de) "Hell" else "Light"),
+                        DropdownOption(DarkModePreference.DARK, if (de) "Dunkel" else "Dark")
+                    )
+                    MinimalDropdownRow(
+                        title = if (de) "Modus" else "Mode",
+                        selectedValue = prefs.darkMode,
+                        options = darkOptions,
+                        onSelect = { mode -> onUpdatePrefs { it.copy(darkMode = mode) } }
+                    )
                 }
             }
         }
@@ -136,34 +129,37 @@ internal fun AppearanceScreen(
         // Key borders, Pill keys, Accessibility contrast, and Tapwing's signature Liquid Glass mode
         item {
             Column {
-                AppleSectionHeader(stringResource(R.string.appearance_key_style))
+                AppleSectionHeader(if (de) "Tasten, Stil & Kontrast" else "Key style & contrast")
                 AppleGroupedSurface {
                     MinimalToggleRow(
-                        title = stringResource(R.string.appearance_key_borders),
+                        title = if (de) "Tastenumrandung" else "Key borders",
                         checked = prefs.showKeyBorders
                     ) { v -> onUpdatePrefs { it.copy(showKeyBorders = v) } }
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalToggleRow(
-                        title = stringResource(R.string.appearance_pill_keys),
+                        title = if (de) "Abgerundete Pill-Tasten" else "Expressive pill keycaps",
                         checked = prefs.roundedExpressiveKeys
                     ) { v -> onUpdatePrefs { it.copy(roundedExpressiveKeys = v) } }
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalToggleRow(
-                        title = stringResource(R.string.qb_title_glass_mode),
+                        title = if (de) "Glas-Modus (Durchscheinend)" else "Glass mode (Translucent)",
                         checked = prefs.appleModeEnabled
                     ) { v -> onUpdatePrefs { it.copy(appleModeEnabled = v) } }
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalToggleRow(
-                        title = stringResource(R.string.appearance_high_contrast),
+                        title = if (de) "Hoher Kontrast (WCAG AAA)" else "High-contrast keys (WCAG AAA)",
                         checked = prefs.highContrastKeys
                     ) { v -> onUpdatePrefs { it.copy(highContrastKeys = v) } }
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalToggleRow(
-                        title = stringResource(R.string.appearance_large_labels),
+                        title = if (de) "Große Tastenbeschriftung" else "Large key labels",
                         checked = prefs.largeKeyLabels
                     ) { v -> onUpdatePrefs { it.copy(largeKeyLabels = v) } }
                 }
-                AppleSectionFooter(stringResource(R.string.appearance_footer))
+                AppleSectionFooter(
+                    if (de) "Der Glas-Modus aktiviert durchscheinende Tasten. Hoher Kontrast & große Beschriftung verbessern die Lesbarkeit bei Sonne und Sehschwäche."
+                    else "Glass mode enables translucent glass keycaps. High contrast & large labels improve outdoor and low-vision readability."
+                )
             }
         }
     }

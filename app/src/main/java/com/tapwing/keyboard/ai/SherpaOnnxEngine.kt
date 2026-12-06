@@ -23,17 +23,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.Locale
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 
 /**
@@ -45,14 +40,9 @@ object SherpaOnnxEngine {
 
     private const val TAG = "TapwingSherpa"
     private const val SAMPLE_RATE = 16_000
-    private const val IDLE_UNLOAD_MS = 45_000L
     private val CANARY_LANGS = setOf("de", "en", "fr", "es")
 
     private val engineMutex = Mutex()
-    private val watchdogScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val pendingUnload = AtomicBoolean(false)
-    private val activeStreamingSessions = AtomicInteger(0)
-    private var idleUnloadJob: Job? = null
 
     @Volatile
     private var loadedOfflineKey: String? = null
@@ -65,82 +55,25 @@ object SherpaOnnxEngine {
     private fun optimalThreads(): Int =
         (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 4)
 
-    private fun scheduleIdleUnload() {
-        if (activeStreamingSessions.get() > 0) return
-        idleUnloadJob?.cancel()
-        idleUnloadJob = watchdogScope.launch {
-            delay(IDLE_UNLOAD_MS)
-            if (activeStreamingSessions.get() == 0) {
-                unloadAll()
-            }
-        }
-    }
-
-    private fun cancelIdleUnload() {
-        idleUnloadJob?.cancel()
-        idleUnloadJob = null
-    }
-
-    private fun hasLoadedModel(): Boolean = offlineRecognizer != null || onlineRecognizer != null
-
-    private fun finishOperationLocked() {
-        if (pendingUnload.get() && activeStreamingSessions.get() == 0) {
-            pendingUnload.set(false)
-            releaseOfflineLocked()
-            releaseOnlineLocked()
-        } else if (hasLoadedModel() && activeStreamingSessions.get() == 0) {
-            scheduleIdleUnload()
-        }
-    }
-
-    private suspend fun evictOtherHeavyModelsIfNeeded(
-        spec: LocalModelSpec,
-        languageCode: String?,
-        useBeamHotwords: Boolean = false
-    ) {
-        val beamSuffix = if (useBeamHotwords) ":beam" else ""
-        val alreadyLoaded = when (spec.kind) {
-            LocalModelKind.SHERPA_STREAMING -> loadedOnlineKey == "${spec.id}$beamSuffix" && onlineRecognizer != null
-            LocalModelKind.SHERPA_TRANSDUCER -> loadedOfflineKey == "${spec.id}$beamSuffix" && offlineRecognizer != null
-            LocalModelKind.SHERPA_CANARY -> {
-                val canaryLang = resolveCanaryLanguage(languageCode)
-                loadedOfflineKey == "${spec.id}:$canaryLang" && offlineRecognizer != null
-            }
-            else -> true
-        }
-        if (alreadyLoaded) return
-        LocalLlmEngine.unloadAllBlocking()
-        LocalInferenceEngine.unloadWhisperBlocking()
-    }
-
     suspend fun warmModel(
         spec: LocalModelSpec,
         modelDir: File,
         languageCode: String? = null
     ): Result<Unit> = withContext(Dispatchers.Default) {
-        runCatching {
-            if (spec.kind.isSherpa) {
-                NativeModelMemoryGuard.requireSufficientRam(spec)
-                evictOtherHeavyModelsIfNeeded(spec, languageCode)
-            }
-            engineMutex.withLock {
-                cancelIdleUnload()
-                try {
-                    when (spec.kind) {
-                        LocalModelKind.SHERPA_STREAMING -> {
-                            ensureOnlineLocked(spec, modelDir)
-                            Unit
-                        }
-                        LocalModelKind.SHERPA_TRANSDUCER,
-                        LocalModelKind.SHERPA_CANARY -> {
-                            ensureOfflineLocked(spec, modelDir, languageCode)
-                            Unit
-                        }
-                        LocalModelKind.WHISPER_STT,
-                        LocalModelKind.LOCAL_LLM -> Unit
+        engineMutex.withLock {
+            runCatching {
+                when (spec.kind) {
+                    LocalModelKind.SHERPA_STREAMING -> {
+                        ensureOnlineLocked(spec, modelDir)
+                        Unit
                     }
-                } finally {
-                    finishOperationLocked()
+                    LocalModelKind.SHERPA_TRANSDUCER,
+                    LocalModelKind.SHERPA_CANARY -> {
+                        ensureOfflineLocked(spec, modelDir, languageCode)
+                        Unit
+                    }
+                    LocalModelKind.WHISPER_STT,
+                    LocalModelKind.LOCAL_LLM -> Unit
                 }
             }
         }
@@ -150,73 +83,54 @@ object SherpaOnnxEngine {
         wavPath: String,
         spec: LocalModelSpec,
         modelDir: File,
-        languageCode: String? = null,
-        hotwords: Set<String> = emptySet()
+        languageCode: String? = null
     ): Result<String> = withContext(Dispatchers.Default) {
-        runCatching {
-            val tokensFile = File(modelDir, "tokens.txt")
-            val hotwordsStr = if (hotwords.isNotEmpty() &&
-                (spec.kind == LocalModelKind.SHERPA_TRANSDUCER || spec.kind == LocalModelKind.SHERPA_STREAMING)
-            ) {
-                buildHotwordsString(hotwords, tokensFile)
-            } else {
-                ""
-            }
-            val useBeamHotwords = hotwordsStr.isNotEmpty()
-            if (spec.kind.isSherpa) {
-                NativeModelMemoryGuard.requireSufficientRam(spec)
-                evictOtherHeavyModelsIfNeeded(spec, languageCode, useBeamHotwords)
-            }
-            engineMutex.withLock {
-                cancelIdleUnload()
-                try {
-                    require(LocalModelManager.hasValidSherpaInstallation(spec, modelDir)) {
-                        "Sherpa model files missing for ${spec.id}"
-                    }
-                    val parsed = AudioSignalProcessor.readWavToNormalizedFloats(File(wavPath))
-                    if (parsed.samples.isEmpty()) return@withLock ""
-                    val t0 = System.currentTimeMillis()
-                    val text = when (spec.kind) {
-                        LocalModelKind.SHERPA_STREAMING -> {
-                            val rec = ensureOnlineLocked(spec, modelDir, useBeamHotwords)
-                            val stream = createOnlineStreamSafe(rec, hotwordsStr)
-                            try {
-                                configureStreamingLanguage(spec, stream, languageCode)
-                                stream.acceptWaveform(parsed.samples, parsed.sampleRate)
-                                stream.acceptWaveform(FloatArray(SAMPLE_RATE / 3), parsed.sampleRate)
-                                stream.inputFinished()
-                                while (rec.isReady(stream)) {
-                                    rec.decode(stream)
-                                }
-                                rec.getResult(stream).text.trim()
-                            } finally {
-                                runCatching { stream.release() }
-                            }
-                        }
-                        LocalModelKind.SHERPA_TRANSDUCER,
-                        LocalModelKind.SHERPA_CANARY -> {
-                            val rec = ensureOfflineLocked(spec, modelDir, languageCode, useBeamHotwords)
-                            val stream = createOfflineStreamSafe(rec, hotwordsStr)
-                            try {
-                                stream.acceptWaveform(parsed.samples, parsed.sampleRate)
-                                rec.decode(stream)
-                                rec.getResult(stream).text.trim()
-                            } finally {
-                                runCatching { stream.release() }
-                            }
-                        }
-                        LocalModelKind.WHISPER_STT,
-                        LocalModelKind.LOCAL_LLM -> ""
-                    }
-                    val cleaned = cleanTranscript(text)
-                    Log.i(
-                        TAG,
-                        "Sherpa(${spec.id}) transcribed ${parsed.samples.size} samples in ${System.currentTimeMillis() - t0} ms -> ${cleaned.length} chars (hotwords=${if (useBeamHotwords) "on" else "off"})"
-                    )
-                    cleaned
-                } finally {
-                    finishOperationLocked()
+        engineMutex.withLock {
+            runCatching {
+                require(LocalModelManager.hasValidSherpaInstallation(spec, modelDir)) {
+                    "Sherpa model files missing for ${spec.id}"
                 }
+                val parsed = AudioSignalProcessor.readWavToNormalizedFloats(File(wavPath))
+                if (parsed.samples.isEmpty()) return@runCatching ""
+                val t0 = System.currentTimeMillis()
+                val text = when (spec.kind) {
+                    LocalModelKind.SHERPA_STREAMING -> {
+                        val rec = ensureOnlineLocked(spec, modelDir)
+                        val stream = rec.createStream("")
+                        try {
+                            configureStreamingLanguage(spec, stream, languageCode)
+                            stream.acceptWaveform(parsed.samples, parsed.sampleRate)
+                            stream.acceptWaveform(FloatArray(SAMPLE_RATE / 3), parsed.sampleRate)
+                            stream.inputFinished()
+                            while (rec.isReady(stream)) {
+                                rec.decode(stream)
+                            }
+                            rec.getResult(stream).text.trim()
+                        } finally {
+                            runCatching { stream.release() }
+                        }
+                    }
+                    LocalModelKind.SHERPA_TRANSDUCER,
+                    LocalModelKind.SHERPA_CANARY -> {
+                        val rec = ensureOfflineLocked(spec, modelDir, languageCode)
+                        val stream = rec.createStream()
+                        try {
+                            stream.acceptWaveform(parsed.samples, parsed.sampleRate)
+                            rec.decode(stream)
+                            rec.getResult(stream).text.trim()
+                        } finally {
+                            runCatching { stream.release() }
+                        }
+                    }
+                    LocalModelKind.WHISPER_STT,
+                    LocalModelKind.LOCAL_LLM -> ""
+                }
+                val cleaned = cleanTranscript(text)
+                Log.i(
+                    TAG,
+                    "Sherpa(${spec.id}) transcribed ${parsed.samples.size} samples in ${System.currentTimeMillis() - t0} ms -> ${cleaned.length} chars"
+                )
+                cleaned
             }
         }
     }
@@ -226,27 +140,16 @@ object SherpaOnnxEngine {
         spec: LocalModelSpec,
         modelDir: File,
         languageCode: String? = null,
-        hotwords: Set<String> = emptySet(),
         onPreview: (String) -> Unit
     ): Result<SherpaStreamingSession> = withContext(Dispatchers.Default) {
-        runCatching {
-            require(spec.kind == LocalModelKind.SHERPA_STREAMING) {
-                "Model ${spec.id} is not a streaming model"
-            }
-            val hotwordsStr = if (hotwords.isNotEmpty()) {
-                buildHotwordsString(hotwords, File(modelDir, "tokens.txt"))
-            } else {
-                ""
-            }
-            val useBeamHotwords = hotwordsStr.isNotEmpty()
-            NativeModelMemoryGuard.requireSufficientRam(spec)
-            evictOtherHeavyModelsIfNeeded(spec, languageCode, useBeamHotwords)
-            engineMutex.withLock {
-                cancelIdleUnload()
-                val rec = ensureOnlineLocked(spec, modelDir, useBeamHotwords)
-                val stream = createOnlineStreamSafe(rec, hotwordsStr)
+        engineMutex.withLock {
+            runCatching {
+                require(spec.kind == LocalModelKind.SHERPA_STREAMING) {
+                    "Model ${spec.id} is not a streaming model"
+                }
+                val rec = ensureOnlineLocked(spec, modelDir)
+                val stream = rec.createStream("")
                 configureStreamingLanguage(spec, stream, languageCode)
-                activeStreamingSessions.incrementAndGet()
                 SherpaStreamingSession(
                     scope = scope,
                     recognizer = rec,
@@ -269,93 +172,38 @@ object SherpaOnnxEngine {
         }
     }
 
-    private fun matchesModelId(modelId: String): Boolean =
-        loadedOfflineKey?.startsWith("$modelId:") == true ||
-            loadedOfflineKey == modelId ||
-            loadedOnlineKey?.startsWith("$modelId:") == true ||
-            loadedOnlineKey == modelId
-
     fun unloadIfModel(modelId: String) {
-        if (!engineMutex.tryLock()) {
-            if (matchesModelId(modelId)) {
-                pendingUnload.set(true)
-            }
-            return
-        }
+        if (!engineMutex.tryLock()) return
         try {
             if (loadedOfflineKey?.startsWith("$modelId:") == true || loadedOfflineKey == modelId) {
-                cancelIdleUnload()
                 releaseOfflineLocked()
             }
-            if (loadedOnlineKey?.startsWith("$modelId:") == true || loadedOnlineKey == modelId) {
-                cancelIdleUnload()
+            if (loadedOnlineKey == modelId) {
                 releaseOnlineLocked()
             }
         } finally {
             engineMutex.unlock()
-        }
-    }
-
-    suspend fun unloadIfModelBlocking(modelId: String) {
-        cancelIdleUnload()
-        if (matchesModelId(modelId)) {
-            pendingUnload.set(true)
-        }
-        engineMutex.withLock {
-            if (loadedOfflineKey?.startsWith("$modelId:") == true || loadedOfflineKey == modelId) {
-                releaseOfflineLocked()
-            }
-            if (loadedOnlineKey?.startsWith("$modelId:") == true || loadedOnlineKey == modelId) {
-                releaseOnlineLocked()
-            }
-            if (!hasLoadedModel()) {
-                pendingUnload.set(false)
-            }
         }
     }
 
     fun unloadAll() {
-        if (!engineMutex.tryLock()) {
-            if (hasLoadedModel()) {
-                pendingUnload.set(true)
-            }
-            return
-        }
+        if (!engineMutex.tryLock()) return
         try {
-            cancelIdleUnload()
             releaseOfflineLocked()
             releaseOnlineLocked()
         } finally {
             engineMutex.unlock()
-        }
-    }
-
-    suspend fun unloadAllBlocking() {
-        cancelIdleUnload()
-        if (hasLoadedModel()) {
-            pendingUnload.set(true)
-        }
-        engineMutex.withLock {
-            releaseOfflineLocked()
-            releaseOnlineLocked()
-            pendingUnload.set(false)
         }
     }
 
     private fun ensureOfflineLocked(
         spec: LocalModelSpec,
         modelDir: File,
-        languageCode: String?,
-        useBeamHotwords: Boolean = false
+        languageCode: String?
     ): OfflineRecognizer {
         ensureOffMainThread()
         val canaryLang = resolveCanaryLanguage(languageCode)
-        val allowBeam = useBeamHotwords && spec.kind == LocalModelKind.SHERPA_TRANSDUCER
-        val cacheKey = when {
-            spec.kind == LocalModelKind.SHERPA_CANARY -> "${spec.id}:$canaryLang"
-            allowBeam -> "${spec.id}:beam"
-            else -> spec.id
-        }
+        val cacheKey = if (spec.kind == LocalModelKind.SHERPA_CANARY) "${spec.id}:$canaryLang" else spec.id
         offlineRecognizer?.let { existing ->
             if (loadedOfflineKey == cacheKey) return existing
         }
@@ -364,21 +212,15 @@ object SherpaOnnxEngine {
             "Sherpa model files missing for ${spec.id}"
         }
         val t0 = System.nanoTime()
-        releaseOnlineLocked()
         releaseOfflineLocked()
 
         val threads = optimalThreads()
         val tokensPath = File(modelDir, "tokens.txt").absolutePath
-        val bpeVocabPath = File(modelDir, "bpe.vocab").takeIf { it.isFile }?.absolutePath
         val modelConfig = OfflineModelConfig().apply {
             tokens = tokensPath
             numThreads = threads
             debug = false
             provider = "cpu"
-            if (bpeVocabPath != null) {
-                modelingUnit = "bpe"
-                bpeVocab = bpeVocabPath
-            }
             when (spec.kind) {
                 LocalModelKind.SHERPA_TRANSDUCER -> {
                     transducer = OfflineTransducerModelConfig().apply {
@@ -405,54 +247,32 @@ object SherpaOnnxEngine {
         val config = OfflineRecognizerConfig().apply {
             featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80)
             this.modelConfig = modelConfig
-            if (allowBeam) {
-                decodingMethod = "modified_beam_search"
-                maxActivePaths = 4
-                hotwordsScore = 1.8f
-            } else {
-                decodingMethod = "greedy_search"
-            }
+            decodingMethod = "greedy_search"
         }
 
-        val created = if (allowBeam) {
-            runCatching { OfflineRecognizer(assetManager = null, config = config) }
-                .getOrElse { ex ->
-                    Log.w(TAG, "modified_beam_search failed for ${spec.id}, falling back to greedy_search", ex)
-                    config.decodingMethod = "greedy_search"
-                    OfflineRecognizer(assetManager = null, config = config)
-                }
-        } else {
-            OfflineRecognizer(assetManager = null, config = config)
-        }
+        val created = OfflineRecognizer(assetManager = null, config = config)
         offlineRecognizer = created
         loadedOfflineKey = cacheKey
         Log.i(TAG, "Loaded offline Sherpa model $cacheKey in ${(System.nanoTime() - t0) / 1_000_000} ms (threads=$threads)")
         return created
     }
 
-    private fun ensureOnlineLocked(
-        spec: LocalModelSpec,
-        modelDir: File,
-        useBeamHotwords: Boolean = false
-    ): OnlineRecognizer {
+    private fun ensureOnlineLocked(spec: LocalModelSpec, modelDir: File): OnlineRecognizer {
         ensureOffMainThread()
-        val cacheKey = if (useBeamHotwords) "${spec.id}:beam" else spec.id
         onlineRecognizer?.let { existing ->
-            if (loadedOnlineKey == cacheKey) return existing
+            if (loadedOnlineKey == spec.id) return existing
         }
 
         require(LocalModelManager.hasValidSherpaInstallation(spec, modelDir)) {
             "Sherpa streaming model files missing for ${spec.id}"
         }
         val t0 = System.nanoTime()
-        releaseOfflineLocked()
         releaseOnlineLocked()
 
         val threads = optimalThreads()
         val encoderName = spec.requiredFiles.firstOrNull { it.startsWith("encoder") && it.endsWith(".onnx") } ?: "encoder.onnx"
         val decoderName = spec.requiredFiles.firstOrNull { it.startsWith("decoder") && it.endsWith(".onnx") } ?: "decoder.onnx"
         val joinerName = spec.requiredFiles.firstOrNull { it.startsWith("joiner") && it.endsWith(".onnx") } ?: "joiner.onnx"
-        val bpeVocabPath = File(modelDir, "bpe.vocab").takeIf { it.isFile }?.absolutePath
         val modelConfig = OnlineModelConfig().apply {
             transducer = OnlineTransducerModelConfig().apply {
                 encoder = File(modelDir, encoderName).absolutePath
@@ -464,10 +284,6 @@ object SherpaOnnxEngine {
             debug = false
             provider = "cpu"
             modelType = spec.streamingModelType
-            if (bpeVocabPath != null) {
-                modelingUnit = "bpe"
-                bpeVocab = bpeVocabPath
-            }
         }
 
         val config = OnlineRecognizerConfig().apply {
@@ -479,109 +295,14 @@ object SherpaOnnxEngine {
                 rule3 = EndpointRule(false, 0f, 18.0f)
             )
             enableEndpoint = true
-            if (useBeamHotwords) {
-                decodingMethod = "modified_beam_search"
-                maxActivePaths = 4
-                hotwordsScore = 1.8f
-            } else {
-                decodingMethod = "greedy_search"
-            }
+            decodingMethod = "greedy_search"
         }
 
-        val created = if (useBeamHotwords) {
-            runCatching { OnlineRecognizer(assetManager = null, config = config) }
-                .getOrElse { ex ->
-                    Log.w(TAG, "Streaming modified_beam_search failed for ${spec.id}, falling back to greedy_search", ex)
-                    config.decodingMethod = "greedy_search"
-                    OnlineRecognizer(assetManager = null, config = config)
-                }
-        } else {
-            OnlineRecognizer(assetManager = null, config = config)
-        }
+        val created = OnlineRecognizer(assetManager = null, config = config)
         onlineRecognizer = created
-        loadedOnlineKey = cacheKey
-        Log.i(TAG, "Loaded streaming Sherpa model $cacheKey in ${(System.nanoTime() - t0) / 1_000_000} ms (threads=$threads)")
+        loadedOnlineKey = spec.id
+        Log.i(TAG, "Loaded streaming Sherpa model ${spec.id} in ${(System.nanoTime() - t0) / 1_000_000} ms (threads=$threads)")
         return created
-    }
-
-    private fun createOfflineStreamSafe(rec: OfflineRecognizer, hotwordsStr: String) =
-        if (hotwordsStr.isNotEmpty()) {
-            runCatching { rec.createStream(hotwordsStr) }.getOrElse { rec.createStream() }
-        } else {
-            rec.createStream()
-        }
-
-    private fun createOnlineStreamSafe(rec: OnlineRecognizer, hotwordsStr: String): OnlineStream =
-        if (hotwordsStr.isNotEmpty()) {
-            runCatching { rec.createStream(hotwordsStr) }.getOrElse { rec.createStream("") }
-        } else {
-            rec.createStream("")
-        }
-
-    /**
-     * Converts personal hotwords (names, domain terms, custom dictionary words) into
-     * SentencePiece/BPE token lines compatible with Sherpa-ONNX's per-stream hotwords parameter.
-     */
-    internal fun buildHotwordsString(
-        hotwords: Collection<String>,
-        tokensFile: File?,
-        maxTerms: Int = 25
-    ): String {
-        if (hotwords.isEmpty() || tokensFile == null || !tokensFile.isFile) return ""
-        val vocab = hashSetOf<String>()
-        var maxTokenLen = 1
-        tokensFile.forEachLine(Charsets.UTF_8) { line ->
-            val trimmed = line.trim()
-            if (trimmed.isEmpty()) return@forEachLine
-            val sym = trimmed.substringBeforeLast(' ', "").trim()
-            if (sym.isNotEmpty() && !sym.startsWith("<") && sym != "▁") {
-                vocab += sym
-                if (sym.length > maxTokenLen) maxTokenLen = sym.length
-            }
-        }
-        if (vocab.isEmpty()) return ""
-
-        val seenLower = hashSetOf<String>()
-        val lines = ArrayList<String>(minOf(maxTerms, hotwords.size))
-        for (raw in hotwords) {
-            if (lines.size >= maxTerms) break
-            val term = raw.trim()
-            if (term.length !in 2..36 || term.none { it.isLetter() } || term.any { it == '\n' || it == '\r' || it == ':' }) {
-                continue
-            }
-            if (!seenLower.add(term.lowercase())) continue
-            val tokenized = tokenizeForSentencePieceVocab(term, vocab, maxTokenLen)
-                ?: tokenizeForSentencePieceVocab(term.lowercase(), vocab, maxTokenLen)
-            if (!tokenized.isNullOrEmpty()) {
-                lines += tokenized.joinToString(" ")
-            }
-        }
-        return lines.joinToString("\n")
-    }
-
-    private fun tokenizeForSentencePieceVocab(
-        term: String,
-        vocab: Set<String>,
-        maxTokenLen: Int
-    ): List<String>? {
-        val spWord = "\u2581${term.trim().replace(' ', '\u2581')}"
-        val pieces = ArrayList<String>()
-        var idx = 0
-        while (idx < spWord.length) {
-            val endLimit = minOf(spWord.length, idx + maxTokenLen)
-            var matched: String? = null
-            for (end in endLimit downTo (idx + 1)) {
-                val sub = spWord.substring(idx, end)
-                if (sub in vocab) {
-                    matched = sub
-                    break
-                }
-            }
-            if (matched == null) return null
-            pieces += matched
-            idx += matched.length
-        }
-        return pieces
     }
 
     private fun ensureOffMainThread() {
@@ -604,31 +325,9 @@ object SherpaOnnxEngine {
         runCatching { current?.release() }
     }
 
-    internal fun resolveCanaryLanguage(languageCode: String?, defaultLanguage: String = Locale.getDefault().language): String {
-        val candidate = languageCode ?: defaultLanguage
-        val base = KeyboardLocales.baseLang(candidate)
+    private fun resolveCanaryLanguage(languageCode: String?): String {
+        val base = languageCode?.let { KeyboardLocales.baseLang(it) } ?: "de"
         return if (base in CANARY_LANGS) base else "en"
-    }
-
-    internal fun applyEndpointPreview(
-        committedSegments: StringBuilder,
-        segment: String,
-        wasEndpoint: Boolean
-    ): String {
-        val cleanSegment = segment.trim()
-        if (wasEndpoint) {
-            if (cleanSegment.isNotEmpty()) {
-                if (committedSegments.isNotEmpty()) committedSegments.append(' ')
-                committedSegments.append(cleanSegment)
-            }
-            return committedSegments.toString().trim()
-        }
-        val base = committedSegments.toString().trim()
-        return when {
-            base.isEmpty() -> cleanSegment
-            cleanSegment.isEmpty() -> base
-            else -> "$base $cleanSegment"
-        }
     }
 
     private val MULTI_SPACE_REGEX = Regex("""[ \t]{2,}""")
@@ -668,11 +367,14 @@ object SherpaOnnxEngine {
                             recognizer.decode(stream)
                         }
                         val segment = recognizer.getResult(stream).text.trim()
-                        val wasEndpoint = recognizer.isEndpoint(stream)
-                        val previewText = applyEndpointPreview(committedSegments, segment, wasEndpoint)
-                        if (wasEndpoint) {
+                        if (recognizer.isEndpoint(stream)) {
+                            if (segment.isNotEmpty()) {
+                                if (committedSegments.isNotEmpty()) committedSegments.append(' ')
+                                committedSegments.append(segment)
+                            }
                             recognizer.reset(stream)
                         }
+                        val previewText = buildCombinedPreview(if (recognizer.isEndpoint(stream)) "" else segment)
                         if (previewText.isNotEmpty() && previewText != lastEmitted) {
                             lastEmitted = previewText
                             onPreview(previewText)
@@ -744,14 +446,20 @@ object SherpaOnnxEngine {
             }
         }
 
+        private fun buildCombinedPreview(currentPartial: String): String {
+            val base = committedSegments.toString().trim()
+            val tail = currentPartial.trim()
+            return when {
+                base.isEmpty() -> tail
+                tail.isEmpty() -> base
+                else -> "$base $tail"
+            }
+        }
+
         private fun releaseStreamLocked() {
             if (released) return
             released = true
             runCatching { stream.release() }
-            if (activeStreamingSessions.decrementAndGet() <= 0) {
-                activeStreamingSessions.set(0)
-                finishOperationLocked()
-            }
         }
     }
 }

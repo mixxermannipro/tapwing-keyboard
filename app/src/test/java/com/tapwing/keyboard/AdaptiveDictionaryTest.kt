@@ -189,28 +189,4 @@ class AdaptiveDictionaryTest {
         assertEquals("Alter", reloaded.predictNextWords("hallo", appPackage = "com.whatsapp").first())
         assertTrue(reloaded.isKnownWord("treffen") || reloaded.allKnownVocabularyWords().any { it.equals("treffen", ignoreCase = true) })
     }
-
-    @Test
-    fun removeLearnedWordCleansAllMapsAndBlocksStockSuggestionsPersistently() {
-        val tempFile = java.io.File.createTempFile("tapwing_blocked_", ".json")
-        tempFile.deleteOnExit()
-        val store = AdaptiveDictionaryStore(storageFile = tempFile, synchronousPersistence = true)
-        store.recordTypedWord("morgen", previousWord = "hallo", previousTwoWord = "ach", learningEnabled = true, incognito = false, appPackage = "com.whatsapp")
-        store.recordChosenCorrection("morgn", "morgen", learningEnabled = true, incognito = false)
-        store.removeLearnedWord("morgen")
-
-        assertTrue(store.isBlockedWord("morgen"))
-        assertEquals(null, store.preferredCorrectionFor("morgn"))
-        assertTrue(store.predictNextWords("hallo", appPackage = "com.whatsapp").none { it.equals("morgen", ignoreCase = true) })
-
-        val reloaded = AdaptiveDictionaryStore(storageFile = tempFile, synchronousPersistence = true)
-        assertTrue(reloaded.isBlockedWord("morgen"))
-
-        val suggestions = com.tapwing.keyboard.dictionary.SuggestionEngine.suggestionsFor(
-            textBeforeCursor = "morg",
-            locale = "de",
-            dictionaryStore = reloaded
-        )
-        assertTrue("Blocked stock word must not appear in suggestions: $suggestions", suggestions.none { it.text.equals("morgen", ignoreCase = true) })
-    }
 }

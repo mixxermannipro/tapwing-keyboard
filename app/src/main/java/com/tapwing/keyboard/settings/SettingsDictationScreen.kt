@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: LicenseRef-Tapwing-Source-Available
 
 package com.tapwing.keyboard.settings
 
@@ -57,7 +57,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,9 +64,6 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.collectAsState
-import androidx.compose.ui.res.stringResource
-import com.tapwing.keyboard.R
-import com.tapwing.keyboard.ui.theme.TapwingMotion
 import com.tapwing.keyboard.ai.AiModelCatalog
 import com.tapwing.keyboard.ai.CleanupPromptBuilder
 import com.tapwing.keyboard.ai.CloudProviderPolicy
@@ -83,7 +79,6 @@ import com.tapwing.keyboard.voice.CloudSpeechProvider
 import com.tapwing.keyboard.voice.TapwingVoiceController
 import com.tapwing.keyboard.voice.WavAudioRecorder
 import com.tapwing.keyboard.data.AiProviderType
-import com.tapwing.keyboard.data.DialectProfile
 import com.tapwing.keyboard.data.KeyboardLocales
 import com.tapwing.keyboard.data.SecureKeyStorage
 import com.tapwing.keyboard.data.TapwingPrefs
@@ -98,6 +93,7 @@ import kotlin.math.roundToInt
 @Composable
 internal fun VoiceSettingsScreen(
     prefs: TapwingPrefs,
+    de: Boolean,
     modelManager: LocalModelManager,
     secureKeyStorage: SecureKeyStorage,
     onOpenWritingTools: () -> Unit,
@@ -105,7 +101,6 @@ internal fun VoiceSettingsScreen(
     onUpdatePrefs: ((TapwingPrefs) -> TapwingPrefs) -> Unit
 ) {
     val context = LocalContext.current
-    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val modelStates by modelManager.states.collectAsState()
     var pendingImportSpec by remember { mutableStateOf<LocalModelSpec?>(null) }
@@ -142,6 +137,7 @@ internal fun VoiceSettingsScreen(
         CloudProviderPolicy.disclosureFor(targetProv)?.let { disclosure ->
             CloudConsentDialog(
                 disclosure = disclosure,
+                de = de,
                 onOpenPrivacyUrl = { url -> context.openSettingsLink(url) },
                 onConfirm = {
                     pendingCloudVoiceConsent = null
@@ -232,25 +228,25 @@ internal fun VoiceSettingsScreen(
                     Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             text = when {
-                                !micGranted -> stringResource(R.string.voice_status_allow_mic)
-                                cloudNeedsKey -> stringResource(R.string.voice_status_cloud_key)
+                                !micGranted -> if (de) "Mikrofon noch erlauben" else "Allow microphone access"
+                                cloudNeedsKey -> if (de) "Cloud-Schlüssel fehlt" else "Cloud API key needed"
                                 bestInstalled == null && prefs.voiceEngine == VoiceEngineMode.LOCAL_WHISPER ->
-                                    stringResource(R.string.voice_status_download_model)
-                                else -> stringResource(R.string.voice_status_ready)
+                                    if (de) "Lokal-Modell laden" else "Download offline model"
+                                else -> if (de) "Spracheingabe bereit" else "Voice typing ready"
                             },
                             fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                         Text(
                             text = when {
-                                !micGranted -> stringResource(R.string.voice_sub_allow_mic)
-                                cloudNeedsKey -> stringResource(R.string.voice_sub_cloud_key)
+                                !micGranted -> if (de) "Ein Tipp genügt, damit Tapwing dich hört." else "Tap once so Tapwing can hear your voice."
+                                cloudNeedsKey -> if (de) "API-Schlüssel eintragen oder lokal diktieren." else "Save an API key or switch to local mode."
                                 bestInstalled != null -> {
                                     val name = bestInstalled.first.displayName.substringBefore(" (")
-                                    val speed = bestInstalled.first.localizedSpeedBadge()
+                                    val speed = if (de) bestInstalled.first.speedBadgeDe else bestInstalled.first.speedBadgeEn
                                     if (speed.isNotEmpty()) "$name · $speed" else name
                                 }
-                                else -> stringResource(R.string.voice_sub_download_recommended)
+                                else -> if (de) "Empfehlung unten laden für maximales Offline-Tempo." else "Download recommended model below for instant offline speed."
                             },
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -260,13 +256,14 @@ internal fun VoiceSettingsScreen(
                 if (!micGranted) {
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalActionRow(
-                        stringResource(R.string.voice_allow_mic_now),
+                        if (de) "Mikrofon jetzt erlauben" else "Allow microphone now",
                         MaterialTheme.colorScheme.primary
                     ) { micLauncher.launch(Manifest.permission.RECORD_AUDIO) }
                 } else if (bestInstalled == null) {
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalActionRow(
-                        stringResource(R.string.voice_download_recommended_fmt, recommendedForLocale.approxSizeMb),
+                        if (de) "Empfohlenes Modell laden (${recommendedForLocale.approxSizeMb} MB)"
+                        else "Download recommended model (${recommendedForLocale.approxSizeMb} MB)",
                         MaterialTheme.colorScheme.primary
                     ) {
                         onUpdatePrefs { it.copy(selectedWhisperModelId = recommendedForLocale.id) }
@@ -280,7 +277,7 @@ internal fun VoiceSettingsScreen(
             Column {
                 AppleGroupedSurface {
                     MinimalToggleRow(
-                        stringResource(R.string.voice_natural_cleanup),
+                        if (de) "Natürlich bereinigen" else "Natural cleanup",
                         prefs.voiceMode == VoiceDictationMode.NATURAL_CLEANUP
                     ) { enabled ->
                         val mode = if (enabled) VoiceDictationMode.NATURAL_CLEANUP else VoiceDictationMode.STANDARD
@@ -288,7 +285,7 @@ internal fun VoiceSettingsScreen(
                     }
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalToggleRow(
-                        stringResource(R.string.voice_multilingual_dictation),
+                        if (de) "Mehrsprachiges Diktat (DE + EN mischen)" else "Multilingual dictation (mix DE + EN)",
                         prefs.voiceMultilingualCodeSwitching
                     ) { enabled ->
                         onUpdatePrefs {
@@ -300,34 +297,22 @@ internal fun VoiceSettingsScreen(
                     }
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalToggleRow(
-                        stringResource(R.string.voice_auto_bullets),
+                        if (de) "Stichpunkte automatisch erkennen" else "Auto-detect bullet lists",
                         prefs.voiceAutoBulletLists
                     ) { enabled ->
                         onUpdatePrefs { it.copy(voiceAutoBulletLists = enabled) }
                     }
-                    AppleHairlineDivider(startIndent = 16.dp)
-                    val dialectOptions = listOf(
-                        DropdownOption(DialectProfile.STANDARD, stringResource(R.string.dialect_standard), ""),
-                        DropdownOption(DialectProfile.BAVARIAN, stringResource(R.string.dialect_bavarian), ""),
-                        DropdownOption(DialectProfile.AUSTRIAN, stringResource(R.string.dialect_austrian), ""),
-                        DropdownOption(DialectProfile.SWISS_GERMAN, stringResource(R.string.dialect_swiss), ""),
-                        DropdownOption(DialectProfile.SWABIAN, stringResource(R.string.dialect_swabian), ""),
-                        DropdownOption(DialectProfile.FRANCONIAN, stringResource(R.string.dialect_franconian), "")
-                    )
-                    MinimalDropdownRow(
-                        title = stringResource(R.string.voice_dialect_title),
-                        selectedValue = prefs.dialectProfile,
-                        options = dialectOptions,
-                        onSelect = { profile -> onUpdatePrefs { it.copy(dialectProfile = profile) } }
-                    )
                 }
-                AppleSectionFooter(stringResource(R.string.voice_cleanup_footer))
+                AppleSectionFooter(
+                    if (de) "Entfernt Füllwörter & Stottern, korrigiert Versprecher, formatiert Listen automatisch als • Stichpunkte, mischt Sprachen nahtlos und nutzt dein persönliches Wörterbuch."
+                    else "Strips fillers & stutters, resolves self-corrections, auto-formats spoken lists as • bullets, mixes languages seamlessly, and adapts to your personal dictionary."
+                )
             }
         }
 
         item {
             Column {
-                AppleSectionHeader(stringResource(R.string.voice_processing_header))
+                AppleSectionHeader(if (de) "Verarbeitung" else "Processing")
                 AppleGroupedSurface {
                     val engineList = buildList {
                         add(VoiceEngineMode.LOCAL_WHISPER)
@@ -340,18 +325,30 @@ internal fun VoiceSettingsScreen(
                         add(VoiceEngineMode.SYSTEM_SPEECH)
                     }
                     val engineOptions = engineList.map { mode ->
-                        val (titleRes, descRes) = when (mode) {
-                            VoiceEngineMode.LOCAL_WHISPER -> R.string.voice_eng_local_title to R.string.voice_eng_local_desc
-                            VoiceEngineMode.AUTO_LOCAL_FIRST -> R.string.voice_eng_auto_title to R.string.voice_eng_auto_desc
-                            VoiceEngineMode.GEMINI_LIVE -> R.string.voice_eng_live_title to R.string.voice_eng_live_desc
-                            VoiceEngineMode.ON_DEVICE_SPEECH -> R.string.voice_eng_android_title to R.string.voice_eng_android_desc
-                            VoiceEngineMode.CLOUD -> R.string.voice_eng_cloud_title to R.string.voice_eng_cloud_desc
-                            VoiceEngineMode.SYSTEM_SPEECH -> R.string.voice_eng_system_title to R.string.voice_eng_system_desc
+                        val (title, description) = when (mode) {
+                            VoiceEngineMode.LOCAL_WHISPER -> if (de) {
+                                "Lokal & Ultraschnell" to "100 % auf deinem Gerät mit Sherpa-ONNX oder Whisper — blitzschnell & ohne Zeitlimit."
+                            } else "On-device & ultra-fast" to "100% private via Sherpa-ONNX or Whisper — instant results & unlimited length."
+                            VoiceEngineMode.AUTO_LOCAL_FIRST -> if (de) {
+                                "Automatisch" to "Bevorzugt dein schnelles Lokal-Modell und fällt bei Bedarf auf Android-Sprache zurück."
+                            } else "Automatic" to "Uses your fast local model first and falls back to Android speech when needed."
+                            VoiceEngineMode.GEMINI_LIVE -> if (de) {
+                                "Cloud-KI (Live)" to "Gemini Live-Streaming mit automatischem Offline-Schutz."
+                            } else "Cloud AI (Live)" to "Gemini Live streaming with automatic offline fallback."
+                            VoiceEngineMode.ON_DEVICE_SPEECH -> if (de) {
+                                "Android offline · Live" to "System-Sprachpaket auf dem Gerät mit Sofort-Vorschau."
+                            } else "Android offline · Live" to "Built-in device language pack with instant preview."
+                            VoiceEngineMode.CLOUD -> if (de) {
+                                "Cloud nach Stopp" to "Sendet Audio nach dem Stopp an Groq, Gemini oder OpenAI."
+                            } else "Cloud after stop" to "Sends audio to Groq, Gemini, or OpenAI after stopping."
+                            VoiceEngineMode.SYSTEM_SPEECH -> if (de) {
+                                "Android-Sprachdienst" to "Standard-Spracherkennung von Android."
+                            } else "Android speech service" to "Standard Android speech recognition."
                         }
-                        DropdownOption(mode, stringResource(titleRes), stringResource(descRes))
+                        DropdownOption(mode, title, description)
                     }
                     MinimalDropdownRow(
-                        title = stringResource(R.string.voice_speech_engine),
+                        title = if (de) "Sprach-Engine" else "Speech engine",
                         selectedValue = prefs.voiceEngine,
                         options = engineOptions,
                         onSelect = { mode ->
@@ -378,13 +375,13 @@ internal fun VoiceSettingsScreen(
                         AppleHairlineDivider(startIndent = 16.dp)
                         val activeSpeechId = bestInstalled?.first?.id ?: prefs.selectedWhisperModelId
                         MinimalDropdownRow(
-                            title = stringResource(R.string.voice_active_speech_model),
+                            title = if (de) "Aktives Sprachmodell" else "Active speech model",
                             selectedValue = activeSpeechId,
                             options = installedSpeechModels.map { spec ->
                                 DropdownOption(
                                     value = spec.id,
                                     label = spec.displayName.substringBefore(" ("),
-                                    subtitle = spec.localizedSpeedBadge()
+                                    subtitle = if (de) spec.speedBadgeDe else spec.speedBadgeEn
                                 )
                             },
                             onSelect = { id -> onUpdatePrefs { it.copy(selectedWhisperModelId = id) } }
@@ -397,33 +394,36 @@ internal fun VoiceSettingsScreen(
         if (prefs.voiceEngine.usesCloudAudio) {
             item {
                 Column {
-                    AppleSectionHeader(stringResource(R.string.voice_cloud_setup))
+                    AppleSectionHeader(if (de) "Cloud einrichten" else "Cloud setup")
                     AppleGroupedSurface {
                         MinimalValueRow(
-                            stringResource(R.string.voice_dictation_provider),
-                            if (useLiveCloud) "Gemini Live" else prefs.dictationProvider.localizedLabel()
+                            if (de) "Diktat-Anbieter" else "Dictation provider",
+                            if (useLiveCloud) "Gemini Live" else AiModelCatalog.displayName(prefs.dictationProvider, de)
                         )
                         val model = if (useLiveCloud) GeminiLiveDictation.MODEL
                         else prefs.dictationModel.ifBlank { AiModelCatalog.defaultAudioModelFor(activeDictProviderType) }
                         AiModelReference(activeDictProviderType, model)
                         AppleHairlineDivider(startIndent = 16.dp)
                         MinimalActionRow(
-                            stringResource(R.string.voice_open_vault),
+                            if (de) "API-Schlüssel-Tresor öffnen" else "Open API Keys Vault",
                             MaterialTheme.colorScheme.primary,
                             onClick = onOpenApiKeys
                         )
                         AppleHairlineDivider(startIndent = 16.dp)
                         MinimalActionRow(
-                            stringResource(R.string.voice_choose_models),
+                            if (de) "Diktat- & Bereinigungsmodelle wählen" else "Choose dictation & cleanup models",
                             MaterialTheme.colorScheme.primary,
                             onClick = onOpenWritingTools
                         )
                     }
                     AppleSectionFooter(
-                        stringResource(
-                            if (!keySaved || dictationProvider == null) R.string.voice_cloud_no_key_footer
-                            else R.string.voice_cloud_fallback_footer
-                        )
+                        if (!keySaved || dictationProvider == null) {
+                            if (de) "Hinterlege einen API-Schlüssel — oder nutze „Lokal & Ultraschnell“ ohne Schlüssel."
+                            else "Add an API key — or use “On-device & ultra-fast” without a key."
+                        } else {
+                            if (de) "Bei Verbindungsabbruch übernimmt automatisch dein lokales Offline-Modell."
+                            else "If the connection drops, your installed offline model takes over automatically."
+                        }
                     )
                 }
             }
@@ -436,11 +436,16 @@ internal fun VoiceSettingsScreen(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     LocalModelCatalogSection(
-                        title = stringResource(R.string.voice_sherpa_title),
-                        recommendationNote = stringResource(R.string.voice_sherpa_note),
+                        title = if (de) "Lokale Sprachmodelle (Sherpa-ONNX)" else "On-device Speech Models (Sherpa-ONNX)",
+                        recommendationNote = if (de) {
+                            "Empfohlen: Nemotron 3.5 Live (DE + EN mischen in Echtzeit), Parakeet Ultra (25 Sprachen) oder FastConformer DE (103 MB, ultrakompakt)."
+                        } else {
+                            "Recommended: Nemotron 3.5 Live (real-time DE + EN code-switching), Parakeet Ultra (25 languages), or FastConformer DE (103 MB, ultra-light)."
+                        },
                         models = LocalModelCatalog.sherpaModels,
                         selectedModelId = bestInstalled?.first?.id ?: prefs.selectedWhisperModelId,
                         states = modelStates,
+                        de = de,
                         onSelectModel = { spec -> onUpdatePrefs { it.copy(selectedWhisperModelId = spec.id) } },
                         onDownloadModel = { spec ->
                             onUpdatePrefs { it.copy(selectedWhisperModelId = spec.id) }
@@ -452,21 +457,21 @@ internal fun VoiceSettingsScreen(
                             pendingImportSpec = spec
                             importModelLauncher.launch(arrayOf("application/octet-stream", "application/x-bzip2", "*/*"))
                         },
-                        onOpenUrl = { url -> context.openSettingsLink(url) },
+                        onOpenUrl = { url -> runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } },
                         showTechnicalDetails = true
                     )
 
                     AppleGroupedSurface {
                         SettingsDisclosure(
-                            title = stringResource(R.string.voice_more_whisper),
+                            title = if (de) "Weitere Modelle (Whisper · 99 Sprachen)" else "More models (Whisper · 99 languages)",
                             expanded = whisperModelsExpanded
                         ) {
                             whisperModelsExpanded = !whisperModelsExpanded
                         }
                         AnimatedVisibility(
                             visible = whisperModelsExpanded,
-                            enter = fadeIn(TapwingMotion.fastEffects()) + expandVertically(TapwingMotion.defaultSpatial()),
-                            exit = fadeOut(TapwingMotion.fastEffects()) + shrinkVertically(TapwingMotion.fastSpatial())
+                            enter = fadeIn(tween(180)) + expandVertically(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)),
+                            exit = fadeOut(tween(140)) + shrinkVertically(spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMedium))
                         ) {
                             Column {
                                 AppleHairlineDivider(startIndent = 16.dp)
@@ -474,6 +479,7 @@ internal fun VoiceSettingsScreen(
                                     models = LocalModelCatalog.whisperModels,
                                     selectedModelId = bestInstalled?.first?.id ?: prefs.selectedWhisperModelId,
                                     states = modelStates,
+                                    de = de,
                                     onSelectModel = { spec -> onUpdatePrefs { it.copy(selectedWhisperModelId = spec.id) } },
                                     onDownloadModel = { spec ->
                                         if (bestInstalled == null) onUpdatePrefs { it.copy(selectedWhisperModelId = spec.id) }
@@ -485,7 +491,7 @@ internal fun VoiceSettingsScreen(
                                         pendingImportSpec = spec
                                         importModelLauncher.launch(arrayOf("application/octet-stream", "*/*"))
                                     },
-                                    onOpenUrl = { url -> context.openSettingsLink(url) },
+                                    onOpenUrl = { url -> runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } },
                                     showTechnicalDetails = true
                                 )
                             }
@@ -497,7 +503,7 @@ internal fun VoiceSettingsScreen(
 
         item {
             Column {
-                AppleSectionHeader(stringResource(R.string.voice_diag_header))
+                AppleSectionHeader(if (de) "Tempo- & Bereinigungstest" else "Speed & cleanup check")
                 AppleGroupedSurface {
                     Row(
                         modifier = Modifier
@@ -514,16 +520,17 @@ internal fun VoiceSettingsScreen(
                                 }
                                 val target = bestInstalled
                                 if (target == null) {
-                                    diagReport = resources.getString(R.string.voice_diag_download_first)
+                                    diagReport = if (de) "Lade zuerst oben ein Modell, um lokal zu testen."
+                                    else "Download a model above first to test locally."
                                     return@FilledTonalButton
                                 }
                                 diagRunning = true
-                                diagReport = resources.getString(R.string.voice_diag_recording)
+                                diagReport = if (de) "Aufnahme läuft (3 Sek.) — sprich jetzt!" else "Recording (3 sec) — speak now!"
                                 scope.launch {
                                     val wav = File(context.cacheDir, "tapwing_diag_voice.wav")
                                     val rec = WavAudioRecorder()
                                     val started = rec.start(wav, {}, {}, { err ->
-                                        diagReport = resources.getString(R.string.voice_diag_mic_error_fmt, err)
+                                        diagReport = if (de) "Mikrofon-Fehler: $err" else "Mic error: $err"
                                     })
                                     if (!started) {
                                         diagRunning = false
@@ -533,10 +540,10 @@ internal fun VoiceSettingsScreen(
                                     val result = rec.stopAndGetResult()
                                     if (result == null) {
                                         diagRunning = false
-                                        diagReport = resources.getString(R.string.voice_diag_no_audio)
+                                        diagReport = if (de) "Keine Aufnahme erstellt." else "No audio recorded."
                                         return@launch
                                     }
-                                    diagReport = resources.getString(R.string.voice_diag_recognizing)
+                                    diagReport = if (de) "Erkenne & bereinige lokal…" else "Recognizing & cleaning locally…"
                                     val t0 = System.currentTimeMillis()
                                     val tr = LocalInferenceEngine.transcribeWav(
                                         wavPath = result.file.absolutePath,
@@ -550,7 +557,8 @@ internal fun VoiceSettingsScreen(
                                     diagReport = tr.fold(
                                         onSuccess = { rawTxt ->
                                             if (rawTxt.isBlank()) {
-                                                resources.getString(R.string.voice_diag_no_speech_fmt, result.peakSampleAbs)
+                                                if (de) "Keine Sprache gehört (Pegel ${result.peakSampleAbs}). Bitte lauter sprechen."
+                                                else "No speech heard (peak ${result.peakSampleAbs}). Try speaking closer."
                                             } else {
                                                 val cleaned = NaturalVoiceCleaner.clean(
                                                     rawTranscript = rawTxt,
@@ -564,7 +572,7 @@ internal fun VoiceSettingsScreen(
                                             }
                                         },
                                         onFailure = { err ->
-                                            resources.getString(R.string.voice_error_ms_fmt, ms, err.localizedMessage.orEmpty())
+                                            if (de) "Fehler (${ms} ms): ${err.localizedMessage}" else "Error (${ms} ms): ${err.localizedMessage}"
                                         }
                                     )
                                 }
@@ -573,18 +581,19 @@ internal fun VoiceSettingsScreen(
                             shape = CircleShape,
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text(stringResource(R.string.voice_mic_test_btn), fontSize = 13.sp, maxLines = 1)
+                            Text(if (de) "3s Mikrofon-Test" else "3s Mic Test", fontSize = 13.sp, maxLines = 1)
                         }
                         FilledTonalButton(
                             onClick = {
                                 if (diagRunning) return@FilledTonalButton
                                 val target = bestInstalled
                                 if (target == null) {
-                                    diagReport = resources.getString(R.string.voice_diag_download_first)
+                                    diagReport = if (de) "Lade zuerst oben ein Modell, um lokal zu testen."
+                                    else "Download a model above first to test locally."
                                     return@FilledTonalButton
                                 }
                                 diagRunning = true
-                                diagReport = resources.getString(R.string.voice_tts_running)
+                                diagReport = if (de) "Starte TTS-Benchmark…" else "Running TTS benchmark…"
                                 scope.launch {
                                     val wav = File(context.cacheDir, "tapwing_tts_16k.wav")
                                     val synth = VoiceSelfTest.synthesizeGermanWav16k(
@@ -594,10 +603,7 @@ internal fun VoiceSettingsScreen(
                                     )
                                     if (synth.isFailure) {
                                         diagRunning = false
-                                        diagReport = resources.getString(
-                                            R.string.voice_tts_error_fmt,
-                                            synth.exceptionOrNull()?.localizedMessage.orEmpty()
-                                        )
+                                        diagReport = "TTS Fehler: ${synth.exceptionOrNull()?.localizedMessage}"
                                         return@launch
                                     }
                                     val (file, wavInfo) = synth.getOrThrow()
@@ -619,11 +625,10 @@ internal fun VoiceSettingsScreen(
                                                 removeFillers = prefs.voiceRemoveFillers,
                                                 autoPunctuate = prefs.voiceAutoPunctuate
                                             )
-                                            val preview = cleaned.ifBlank { resources.getString(R.string.voice_empty_marker) }
-                                            "${target.first.shortEngineLabel} ($wavInfo) · ${ms} ms → „$preview“"
+                                            "${target.first.shortEngineLabel} ($wavInfo) · ${ms} ms → „${cleaned.ifBlank { "(leer)" }}“"
                                         },
                                         onFailure = { err ->
-                                            resources.getString(R.string.voice_error_ms_fmt, ms, err.localizedMessage.orEmpty())
+                                            "Fehler (${ms} ms): ${err.localizedMessage}"
                                         }
                                     )
                                 }
@@ -632,7 +637,7 @@ internal fun VoiceSettingsScreen(
                             shape = CircleShape,
                             modifier = Modifier.weight(1f)
                         ) {
-                            Text(stringResource(R.string.voice_tts_btn), fontSize = 13.sp, maxLines = 1)
+                            Text(if (de) "TTS-Benchmark" else "TTS Benchmark", fontSize = 13.sp, maxLines = 1)
                         }
                     }
                     if (!diagReport.isNullOrBlank()) {
@@ -650,39 +655,40 @@ internal fun VoiceSettingsScreen(
 
         item {
             AppleGroupedSurface {
-                SettingsDisclosure(stringResource(R.string.voice_advanced_settings), advanced) {
+                SettingsDisclosure(if (de) "Erweiterte Einstellungen" else "Advanced settings", advanced) {
                     advanced = !advanced
                 }
                 AnimatedVisibility(
                     visible = advanced,
-                    enter = fadeIn(TapwingMotion.fastEffects()) + expandVertically(TapwingMotion.defaultSpatial()),
-                    exit = fadeOut(TapwingMotion.fastEffects()) + shrinkVertically(TapwingMotion.fastSpatial())
+                    enter = fadeIn(tween(180)) + expandVertically(spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)),
+                    exit = fadeOut(tween(140)) + shrinkVertically(spring(dampingRatio = 0.9f, stiffness = Spring.StiffnessMedium))
                 ) {
                     Column {
                         AppleHairlineDivider(startIndent = 16.dp)
-                        MinimalToggleRow(stringResource(R.string.voice_remove_fillers), prefs.voiceRemoveFillers) { v ->
+                        MinimalToggleRow(if (de) "Füllwörter entfernen" else "Remove filler words", prefs.voiceRemoveFillers) { v ->
                             onUpdatePrefs { it.copy(voiceRemoveFillers = v) }
                         }
                         AppleHairlineDivider(startIndent = 16.dp)
-                        MinimalToggleRow(stringResource(R.string.voice_auto_punctuate), prefs.voiceAutoPunctuate) { v ->
+                        MinimalToggleRow(if (de) "Auto-Zeichensetzung" else "Auto-punctuation", prefs.voiceAutoPunctuate) { v ->
                             onUpdatePrefs { it.copy(voiceAutoPunctuate = v) }
                         }
                         AppleHairlineDivider(startIndent = 16.dp)
-                        MinimalToggleRow(stringResource(R.string.voice_prefer_kb_lang), prefs.voiceStrictLanguageLock) { v ->
+                        MinimalToggleRow(if (de) "Tastatursprache bevorzugen" else "Prefer keyboard language", prefs.voiceStrictLanguageLock) { v ->
                             onUpdatePrefs { it.copy(voiceStrictLanguageLock = v) }
                         }
                         AppleHairlineDivider(startIndent = 16.dp)
-                        MinimalToggleRow(stringResource(R.string.voice_minimize_button), prefs.voiceMinimizeButton) { v ->
+                        MinimalToggleRow(if (de) "Minimieren-Taste" else "Minimize button", prefs.voiceMinimizeButton) { v ->
                             onUpdatePrefs { it.copy(voiceMinimizeButton = v) }
                         }
                         AppleHairlineDivider(startIndent = 16.dp)
                         MinimalToggleRow(
-                            stringResource(R.string.voice_ai_polish),
+                            if (de) "Zusätzliche Text-KI-Bereinigung" else "Additional AI cleanup pass",
                             prefs.voiceAiPolish
                         ) { v -> onUpdatePrefs { it.copy(voiceAiPolish = v) } }
                         AppleHairlineDivider(startIndent = 16.dp)
                         MinimalToggleRow(
-                            stringResource(R.string.voice_lang_system_fmt, KeyboardLocales.systemLanguageDisplayName()),
+                            if (de) "Sprache = Systemsprache (${KeyboardLocales.systemLanguageDisplayName()})"
+                            else "Language = System (${KeyboardLocales.systemLanguageDisplayName()})",
                             prefs.voiceCleanupUseSystemLanguage
                         ) { v -> onUpdatePrefs { it.copy(voiceCleanupUseSystemLanguage = v) } }
                         AppleHairlineDivider(startIndent = 16.dp)
@@ -695,7 +701,8 @@ internal fun VoiceSettingsScreen(
                                 onValueChange = { promptDraft = it },
                                 label = {
                                     Text(
-                                        stringResource(R.string.voice_custom_prompt_label),
+                                        if (de) "Eigene Bereinigungs-Anweisung (optional)"
+                                        else "Custom cleanup instructions (optional)",
                                         fontSize = 12.sp
                                     )
                                 },
@@ -714,7 +721,7 @@ internal fun VoiceSettingsScreen(
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text(stringResource(R.string.voice_save_prompt), fontSize = 13.sp)
+                                    Text(if (de) "Prompt speichern" else "Save prompt", fontSize = 13.sp)
                                 }
                                 FilledTonalButton(
                                     onClick = {
@@ -724,7 +731,7 @@ internal fun VoiceSettingsScreen(
                                     shape = RoundedCornerShape(12.dp),
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Text(stringResource(R.string.voice_default_btn), fontSize = 13.sp)
+                                    Text(if (de) "Standard" else "Default", fontSize = 13.sp)
                                 }
                             }
                         }
@@ -737,7 +744,7 @@ internal fun VoiceSettingsScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Text(stringResource(R.string.voice_resume_rotation), fontSize = 15.sp)
+                                Text(if (de) "Diktat nach Drehung fortsetzen" else "Resume after rotation", fontSize = 15.sp)
                                 Text("${prefs.voiceRotationGraceMs} ms", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
                             }
                             Slider(
@@ -750,8 +757,8 @@ internal fun VoiceSettingsScreen(
                         }
                         AppleHairlineDivider(startIndent = 16.dp)
                         MinimalValueRow(
-                            stringResource(R.string.voice_active_model),
-                            bestInstalled?.first?.displayName ?: stringResource(R.string.voice_active_model_none)
+                            if (de) "Aktives Modell" else "Active model",
+                            bestInstalled?.first?.displayName ?: (if (de) "Keines geladen" else "None")
                         )
                     }
                 }

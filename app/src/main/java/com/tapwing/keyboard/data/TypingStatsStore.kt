@@ -143,15 +143,7 @@ class TypingStatsStore(
         lastKeystrokeMs = 0L
         _stats.value = TypingStats()
         dirty = true
-        if (synchronousPersistence) {
-            persistNow()
-        } else {
-            pendingFlush?.cancel(false)
-            pendingFlush = null
-            ioExecutor.execute {
-                synchronized(this) { persistNow() }
-            }
-        }
+        persistNow()
     }
 
     fun flush() {

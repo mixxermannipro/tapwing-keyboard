@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: LicenseRef-Tapwing-Source-Available
 
 package com.tapwing.keyboard.settings
 
@@ -23,11 +23,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,14 +36,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.tapwing.keyboard.R
-import com.tapwing.keyboard.clipboard.ClipboardStore
 import com.tapwing.keyboard.clipboard.ScreenshotMonitor
 import com.tapwing.keyboard.data.ClipboardRetention
 import com.tapwing.keyboard.data.TapwingPrefs
@@ -57,13 +51,12 @@ import kotlin.math.roundToInt
 @Composable
 internal fun ClipboardSettingsScreen(
     prefs: TapwingPrefs,
+    de: Boolean,
     onUpdatePrefs: ((TapwingPrefs) -> TapwingPrefs) -> Unit
 ) {
     val context = LocalContext.current
-    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     var ocrResultNotice by remember { mutableStateOf<String?>(null) }
-    var showClearDialog by remember { mutableStateOf(false) }
 
     val photoOcrLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -74,9 +67,13 @@ internal fun ClipboardSettingsScreen(
                 if (text.isNotBlank()) {
                     context.getSystemService(ClipboardManager::class.java)
                         ?.setPrimaryClip(ClipData.newPlainText("Tapwing OCR", text))
-                    ocrResultNotice = resources.getString(R.string.clip_copied_notice, text.take(64))
+                    ocrResultNotice = if (de) {
+                        "In Zwischenablage kopiert: ${text.take(64)}"
+                    } else {
+                        "Copied to clipboard: ${text.take(64)}"
+                    }
                 } else {
-                    ocrResultNotice = resources.getString(R.string.clip_no_text_found)
+                    ocrResultNotice = if (de) "Kein Text im Bild gefunden." else "No text found in image."
                 }
             }
         }
@@ -89,30 +86,33 @@ internal fun ClipboardSettingsScreen(
     ) {
         item {
             AppleGroupedSurface {
-                MinimalToggleRow(stringResource(R.string.clip_history_toggle), prefs.clipboardEnabled) { v ->
+                MinimalToggleRow(if (de) "Verlauf und Einfügevorschläge" else "History and paste suggestions", prefs.clipboardEnabled) { v ->
                     onUpdatePrefs { it.copy(clipboardEnabled = v) }
                 }
                 AppleHairlineDivider(startIndent = 16.dp)
-                MinimalToggleRow(stringResource(R.string.clip_image_chip_toggle), prefs.screenshotSuggestionChip) { v ->
+                MinimalToggleRow(if (de) "Kopierte Bilder in Vorschlagsleiste" else "Copied image chip in strip", prefs.screenshotSuggestionChip) { v ->
                     onUpdatePrefs { it.copy(screenshotSuggestionChip = v) }
                 }
             }
-            AppleSectionFooter(stringResource(R.string.clip_strip_footer))
+            AppleSectionFooter(
+                if (de) "Kopierte Texte und explizit in die Zwischenablage kopierte Bilder erscheinen in der Leiste. Kein automatischer Zugriff auf deine Fotomediathek."
+                else "Copied text and explicitly copied images appear in the suggestion strip. Tapwing never scans your photo library in the background."
+            )
         }
 
         item {
             Column {
-                AppleSectionHeader(stringResource(R.string.clip_retention_header))
+                AppleSectionHeader(if (de) "Aufbewahrung" else "Retention")
                 AppleGroupedSurface {
                     val retentionOptions = listOf(
-                        DropdownOption(ClipboardRetention.HOUR_1, stringResource(R.string.clip_ret_1h)),
-                        DropdownOption(ClipboardRetention.HOURS_24, stringResource(R.string.clip_ret_24h)),
-                        DropdownOption(ClipboardRetention.DAYS_7, stringResource(R.string.clip_ret_7d)),
-                        DropdownOption(ClipboardRetention.DAYS_30, stringResource(R.string.clip_ret_30d)),
-                        DropdownOption(ClipboardRetention.NEVER, stringResource(R.string.clip_ret_never))
+                        DropdownOption(ClipboardRetention.HOUR_1, if (de) "1 Stunde" else "1 hour"),
+                        DropdownOption(ClipboardRetention.HOURS_24, if (de) "24 Stunden" else "24 hours"),
+                        DropdownOption(ClipboardRetention.DAYS_7, if (de) "7 Tage" else "7 days"),
+                        DropdownOption(ClipboardRetention.DAYS_30, if (de) "30 Tage" else "30 days"),
+                        DropdownOption(ClipboardRetention.NEVER, if (de) "Nie löschen" else "Never delete")
                     )
                     MinimalDropdownRow(
-                        title = stringResource(R.string.clip_auto_delete),
+                        title = if (de) "Automatisch löschen nach" else "Auto-delete after",
                         selectedValue = prefs.clipboardRetention,
                         options = retentionOptions,
                         onSelect = { ret -> onUpdatePrefs { it.copy(clipboardRetention = ret) } }
@@ -123,7 +123,7 @@ internal fun ClipboardSettingsScreen(
 
         item {
             Column {
-                AppleSectionHeader(stringResource(R.string.clip_limits_header))
+                AppleSectionHeader(if (de) "Verlauf & Scan Text" else "Limits & OCR")
                 AppleGroupedSurface {
                     Column(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -133,7 +133,7 @@ internal fun ClipboardSettingsScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(stringResource(R.string.clip_max_clips), fontSize = 15.sp)
+                            Text(if (de) "Max. Einträge" else "Max clips", fontSize = 15.sp)
                             Text("${prefs.clipboardMaxItems}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
                         }
                         Slider(
@@ -144,7 +144,7 @@ internal fun ClipboardSettingsScreen(
                     }
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalActionRow(
-                        title = stringResource(R.string.clip_scan_photo),
+                        title = if (de) "Foto / Screenshot scannen (OCR)" else "Scan photo / screenshot (OCR)",
                         textColor = MaterialTheme.colorScheme.primary
                     ) {
                         photoOcrLauncher.launch(
@@ -153,17 +153,10 @@ internal fun ClipboardSettingsScreen(
                     }
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalActionRow(
-                        title = stringResource(R.string.clip_open_camera_ocr),
+                        title = if (de) "Kamera-OCR öffnen" else "Open Camera OCR",
                         textColor = MaterialTheme.colorScheme.primary
                     ) {
                         context.startActivity(Intent(context, ScanTextActivity::class.java))
-                    }
-                    AppleHairlineDivider(startIndent = 16.dp)
-                    MinimalActionRow(
-                        title = stringResource(R.string.clip_clear_now),
-                        textColor = MaterialTheme.colorScheme.error
-                    ) {
-                        showClearDialog = true
                     }
                     if (ocrResultNotice != null) {
                         AppleHairlineDivider(startIndent = 16.dp)
@@ -177,39 +170,11 @@ internal fun ClipboardSettingsScreen(
                         )
                     }
                 }
-                AppleSectionFooter(stringResource(R.string.clip_picker_footer))
+                AppleSectionFooter(
+                    if (de) "Fotos werden nur einzeln über die System-Auswahl gelesen (kein dauerhafter Galeriezugriff)."
+                    else "Photos are read one-by-one via Android Photo Picker without broad storage permission."
+                )
             }
         }
-    }
-
-    if (showClearDialog) {
-        AlertDialog(
-            onDismissRequest = { showClearDialog = false },
-            title = {
-                Text(stringResource(R.string.clip_clear_dialog_title))
-            },
-            text = {
-                Text(stringResource(R.string.clip_clear_dialog_body))
-            },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showClearDialog = false
-                        ClipboardStore.clearPersistedHistory(context)
-                        ocrResultNotice = resources.getString(R.string.clip_cleared_notice)
-                    }
-                ) {
-                    Text(
-                        stringResource(R.string.clipboard_clear),
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showClearDialog = false }) {
-                    Text(stringResource(R.string.btn_cancel))
-                }
-            }
-        )
     }
 }

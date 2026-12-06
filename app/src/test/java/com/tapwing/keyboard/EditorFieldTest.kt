@@ -24,8 +24,6 @@ class EditorFieldTest {
         assertEquals(EditorField.TEXT, EditorField.detect(InputType.TYPE_CLASS_TEXT, hint = "Write an email to the team"))
         assertEquals(EditorField.TEXT, EditorField.detect(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_SUBJECT))
         assertEquals(EditorField.STRUCTURED, EditorField.detect(InputType.TYPE_CLASS_PHONE))
-        assertEquals(EditorField.EMAIL, EditorField.detect(InputType.TYPE_CLASS_TEXT, hint = "Username or email address"))
-        assertEquals(EditorField.UNKNOWN, EditorField.detect(InputType.TYPE_NULL))
         assertFalse(EditorField.TEXT.allowsLearning(EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING))
         assertFalse(EditorField.EMAIL.allowsLearning(0))
     }

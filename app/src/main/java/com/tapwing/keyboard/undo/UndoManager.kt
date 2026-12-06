@@ -31,7 +31,6 @@ data class UndoSnapshot(
 class UndoManager(private val maxHistory: Int = 10) {
 
     private val stack = ArrayDeque<UndoSnapshot>()
-    private val redoStack = ArrayDeque<UndoSnapshot>()
     private var unrelatedTypingCount = 0
     private var activeBannerSnapshot: UndoSnapshot? = null
 
@@ -58,7 +57,6 @@ class UndoManager(private val maxHistory: Int = 10) {
         while (stack.size > maxHistory) {
             stack.removeFirst()
         }
-        redoStack.clear()
         activeBannerSnapshot = snapshot
         unrelatedTypingCount = 0
     }
@@ -66,8 +64,6 @@ class UndoManager(private val maxHistory: Int = 10) {
     fun activeBanner(): UndoSnapshot? = activeBannerSnapshot
 
     fun canUndo(): Boolean = stack.isNotEmpty()
-
-    fun canRedo(): Boolean = redoStack.isNotEmpty()
 
     fun matchingUndo(anchor: UndoAnchor): UndoSnapshot? =
         stack.lastOrNull()?.takeIf { anchor.selected.isEmpty() && it.anchor == anchor }
@@ -81,25 +77,10 @@ class UndoManager(private val maxHistory: Int = 10) {
     }
 
     fun popUndo(): UndoSnapshot? {
-        val popped = stack.removeLastOrNull() ?: return null
-        redoStack.addLast(popped)
-        while (redoStack.size > maxHistory) {
-            redoStack.removeFirst()
-        }
+        val popped = stack.removeLastOrNull()
         activeBannerSnapshot = null
         unrelatedTypingCount = 0
         return popped
-    }
-
-    fun popRedo(): UndoSnapshot? {
-        val redone = redoStack.removeLastOrNull() ?: return null
-        stack.addLast(redone)
-        while (stack.size > maxHistory) {
-            stack.removeFirst()
-        }
-        activeBannerSnapshot = null
-        unrelatedTypingCount = 0
-        return redone
     }
 
     fun dismissBanner() {
@@ -109,7 +90,6 @@ class UndoManager(private val maxHistory: Int = 10) {
 
     fun clear() {
         stack.clear()
-        redoStack.clear()
         activeBannerSnapshot = null
         unrelatedTypingCount = 0
     }

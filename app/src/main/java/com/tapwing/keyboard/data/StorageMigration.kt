@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: LicenseRef-Tapwing-Source-Available
 
 package com.tapwing.keyboard.data
 
@@ -60,23 +60,12 @@ internal object StorageMigration {
      * Overwrites [file] with zeros and deletes it. Also cleans up matching `.tmp` siblings if present.
      */
     fun secureDelete(file: File): Boolean {
-        val mainOk = secureWipeAndDelete(file)
-        val tmpSibling = file.parentFile?.let { File(it, "${file.name}.tmp") }
-        val tmpOk = if (tmpSibling != null && tmpSibling.exists()) {
-            secureWipeAndDelete(tmpSibling)
-        } else {
-            true
-        }
-        return mainOk && tmpOk
-    }
-
-    private fun secureWipeAndDelete(target: File): Boolean {
-        if (!target.exists()) return true
+        if (!file.exists()) return true
         return runCatching {
-            if (target.isFile) {
-                val len = target.length()
+            if (file.isFile) {
+                val len = file.length()
                 if (len > 0L) {
-                    RandomAccessFile(target, "rw").use { raf ->
+                    RandomAccessFile(file, "rw").use { raf ->
                         val zeros = ByteArray(8192)
                         var remaining = len
                         raf.seek(0L)
@@ -89,7 +78,7 @@ internal object StorageMigration {
                     }
                 }
             }
-            target.delete()
+            file.delete()
         }.getOrDefault(false)
     }
 }

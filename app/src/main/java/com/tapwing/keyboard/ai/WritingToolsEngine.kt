@@ -8,51 +8,31 @@ import com.tapwing.keyboard.data.KeyboardLocales
 import com.tapwing.keyboard.data.SecureKeyStorage
 import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.dictionary.AdaptiveDictionaryStore
-import com.tapwing.keyboard.voice.DictationFidelityGuard
 
 data class WritingToolsOutput(
     val rewrittenText: String,
     val badge: String,
-    val fallbackNote: String? = null,
-    val usedProvider: AiProviderType = AiProviderType.LOCAL_RULES
+    val fallbackNote: String? = null
 )
 
 class WritingToolsEngine(
     private val secureKeyStorage: SecureKeyStorage,
-    private val dictionaryStoreProvider: () -> AdaptiveDictionaryStore? = { null },
+    private val dictionaryStore: AdaptiveDictionaryStore? = null,
     private val modelManager: LocalModelManager? = null,
-    appContext: Context? = null
+    private val appContext: Context? = null
 ) {
-    private val appContext: Context? = appContext?.applicationContext
-
-    constructor(
-        secureKeyStorage: SecureKeyStorage,
-        dictionaryStore: AdaptiveDictionaryStore?,
-        modelManager: LocalModelManager? = null,
-        appContext: Context? = null
-    ) : this(
-        secureKeyStorage = secureKeyStorage,
-        dictionaryStoreProvider = { dictionaryStore },
-        modelManager = modelManager,
-        appContext = appContext
-    )
-
-    private val currentDictionaryStore: AdaptiveDictionaryStore?
-        get() = dictionaryStoreProvider()
 
     suspend fun runAction(
         sourceText: String,
         action: WritingAction,
         prefs: TapwingPrefs,
-        appPackage: String? = null,
-        onProviderAttempt: ((AiProviderType) -> Unit)? = null
+        appPackage: String? = null
     ): WritingToolsOutput {
         val locale = prefs.activeLocale
         if (sourceText.isBlank()) {
             return WritingToolsOutput("", "On-Device")
         }
 
-        onProviderAttempt?.invoke(prefs.aiProvider)
         val primary = tryProvider(
             sourceText = sourceText,
             action = action,
@@ -69,7 +49,6 @@ class WritingToolsEngine(
         val fallback = if (prefs.aiFallbackProvider != AiProviderType.LOCAL_RULES &&
             (prefs.aiFallbackProvider != prefs.aiProvider || prefs.aiFallbackModel != prefs.aiModel)
         ) {
-            onProviderAttempt?.invoke(prefs.aiFallbackProvider)
             tryProvider(
                 sourceText = sourceText,
                 action = action,
@@ -87,32 +66,13 @@ class WritingToolsEngine(
             )
         }
 
-        onProviderAttempt?.invoke(AiProviderType.LOCAL_RULES)
-        if (action == WritingAction.TRANSLATE) {
-            val de = KeyboardLocales.baseLang(locale) == "de"
-            val reason = (primary as? ProviderAttempt.Failure)?.reason
-                ?: (fallback as? ProviderAttempt.Failure)?.reason
-                ?: if (de) {
-                    "Übersetzung erfordert lokales KI-Modell oder Cloud-Schreibhilfe"
-                } else {
-                    "Translation requires a local LLM or cloud writing aid"
-                }
-            return WritingToolsOutput(
-                rewrittenText = "",
-                badge = "On-Device",
-                fallbackNote = reason,
-                usedProvider = AiProviderType.LOCAL_RULES
-            )
-        }
-
-        val local = LocalWritingAssistant.transform(sourceText, action, locale, currentDictionaryStore)
+        val local = LocalWritingAssistant.transform(sourceText, action, locale, dictionaryStore)
         val reason = (primary as? ProviderAttempt.Failure)?.reason
             ?: (fallback as? ProviderAttempt.Failure)?.reason
         return WritingToolsOutput(
             rewrittenText = local,
             badge = if (reason != null) "On-Device (Fallback)" else "On-Device",
-            fallbackNote = reason,
-            usedProvider = AiProviderType.LOCAL_RULES
+            fallbackNote = reason
         )
     }
 
@@ -150,8 +110,6 @@ class WritingToolsEngine(
             )
         }
 
-        val personalVocabulary = currentDictionaryStore?.topVocabularyForVoice(appPackage = appPackage, limit = 25).orEmpty()
-
         if (primaryProvider != AiProviderType.LOCAL_RULES) {
             val primary = tryProvider(
                 sourceText = if (primaryProvider == AiProviderType.GEMINI_NANO) ruleCleaned.ifBlank { rawTranscript } else rawTranscript,
@@ -162,10 +120,7 @@ class WritingToolsEngine(
                 prefs = prefs,
                 appPackage = appPackage
             )
-            if (primary is ProviderAttempt.Success &&
-                !looksOverTruncated(rawTranscript, primary.output.rewrittenText) &&
-                DictationFidelityGuard.isFaithfulCleanup(rawTranscript, primary.output.rewrittenText, personalVocabulary)
-            ) {
+            if (primary is ProviderAttempt.Success && !looksOverTruncated(rawTranscript, primary.output.rewrittenText)) {
                 return primary.output
             }
         }
@@ -184,10 +139,7 @@ class WritingToolsEngine(
                 prefs = prefs,
                 appPackage = appPackage
             )
-            if (fallback is ProviderAttempt.Success &&
-                !looksOverTruncated(rawTranscript, fallback.output.rewrittenText) &&
-                DictationFidelityGuard.isFaithfulCleanup(rawTranscript, fallback.output.rewrittenText, personalVocabulary)
-            ) {
+            if (fallback is ProviderAttempt.Success && !looksOverTruncated(rawTranscript, fallback.output.rewrittenText)) {
                 return fallback.output
             }
         }
@@ -213,23 +165,15 @@ class WritingToolsEngine(
         appPackage: String?
     ): ProviderAttempt {
         if (provider == AiProviderType.LOCAL_RULES) {
-            if (action == WritingAction.TRANSLATE) {
-                val de = KeyboardLocales.baseLang(locale) == "de"
-                return ProviderAttempt.Failure(
-                    if (de) "Übersetzung erfordert lokales KI-Modell oder Cloud-Schreibhilfe"
-                    else "Translation requires a local LLM or cloud writing aid"
-                )
-            }
             return ProviderAttempt.Success(
                 WritingToolsOutput(
-                    rewrittenText = LocalWritingAssistant.transform(sourceText, action, locale, currentDictionaryStore),
-                    badge = "On-Device",
-                    usedProvider = AiProviderType.LOCAL_RULES
+                    rewrittenText = LocalWritingAssistant.transform(sourceText, action, locale, dictionaryStore),
+                    badge = "On-Device"
                 )
             )
         }
 
-        val personalVocabulary = currentDictionaryStore?.topVocabularyForVoice(appPackage = appPackage, limit = 25).orEmpty()
+        val personalVocabulary = dictionaryStore?.topVocabularyForVoice(appPackage = appPackage, limit = 25).orEmpty()
 
         if (provider == AiProviderType.LOCAL_LLM) {
             val preferredLlmId = model.trim().takeIf { LocalModelCatalog.findById(it)?.kind?.isLlm == true }
@@ -259,8 +203,7 @@ class WritingToolsEngine(
                 ProviderAttempt.Success(
                     WritingToolsOutput(
                         rewrittenText = res.getOrThrow(),
-                        badge = "Lokal · ${spec.shortEngineLabel}",
-                        usedProvider = AiProviderType.LOCAL_LLM
+                        badge = "Lokal · ${spec.shortEngineLabel}"
                     )
                 )
             } else {
@@ -279,8 +222,7 @@ class WritingToolsEngine(
                     return ProviderAttempt.Success(
                         WritingToolsOutput(
                             rewrittenText = nano.getOrThrow(),
-                            badge = "Gemini Nano (AICore)",
-                            usedProvider = AiProviderType.GEMINI_NANO
+                            badge = "Gemini Nano (AICore)"
                         )
                     )
                 }
@@ -294,23 +236,6 @@ class WritingToolsEngine(
         }
 
         if (provider in CLOUD_PROVIDERS) {
-            if (prefs.incognitoMode) {
-                val msg = if (KeyboardLocales.baseLang(locale) == "de") {
-                    "Cloud-KI im Inkognito-Modus deaktiviert"
-                } else {
-                    "Cloud AI disabled in incognito mode"
-                }
-                return ProviderAttempt.Failure(msg)
-            }
-            val consent = CloudProviderPolicy.consentOrNull(prefs.consentedCloudProviders, provider)
-            if (consent == null) {
-                val msg = if (KeyboardLocales.baseLang(locale) == "de") {
-                    "Fehlende Cloud-Einwilligung für ${AiModelCatalog.displayName(provider, true)}"
-                } else {
-                    "Missing cloud consent for ${AiModelCatalog.displayName(provider, false)}"
-                }
-                return ProviderAttempt.Failure(msg)
-            }
             val apiKey = secureKeyStorage.readKey(provider)
             if (apiKey.isBlank()) {
                 val msg = if (KeyboardLocales.baseLang(locale) == "de") {
@@ -333,15 +258,13 @@ class WritingToolsEngine(
                     customCleanupPrompt = prefs.voiceCleanupPrompt,
                     useSystemLanguageForCleanup = prefs.voiceCleanupUseSystemLanguage,
                     customVocabulary = personalVocabulary,
-                    autoBulletLists = prefs.voiceAutoBulletLists,
-                    consent = consent
+                    autoBulletLists = prefs.voiceAutoBulletLists
                 )
             ) {
                 is CloudAiResult.Success -> ProviderAttempt.Success(
                     WritingToolsOutput(
                         rewrittenText = res.text,
-                        badge = res.providerLabel,
-                        usedProvider = provider
+                        badge = res.providerLabel
                     )
                 )
                 is CloudAiResult.Failure -> ProviderAttempt.Failure(res.message)

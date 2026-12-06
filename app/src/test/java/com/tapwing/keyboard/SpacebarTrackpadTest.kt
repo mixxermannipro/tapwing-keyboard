@@ -109,28 +109,4 @@ class SpacebarTrackpadTest {
         assertFalse(tracker.is2DTrackpadActive)
         assertFalse(tracker.isQuickHorizontalSwiping)
     }
-
-    @Test
-    fun velocityBasedAccelerationMatchesAcross60HzAnd120HzEvents() {
-        val tracker60 = SpacebarTrackpadTracker(
-            horizontalStepPx = 20f,
-            verticalStepPx = 40f,
-            activationSlopPx = 15f
-        ).apply { activate2DTrackpad() }
-
-        val tracker120 = SpacebarTrackpadTracker(
-            horizontalStepPx = 20f,
-            verticalStepPx = 40f,
-            activationSlopPx = 15f
-        ).apply { activate2DTrackpad() }
-
-        // Same physical velocity (70px / 16ms = 4.375 px/ms):
-        // 60Hz delivers 1 event of 70px/16ms; 120Hz delivers 2 events of 35px/8ms.
-        val steps60 = tracker60.onDragDelta(70f, 0f, dtMs = 16L).dx
-        val steps120 = tracker120.onDragDelta(35f, 0f, dtMs = 8L).dx +
-            tracker120.onDragDelta(35f, 0f, dtMs = 8L).dx
-
-        assertEquals("60Hz and 120Hz must produce identical accelerated steps", steps60, steps120)
-        assertTrue("Expected accelerated steps >= 5, got $steps120", steps120 >= 5)
-    }
 }

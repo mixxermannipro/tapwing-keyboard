@@ -4,11 +4,9 @@ package com.tapwing.keyboard.clipboard
 
 import com.tapwing.keyboard.data.ClipboardRetention
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
-import java.io.RandomAccessFile
 
 class ClipboardStoreTest {
 
@@ -51,115 +49,33 @@ class ClipboardStoreTest {
     }
 
     @Test
-    fun rejectsSensitiveSecretsButStoresNormalTextUrlsAndMultiline() {
+    fun storesAllCopiedTextIncludingApiKeysOtpUrlsAndMultiline() {
         val tempFile = File.createTempFile("tapwing_clip_test", ".json")
         tempFile.deleteOnExit()
         val store = ClipboardStore(storageFile = tempFile)
-        val aizaKey = "AIza" + "x".repeat(35)
-        val skKey = "sk-proj-" + "x".repeat(40)
-        val skLive = "sk_live_" + "a".repeat(24)
-        val ghpKey = "ghp_" + "A".repeat(36)
-        val xoxbKey = "xoxb-1234567890-1234567890-abcdef"
-        val jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTYifQ.signature12345"
-        val card = "4111 1111 1111 1111"
-        val iban = "DE89 3704 0044 0532 0130 00"
+        val key1 = "AIza" + "x".repeat(35)
+        val key2 = "sk-proj-" + "x".repeat(40)
+        val otp = "482910"
         val url = "https://example.com/path?q=1"
         val multiline = "Zeile 1\nZeile 2"
 
-        store.addClip(aizaKey)
-        store.addClip(skKey)
-        store.addClip(skLive)
-        store.addClip(ghpKey)
-        store.addClip(xoxbKey)
-        store.addClip(jwt)
-        store.addClip(card)
-        store.addClip(iban)
+        store.addClip(key1)
+        store.addClip(key2)
+        store.addClip(otp)
         store.addClip(url)
         store.addClip(multiline)
         store.addClip("A normal sentence")
 
         val texts = store.items.value.map { it.text }
-        assertFalse(texts.contains(aizaKey))
-        assertFalse(texts.contains(skKey))
-        assertFalse(texts.contains(skLive))
-        assertFalse(texts.contains(ghpKey))
-        assertFalse(texts.contains(xoxbKey))
-        assertFalse(texts.contains(jwt))
-        assertFalse(texts.contains(card))
-        assertFalse(texts.contains(iban))
+        assertTrue(texts.contains(key1))
+        assertTrue(texts.contains(key2))
+        assertTrue(texts.contains(otp))
         assertTrue(texts.contains(url))
         assertTrue(texts.contains(multiline))
         assertTrue(texts.contains("A normal sentence"))
 
         val reloaded = ClipboardStore(storageFile = tempFile)
         assertEquals(texts.toSet(), reloaded.items.value.map { it.text }.toSet())
-    }
-
-    @Test
-    fun truncatesOversizedTextClipsAndCapsPinnedItems() {
-        var now = 10_000L
-        val store = ClipboardStore(storageFile = null, clockMs = { now })
-
-        val huge = "a".repeat(ClipboardStore.MAX_CLIP_CHARS + 500)
-        store.addClip(huge)
-        assertEquals(ClipboardStore.MAX_CLIP_CHARS, store.items.value.single().text.length)
-
-        store.clearAll()
-        for (i in 1..(ClipboardStore.MAX_PINNED_ITEMS + 10)) {
-            now += 10L
-            store.addClip("pinned-$i", ClipboardRetention.DAYS_7, 100)
-            val id = store.items.value.first { it.text == "pinned-$i" }.id
-            store.togglePin(id, ClipboardRetention.DAYS_7, 100)
-        }
-        assertEquals(ClipboardStore.MAX_PINNED_ITEMS, store.items.value.count { it.pinned })
-        assertTrue(store.items.value.any { it.text == "pinned-${ClipboardStore.MAX_PINNED_ITEMS + 10}" })
-        assertTrue(store.items.value.none { it.text == "pinned-1" })
-    }
-
-    @Test
-    fun sweepsOrphanImagesOnLoadAndEnforcesImageQuota() {
-        val folder = kotlin.io.path.createTempDirectory("tapwing-quota").toFile()
-        try {
-            val history = File(folder, "tapwing_clipboard_history.json")
-            val imagesDir = File(folder, ClipboardStore.IMAGES_DIR_NAME).apply { mkdirs() }
-            var now = 1_000L
-            val store = ClipboardStore(history, clockMs = { now })
-            val active = File(imagesDir, "active.webp").apply { writeBytes(ByteArray(1024)) }
-            val orphan = File(imagesDir, "orphan.webp").apply { writeBytes(ByteArray(1024)) }
-            store.addImageClip(active.absolutePath, mimeType = "image/webp")
-            assertTrue(active.isFile)
-            assertTrue(orphan.isFile)
-
-            // Reload triggers orphan sweep inside clipboard_images/
-            ClipboardStore(history, clockMs = { now })
-            assertTrue(active.isFile)
-            assertFalse(orphan.exists())
-
-            // Enforce 50 MB quota by adding 3 large unpinned files (20 MB each)
-            val reload = ClipboardStore(history, clockMs = { now })
-            val big1 = File(imagesDir, "big1.webp").apply {
-                RandomAccessFile(this, "rw").use { it.setLength(20L * 1024L * 1024L) }
-            }
-            val big2 = File(imagesDir, "big2.webp").apply {
-                RandomAccessFile(this, "rw").use { it.setLength(20L * 1024L * 1024L) }
-            }
-            val big3 = File(imagesDir, "big3.webp").apply {
-                RandomAccessFile(this, "rw").use { it.setLength(20L * 1024L * 1024L) }
-            }
-            now += 100L
-            reload.addImageClip(big1.absolutePath, mimeType = "image/webp", imageDigest = "d1")
-            now += 100L
-            reload.addImageClip(big2.absolutePath, mimeType = "image/webp", imageDigest = "d2")
-            now += 100L
-            reload.addImageClip(big3.absolutePath, mimeType = "image/webp", imageDigest = "d3")
-
-            val totalBytes = reload.items.value.mapNotNull { it.imagePath }.sumOf { File(it).length() }
-            assertTrue("Expected total <= 50 MB, got $totalBytes", totalBytes <= ClipboardStore.MAX_IMAGE_CACHE_BYTES)
-            assertFalse(big1.exists())
-            assertTrue(big3.isFile)
-        } finally {
-            folder.deleteRecursively()
-        }
     }
 
     @Test
@@ -202,9 +118,9 @@ class ClipboardStoreTest {
     fun storesImageClipsAndUpdatesOcrMetadata() {
         val store = ClipboardStore(storageFile = null, clockMs = { 50_000L })
         val clip = store.addImageClip(
-            imagePath = "/tmp/fake_shot.webp",
-            mimeType = "image/webp",
-            displayLabel = "Screenshot_1.webp"
+            imagePath = "/tmp/fake_shot.png",
+            mimeType = "image/png",
+            displayLabel = "Screenshot_1.png"
         )
         assertTrue(clip != null && clip.isImage)
         store.updateClipOcrText(clip!!.id, "Rechnung 42 EUR", ClipboardRetention.DAYS_7, 100)

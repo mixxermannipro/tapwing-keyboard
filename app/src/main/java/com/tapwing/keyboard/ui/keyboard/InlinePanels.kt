@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: LicenseRef-Tapwing-Source-Available
 
 package com.tapwing.keyboard.ui.keyboard
 
@@ -26,7 +26,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -61,11 +60,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription as semContentDescription
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -87,8 +81,7 @@ enum class TextEditAction {
     SELECT_ALL,
     COPY,
     CUT,
-    PASTE,
-    REDO
+    PASTE
 }
 
 /**
@@ -106,6 +99,7 @@ fun KeyboardResizePanel(
     onDone: () -> Unit
 ) {
     val kbColors = LocalTapwingKeyboardColors.current
+    val de = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
     var dragAccumulator by remember { mutableFloatStateOf(0f) }
 
     Column(
@@ -129,7 +123,8 @@ fun KeyboardResizePanel(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = stringResource(R.string.resize_keyboard_height, prefs.keyboardScalePercent),
+                        text = if (de) "Tastaturgröße: ${prefs.keyboardScalePercent}%"
+                        else "Keyboard height: ${prefs.keyboardScalePercent}%",
                         color = kbColors.keyText,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 14.sp
@@ -145,7 +140,7 @@ fun KeyboardResizePanel(
                         ) {
                             Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(stringResource(R.string.btn_done), fontSize = 12.sp)
+                            Text(if (de) "Fertig" else "Done", fontSize = 12.sp)
                         }
                     }
                 }
@@ -162,7 +157,8 @@ fun KeyboardResizePanel(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = stringResource(R.string.resize_bottom_offset, prefs.keyboardBottomLiftDp),
+                        text = if (de) "Abstand unten: ${prefs.keyboardBottomLiftDp} dp"
+                        else "Bottom offset: ${prefs.keyboardBottomLiftDp} dp",
                         color = kbColors.keyHintText,
                         fontSize = 12.sp
                     )
@@ -251,6 +247,7 @@ fun TextEditPanel(
     onUndo: () -> Unit
 ) {
     val kbColors = LocalTapwingKeyboardColors.current
+    val de = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
 
     Column(
         modifier = Modifier
@@ -267,7 +264,7 @@ fun TextEditPanel(
                 Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back), tint = kbColors.keyText)
             }
             Text(
-                text = stringResource(R.string.qb_title_text_edit),
+                text = if (de) "Cursor & Textbearbeitung" else "Cursor & Text Edit",
                 color = kbColors.keyText,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
@@ -276,7 +273,7 @@ fun TextEditPanel(
             FilterChip(
                 selected = selectionActive,
                 onClick = onToggleSelection,
-                label = { Text(stringResource(R.string.edit_select), fontSize = 12.sp) }
+                label = { Text(if (de) "Auswählen" else "Select", fontSize = 12.sp) }
             )
         }
 
@@ -292,14 +289,14 @@ fun TextEditPanel(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                EditPadButton(Icons.Rounded.KeyboardArrowUp, stringResource(R.string.edit_up), prefs.hapticFeedback) {
+                EditPadButton(Icons.Rounded.KeyboardArrowUp, if (de) "Hoch" else "Up", prefs.hapticFeedback) {
                     onAction(TextEditAction.UP)
                 }
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    EditPadButton(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, stringResource(R.string.edit_left), prefs.hapticFeedback) {
+                    EditPadButton(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, if (de) "Links" else "Left", prefs.hapticFeedback) {
                         onAction(TextEditAction.LEFT)
                     }
                     Surface(
@@ -318,11 +315,11 @@ fun TextEditPanel(
                             )
                         }
                     }
-                    EditPadButton(Icons.AutoMirrored.Rounded.KeyboardArrowRight, stringResource(R.string.edit_right), prefs.hapticFeedback) {
+                    EditPadButton(Icons.AutoMirrored.Rounded.KeyboardArrowRight, if (de) "Rechts" else "Right", prefs.hapticFeedback) {
                         onAction(TextEditAction.RIGHT)
                     }
                 }
-                EditPadButton(Icons.Rounded.KeyboardArrowDown, stringResource(R.string.edit_down), prefs.hapticFeedback) {
+                EditPadButton(Icons.Rounded.KeyboardArrowDown, if (de) "Runter" else "Down", prefs.hapticFeedback) {
                     onAction(TextEditAction.DOWN)
                 }
             }
@@ -332,30 +329,27 @@ fun TextEditPanel(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    EditActionTile(Modifier.weight(1f), Icons.Rounded.SelectAll, stringResource(R.string.edit_all)) {
+                    EditActionTile(Modifier.weight(1f), Icons.Rounded.SelectAll, if (de) "Alles" else "All") {
                         onAction(TextEditAction.SELECT_ALL)
                     }
-                    EditActionTile(Modifier.weight(1f), Icons.Rounded.ContentCopy, stringResource(R.string.edit_copy)) {
+                    EditActionTile(Modifier.weight(1f), Icons.Rounded.ContentCopy, if (de) "Kopieren" else "Copy") {
                         onAction(TextEditAction.COPY)
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    EditActionTile(Modifier.weight(1f), Icons.Rounded.ContentCut, stringResource(R.string.edit_cut)) {
+                    EditActionTile(Modifier.weight(1f), Icons.Rounded.ContentCut, if (de) "Aussch." else "Cut") {
                         onAction(TextEditAction.CUT)
                     }
-                    EditActionTile(Modifier.weight(1f), Icons.Rounded.ContentPaste, stringResource(R.string.edit_paste)) {
+                    EditActionTile(Modifier.weight(1f), Icons.Rounded.ContentPaste, if (de) "Einfügen" else "Paste") {
                         onAction(TextEditAction.PASTE)
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    EditActionTile(Modifier.weight(1f), Icons.AutoMirrored.Rounded.KeyboardArrowLeft, stringResource(R.string.edit_home)) {
+                    EditActionTile(Modifier.weight(1f), Icons.AutoMirrored.Rounded.KeyboardArrowLeft, if (de) "Anfang" else "Home") {
                         onAction(TextEditAction.LINE_START)
                     }
-                    EditActionTile(Modifier.weight(1f), Icons.AutoMirrored.Rounded.Undo, stringResource(R.string.btn_undo), onClick = onUndo)
-                    EditActionTile(Modifier.weight(1f), Icons.AutoMirrored.Rounded.Redo, stringResource(R.string.edit_redo)) {
-                        onAction(TextEditAction.REDO)
-                    }
-                    EditActionTile(Modifier.weight(1f), Icons.AutoMirrored.Rounded.KeyboardArrowRight, stringResource(R.string.edit_end)) {
+                    EditActionTile(Modifier.weight(1f), Icons.AutoMirrored.Rounded.Undo, if (de) "Zurück" else "Undo", onClick = onUndo)
+                    EditActionTile(Modifier.weight(1f), Icons.AutoMirrored.Rounded.KeyboardArrowRight, if (de) "Ende" else "End") {
                         onAction(TextEditAction.LINE_END)
                     }
                 }
@@ -383,15 +377,6 @@ private fun EditPadButton(
         color = if (pressed) kbColors.keyPressed else kbColors.modifierSurface,
         modifier = Modifier
             .size(52.dp)
-            .semantics(mergeDescendants = true) {
-                role = Role.Button
-                semContentDescription = contentDescription
-                onClick(label = contentDescription) {
-                    if (currentHaptic) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    currentOnStep()
-                    true
-                }
-            }
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)

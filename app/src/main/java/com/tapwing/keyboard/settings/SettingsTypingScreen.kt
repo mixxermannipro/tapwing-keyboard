@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: LicenseRef-Tapwing-Source-Available
 
 package com.tapwing.keyboard.settings
 
@@ -52,14 +52,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import com.tapwing.keyboard.R
 import com.tapwing.keyboard.data.QuickBarAction
 import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.ui.keyboard.icon
@@ -69,6 +67,7 @@ import com.tapwing.keyboard.ui.keyboard.title
 @Composable
 internal fun GlideTypingScreen(
     prefs: TapwingPrefs,
+    de: Boolean,
     onUpdatePrefs: ((TapwingPrefs) -> TapwingPrefs) -> Unit
 ) {
     LazyColumn(
@@ -78,25 +77,28 @@ internal fun GlideTypingScreen(
     ) {
         item {
             Column {
-                AppleSectionHeader(stringResource(R.string.glide_header))
+                AppleSectionHeader(if (de) "Glide Typing" else "Glide typing")
                 AppleGroupedSurface {
                     MinimalToggleRow(
-                        title = stringResource(R.string.glide_enable),
+                        title = if (de) "Glide Typing aktivieren" else "Enable glide typing",
                         checked = prefs.glideTypingEnabled
                     ) { v -> onUpdatePrefs { it.copy(glideTypingEnabled = v) } }
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalToggleRow(
-                        title = stringResource(R.string.glide_gesture_delete),
+                        title = if (de) "Wisch-Löschen aktivieren (⌫)" else "Enable gesture delete",
                         checked = prefs.swipeBackspaceDeleteWord
                     ) { v -> onUpdatePrefs { it.copy(swipeBackspaceDeleteWord = v) } }
                 }
-                AppleSectionFooter(stringResource(R.string.glide_footer))
+                AppleSectionFooter(
+                    if (de) "Ziehe deinen Finger über die Buchstaben, um Wörter zu schreiben, oder wische auf der Löschtaste nach links, um ganze Wörter zu entfernen."
+                    else "Input words by sliding through letters, or slide left from the delete key to erase whole words."
+                )
             }
         }
 
         item {
             Column {
-                AppleSectionHeader(stringResource(R.string.glide_cursor_header))
+                AppleSectionHeader(if (de) "Cursor-Steuerung (2D-Trackpad)" else "Gesture cursor control (2D Trackpad)")
                 AppleGroupedSurface {
                     Row(
                         modifier = Modifier
@@ -114,12 +116,13 @@ internal fun GlideTypingScreen(
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = stringResource(R.string.glide_spacebar_title),
+                                text = if (de) "Leertaste gedrückt halten" else "Hold spacebar to move cursor",
                                 style = MaterialTheme.typography.bodyLarge,
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
-                                text = stringResource(R.string.glide_spacebar_desc),
+                                text = if (de) "Bewege den Cursor frei nach links, rechts, oben und unten — wie auf einem Trackpad."
+                                else "Slide left, right, up, or down to position the cursor smoothly in 2D.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -133,6 +136,7 @@ internal fun GlideTypingScreen(
 @Composable
 internal fun QuickBarSettingsScreen(
     prefs: TapwingPrefs,
+    de: Boolean,
     onUpdatePrefs: ((TapwingPrefs) -> TapwingPrefs) -> Unit
 ) {
     val view = LocalView.current
@@ -154,7 +158,7 @@ internal fun QuickBarSettingsScreen(
     ) {
         item {
             Column {
-                AppleSectionHeader(stringResource(R.string.qb_preview_header))
+                AppleSectionHeader(if (de) "Vorschau" else "Preview")
                 AppleGroupedSurface {
                     Row(
                         modifier = Modifier
@@ -175,7 +179,7 @@ internal fun QuickBarSettingsScreen(
 
                         if (actions.isEmpty()) {
                             Text(
-                                text = stringResource(R.string.qb_preview_empty),
+                                text = if (de) "Leer" else "Empty",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontSize = 13.sp,
                                 textAlign = TextAlign.Center,
@@ -203,7 +207,7 @@ internal fun QuickBarSettingsScreen(
                                     ) {
                                         Icon(
                                             imageVector = action.icon(),
-                                            contentDescription = action.title(),
+                                            contentDescription = action.title(de),
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
@@ -228,12 +232,13 @@ internal fun QuickBarSettingsScreen(
         item {
             Column {
                 AppleSectionHeader(
-                    stringResource(R.string.qb_pinned_header, actions.size, QuickBarAction.MAX_PINNED_ACTIONS)
+                    if (de) "Aktiv (${actions.size}/${QuickBarAction.MAX_PINNED_ACTIONS})"
+                    else "Pinned (${actions.size}/${QuickBarAction.MAX_PINNED_ACTIONS})"
                 )
                 AppleGroupedSurface {
                     if (actions.isEmpty()) {
                         Text(
-                            text = stringResource(R.string.qb_no_pinned),
+                            text = if (de) "Keine Symbole angeheftet" else "No pinned icons",
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = 14.sp,
                             modifier = Modifier.padding(16.dp)
@@ -311,7 +316,7 @@ internal fun QuickBarSettingsScreen(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.DragHandle,
-                                            contentDescription = stringResource(R.string.qb_cd_reorder),
+                                            contentDescription = if (de) "Verschieben" else "Reorder",
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(18.dp)
                                         )
@@ -324,9 +329,8 @@ internal fun QuickBarSettingsScreen(
                                         modifier = Modifier.size(19.dp)
                                     )
 
-                                    val actionTitle = action.title()
                                     Text(
-                                        text = actionTitle,
+                                        text = action.title(de),
                                         fontSize = 15.sp,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -344,7 +348,7 @@ internal fun QuickBarSettingsScreen(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.ArrowUpward,
-                                            contentDescription = stringResource(R.string.qb_cd_move_up, actionTitle),
+                                            contentDescription = if (de) "${action.title(de)} hoch" else "Move ${action.title(de)} up",
                                             modifier = Modifier.size(17.dp)
                                         )
                                     }
@@ -359,7 +363,7 @@ internal fun QuickBarSettingsScreen(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.ArrowDownward,
-                                            contentDescription = stringResource(R.string.qb_cd_move_down, actionTitle),
+                                            contentDescription = if (de) "${action.title(de)} runter" else "Move ${action.title(de)} down",
                                             modifier = Modifier.size(17.dp)
                                         )
                                     }
@@ -373,7 +377,7 @@ internal fun QuickBarSettingsScreen(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.Close,
-                                            contentDescription = stringResource(R.string.qb_cd_remove, actionTitle),
+                                            contentDescription = if (de) "${action.title(de)} entfernen" else "Remove ${action.title(de)}",
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(17.dp)
                                         )
@@ -392,7 +396,7 @@ internal fun QuickBarSettingsScreen(
         if (availableActions.isNotEmpty()) {
             item {
                 Column {
-                    AppleSectionHeader(stringResource(R.string.qb_available_header))
+                    AppleSectionHeader(if (de) "Weitere Werkzeuge" else "Available tools")
                     AppleGroupedSurface {
                         val canAddMore = actions.size < QuickBarAction.MAX_PINNED_ACTIONS
                         availableActions.forEachIndexed { idx, action ->
@@ -415,9 +419,8 @@ internal fun QuickBarSettingsScreen(
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(20.dp)
                                 )
-                                val availTitle = action.title()
                                 Text(
-                                    text = availTitle,
+                                    text = action.title(de),
                                     fontSize = 15.sp,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -425,7 +428,7 @@ internal fun QuickBarSettingsScreen(
                                 )
                                 Icon(
                                     imageVector = Icons.Rounded.Add,
-                                    contentDescription = stringResource(R.string.qb_cd_add, availTitle),
+                                    contentDescription = if (de) "${action.title(de)} hinzufügen" else "Add ${action.title(de)}",
                                     tint = if (canAddMore) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f),
                                     modifier = Modifier.size(20.dp)
                                 )
@@ -443,13 +446,16 @@ internal fun QuickBarSettingsScreen(
             Column {
                 AppleGroupedSurface {
                     MinimalActionRow(
-                        title = stringResource(R.string.qb_restore_default),
+                        title = if (de) "Standard-5 wiederherstellen" else "Restore default 5",
                         textColor = MaterialTheme.colorScheme.primary
                     ) {
                         onUpdatePrefs { it.copy(quickBarActions = QuickBarAction.DEFAULT_ACTIONS) }
                     }
                 }
-                AppleSectionFooter(stringResource(R.string.qb_footer))
+                AppleSectionFooter(
+                    if (de) "Am Griff (≡) ziehen oder direkt auf ein Symbol in der Tastatur-Leiste lange drücken."
+                    else "Drag handle (≡) to reorder, or long-press any icon on the keyboard strip."
+                )
             }
         }
     }
@@ -457,6 +463,7 @@ internal fun QuickBarSettingsScreen(
 @Composable
 internal fun CorrectionsScreen(
     prefs: TapwingPrefs,
+    de: Boolean,
     @Suppress("UNUSED_PARAMETER") onOpenQuickBar: () -> Unit,
     onUpdatePrefs: ((TapwingPrefs) -> TapwingPrefs) -> Unit
 ) {
@@ -467,29 +474,25 @@ internal fun CorrectionsScreen(
     ) {
         item {
             Column {
-                AppleSectionHeader(stringResource(R.string.corr_header))
+                AppleSectionHeader(if (de) "Korrekturen" else "Corrections")
                 AppleGroupedSurface {
-                    MinimalToggleRow(stringResource(R.string.corr_auto_caps), prefs.autoCapitalize) { v ->
-                        onUpdatePrefs { it.copy(autoCapitalize = v) }
-                    }
-                    AppleHairlineDivider(startIndent = 16.dp)
-                    MinimalToggleRow(stringResource(R.string.corr_auto_correct), prefs.autoCorrect) { v ->
+                    MinimalToggleRow(if (de) "Autokorrektur" else "Auto-correction", prefs.autoCorrect) { v ->
                         onUpdatePrefs { it.copy(autoCorrect = v) }
                     }
                     AppleHairlineDivider(startIndent = 16.dp)
-                    MinimalToggleRow(stringResource(R.string.corr_undo_backspace), prefs.smartBackspaceUndo) { v ->
+                    MinimalToggleRow(if (de) "Autokorrektur mit ⌫ rückgängig" else "Undo auto-correct on backspace", prefs.smartBackspaceUndo) { v ->
                         onUpdatePrefs { it.copy(smartBackspaceUndo = v) }
                     }
                     AppleHairlineDivider(startIndent = 16.dp)
-                    MinimalToggleRow(stringResource(R.string.corr_double_space_period), prefs.doubleSpacePeriod) { v ->
+                    MinimalToggleRow(if (de) "Doppeltipp-Punkt" else "Double-space period", prefs.doubleSpacePeriod) { v ->
                         onUpdatePrefs { it.copy(doubleSpacePeriod = v) }
                     }
                     AppleHairlineDivider(startIndent = 16.dp)
-                    MinimalToggleRow(stringResource(R.string.corr_spell_chips), prefs.spellGrammarChips) { v ->
+                    MinimalToggleRow(if (de) "Rechtschreib- & Grammatik-Chips" else "Spell & grammar chips", prefs.spellGrammarChips) { v ->
                         onUpdatePrefs { it.copy(spellGrammarChips = v) }
                     }
                     AppleHairlineDivider(startIndent = 16.dp)
-                    MinimalToggleRow(stringResource(R.string.corr_undo_shortcut), prefs.proactiveUndo) { v ->
+                    MinimalToggleRow(if (de) "Rückgängig-Button anbieten" else "Show undo shortcut", prefs.proactiveUndo) { v ->
                         onUpdatePrefs { it.copy(proactiveUndo = v) }
                     }
                 }
@@ -498,17 +501,39 @@ internal fun CorrectionsScreen(
 
         item {
             Column {
-                AppleSectionHeader(stringResource(R.string.corr_suggestions_header))
+                AppleSectionHeader(if (de) "Vorschläge & Lernen" else "Suggestions & learning")
                 AppleGroupedSurface {
-                    MinimalToggleRow(stringResource(R.string.corr_learn_per_app), prefs.perAppLearningEnabled) { v ->
+                    MinimalToggleRow(if (de) "Adaptives Lernen" else "Adaptive learning", prefs.learningEnabled) { v ->
+                        onUpdatePrefs { it.copy(learningEnabled = v) }
+                    }
+                    AppleHairlineDivider(startIndent = 16.dp)
+                    MinimalToggleRow(if (de) "Pro-App Schreibstil & Kontext lernen" else "Learn style & words per app", prefs.perAppLearningEnabled) { v ->
                         onUpdatePrefs { it.copy(perAppLearningEnabled = v) }
                     }
                     AppleHairlineDivider(startIndent = 16.dp)
-                    MinimalToggleRow(stringResource(R.string.corr_inline_calc), prefs.inlineMathEnabled) { v ->
+                    MinimalToggleRow(if (de) "Inline-Taschenrechner" else "Inline math calculator", prefs.inlineMathEnabled) { v ->
                         onUpdatePrefs { it.copy(inlineMathEnabled = v) }
                     }
                 }
-                AppleSectionFooter(stringResource(R.string.corr_footer))
+                AppleSectionFooter(
+                    if (de) "Gelernte Wörter und Kontext-Vorschläge bleiben zu 100 % lokal auf deinem Gerät."
+                    else "Learned words and context suggestions stay 100% on your device."
+                )
+            }
+        }
+
+        item {
+            Column {
+                AppleSectionHeader(if (de) "Datenschutz" else "Privacy")
+                AppleGroupedSurface {
+                    MinimalToggleRow(if (de) "Inkognito-Modus" else "Incognito mode", prefs.incognitoMode) { v ->
+                        onUpdatePrefs { it.copy(incognitoMode = v) }
+                    }
+                }
+                AppleSectionFooter(
+                    if (de) "Pausiert das Lernen neuer Wörter und die Schreibstatistik."
+                    else "Pauses learning new words and typing statistics."
+                )
             }
         }
     }

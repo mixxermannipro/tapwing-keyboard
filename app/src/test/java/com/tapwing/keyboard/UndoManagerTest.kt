@@ -47,26 +47,4 @@ class UndoManagerTest {
         assertNotNull(popped)
         assertEquals("ihc", popped?.beforeText)
     }
-
-    @Test
-    fun popUndoPushesToRedoStackAndNewRecordClearsRedo() {
-        val manager = UndoManager()
-        manager.record("teh", "the", UndoReason.AUTOCORRECT, "Undo: teh")
-        assertEquals(false, manager.canRedo())
-
-        val undone = manager.popUndo()
-        assertNotNull(undone)
-        assertEquals(true, manager.canRedo())
-
-        val redone = manager.popRedo()
-        assertNotNull(redone)
-        assertEquals("the", redone?.afterText)
-        assertEquals(false, manager.canRedo())
-
-        // Recording a fresh edit clears any pending redo history
-        manager.popUndo()
-        assertEquals(true, manager.canRedo())
-        manager.record("a", "b", UndoReason.INSERT, "Undo")
-        assertEquals(false, manager.canRedo())
-    }
 }

@@ -2,10 +2,8 @@
 
 package com.tapwing.keyboard.voice
 
-import android.speech.SpeechRecognizer
 import com.tapwing.keyboard.ai.LocalModelCatalog
 import com.tapwing.keyboard.ai.LocalModelKind
-import com.tapwing.keyboard.ai.SherpaOnnxEngine
 import com.tapwing.keyboard.ai.WritingToolsEngine
 import com.tapwing.keyboard.data.AiProviderType
 import com.tapwing.keyboard.dictionary.SuggestionEngine
@@ -162,69 +160,6 @@ class VoiceReliabilityAndBenchmarkTest {
                 "Kannst du mir heute Abend noch kurz Bescheid sagen",
                 "Kannst du mir heute Abend noch kurz Bescheid sagen?"
             )
-        )
-    }
-
-    @Test
-    fun sherpaEndpointPreviewDoesNotDuplicateCommittedSegmentAndCanaryUsesActiveLocale() {
-        val committed = StringBuilder()
-        val partial = SherpaOnnxEngine.applyEndpointPreview(committed, "Hallo Welt", wasEndpoint = false)
-        assertEquals("Hallo Welt", partial)
-        assertEquals("", committed.toString())
-
-        val atEndpoint = SherpaOnnxEngine.applyEndpointPreview(committed, "Hallo Welt", wasEndpoint = true)
-        assertEquals("Hallo Welt", atEndpoint)
-        assertEquals("Hallo Welt", committed.toString())
-
-        val nextPartial = SherpaOnnxEngine.applyEndpointPreview(committed, "wie gehts", wasEndpoint = false)
-        assertEquals("Hallo Welt wie gehts", nextPartial)
-
-        assertEquals("en", SherpaOnnxEngine.resolveCanaryLanguage(null, defaultLanguage = "en"))
-        assertEquals("fr", SherpaOnnxEngine.resolveCanaryLanguage("fr-FR", defaultLanguage = "de"))
-        assertEquals("en", SherpaOnnxEngine.resolveCanaryLanguage("tr-TR", defaultLanguage = "de"))
-    }
-
-    @Test
-    fun voiceControllerCapsSpeechRestartsAndRespectsOfflineOnlyFallback() {
-        for (attempt in 0 until TapwingVoiceController.MAX_CONSECUTIVE_SPEECH_ERRORS) {
-            assertTrue(
-                TapwingVoiceController.shouldRestartSpeechSegment(
-                    stopRequested = false,
-                    error = SpeechRecognizer.ERROR_NO_MATCH,
-                    consecutiveErrors = attempt
-                )
-            )
-        }
-        assertFalse(
-            TapwingVoiceController.shouldRestartSpeechSegment(
-                stopRequested = false,
-                error = SpeechRecognizer.ERROR_NO_MATCH,
-                consecutiveErrors = TapwingVoiceController.MAX_CONSECUTIVE_SPEECH_ERRORS
-            )
-        )
-        assertFalse(
-            TapwingVoiceController.shouldRestartSpeechSegment(
-                stopRequested = false,
-                error = SpeechRecognizer.ERROR_AUDIO,
-                consecutiveErrors = 0
-            )
-        )
-
-        assertEquals(
-            TapwingVoiceController.CloudModeRoute.USE_LOCAL_FALLBACK,
-            TapwingVoiceController.resolveCloudModeRoute(offlineOnly = true, hasCloud = false, hasBestLocal = true)
-        )
-        assertEquals(
-            TapwingVoiceController.CloudModeRoute.USE_LOCAL_FALLBACK,
-            TapwingVoiceController.resolveCloudModeRoute(offlineOnly = true, hasCloud = true, hasBestLocal = true)
-        )
-        assertEquals(
-            TapwingVoiceController.CloudModeRoute.ERROR_OFFLINE_NO_MODEL,
-            TapwingVoiceController.resolveCloudModeRoute(offlineOnly = true, hasCloud = true, hasBestLocal = false)
-        )
-        assertEquals(
-            TapwingVoiceController.CloudModeRoute.USE_CLOUD,
-            TapwingVoiceController.resolveCloudModeRoute(offlineOnly = false, hasCloud = true, hasBestLocal = true)
         )
     }
 }

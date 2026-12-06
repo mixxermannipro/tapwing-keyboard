@@ -24,7 +24,7 @@ class StabilityPerformanceAndA11yTest {
         val sherpaRequiredMb = LocalModelManager.requiredSpaceMbFor(sherpa)
         val ggufRequiredMb = LocalModelManager.requiredSpaceMbFor(gguf)
 
-        // Archives need ~2.8x space for download + tar.bz2 extraction; GGUF needs ~1.15x
+        // Archives need ~2.2x space for download + tar.bz2 extraction; GGUF needs ~1.15x
         assertTrue(sherpaRequiredMb >= (sherpa.approxSizeMb * 2L))
         assertTrue(ggufRequiredMb >= gguf.approxSizeMb)
         assertTrue(ggufRequiredMb < gguf.approxSizeMb * 2L)
@@ -32,9 +32,8 @@ class StabilityPerformanceAndA11yTest {
         // Reject when disk has less than required bytes; allow when generous headroom exists
         assertFalse(LocalModelManager.hasEnoughStorageForDownload(100_000_000L, sherpa))
         assertTrue(LocalModelManager.hasEnoughStorageForDownload(sherpaRequiredMb * 1_500_000L, sherpa))
-        // Zero usableSpace must be rejected unless explicit test override is enabled
-        assertFalse(LocalModelManager.hasEnoughStorageForDownload(0L, sherpa))
-        assertTrue(LocalModelManager.hasEnoughStorageForDownload(0L, sherpa, allowUnknownZeroSpace = true))
+        // When usableSpace reports 0 (unmounted/emulated edge case), do not hard-block download
+        assertTrue(LocalModelManager.hasEnoughStorageForDownload(0L, sherpa))
     }
 
     @Test
@@ -63,10 +62,11 @@ class StabilityPerformanceAndA11yTest {
     @Test
     fun settingsSearchFindsAccessibilityLlmAndMultilingualRoutes() {
         val a11yHits = SettingsCatalog.search("barrierefreiheit") { it.name }
-        assertTrue(SettingsRoute.APPEARANCE in a11yHits)
+        assertTrue(SettingsRoute.PREFERENCES in a11yHits)
 
         val contrastHits = SettingsCatalog.search("kontrast") { it.name }
         assertTrue(SettingsRoute.APPEARANCE in contrastHits)
+        assertTrue(SettingsRoute.PREFERENCES in contrastHits)
 
         val llmHits = SettingsCatalog.search("lfm") { it.name }
         assertTrue(SettingsRoute.WRITING_TOOLS in llmHits)
@@ -93,36 +93,5 @@ class StabilityPerformanceAndA11yTest {
         val avgMsPerOp = totalMs / (iterations * 3)
         // Must stay fast (< 5ms/op including full German dictionary spellcheck)
         assertTrue("Expected < 5.0 ms/op, got $avgMsPerOp ms/op", avgMsPerOp < 5.0)
-    }
-
-    @Test
-    fun backGestureClosesSubPanelsBeforeDismissingIme() {
-        assertFalse(com.tapwing.keyboard.ime.shouldInterceptBackForPanel(com.tapwing.keyboard.ui.keyboard.KeyboardPanelMode.KEYS))
-        assertTrue(com.tapwing.keyboard.ime.shouldInterceptBackForPanel(com.tapwing.keyboard.ui.keyboard.KeyboardPanelMode.EMOJI))
-        assertTrue(com.tapwing.keyboard.ime.shouldInterceptBackForPanel(com.tapwing.keyboard.ui.keyboard.KeyboardPanelMode.CLIPBOARD))
-        assertTrue(com.tapwing.keyboard.ime.shouldInterceptBackForPanel(com.tapwing.keyboard.ui.keyboard.KeyboardPanelMode.WRITING_TOOLS))
-        assertTrue(com.tapwing.keyboard.ime.shouldInterceptBackForPanel(com.tapwing.keyboard.ui.keyboard.KeyboardPanelMode.TEXT_EDIT))
-    }
-
-    @Test
-    fun edgeToEdgeNavBarBrightnessAndFooterClearanceRespectSystemNavigation() {
-        // 3-button nav bar (48dp) + 44dp keyboard footer must stack (92dp), never overlap into 48dp
-        val threeButtonTotal = com.tapwing.keyboard.ui.keyboard.computeKeyboardFooterTotalHeightDp(navBarBottomDp = 48f)
-        assertTrue("Expected footer clearance >= 92dp, got $threeButtonTotal", threeButtonTotal >= 92f)
-        val gestureTotal = com.tapwing.keyboard.ui.keyboard.computeKeyboardFooterTotalHeightDp(navBarBottomDp = 24f)
-        assertTrue("Expected gesture clearance >= 68dp, got $gestureTotal", gestureTotal >= 68f)
-
-        val lightPrefs = TapwingPrefs(darkMode = com.tapwing.keyboard.data.DarkModePreference.LIGHT)
-        assertFalse(com.tapwing.keyboard.ime.isDarkThemeForNavBar(lightPrefs, systemNightMode = true))
-
-        val darkPrefs = TapwingPrefs(darkMode = com.tapwing.keyboard.data.DarkModePreference.DARK)
-        assertTrue(com.tapwing.keyboard.ime.isDarkThemeForNavBar(darkPrefs, systemNightMode = false))
-
-        val amoledSystemPrefs = TapwingPrefs(
-            darkMode = com.tapwing.keyboard.data.DarkModePreference.SYSTEM,
-            themeMode = com.tapwing.keyboard.data.ThemeMode.AMOLED_DARK,
-            appleModeEnabled = false
-        )
-        assertTrue(com.tapwing.keyboard.ime.isDarkThemeForNavBar(amoledSystemPrefs, systemNightMode = false))
     }
 }

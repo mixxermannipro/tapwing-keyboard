@@ -4,6 +4,11 @@ All notable changes to Tapwing are documented in this file.
 
 ## [Unreleased]
 
+## [2.9.3] — Hotfix (2026-12-06)
+
+### Critical fix
+- **Crash on launch fixed**: v2.9.2 closed immediately when opening the app or the keyboard. v2.9.3 restores the stable, verified v2.9.1 application code and build toolchain (AGP 8.13, `compileSdk` 36) while keeping licensing/docs updates. The v2.9.2 features (Material 3 Expressive UI, dialect support, voice edits, prediction upgrades) will return in a later release once the crash cause is isolated and covered by a launch smoke test.
+
 ## [2.9.2] — `versionCode = 20` (2026-12-06)
 
 ### UI, UX & Material 3 Expressive (`#129`)
