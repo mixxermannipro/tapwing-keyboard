@@ -133,4 +133,23 @@ class SpacebarTrackpadTest {
         assertEquals("60Hz and 120Hz must produce identical accelerated steps", steps60, steps120)
         assertTrue("Expected accelerated steps >= 5, got $steps120", steps120 >= 5)
     }
+
+    @Test
+    fun horizontalDominanceRejectsVerticalThumbDriftOnSpacebar() {
+        val tracker = SpacebarTrackpadTracker(
+            horizontalStepPx = 24f,
+            verticalStepPx = 44f,
+            activationSlopPx = 44f,
+            requireHorizontalDominance = true
+        )
+
+        // Diagonal/vertical thumb wobble on Spacebar (|dx| = 48 < 1.35 * |dy| = 60.75) must NOT trigger cursor swipe
+        val wobbly = tracker.onDragDelta(48f, 45f)
+        assertFalse(tracker.isQuickHorizontalSwiping)
+        assertFalse(wobbly.hasMovement)
+
+        // Deliberate horizontal scrub afterwards (total |dx| = 98 vs |dy| = 45 -> >= 1.35 * 45) activates swipe
+        tracker.onDragDelta(50f, 0f)
+        assertTrue(tracker.isQuickHorizontalSwiping)
+    }
 }

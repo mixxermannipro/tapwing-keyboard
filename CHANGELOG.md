@@ -4,6 +4,19 @@ All notable changes to Tapwing are documented in this file.
 
 ## [Unreleased]
 
+## [2.9.5] — `versionCode = 23` (2026-12-06)
+
+### Fixes
+- **Gboard-Grade Spacebar, Backspace & Rollover Stability**:
+  - Added `BoardTouchCoordinator.flushPendingRollover()` and called it on Space and Backspace down events so fast overlapping keystrokes always commit held letters before inserting a space or deleting.
+  - Raised Spacebar cursor-swipe activation threshold (`22.dp`) with horizontal dominance filtering (`requireHorizontalDominance = true`) so normal thumb taps on Space never jump the cursor instead of inserting a space.
+  - Guarded Backspace left-swipe word deletion with a `42.dp` horizontal-dominant start threshold (`backspaceSwipeStartPx`) and isolated it from hold-repeat so multi-character deletion never jumps into deleting whole words, and ensured auto-word-repeat (`repeats >= 15`) records `usedWordSwipe` for undo restoration.
+  - Raised Glide typing start threshold (`38.dp`) to prevent accidental swipe words during rapid two-thumb tapping.
+- **Composing-Text Synchronization & Double-Space Guard**:
+  - Verified editor buffer consistency before Backspace composing edits and avoided `deleteBeforeText` fallback when `setComposingRegion` is unavailable, preventing duplicated or jumping characters.
+  - Tracked `hasExternalComposingRegion` cleanly and restricted selection-triggered composing regions to true mid-word cursor placements (`beforeWord.isNotEmpty() && afterWord.isNotEmpty()`).
+  - Reset `lastSpaceTapUptimeMs` on non-Space keys, Backspace, cursor trackpad moves, and selection changes so non-consecutive spaces never trigger double-space periods.
+
 ## [2.9.4] — `versionCode = 22` (2026-12-06)
 
 ### Fixes & Docs

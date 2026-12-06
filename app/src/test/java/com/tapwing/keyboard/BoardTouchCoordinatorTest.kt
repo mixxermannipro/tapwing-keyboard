@@ -149,4 +149,24 @@ class BoardTouchCoordinatorTest {
         )
         assertEquals(ShiftState.OFF, fromCaps.nextState)
     }
+
+    @Test
+    fun flushPendingRolloverCommitsHeldCharBeforeSpaceOrBackspace() {
+        val coord = setupCoordinator()
+
+        // Hold 'a' down without lifting yet (fast thumb rollover into Space/Backspace)
+        val downA = coord.onPointerDown(1L, "a", keyA, 90f, 130f)
+        assertTrue(downA.none { it is BoardTouchAction.CommitKey })
+
+        // Space or Backspace flushes pending held character BEFORE handling Space/Backspace
+        val flushed = coord.flushPendingRollover()
+        val committed = flushed.filterIsInstance<BoardTouchAction.CommitKey>()
+        assertEquals(1, committed.size)
+        assertEquals("a", committed.single().key.output)
+        assertTrue(flushed.any { it is BoardTouchAction.HidePreview && it.pointerId == 1L })
+
+        // Subsequent lift of 'a' must NOT double-commit 'a'
+        val upA = coord.onPointerUp(1L, 90f, 130f)
+        assertTrue(upA.none { it is BoardTouchAction.CommitKey })
+    }
 }

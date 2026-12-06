@@ -168,11 +168,12 @@ fun KeyboardGrid(
     val popupGapPx = with(density) { 4.dp.toPx() }
     val edgePx = with(density) { 6.dp.toPx() }
     val deadZonePx = with(density) { 14.dp.toPx() }
-    val swipeSlopPx = with(density) { 26.dp.toPx() }
-    val cursorStepXPx = with(density) { 10.dp.toPx() }
+    val swipeSlopPx = with(density) { 38.dp.toPx() }
+    val cursorStepXPx = with(density) { 12.dp.toPx() }
     val cursorStepYPx = with(density) { 22.dp.toPx() }
-    val cursorSlopPx = with(density) { 8.dp.toPx() }
-    val backspaceSwipeWordPx = with(density) { 28.dp.toPx() }
+    val cursorSlopPx = with(density) { 22.dp.toPx() }
+    val backspaceSwipeStartPx = with(density) { 42.dp.toPx() }
+    val backspaceSwipeWordPx = with(density) { 32.dp.toPx() }
 
     val effectiveShiftState = if (shiftChordActive && shiftState == ShiftState.OFF) ShiftState.ONCE else shiftState
     val currentLayoutPage by rememberUpdatedState(layoutPage)
@@ -351,6 +352,7 @@ fun KeyboardGrid(
                                         cursorStepXPx = cursorStepXPx,
                                         cursorStepYPx = cursorStepYPx,
                                         cursorSlopPx = cursorSlopPx,
+                                        backspaceSwipeStartPx = backspaceSwipeStartPx,
                                         backspaceSwipeWordPx = backspaceSwipeWordPx,
                                         isNumpadKey = isNumpadPage,
                                         reduceAnimations = reduceAnimations,
@@ -874,6 +876,7 @@ private fun ExpressiveKeyCap(
     cursorStepXPx: Float,
     cursorStepYPx: Float,
     cursorSlopPx: Float,
+    backspaceSwipeStartPx: Float,
     backspaceSwipeWordPx: Float,
     isNumpadKey: Boolean = false,
     reduceAnimations: Boolean = false,
@@ -1037,6 +1040,7 @@ private fun ExpressiveKeyCap(
                 val down = awaitFirstDown(requireUnconsumed = false)
                 val pid: PointerId = down.id
                 pressed = true
+                currentOnCoordinatorActions(touchCoordinator.flushPendingRollover())
                 if (currentPrefs.hapticFeedback) {
                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 }
@@ -1044,7 +1048,8 @@ private fun ExpressiveKeyCap(
                 val tracker = SpacebarTrackpadTracker(
                     horizontalStepPx = cursorStepXPx,
                     verticalStepPx = cursorStepYPx,
-                    activationSlopPx = cursorSlopPx
+                    activationSlopPx = cursorSlopPx,
+                    requireHorizontalDominance = true
                 )
                 var lastX = down.position.x
                 var lastY = down.position.y
@@ -1110,19 +1115,25 @@ private fun ExpressiveKeyCap(
                 val down = awaitFirstDown(requireUnconsumed = false)
                 val pid: PointerId = down.id
                 pressed = true
+                currentOnCoordinatorActions(touchCoordinator.flushPendingRollover())
                 if (currentPrefs.hapticFeedback) {
                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                 }
                 currentOnKeySound()
                 var triggeredRepeatOrSwipe = false
+                var isHoldRepeating = false
                 var usedWordSwipe = false
+                val startX = down.position.x
+                val startY = down.position.y
                 var anchorX = down.position.x
                 val holdJob: Job = scope.launch {
                     delay(320L)
                     triggeredRepeatOrSwipe = true
+                    isHoldRepeating = true
                     var repeats = 0
                     while (true) {
                         if (repeats >= 15) {
+                            usedWordSwipe = true
                             currentOnSwipeBackspaceWord()
                         } else {
                             currentOnPress("")
@@ -1139,18 +1150,33 @@ private fun ExpressiveKeyCap(
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == pid } ?: break
                         if (!change.pressed) break
-                        if (currentPrefs.swipeBackspaceDeleteWord) {
-                            val dx = change.position.x - anchorX
-                            if (dx <= -backspaceSwipeWordPx) {
-                                holdJob.cancel()
-                                triggeredRepeatOrSwipe = true
-                                usedWordSwipe = true
-                                anchorX = change.position.x
-                                if (currentPrefs.hapticFeedback) {
-                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        if (currentPrefs.swipeBackspaceDeleteWord && !isHoldRepeating) {
+                            if (!usedWordSwipe) {
+                                val totalDx = change.position.x - startX
+                                val totalDy = change.position.y - startY
+                                if (totalDx <= -backspaceSwipeStartPx &&
+                                    kotlin.math.abs(totalDx) >= kotlin.math.abs(totalDy) * 1.4f
+                                ) {
+                                    holdJob.cancel()
+                                    triggeredRepeatOrSwipe = true
+                                    usedWordSwipe = true
+                                    anchorX = change.position.x
+                                    if (currentPrefs.hapticFeedback) {
+                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    }
+                                    currentOnSwipeBackspaceWord()
+                                    change.consume()
                                 }
-                                currentOnSwipeBackspaceWord()
-                                change.consume()
+                            } else {
+                                val dx = change.position.x - anchorX
+                                if (dx <= -backspaceSwipeWordPx) {
+                                    anchorX = change.position.x
+                                    if (currentPrefs.hapticFeedback) {
+                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    }
+                                    currentOnSwipeBackspaceWord()
+                                    change.consume()
+                                }
                             }
                         }
                     }
