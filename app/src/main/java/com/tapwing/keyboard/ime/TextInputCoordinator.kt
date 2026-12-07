@@ -95,7 +95,6 @@ class TextInputCoordinator(
     private val profileLearningController = ImeProfileLearningController()
     private val composingWord = StringBuilder()
     private var composingActive: Boolean = false
-    private var hasExternalComposingRegion: Boolean = false
 
     fun clearTransientState() {
         pendingSmartUndoPair = null
@@ -108,7 +107,6 @@ class TextInputCoordinator(
         clearTransientState()
         composingWord.clear()
         composingActive = false
-        hasExternalComposingRegion = false
         undoManager.clear()
         lastSuggestionKey = ""
         lastWordBeforeEmoji = ""
@@ -120,7 +118,6 @@ class TextInputCoordinator(
         clearTransientState()
         composingWord.clear()
         composingActive = false
-        hasExternalComposingRegion = false
         lastSuggestionKey = ""
     }
 
@@ -130,11 +127,10 @@ class TextInputCoordinator(
     }
 
     internal fun finishComposing(target: TextTarget?) {
-        if (composingActive || hasExternalComposingRegion) {
+        if (composingActive) {
             target?.finishComposingText()
             composingWord.clear()
             composingActive = false
-            hasExternalComposingRegion = false
         }
     }
 
@@ -835,10 +831,33 @@ class TextInputCoordinator(
         if (prefs.smartBackspaceUndo && performUndoWithSideEffects(host, target, smartBackspace = true)) return
         pendingSmartUndoPair = null
 
-        if (!target.deleteLastGrapheme()) {
+        // Capture the grapheme about to be deleted *before* deleting, so the
+        // "Rückgängig machen" chip (Issue #139) can restore exactly that char
+        // at the cursor position, even mid-word.
+        val tailBeforeDelete = target.getTextBeforeCursor(48)
+        val deletedGrapheme = if (tailBeforeDelete.isEmpty()) {
+            ""
+        } else {
+            tailBeforeDelete.takeLast(lastGraphemeClusterLength(tailBeforeDelete).coerceAtLeast(1))
+        }
+        val deleted = if (target.deleteLastGrapheme()) {
+            true
+        } else {
             val now = uptimeMsProvider()
-            target.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL, 0, 0))
-            target.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL, 0, 0))
+            target.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL, 0, 0)) &&
+                target.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL, 0, 0))
+        }
+        if (deleted && deletedGrapheme.isNotEmpty()) {
+            // Same label/banner mechanism as other edits; tapping the chip
+            // restores the deleted grapheme via performUndoWithSideEffects().
+            recordEditorUndo(
+                host = host,
+                target = target,
+                beforeText = deletedGrapheme,
+                afterText = "",
+                reason = UndoReason.BULK_DELETE,
+                label = host.defaultUndoLabel()
+            )
         }
         refreshContextAndSuggestions(host, target)
     }
@@ -1167,18 +1186,13 @@ class TextInputCoordinator(
         if (!isActiveComposingUpdate) {
             composingWord.clear()
             composingActive = false
-            hasExternalComposingRegion = false
-            if (newSelStart == newSelEnd && newSelStart >= 0 && target != null && shouldUseComposing(host.editorSnapshot)) {
-                val beforeWord = target.getTextBeforeCursor(64).takeLastWhile(::isWordChar)
-                val afterWord = target.getTextAfterCursor(64).takeWhile(::isWordChar)
-                if (beforeWord.isNotEmpty() && afterWord.isNotEmpty()) {
-                    val wordStart = (newSelStart - beforeWord.length).coerceAtLeast(0)
-                    val wordEnd = newSelStart + afterWord.length
-                    if (wordEnd > wordStart && target.setComposingRegion(wordStart, wordEnd)) {
-                        hasExternalComposingRegion = true
-                    }
-                }
-            }
+            // Deliberately NO setComposingRegion() for the word under a moved
+            // cursor (Issue #139): on real editors finishComposingText() moves
+            // the cursor to the end of a composing region, so a region spanning
+            // the whole word made the next Backspace / typed char act at the
+            // end of the word instead of at the tapped cursor position.
+            // Suggestions still work from the surrounding text, see
+            // refreshContextAndSuggestions(), which reads before/after text.
         }
         lastSpaceTapUptimeMs = 0L
         pendingSmartUndoPair = null

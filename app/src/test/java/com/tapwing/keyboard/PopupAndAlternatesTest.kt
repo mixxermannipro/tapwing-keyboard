@@ -28,6 +28,45 @@ class PopupAndAlternatesTest {
     }
 
     @Test
+    fun germanUmlautIsDefaultSelectedOnLongPress() {
+        // Issue #139: hold 'a' -> 'ä' is pre-selected, hold-and-release
+        // commits it directly; the hint symbol must NOT come first.
+        val aAlts = listOf("@", "ä", "á", "à", "â", "ā")
+        val (leftItems, leftDefault) = orderAlternatesForPopup(
+            aAlts, hint = "@", isRightHalf = false,
+            preferredFirst = germanLongPressDefault("a", "de")
+        )
+        assertEquals("ä", leftItems[leftDefault])
+        assertEquals(0, leftDefault)
+
+        val oAlts = listOf("{", "ö", "ó", "ò", "9")
+        val (rightItems, rightDefault) = orderAlternatesForPopup(
+            oAlts, hint = "{", isRightHalf = true,
+            preferredFirst = germanLongPressDefault("o", "de")
+        )
+        assertEquals("ö", rightItems[rightDefault])
+        assertEquals(rightItems.lastIndex, rightDefault)
+
+        val sAlts = listOf("#", "ß", "ş", "ś", "š", "ṣ")
+        val (sItems, sDefault) = orderAlternatesForPopup(
+            sAlts, hint = "#", isRightHalf = false,
+            preferredFirst = germanLongPressDefault("s", "de")
+        )
+        assertEquals("ß", sItems[sDefault])
+
+        val uAlts = listOf("<", "ü", "ú", "ù", "ū", "ů", "7")
+        val (uItems, uDefault) = orderAlternatesForPopup(
+            uAlts, hint = "<", isRightHalf = false,
+            preferredFirst = germanLongPressDefault("u", "de")
+        )
+        assertEquals("ü", uItems[uDefault])
+
+        // Non-German locales and other keys keep the old hint-first order.
+        assertEquals(null, germanLongPressDefault("a", "en"))
+        assertEquals(null, germanLongPressDefault("e", "de"))
+    }
+
+    @Test
     fun alternatePopupPositionsDirectlyAbovePressedKeyAndClampsHorizontally() {
         // Bottom-row '.' key at y = 320 (well below gridTop = 100) must open directly above '.' (~268), not at grid top
         val (left, top) = computeAlternatePopupPosition(
