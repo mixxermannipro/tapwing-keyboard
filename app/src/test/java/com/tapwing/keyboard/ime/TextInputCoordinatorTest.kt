@@ -226,14 +226,14 @@ class TextInputCoordinatorTest {
         val target = FakeTextTarget("Hallo Manuel", initialCursor = 11)
 
         try {
-            target.setSelection(9, 9)
-            coord.onSelectionChanged(host, target, oldSelStart = 11, oldSelEnd = 11, newSelStart = 9, newSelEnd = 9)
+            target.setSelection(10, 10)
+            coord.onSelectionChanged(host, target, oldSelStart = 11, oldSelEnd = 11, newSelStart = 10, newSelEnd = 10)
             assertEquals(-1, target.composingStart)
 
             coord.handleKeyPress(host, target, KeySpec("⌫", type = KeyActionType.BACKSPACE), "")
             // Must delete the 'u' before the cursor, not the final 'l'.
             assertEquals("Hallo Manel", target.text)
-            assertEquals(8, target.getSelectionStart())
+            assertEquals(9, target.getSelectionStart())
 
             // "Rückgängig machen" chip must be offered for the deleted char.
             assertTrue(coord.undoManager.canUndo())
@@ -253,12 +253,13 @@ class TextInputCoordinatorTest {
         val target = FakeTextTarget("Hallo Manuel", initialCursor = 11)
 
         try {
-            target.setSelection(9, 9)
-            coord.onSelectionChanged(host, target, oldSelStart = 11, oldSelEnd = 11, newSelStart = 9, newSelEnd = 9)
+            target.setSelection(10, 10)
+            coord.onSelectionChanged(host, target, oldSelStart = 11, oldSelEnd = 11, newSelStart = 10, newSelEnd = 10)
 
             coord.handleKeyPress(host, target, KeySpec("x"), "x")
             assertEquals("Hallo Manuxel", target.text)
-            assertEquals(10, target.getSelectionStart())
+            // Cursor sits after the inserted 'x' (position 10 -> 11).
+            assertEquals(11, target.getSelectionStart())
         } finally {
             host.close()
         }
