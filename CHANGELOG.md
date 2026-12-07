@@ -4,6 +4,13 @@ All notable changes to Tapwing are documented in this file.
 
 ## [Unreleased]
 
+### Gboard Design & Typing (#139)
+- **Design wie Gboard (dunkel)**: Standard-Theme (Slate, dunkel) jetzt mit fast schwarzem Hintergrund `#141418`, blaugrauen Pillentasten `#2E3138`, bläulichen Funktionstasten `#3A4050` und hellem Enter `#A8C7FA` mit dunklem Icon. Ziffernreihe, Kleinbuchstaben und Pillentastenform waren bereits Standard.
+- **Löschen mitten im Text repariert**: Beim Tippen auf eine Stelle mitten im Wort wurde bisher automatisch eine Composing-Region über das ganze Wort gelegt; `finishComposingText()` springt in echten Editoren ans Ende dieser Region, sodass Backspace / Tippen danach am Wortende statt an der Cursorposition wirkte. Die automatische Region wurde entfernt; Vorschläge funktionieren weiter über den umgebenden Text.
+- **Umlaute bei Long-Press**: Langes Drücken auf `a`/`o`/`u`/`s` wählt direkt `ä`/`ö`/`ü`/`ß` als erste Variante vor (vorher stand das Hint-Zeichen `@`/`{`/`<`/`#` zuerst); Loslassen ohne Wischen übernimmt sie. Long-Press-Verzögerung bleibt bei 280 ms.
+- **Leertaste-Wischen**: Cursor-Steuerung per Leertaste (länger halten, dann links/rechts wischen) funktionierte bereits; sie war vom selben Composing-Region-Fehler betroffen, weil `moveCursor2D` vorher `finishComposing` aufrief – das ist mit der Entfernung der Region behoben.
+- **"Rückgängig machen" nach Löschen**: Nach einem normalen Backspace erscheint jetzt der Undo-Chip und stellt das gelöschte Zeichen an der Cursorposition wieder her (nicht in privaten / Inkognito-Feldern).
+
 ## [2.9.5] — `versionCode = 23` (2026-12-06)
 
 ### Fixes

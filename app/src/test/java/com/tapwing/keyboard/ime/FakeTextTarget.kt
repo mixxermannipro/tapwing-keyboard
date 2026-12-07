@@ -75,6 +75,13 @@ class FakeTextTarget(initialText: String = "", initialCursor: Int = initialText.
     }
 
     override fun finishComposingText(): Boolean {
+        // Mimic real editors: finishing a composing region moves the cursor
+        // to the end of the region. This is what made the mid-word delete bug
+        // (Issue #139) real on device while unit tests stayed green.
+        if (composingStart in 0..composingEnd && composingEnd <= buffer.length) {
+            selStart = composingEnd
+            selEnd = composingEnd
+        }
         composingStart = -1
         composingEnd = -1
         return true

@@ -392,7 +392,14 @@ fun KeyboardGrid(
                                                     val (items, defaultIndex) = orderAlternatesForPopup(
                                                         alternates = keySpec.alternates,
                                                         hint = keySpec.hint,
-                                                        isRightHalf = isRightHalf
+                                                        isRightHalf = isRightHalf,
+                                                        // German umlaut / ß is the pre-selected
+                                                        // default (Issue #139), so a plain
+                                                        // hold-and-release commits it directly.
+                                                        preferredFirst = germanLongPressDefault(
+                                                            label = keySpec.label,
+                                                            locale = currentPrefs.activeLocale
+                                                        )
                                                     )
                                                     val (left, popupTop) = computeAlternatePopupPosition(
                                                         centerXRoot = centerX,
@@ -1592,16 +1599,37 @@ private data class KeyPreviewBubble(
 internal fun shouldShowKeyPreview(showKeyPopupPreviewPref: Boolean, isPasswordField: Boolean): Boolean =
     showKeyPopupPreviewPref && !isPasswordField
 
+/**
+ * German long-press default (Issue #139): on a German keyboard, holding
+ * `a`/`o`/`u`/`s` must pre-select `ä`/`ö`/`ü`/`ß` directly — no swipe,
+ * no hint symbol first. Returns null for other keys / locales.
+ */
+internal fun germanLongPressDefault(label: String, locale: String): String? {
+    if (KeyboardLocales.baseLang(locale) != "de") return null
+    return when (label.lowercase()) {
+        "a" -> "ä"
+        "o" -> "ö"
+        "u" -> "ü"
+        "s" -> "ß"
+        else -> null
+    }
+}
+
 internal fun orderAlternatesForPopup(
     alternates: List<String>,
     hint: String?,
-    isRightHalf: Boolean
+    isRightHalf: Boolean,
+    preferredFirst: String? = null
 ): Pair<List<String>, Int> {
     if (alternates.isEmpty()) return emptyList<String>() to 0
-    val ordered = if (!hint.isNullOrEmpty() && hint in alternates) {
-        listOf(hint) + alternates.filter { it != hint }
-    } else {
-        alternates.sortedBy { alt -> if (alt.firstOrNull()?.isLetter() == true) 0 else 1 }
+    val ordered = when {
+        // German umlaut / ß first (Issue #139): the held key's umlaut is the
+        // default selection, so releasing without dragging commits it.
+        !preferredFirst.isNullOrEmpty() && preferredFirst in alternates ->
+            listOf(preferredFirst) + alternates.filter { it != preferredFirst }
+        !hint.isNullOrEmpty() && hint in alternates ->
+            listOf(hint) + alternates.filter { it != hint }
+        else -> alternates.sortedBy { alt -> if (alt.firstOrNull()?.isLetter() == true) 0 else 1 }
     }
     val items = if (isRightHalf) ordered.reversed() else ordered
     val defaultIndex = if (isRightHalf) items.lastIndex else 0

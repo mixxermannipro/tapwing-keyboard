@@ -191,18 +191,21 @@ class TextInputCoordinatorTest {
     }
 
     @Test
-    fun midWordCursorSetsComposingRegionAndSuggestionReplacesWholeWord() {
+    fun midWordCursorDoesNotCreateComposingRegionButSuggestionStillReplacesWholeWord() {
         val host = FakeTextInputHost()
         val coord = TextInputCoordinator()
         val target = FakeTextTarget("computar", initialCursor = 8)
 
         try {
-            // User taps between 't' and 'a' -> "comput|ar"
+            // User taps between 't' and 'a' -> "comput|ar". No composing region
+            // may be created here (Issue #139): on real editors
+            // finishComposingText() moves the cursor to the end of the region,
+            // so the next Backspace / typed char would act at the word end.
             target.setSelection(6, 6)
             coord.onSelectionChanged(host, target, oldSelStart = 8, oldSelEnd = 8, newSelStart = 6, newSelEnd = 6)
-            assertEquals(0, target.composingStart)
-            assertEquals(8, target.composingEnd)
-            assertEquals("computar", target.composingText)
+            assertEquals(-1, target.composingStart)
+            assertEquals(-1, target.composingEnd)
+            assertEquals("", target.composingText)
 
             val chip = SuggestionChip(text = "computer", replaceCharCount = 6, appendSpace = true, isCorrection = true)
             host.updateUiState { it.copy(suggestions = listOf(chip)) }
@@ -210,6 +213,53 @@ class TextInputCoordinatorTest {
 
             assertEquals("computer ", target.text)
             assertEquals(-1, target.composingStart)
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun midWordBackspaceDeletesCharBeforeCursorAndShowsUndoChip() {
+        val host = FakeTextInputHost()
+        val coord = TextInputCoordinator()
+        // "Hallo Manuel", cursor tapped after "Manu" -> "Hallo Manu|el"
+        val target = FakeTextTarget("Hallo Manuel", initialCursor = 11)
+
+        try {
+            target.setSelection(10, 10)
+            coord.onSelectionChanged(host, target, oldSelStart = 11, oldSelEnd = 11, newSelStart = 10, newSelEnd = 10)
+            assertEquals(-1, target.composingStart)
+
+            coord.handleKeyPress(host, target, KeySpec("⌫", type = KeyActionType.BACKSPACE), "")
+            // Must delete the 'u' before the cursor, not the final 'l'.
+            assertEquals("Hallo Manel", target.text)
+            assertEquals(9, target.getSelectionStart())
+
+            // "Rückgängig machen" chip must be offered for the deleted char.
+            assertTrue(coord.undoManager.canUndo())
+            assertNotNull(host.uiState.proactiveUndo)
+
+            assertTrue(coord.performUndoWithSideEffects(host, target))
+            assertEquals("Hallo Manuel", target.text)
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun midWordTypingInsertsAtCursorInsteadOfWordEnd() {
+        val host = FakeTextInputHost()
+        val coord = TextInputCoordinator()
+        val target = FakeTextTarget("Hallo Manuel", initialCursor = 11)
+
+        try {
+            target.setSelection(10, 10)
+            coord.onSelectionChanged(host, target, oldSelStart = 11, oldSelEnd = 11, newSelStart = 10, newSelEnd = 10)
+
+            coord.handleKeyPress(host, target, KeySpec("x"), "x")
+            assertEquals("Hallo Manuxel", target.text)
+            // Cursor sits after the inserted 'x' (position 10 -> 11).
+            assertEquals(11, target.getSelectionStart())
         } finally {
             host.close()
         }
