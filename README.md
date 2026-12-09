@@ -6,18 +6,28 @@
 
 **Schnelle, datenschutzfreundliche Android-Tastatur mit absichtsbasiertem Offline-Diktat, freier Sprachbearbeitung, Audio-LLM und Text-Scan.**
 
-![Version 2.9.4](https://img.shields.io/badge/Version-2.9.4-6750A4?style=flat-square)
+![Version 2.9.6](https://img.shields.io/badge/Version-2.9.6-6750A4?style=flat-square)
 ![Android 10+](https://img.shields.io/badge/Android-10%2B-307D5D?style=flat-square&logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7451BD?style=flat-square&logo=kotlin&logoColor=white)
 ![Lizenz Open Source (GPL-3.0-or-later)](https://img.shields.io/badge/Lizenz-Open%20Source%20(GPL--3.0--or--later)-307D5D?style=flat-square)
+[![Website](https://img.shields.io/badge/Website-live-307D5D?style=flat-square&logo=cloudflare&logoColor=white)](https://tapwing-keyboard.mixxermannipropvp.workers.dev)
 
-[Google Play · Geschlossener Test](https://play.google.com/apps/testing/com.tapwing.keyboard) · [Screenshots](#screenshots) · [Funktionen](#funktionen) · [Diktat vs. Rambler](docs/dictation-vs-rambler.md) · [Datenschutz](#verarbeitung-und-datenschutz) · [Build](#lokal-bauen) · [English](docs/README.en.md)
+[Website](https://tapwing-keyboard.mixxermannipropvp.workers.dev) · [Google Play · Geschlossener Test](https://play.google.com/apps/testing/com.tapwing.keyboard) · [Screenshots](#screenshots) · [Funktionen](#funktionen) · [Diktat vs. Rambler](docs/dictation-vs-rambler.md) · [Datenschutz](#verarbeitung-und-datenschutz) · [Build](#lokal-bauen) · [English](docs/README.en.md)
 
 </div>
 
 ---
 
-> Tapwing `2.9.4` (`versionCode = 22`) unterstützt Android 10 bis Android 16+ (`arm64-v8a`) inklusive verifiziertem 16-KB-ELF-Alignment für Google Play.
+> Tapwing `2.9.6` (`versionCode = 24`) unterstützt Android 10 bis Android 16+ (`arm64-v8a`) inklusive verifiziertem 16-KB-ELF-Alignment für Google Play.
+
+<!-- auto:latest-changes:start -->
+### Nächste Änderungen
+
+**In Arbeit** · [Vollständiges Changelog](CHANGELOG.md)
+
+- Autofill, Clipboard, Diktat & Typing-Upgrades
+- Automatisierung & Dokumentation
+<!-- auto:latest-changes:end -->
 
 ## Screenshots
 
@@ -40,7 +50,7 @@
 | **Schreibhilfe & OCR** | Lokales Korrekturlesen, Umformulieren, Zusammenfassen und Übersetzen über eingebaute Regeln, lokale GGUF-Modelle (`Llamatik` mit automatischem Idle-Unload) oder Cloud-APIs nach expliziter Einwilligung. Live-Kamera-OCR (`ML Kit`) und Einzelbild-OCR über den System Photo Picker **ohne Speicherberechtigungen**. |
 | **Wörterbuch, Zwischenablage & Design** | SHA-256-verifizierte `FrequencyWords`-Wörterbücher, Gboard-kompatibler Import/Export, Textkürzel (`/datum`, `/zeit`), OTP-Schutz für die Zwischenablage, **Material 3 Expressive** Oberfläche mit weichen Feder-Animationen, Predictive Back, Live-Höhenregler (`75%–135%`) und WCAG-AAA-Kontrast. |
 
-### Highlights in `2.9.x` (inkl. `2.9.3` & `2.9.4`)
+### Highlights in `2.9.x`
 - **R8-Release-Stabilität:** Behobene Startup-Crashes in R8-Release-Builds durch explizite ProGuard-Keep-Regeln für `ComponentRegistrar` (ML Kit), `RoomDatabase` / `WorkDatabase_Impl` (LiteRT-LM / WorkManager) und `androidx.startup.Initializer`.
 - **Absichtsbasiertes Diktat im Benchmark ([Vergleich vs. Google Rambler](docs/dictation-vs-rambler.md)):** Im deterministischen Benchmark (`scripts/dictation-eval/`) stiegen Entitäten-Erhalt auf **`100 %`** (`98,75 %` vorher), Selbstkorrektur-Auflösung (DE/EN) auf **`100 %`** (`31,25 %` vorher), freie Offline-Sprachbearbeitung auf **`100 %`** (`36,67 %` vorher) und Prompt-Injection-Blockrate auf **`100 %`** (`66,67 %` vorher) bei **`0,41 ms`** p50-Latenz der lokalen Regeln. *(Hinweis: Echte akustische Cloud-WER-Werte sind ohne hinterlegten Nutzer-API-Key in Headless-CI als `SKIPPED_NO_API_KEY_OR_WAV_MANIFEST` markiert.)*
 - **On-Device Audio-LLM & GenAI Prompt:** Commit-gepinnte **Gemma 4 E2B / E4B** (`.litertlm`, Apache-2.0) mit exakter Bytegröße & SHA-256-Prüfung, **ML Kit GenAI Prompt API** und **Gemini 3.5 Transcribe** (`/v1beta/interactions` mit `custom_vocabulary` & automatischem `:generateContent`-Fallback) sowie `customVocabulary` für **Gemini Live**.
@@ -75,6 +85,8 @@ Release-APK & signiertes Play-Store-AAB bauen:
 ```
 
 Weitere Details: [docs/dictation-vs-rambler.md](docs/dictation-vs-rambler.md), [docs/dictation-benchmark.md](docs/dictation-benchmark.md), [docs/provenance.md](docs/provenance.md), [docs/licensing.md](docs/licensing.md) und [PLAY_STORE_GUIDE.md](PLAY_STORE_GUIDE.md).
+
+> Versions-Badge, Release-Link und der Block „Nächste Änderungen“ werden automatisch aus `version.properties`, `PRIVACY_POLICY.md` und `CHANGELOG.md` erzeugt. Nach Änderungen genügt `./scripts/sync-docs-version.sh`; CI und GitHub Actions prüfen bzw. aktualisieren den Stand.
 
 ## Lizenz & Mitwirken
 

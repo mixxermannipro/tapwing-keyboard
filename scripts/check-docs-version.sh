@@ -60,6 +60,12 @@ else
     FAILED=1
 fi
 
+echo "Checking generated README/website version references..."
+if ! "$ROOT_DIR/scripts/sync-docs-version.sh" --check; then
+    echo "ERROR: README, Play docs or website metadata is stale. Run ./scripts/sync-docs-version.sh and commit the result."
+    FAILED=1
+fi
+
 if [ "$FAILED" -ne 0 ]; then
     exit 1
 fi
