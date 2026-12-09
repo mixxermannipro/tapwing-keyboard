@@ -4,6 +4,8 @@ All notable changes to Tapwing are documented in this file.
 
 ## [Unreleased]
 
+## [2.9.7] — `versionCode = 25` (2026-12-09)
+
 ### Autofill, Clipboard, Diktat & Typing-Upgrades
 - **Inline-Autofill (Android 11+)**: Chips für Passwort-Manager mit fontskalierbaren Spezifikationen, AMOLED-/Hochkontrast-Farben, gepinnten und scrollbaren Vorschlägen, Editor-Wechsel-Schutz bei WebView-/Biometrie-Neustarts sowie einer reinen PII-freien Diagnoseanzeige (nur Status, Zeiten und Zähler).
 - **Clipboard-Panel**: Kategorien (Links, Kontakte/Adressen, Codes, Text, Bilder), Suche, Mehrfachauswahl, manuelles Anlegen/Bearbeiten, Ein-Klick-Entitäten, sensible Vorschauen (Passwörter, Karten, IBANs, 2FA) und optionales Leeren der System-Zwischenablage nach sensiblen Einfügen. Sensible Inhalte werden nicht in der Historie gespeichert.
