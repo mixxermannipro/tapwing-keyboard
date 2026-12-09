@@ -4,6 +4,16 @@ All notable changes to Tapwing are documented in this file.
 
 ## [Unreleased]
 
+### Autofill, Clipboard, Diktat & Typing-Upgrades
+- **Inline-Autofill (Android 11+)**: Chips für Passwort-Manager mit fontskalierbaren Spezifikationen, AMOLED-/Hochkontrast-Farben, gepinnten und scrollbaren Vorschlägen, Editor-Wechsel-Schutz bei WebView-/Biometrie-Neustarts sowie einer reinen PII-freien Diagnoseanzeige (nur Status, Zeiten und Zähler).
+- **Clipboard-Panel**: Kategorien (Links, Kontakte/Adressen, Codes, Text, Bilder), Suche, Mehrfachauswahl, manuelles Anlegen/Bearbeiten, Ein-Klick-Entitäten, sensible Vorschauen (Passwörter, Karten, IBANs, 2FA) und optionales Leeren der System-Zwischenablage nach sensiblen Einfügen. Sensible Inhalte werden nicht in der Historie gespeichert.
+- **Diktat & On-Device-KI**: Audio-LLM hat Vorrang vor Sherpa in lokalen Modi, adaptive VAD verwirft Tastatur-/Papiergeräusche, überlappende WAV-Chunks verhindern Wortabbrüche an Segmentgrenzen, lokale LLMs erhalten ein längeres Token-Budget, und Prompt-Injection-Guards kapseln diktierten Text. Neue geräteabhängige Diktat-Profile (ohne KI, lokal, Hybrid, Cloud) respektieren weiterhin Einwilligung, private Felder und Inkognito.
+- **Sprachbearbeitung**: Weniger Fehlauslösungen bei deutschen Wörtern wie „Liste“ oder „kürzer“, konservative Kommasetzung, „Senden“ löst nur in nicht-leeren, geeigneten Feldern aus, und ein mitten im Diktat geschlossenes Feld bewahrt den Text als wiederherstellbaren Entwurf.
+- **Tippen & Touch**: Auswahl wird beim Tippen sauber ersetzt, doppelte Leerzeichen erzeugen mitten im Wort keinen Punkt, Backspace-Wischen markiert Wörter live (vor/zurück) und löscht erst beim Loslassen, Halte-Backspace fasst Einzelzeichen zu einem Undo-Schritt zusammen, und Zeilenumbrüche werden beim Wortlöschen korrekt behandelt.
+- **Layout & Vorschläge**: Zweizeilige Akzent-Popups mit zentriertem deutschen Umlaut-Default, nummerischer Ziffernblock-Umschalter (`12/34`), horizontale Leertasten-Cursorsteuerung ohne versehentliche Zeilenwechsel, adaptive Trefferzonen und lernende Korrekturen aus manuellen Wortersetzungen.
+- **UI & Sprachen**: Feiner abgestimmtes Gboard-Slate-Theme (dunkel/hell), Option zum Ausblenden der unteren Navigationsleiste, aufgeräumte Werkzeugleiste und vollständige Übersetzungen der neuen Texte in allen 9 Locales.
+- **Website**: Neue statische Tapwing-Website unter `site/` mit interaktiver Demo, Themes, i18n, Datenschutz/Impressum/Kontakt, `_headers`, `robots.txt`, `sitemap.xml`, Web-Manifest sowie `llms.txt`/`llms-full.txt` für Such- und KI-Crawler.
+
 ### Gboard Design & Typing (#139)
 - **Design wie Gboard (dunkel)**: Standard-Theme (Slate, dunkel) jetzt mit fast schwarzem Hintergrund `#141418`, blaugrauen Pillentasten `#2E3138`, bläulichen Funktionstasten `#3A4050` und hellem Enter `#A8C7FA` mit dunklem Icon. Ziffernreihe, Kleinbuchstaben und Pillentastenform waren bereits Standard.
 - **Löschen mitten im Text repariert**: Beim Tippen auf eine Stelle mitten im Wort wurde bisher automatisch eine Composing-Region über das ganze Wort gelegt; `finishComposingText()` springt in echten Editoren ans Ende dieser Region, sodass Backspace / Tippen danach am Wortende statt an der Cursorposition wirkte. Die automatische Region wurde entfernt; Vorschläge funktionieren weiter über den umgebenden Text.
