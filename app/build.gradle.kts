@@ -45,6 +45,7 @@ android {
         versionName = appVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders["appLabel"] = "@string/app_name"
         vectorDrawables {
             useSupportLibrary = true
         }
@@ -83,6 +84,12 @@ android {
             }
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
+            }
+            if (providers.gradleProperty("tapwingTestBuild").orNull == "true") {
+                applicationIdSuffix = ".debug"
+                versionNameSuffix = "-test"
+                manifestPlaceholders["appLabel"] = "Tapwing Test"
+                signingConfig = signingConfigs.getByName("debug")
             }
         }
         debug {
