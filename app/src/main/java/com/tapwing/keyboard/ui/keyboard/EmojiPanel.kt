@@ -26,10 +26,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.KeyboardHide
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,26 +57,35 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected as semSelected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tapwing.keyboard.R
 import com.tapwing.keyboard.data.KeyboardLocales
+import com.tapwing.keyboard.data.OneHandedMode
 import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.emoji.EmojiCatalog
 import com.tapwing.keyboard.ui.theme.LocalTapwingKeyboardColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+private const val MAX_EMOJI_QUERY_LENGTH = 64
+private val trailingEmojiSearchWord = Regex("""\s*\S+\s*$""")
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun EmojiPanel(
     prefs: TapwingPrefs,
     recentEmojis: List<String> = emptyList(),
+    panelHeight: Dp = 270.dp,
     onBack: () -> Unit,
     onInsertEmoji: (String) -> Unit,
-    onBackspace: () -> Unit
+    onBackspace: () -> Unit,
+    onSwitchLanguage: () -> Unit = {}
 ) {
     val kbColors = LocalTapwingKeyboardColors.current
     val view = LocalView.current
@@ -97,8 +108,38 @@ fun EmojiPanel(
     var selectedCategoryId by remember {
         mutableStateOf(if (recentEmojis.isNotEmpty()) "recent" else EmojiCatalog.categories.first().id)
     }
-    var searchQuery by remember { mutableStateOf("") }
+    var searchField by remember { mutableStateOf(TextFieldValue("")) }
+    val searchQuery = searchField.text
+    var searchKeyboardOpen by remember { mutableStateOf(false) }
+    var searchPage by remember { mutableStateOf(KeyboardLayoutPage.LETTERS) }
+    var searchShift by remember { mutableStateOf(ShiftState.OFF) }
+    val lastShiftTapMsHolder = remember { longArrayOf(0L) }
     var skinTonePickerTarget by remember { mutableStateOf<List<String>?>(null) }
+
+    fun setSearchText(text: String) {
+        val clipped = text.take(MAX_EMOJI_QUERY_LENGTH)
+        searchField = TextFieldValue(clipped, TextRange(clipped.length))
+        skinTonePickerTarget = null
+    }
+
+    fun replaceSearchSelection(text: String, start: Int = searchField.selection.min) {
+        val safeStart = start.coerceIn(0, searchField.text.length)
+        val safeEnd = searchField.selection.max.coerceIn(safeStart, searchField.text.length)
+        val result = searchField.text.replaceRange(safeStart, safeEnd, text)
+        if (result.length <= MAX_EMOJI_QUERY_LENGTH) {
+            searchField = TextFieldValue(result, TextRange(safeStart + text.length))
+            skinTonePickerTarget = null
+        }
+    }
+
+    fun searchBackspace() {
+        val cursor = searchField.selection.min.coerceIn(0, searchField.text.length)
+        val from = if (searchField.selection.collapsed && cursor > 0) {
+            runCatching { searchField.text.offsetByCodePoints(cursor, -1) }.getOrDefault(cursor - 1)
+        } else cursor
+        replaceSearchSelection("", from)
+    }
+
     val activeCategory = remember(selectedCategoryId, allCategories) {
         allCategories.firstOrNull { it.id == selectedCategoryId } ?: allCategories.first()
     }
@@ -123,10 +164,14 @@ fun EmojiPanel(
     val currentOnBackspace by rememberUpdatedState(onBackspace)
     val currentHaptic by rememberUpdatedState(prefs.hapticFeedback)
 
+    val containerModifier = if (searchKeyboardOpen) {
+        Modifier.fillMaxWidth()
+    } else {
+        Modifier.fillMaxWidth().height(panelHeight)
+    }
+
     Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .fillMaxHeight()
+        modifier = containerModifier
             .padding(horizontal = 8.dp, vertical = 4.dp)
     ) {
         Row(
@@ -171,8 +216,8 @@ fun EmojiPanel(
                             }
                             .clickable(onClickLabel = tabTitle) {
                                 if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                searchQuery = ""
-                                skinTonePickerTarget = null
+                                setSearchText("")
+                                searchKeyboardOpen = false
                                 selectedCategoryId = cat.id
                             }
                     ) {
@@ -240,10 +285,14 @@ fun EmojiPanel(
             Surface(
                 shape = RoundedCornerShape(12.dp),
                 color = kbColors.cardSurface,
-                border = if (searchQuery.isNotBlank()) BorderStroke(1.dp, kbColors.actionSurface) else null,
+                border = if (searchKeyboardOpen || searchQuery.isNotBlank()) BorderStroke(1.dp, kbColors.actionSurface) else null,
                 modifier = Modifier
-                    .weight(0.45f)
-                    .height(30.dp)
+                    .weight(if (searchKeyboardOpen) 1f else 0.45f)
+                    .height(32.dp)
+                    .clickable {
+                        if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        searchKeyboardOpen = true
+                    }
             ) {
                 Row(
                     modifier = Modifier
@@ -255,7 +304,7 @@ fun EmojiPanel(
                     Icon(
                         imageVector = Icons.Rounded.Search,
                         contentDescription = null,
-                        tint = kbColors.keyHintText,
+                        tint = if (searchKeyboardOpen) kbColors.actionSurface else kbColors.keyHintText,
                         modifier = Modifier.size(14.dp)
                     )
                     Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
@@ -268,61 +317,84 @@ fun EmojiPanel(
                             )
                         }
                         BasicTextField(
-                            value = searchQuery,
-                            onValueChange = {
-                                searchQuery = it
-                                skinTonePickerTarget = null
+                            value = searchField,
+                            onValueChange = { next ->
+                                if (next.text.length <= MAX_EMOJI_QUERY_LENGTH) {
+                                    searchField = next
+                                    skinTonePickerTarget = null
+                                }
+                                searchKeyboardOpen = true
                             },
                             singleLine = true,
-                            textStyle = TextStyle(color = kbColors.keyText, fontSize = 11.sp),
+                            keyboardOptions = KeyboardOptions(showKeyboardOnFocus = false),
+                            textStyle = TextStyle(color = kbColors.keyText, fontSize = 12.sp),
                             cursorBrush = SolidColor(kbColors.actionSurface),
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { searchKeyboardOpen = true }
                         )
                     }
                     if (searchQuery.isNotEmpty()) {
                         Box(
                             modifier = Modifier
-                                .size(18.dp)
+                                .size(20.dp)
                                 .clip(CircleShape)
-                                .clickable { searchQuery = "" },
+                                .clickable { setSearchText("") },
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = stringResource(R.string.cd_close),
                                 tint = kbColors.keyHintText,
-                                modifier = Modifier.size(12.dp)
+                                modifier = Modifier.size(13.dp)
+                            )
+                        }
+                    }
+                    if (searchKeyboardOpen) {
+                        Box(
+                            modifier = Modifier
+                                .size(22.dp)
+                                .clip(CircleShape)
+                                .clickable { searchKeyboardOpen = false },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardHide,
+                                contentDescription = stringResource(R.string.cd_hide_keyboard),
+                                tint = kbColors.actionSurface,
+                                modifier = Modifier.size(15.dp)
                             )
                         }
                     }
                 }
             }
-            Row(
-                modifier = Modifier
-                    .weight(0.55f)
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                quickTags.forEach { (icon, label, keyword) ->
-                    val isSelected = searchQuery.equals(keyword, ignoreCase = true)
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (isSelected) kbColors.actionSurface.copy(alpha = 0.30f) else kbColors.cardSurface,
-                        border = if (isSelected) BorderStroke(1.dp, kbColors.actionSurface) else null,
-                        modifier = Modifier.clickable {
-                            if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                            skinTonePickerTarget = null
-                            searchQuery = if (isSelected) "" else keyword
+            if (!searchKeyboardOpen) {
+                Row(
+                    modifier = Modifier
+                        .weight(0.55f)
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    quickTags.forEach { (icon, label, keyword) ->
+                        val isSelected = searchQuery.equals(keyword, ignoreCase = true)
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isSelected) kbColors.actionSurface.copy(alpha = 0.30f) else kbColors.cardSurface,
+                            border = if (isSelected) BorderStroke(1.dp, kbColors.actionSurface) else null,
+                            modifier = Modifier.clickable {
+                                if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                setSearchText(if (isSelected) "" else keyword)
+                            }
+                        ) {
+                            Text(
+                                text = "$icon $label",
+                                color = kbColors.keyText,
+                                fontSize = 11.sp,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                            )
                         }
-                    ) {
-                        Text(
-                            text = "$icon $label",
-                            color = kbColors.keyText,
-                            fontSize = 11.sp,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
                     }
                 }
             }
@@ -373,40 +445,129 @@ fun EmojiPanel(
             }
         }
 
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 44.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .padding(top = 2.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            items(displayedEmojis, key = { it }) { emoji ->
-                val variants = remember(emoji) { EmojiCatalog.skinToneVariantsFor(emoji) }
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(12.dp))
-                        .combinedClickable(
-                            onClick = {
+        if (searchKeyboardOpen) {
+            // Compact scrollable results strip above the embedded mini keyboard
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+                    .horizontalScroll(rememberScrollState())
+                    .padding(vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                displayedEmojis.take(36).forEach { emoji ->
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable {
                                 if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                skinTonePickerTarget = null
                                 onInsertEmoji(emoji)
-                            },
-                            onLongClick = {
-                                if (variants.isNotEmpty()) {
-                                    if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                                    skinTonePickerTarget = variants
-                                }
                             }
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(text = emoji, fontSize = prefs.emojiScale.coerceAtMost(26).sp)
+                    }
+                }
+            }
+
+            val searchGridPrefs = remember(prefs) {
+                prefs.copy(showNumberRow = false, oneHandedMode = OneHandedMode.OFF, glideTypingEnabled = false)
+            }
+            KeyboardGrid(
+                prefs = searchGridPrefs,
+                layoutPage = searchPage,
+                shiftState = searchShift,
+                imeActionLabel = KeyActionLabel.SEARCH,
+                onKeyPress = { key, output ->
+                    when (key.type) {
+                        KeyActionType.SHIFT -> {
+                            val res = resolveShiftTap(
+                                currentState = searchShift,
+                                activatedByAutoCap = false,
+                                lastManualTapUptimeMs = lastShiftTapMsHolder[0],
+                                nowUptimeMs = android.os.SystemClock.uptimeMillis()
+                            )
+                            searchShift = res.nextState
+                            lastShiftTapMsHolder[0] = res.lastManualTapUptimeMs
+                        }
+                        KeyActionType.BACKSPACE -> searchBackspace()
+                        KeyActionType.SYMBOLS_TOGGLE -> searchPage = if (searchPage == KeyboardLayoutPage.LETTERS) {
+                            KeyboardLayoutPage.SYMBOLS
+                        } else KeyboardLayoutPage.LETTERS
+                        KeyActionType.SYMBOLS_EXT_TOGGLE -> searchPage = if (searchPage == KeyboardLayoutPage.SYMBOLS_EXT) {
+                            KeyboardLayoutPage.SYMBOLS
+                        } else KeyboardLayoutPage.SYMBOLS_EXT
+                        KeyActionType.NUMPAD_TOGGLE -> searchPage = if (searchPage == KeyboardLayoutPage.NUMPAD) {
+                            KeyboardLayoutPage.SYMBOLS
+                        } else KeyboardLayoutPage.NUMPAD
+                        KeyActionType.LANGUAGE_SWITCH -> onSwitchLanguage()
+                        KeyActionType.ENTER -> searchKeyboardOpen = false
+                        KeyActionType.SPACE -> replaceSearchSelection(" ")
+                        KeyActionType.EMOJI_PANEL -> searchKeyboardOpen = false
+                        KeyActionType.CHAR, KeyActionType.COMMA, KeyActionType.PERIOD -> {
+                            replaceSearchSelection(output)
+                            if (searchShift == ShiftState.ONCE) searchShift = ShiftState.OFF
+                        }
+                    }
+                },
+                onSwipeWord = { _, _ -> },
+                onCursorMove = { dx, _ ->
+                    if (dx != 0 && searchField.text.isNotEmpty()) {
+                        val cur = searchField.selection.end.coerceIn(0, searchField.text.length)
+                        val target = runCatching {
+                            Character.offsetByCodePoints(searchField.text, cur, dx)
+                        }.getOrElse {
+                            if (dx > 0) searchField.text.length else 0
+                        }.coerceIn(0, searchField.text.length)
+                        searchField = searchField.copy(selection = TextRange(target))
+                    }
+                },
+                onDeletePreviousWord = {
+                    val start = trailingEmojiSearchWord.find(searchField.text.take(searchField.selection.min))?.range?.first
+                    if (start == null) searchBackspace() else replaceSearchSelection("", start)
+                },
+                onSwitchLanguage = onSwitchLanguage,
+                onToggleOneHandedSide = {},
+                onExitOneHanded = {}
+            )
+        } else {
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = 44.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(top = 2.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                items(displayedEmojis, key = { it }) { emoji ->
+                    val variants = remember(emoji) { EmojiCatalog.skinToneVariantsFor(emoji) }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(12.dp))
+                            .combinedClickable(
+                                onClick = {
+                                    if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                    skinTonePickerTarget = null
+                                    onInsertEmoji(emoji)
+                                },
+                                onLongClick = {
+                                    if (variants.isNotEmpty()) {
+                                        if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                                        skinTonePickerTarget = variants
+                                    }
+                                }
+                            )
+                            .padding(vertical = 4.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = emoji,
+                            fontSize = prefs.emojiScale.sp
                         )
-                        .padding(vertical = 4.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = emoji,
-                        fontSize = prefs.emojiScale.sp
-                    )
+                    }
                 }
             }
         }

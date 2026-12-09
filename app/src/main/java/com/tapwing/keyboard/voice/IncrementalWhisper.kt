@@ -24,12 +24,16 @@ internal class AdaptiveSpeechDetector(
     private var ringIndex = 0
     private var filledFrames = 0
 
-    fun observe(rms: Double): Boolean {
+    fun observe(rms: Double, zcr: Double = -1.0): Boolean {
         recentRms[ringIndex] = rms
         ringIndex = (ringIndex + 1) % WINDOW_FRAMES
         if (filledFrames < WINDOW_FRAMES) filledFrames++
 
-        val voiced = isVoiced(rms)
+        val energyVoiced = isVoiced(rms)
+        val zcrLooksLikeNoise = zcr >= 0.0 &&
+            (zcr < MIN_SPEECH_ZCR || zcr > MAX_SPEECH_ZCR) &&
+            rms < noiseFloor * STRONG_SNR_MULTIPLIER
+        val voiced = energyVoiced && !zcrLooksLikeNoise
         if (!voiced) {
             val alpha = if (rms < noiseFloor) ALPHA_DOWN else ALPHA_UP
             noiseFloor = (noiseFloor * (1.0 - alpha) + rms * alpha).coerceIn(MIN_FLOOR, MAX_FLOOR)
@@ -60,6 +64,9 @@ internal class AdaptiveSpeechDetector(
         private const val MAX_TRACK_FLOOR = 160.0
         private const val MIN_VOICED_RMS = 42.0
         private const val SNR_MULTIPLIER = 2.35
+        private const val STRONG_SNR_MULTIPLIER = 3.6
+        private const val MIN_SPEECH_ZCR = 0.008
+        private const val MAX_SPEECH_ZCR = 0.48
         private const val ALPHA_DOWN = 0.20
         private const val ALPHA_UP = 0.04
         private const val ALPHA_TRACK_MIN = 0.14
@@ -92,7 +99,8 @@ internal class SpeechChunkBoundaries(
             if (decoderReady && firstVoicedEnd >= 0 && end - firstVoicedEnd >= hardMaxChunkBytes) {
                 val start = if (nextOffset == 0L) (firstVoicedEnd - PADDING_BYTES).coerceAtLeast(0) else nextOffset
                 val range = start until end
-                nextOffset = end
+                // Overlap hard cuts by 0.5s so mid-word splits are stitched cleanly by joinTranscriptSegments.
+                nextOffset = (end - HARD_CUT_OVERLAP_BYTES).coerceAtLeast(start)
                 firstVoicedEnd = -1L
                 return range
             }
@@ -127,6 +135,7 @@ internal class SpeechChunkBoundaries(
         private const val PAUSE_BYTES = PCM_BYTES_PER_SECOND * 45 / 100
         private const val MICRO_PAUSE_BYTES = PCM_BYTES_PER_SECOND * 20 / 100
         private const val PADDING_BYTES = PCM_BYTES_PER_SECOND * 20 / 100
+        private const val HARD_CUT_OVERLAP_BYTES = PCM_BYTES_PER_SECOND / 2
     }
 }
 
@@ -141,8 +150,9 @@ internal class IncrementalWhisper(
     private val pending = Channel<File>(Channel.UNLIMITED, onUndeliveredElement = { it.delete() })
     private val busy = AtomicBoolean()
     private val worker = scope.async {
+        val hotwords = parseHotwords(vocabularyHint)
         val warmRes = if (modelSpec != null) {
-            LocalInferenceEngine.warmSpeechModel(modelSpec, model, language)
+            LocalInferenceEngine.warmSpeechModel(modelSpec, model, language, hotwords = hotwords)
         } else {
             LocalInferenceEngine.warmWhisper(model)
         }
@@ -151,32 +161,40 @@ internal class IncrementalWhisper(
             return@async null
         }
         var combined = ""
-        var failed = false
+        var successfulChunks = 0
+        var consecutiveFailures = 0
         for (part in pending) {
             try {
-                if (!failed) {
+                if (consecutiveFailures < 2) {
                     val prompt = buildContextPrompt(vocabularyHint, combined)
-                    val hotwords = parseHotwords(vocabularyHint)
-                    val result = if (modelSpec != null) {
-                        LocalInferenceEngine.transcribeWav(
-                            wavPath = part.absolutePath,
-                            spec = modelSpec,
-                            modelPath = model,
-                            languageCode = language,
-                            initialPrompt = prompt,
-                            hotwords = hotwords
-                        )
-                    } else {
-                        LocalInferenceEngine.transcribeWav(
-                            wavPath = part.absolutePath,
-                            modelFile = model,
-                            languageCode = language,
-                            initialPrompt = prompt
-                        )
+                    val transcribeOnce = suspend {
+                        if (modelSpec != null) {
+                            LocalInferenceEngine.transcribeWav(
+                                wavPath = part.absolutePath,
+                                spec = modelSpec,
+                                modelPath = model,
+                                languageCode = language,
+                                initialPrompt = prompt,
+                                hotwords = hotwords
+                            )
+                        } else {
+                            LocalInferenceEngine.transcribeWav(
+                                wavPath = part.absolutePath,
+                                modelFile = model,
+                                languageCode = language,
+                                initialPrompt = prompt
+                            )
+                        }
+                    }
+                    var result = transcribeOnce()
+                    if (result.isFailure) {
+                        result = transcribeOnce()
                     }
                     if (result.isFailure) {
-                        failed = true
+                        consecutiveFailures++
                     } else {
+                        consecutiveFailures = 0
+                        successfulChunks++
                         val text = result.getOrNull()?.trim().orEmpty()
                         if (text.isNotEmpty()) {
                             combined = joinTranscriptSegments(combined, text)
@@ -189,7 +207,7 @@ internal class IncrementalWhisper(
                 busy.set(false)
             }
         }
-        if (failed || combined.isBlank()) null else combined
+        if (successfulChunks == 0 || combined.isBlank()) null else combined
     }
 
     fun canSchedule(): Boolean = !busy.get() && !worker.isCompleted

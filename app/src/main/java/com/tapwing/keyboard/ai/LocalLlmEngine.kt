@@ -5,6 +5,10 @@ package com.tapwing.keyboard.ai
 import android.os.Looper
 import android.util.Log
 import com.llamatik.library.platform.LlamaBridge
+import com.tapwing.keyboard.data.DialectProfile
+import com.tapwing.keyboard.data.VoiceDictationMode
+import com.tapwing.keyboard.voice.DictationFieldCategory
+import com.tapwing.keyboard.voice.PromptInjectionGuard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,9 +31,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 object LocalLlmEngine {
 
     private const val TAG = "TapwingLocalLLM"
-    internal const val CONTEXT_LENGTH = 2048
+    internal const val CONTEXT_LENGTH = 3072
     private const val BATCH_SIZE = 256
-    private const val INFER_TIMEOUT_MS = 22_000L
+    private const val INFER_TIMEOUT_MS = 28_000L
     private const val IDLE_UNLOAD_MS = 60_000L
     private const val CONTEXT_SAFETY_TOKENS = 64
     private const val CHARS_PER_TOKEN_ESTIMATE = 3
@@ -65,7 +69,9 @@ object LocalLlmEngine {
 
     private suspend fun evictOtherHeavyModelsIfNeeded(modelFile: File) {
         if (loadedModelPath == modelFile.absolutePath) return
-        SherpaOnnxEngine.unloadAllBlocking()
+        if (!NativeModelMemoryGuard.canCoexistLightSpeechAndLlm()) {
+            SherpaOnnxEngine.unloadAllBlocking()
+        }
         LocalInferenceEngine.unloadWhisperBlocking()
         LocalAudioLlmEngine.unloadAllBlocking()
     }
@@ -100,7 +106,10 @@ object LocalLlmEngine {
         customCleanupPrompt: String = "",
         useSystemLanguageForCleanup: Boolean = true,
         customVocabulary: Set<String> = emptySet(),
-        autoBulletLists: Boolean = true
+        autoBulletLists: Boolean = true,
+        dialectProfile: DialectProfile = DialectProfile.STANDARD,
+        voiceMode: VoiceDictationMode = VoiceDictationMode.NATURAL_CLEANUP,
+        fieldCategory: DictationFieldCategory = DictationFieldCategory.GENERAL
     ): Result<String> = withContext(Dispatchers.IO) {
         if (text.isBlank()) return@withContext Result.success("")
         runCatching {
@@ -133,7 +142,10 @@ object LocalLlmEngine {
                         customCleanupPrompt = customCleanupPrompt,
                         useSystemLanguageForCleanup = useSystemLanguageForCleanup,
                         customVocabulary = customVocabulary,
-                        autoBulletLists = autoBulletLists
+                        autoBulletLists = autoBulletLists,
+                        dialectProfile = dialectProfile,
+                        mode = voiceMode,
+                        fieldCategory = fieldCategory
                     )
                     val budgetedText = clampTextForContextBudget(
                         text = text,
@@ -216,14 +228,18 @@ object LocalLlmEngine {
             WritingAction.VOICE_CLEANUP, WritingAction.PROOFREAD -> 1.8
             else -> 2.2
         }
-        return ((approxWords * multiplier).toInt() + 64).coerceIn(96, 640)
+        return ((approxWords * multiplier).toInt() + 64).coerceIn(96, 1280)
     }
 
     internal fun buildUserMessage(text: String, action: WritingAction, disableThinking: Boolean): String {
-        val header = if (action == WritingAction.VOICE_CLEANUP) "Transcript:" else "Text:"
         val noThinkSuffix = if (disableThinking) "\n/no_think" else ""
         val sanitized = CleanupPromptBuilder.sanitizeUserInput(text.trim())
-        return "$header\n$sanitized$noThinkSuffix"
+        val body = if (action == WritingAction.VOICE_CLEANUP) {
+            PromptInjectionGuard.wrapUserSpeech(sanitized)
+        } else {
+            "Text:\n$sanitized"
+        }
+        return "$body$noThinkSuffix"
     }
 
     internal fun buildChatMlFallback(systemPrompt: String, userPrompt: String): String {

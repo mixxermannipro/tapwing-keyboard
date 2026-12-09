@@ -197,7 +197,35 @@ object SensitiveEditorGuard {
             val digits = match.value.filter { it.isDigit() }
             digits.length in 13..19 &&
                 digits.toSet().size > 1 &&
+                hasKnownCardIinPrefix(digits) &&
                 passesLuhn(digits)
+        }
+    }
+
+    internal fun hasKnownCardIinPrefix(digits: String): Boolean {
+        val len = digits.length
+        if (len !in 13..19) return false
+        val p2 = digits.substring(0, 2).toIntOrNull() ?: return false
+        val p3 = digits.substring(0, 3).toIntOrNull() ?: return false
+        val p4 = digits.substring(0, 4).toIntOrNull() ?: return false
+        return when {
+            // Visa: 4xxx (13, 16, or 19 digits)
+            digits[0] == '4' -> len == 13 || len == 16 || len == 19
+            // Mastercard: 51-55 or 2221-2720 (16 digits)
+            p2 in 51..55 || p4 in 2221..2720 -> len == 16
+            // American Express: 34 or 37 (15 digits)
+            p2 == 34 || p2 == 37 -> len == 15
+            // Discover: 6011, 65, 644-649 (16 or 19 digits)
+            p4 == 6011 || p2 == 65 || p3 in 644..649 -> len == 16 || len == 19
+            // Diners Club: 300-305, 36, 38, 39 (14 or 16 digits)
+            p3 in 300..305 || p2 == 36 || p2 == 38 || p2 == 39 -> len == 14 || len == 16
+            // JCB: 3528-3589 (16 digits; avoids 15-digit IMEIs starting with 35)
+            p4 in 3528..3589 -> len == 16
+            // UnionPay: 62 (16-19 digits)
+            p2 == 62 -> len in 16..19
+            // Maestro: 50, 56-58, 63, 67 (13-19 digits)
+            p2 == 50 || p2 in 56..58 || p2 == 63 || p2 == 67 -> len in 13..19
+            else -> false
         }
     }
 

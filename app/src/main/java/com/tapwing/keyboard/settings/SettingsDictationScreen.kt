@@ -3,6 +3,7 @@
 package com.tapwing.keyboard.settings
 
 import android.Manifest
+import android.app.ActivityManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -45,6 +46,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -66,6 +68,9 @@ import androidx.core.content.ContextCompat
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.tapwing.keyboard.R
 import com.tapwing.keyboard.ui.theme.TapwingMotion
 import com.tapwing.keyboard.ai.AiModelCatalog
@@ -76,6 +81,8 @@ import com.tapwing.keyboard.ai.LocalModelCatalog
 import com.tapwing.keyboard.ai.LocalModelManager
 import com.tapwing.keyboard.ai.LocalModelSpec
 import com.tapwing.keyboard.ai.ModelInstallState
+import com.tapwing.keyboard.voice.DictationSetupAdvisor
+import com.tapwing.keyboard.voice.DictationSetupProfile
 import com.tapwing.keyboard.voice.NaturalVoiceCleaner
 import com.tapwing.keyboard.voice.VoiceSelfTest
 import com.tapwing.keyboard.voice.GeminiLiveDictation
@@ -107,6 +114,7 @@ internal fun VoiceSettingsScreen(
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val modelStates by modelManager.states.collectAsState()
     var pendingImportSpec by remember { mutableStateOf<LocalModelSpec?>(null) }
@@ -117,6 +125,28 @@ internal fun VoiceSettingsScreen(
                 PackageManager.PERMISSION_GRANTED
         )
     }
+    var hasGroqKey by remember { mutableStateOf(secureKeyStorage.hasKey(AiProviderType.GROQ_API)) }
+    var hasGeminiKey by remember { mutableStateOf(secureKeyStorage.hasKey(AiProviderType.GEMINI_API)) }
+    var hasOpenRouterKey by remember { mutableStateOf(secureKeyStorage.hasKey(AiProviderType.OPENROUTER_API)) }
+
+    DisposableEffect(lifecycleOwner, context, secureKeyStorage) {
+        fun refreshPermissionAndKeys() {
+            micGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED
+            hasGroqKey = secureKeyStorage.hasKey(AiProviderType.GROQ_API)
+            hasGeminiKey = secureKeyStorage.hasKey(AiProviderType.GEMINI_API)
+            hasOpenRouterKey = secureKeyStorage.hasKey(AiProviderType.OPENROUTER_API)
+        }
+        refreshPermissionAndKeys()
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                refreshPermissionAndKeys()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
     val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         micGranted = it
     }
@@ -138,6 +168,47 @@ internal fun VoiceSettingsScreen(
     var diagRunning by remember { mutableStateOf(false) }
     var diagReport by remember { mutableStateOf<String?>(null) }
     var pendingCloudVoiceConsent by remember { mutableStateOf<Pair<AiProviderType, VoiceEngineMode>?>(null) }
+    var pendingProfileConsent by remember { mutableStateOf<Pair<AiProviderType, DictationSetupProfile>?>(null) }
+
+    val totalRamGb = remember(context) {
+        val am = context.getSystemService(ActivityManager::class.java)
+        val memInfo = ActivityManager.MemoryInfo()
+        if (am != null) {
+            am.getMemoryInfo(memInfo)
+            ((memInfo.totalMem + 512L * 1024L * 1024L) / (1024L * 1024L * 1024L)).toInt().coerceAtLeast(1)
+        } else {
+            4
+        }
+    }
+    val bestLocalLlmInstalled = remember(modelStates, prefs.selectedLlmModelId) {
+        modelManager.bestInstalledLlmModel(prefs.selectedLlmModelId)
+    }
+    val bestAudioLlmInstalled = remember(modelStates, prefs.selectedAudioLlmModelId) {
+        modelManager.bestInstalledAudioLlmModel(prefs.selectedAudioLlmModelId)
+    }
+    val setupRecommendation = remember(
+        totalRamGb,
+        prefs.activeLocale,
+        prefs.voiceMultilingualCodeSwitching,
+        hasGroqKey,
+        hasGeminiKey,
+        hasOpenRouterKey,
+        bestLocalLlmInstalled,
+        bestAudioLlmInstalled
+    ) {
+        DictationSetupAdvisor.recommend(
+            totalRamGb = totalRamGb,
+            locale = prefs.activeLocale,
+            multilingual = prefs.voiceMultilingualCodeSwitching,
+            hasGroqKey = hasGroqKey,
+            hasGeminiKey = hasGeminiKey,
+            hasOpenRouterKey = hasOpenRouterKey,
+            hasInstalledLocalLlm = bestLocalLlmInstalled != null,
+            hasInstalledAudioLlm = bestAudioLlmInstalled != null
+        )
+    }
+    val activeSetupProfile = remember(prefs) { DictationSetupAdvisor.detectActiveProfile(prefs) }
+    val isDeUi = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
 
     pendingCloudVoiceConsent?.let { (targetProv, targetMode) ->
         CloudProviderPolicy.disclosureFor(targetProv)?.let { disclosure ->
@@ -154,6 +225,31 @@ internal fun VoiceSettingsScreen(
                     }
                 },
                 onDismiss = { pendingCloudVoiceConsent = null }
+            )
+        }
+    }
+
+    pendingProfileConsent?.let { (targetProv, targetProfile) ->
+        CloudProviderPolicy.disclosureFor(targetProv)?.let { disclosure ->
+            CloudConsentDialog(
+                disclosure = disclosure,
+                onOpenPrivacyUrl = { url -> context.openSettingsLink(url) },
+                onConfirm = {
+                    pendingProfileConsent = null
+                    onUpdatePrefs { current ->
+                        DictationSetupAdvisor.applyProfile(
+                            prefs = current.copy(
+                                consentedCloudProviders = current.consentedCloudProviders + targetProv.name
+                            ),
+                            profile = targetProfile,
+                            totalRamGb = totalRamGb,
+                            preferredCloudProvider = setupRecommendation.recommendedCloudProvider,
+                            hasInstalledLocalLlm = bestLocalLlmInstalled != null,
+                            hasInstalledAudioLlm = bestAudioLlmInstalled != null
+                        )
+                    }
+                },
+                onDismiss = { pendingProfileConsent = null }
             )
         }
     }
@@ -178,13 +274,11 @@ internal fun VoiceSettingsScreen(
             preferMultilingual = prefs.voiceMultilingualCodeSwitching
         )
     }
-    val bestAudioLlmInstalled = remember(modelStates, prefs.selectedAudioLlmModelId) {
-        modelManager.bestInstalledAudioLlmModel(prefs.selectedAudioLlmModelId)
-    }
-    val recommendedForLocale = remember(prefs.activeLocale, prefs.voiceMultilingualCodeSwitching) {
-        LocalModelCatalog.recommendedForLocale(
+    val recommendedForLocale = remember(prefs.activeLocale, prefs.voiceMultilingualCodeSwitching, totalRamGb) {
+        DictationSetupAdvisor.recommendedLocalStt(
             locale = prefs.activeLocale,
-            multilingual = prefs.voiceMultilingualCodeSwitching
+            multilingual = prefs.voiceMultilingualCodeSwitching,
+            totalRamGb = totalRamGb
         )
     }
     val cloudNeedsKey = prefs.voiceEngine.usesCloudAudio && (dictationProvider == null || !keySaved)
@@ -277,6 +371,137 @@ internal fun VoiceSettingsScreen(
                         modelManager.startDownload(recommendedForLocale)
                     }
                 }
+            }
+        }
+
+        item {
+            Column {
+                AppleSectionHeader(stringResource(R.string.voice_profiles_header))
+                AppleGroupedSurface {
+                    val profiles = listOf(
+                        Triple(
+                            DictationSetupProfile.NO_AI_STANDARD,
+                            R.string.voice_profile_no_ai_title,
+                            R.string.voice_profile_no_ai_desc
+                        ),
+                        Triple(
+                            DictationSetupProfile.PURE_LOCAL_AI,
+                            R.string.voice_profile_local_ai_title,
+                            R.string.voice_profile_local_ai_desc
+                        ),
+                        Triple(
+                            DictationSetupProfile.HYBRID_LOCAL_CLOUD,
+                            R.string.voice_profile_hybrid_title,
+                            R.string.voice_profile_hybrid_desc
+                        ),
+                        Triple(
+                            DictationSetupProfile.CLOUD_FREE_TIER,
+                            R.string.voice_profile_cloud_title,
+                            R.string.voice_profile_cloud_desc
+                        )
+                    )
+                    profiles.forEachIndexed { idx, (profile, titleRes, descRes) ->
+                        if (idx > 0) AppleHairlineDivider(startIndent = 16.dp)
+                        val selected = activeSetupProfile == profile
+                        val isRecommended = setupRecommendation.recommendedProfile == profile
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    val neededConsentProv = DictationSetupAdvisor.requiredConsentProviderFor(
+                                        profile = profile,
+                                        preferredCloudProvider = setupRecommendation.recommendedCloudProvider
+                                    )
+                                    if (neededConsentProv != null &&
+                                        !CloudProviderPolicy.hasConsent(prefs.consentedCloudProviders, neededConsentProv)
+                                    ) {
+                                        pendingProfileConsent = neededConsentProv to profile
+                                    } else {
+                                        onUpdatePrefs { current ->
+                                            DictationSetupAdvisor.applyProfile(
+                                                prefs = current,
+                                                profile = profile,
+                                                totalRamGb = totalRamGb,
+                                                preferredCloudProvider = setupRecommendation.recommendedCloudProvider,
+                                                hasInstalledLocalLlm = bestLocalLlmInstalled != null,
+                                                hasInstalledAudioLlm = bestAudioLlmInstalled != null
+                                            )
+                                        }
+                                    }
+                                }
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(titleRes),
+                                        fontSize = 15.sp,
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (isRecommended) {
+                                        Text(
+                                            text = stringResource(R.string.voice_profile_recommended_tag),
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = stringResource(descRes),
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (selected) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Check,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        }
+                    }
+                    if (activeSetupProfile == DictationSetupProfile.PURE_LOCAL_AI &&
+                        bestLocalLlmInstalled == null &&
+                        bestAudioLlmInstalled == null
+                    ) {
+                        val recLlm = setupRecommendation.recommendedLocalLlm
+                        AppleHairlineDivider(startIndent = 16.dp)
+                        MinimalActionRow(
+                            title = stringResource(
+                                R.string.voice_profile_download_llm_fmt,
+                                recLlm.shortEngineLabel,
+                                recLlm.approxSizeMb
+                            ),
+                            textColor = MaterialTheme.colorScheme.primary
+                        ) {
+                            onUpdatePrefs { it.copy(selectedLlmModelId = recLlm.id, cleanupModel = recLlm.id) }
+                            modelManager.startDownload(recLlm)
+                        }
+                    } else if ((activeSetupProfile == DictationSetupProfile.CLOUD_FREE_TIER ||
+                            activeSetupProfile == DictationSetupProfile.HYBRID_LOCAL_CLOUD) &&
+                        !hasGroqKey && !hasGeminiKey && !hasOpenRouterKey
+                    ) {
+                        AppleHairlineDivider(startIndent = 16.dp)
+                        MinimalActionRow(
+                            title = stringResource(R.string.voice_profile_add_free_key),
+                            textColor = MaterialTheme.colorScheme.primary,
+                            onClick = onOpenApiKeys
+                        )
+                    }
+                }
+                AppleSectionFooter(
+                    if (isDeUi) setupRecommendation.summaryDe else setupRecommendation.summaryEn
+                )
             }
         }
 

@@ -127,6 +127,11 @@ fun KeyboardGrid(
     onCursorMove: (Int, Int) -> Unit,
     onDeletePreviousWord: () -> Unit,
     onSwipeBackspaceEnd: () -> Unit = {},
+    onSwipeBackspaceSelectDelta: ((Int) -> Unit)? = null,
+    onSwipeBackspaceCommit: (() -> Unit)? = null,
+    onHoldBackspaceChar: (() -> Unit)? = null,
+    onAltPopupVisibilityChanged: (Boolean) -> Unit = {},
+    nextCharWeights: Map<Char, Float> = emptyMap(),
     onSwitchLanguage: () -> Unit,
     onToggleOneHandedSide: () -> Unit = {},
     onExitOneHanded: () -> Unit = {}
@@ -137,9 +142,29 @@ fun KeyboardGrid(
         context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     }
 
-    val rows = remember(layoutPage, prefs.activeLocale, prefs.showGermanUmlautKeys, prefs.showNumberRow, fieldContext) {
+    val gestureScope = rememberCoroutineScope()
+    val altPopupState = remember { mutableStateOf<AlternatePopup?>(null) }
+    val activePreviews = remember { mutableStateMapOf<Long, KeyPreviewBubble>() }
+    val touchCoordinator = remember { BoardTouchCoordinator() }
+    var shiftChordActive by remember { mutableStateOf(false) }
+    var symbolsChordActive by remember { mutableStateOf(false) }
+    var trackpadModeActive by remember { mutableStateOf(false) }
+    var trackpadLastDirX by remember { mutableStateOf(0) }
+    val isSwipingActiveState = remember { mutableStateOf(false) }
+    // Non-snapshot geometry holders so onGloballyPositioned NEVER triggers cascading recompositions
+    val gridGeometry = remember { GridGeometry() }
+    val keyCenterMap = remember { HashMap<String, KeyCenter>(36) }
+    val swipeTrail = remember { mutableStateListOf<SwipePoint>() }
+
+    val effectiveLayoutPage = if (symbolsChordActive && layoutPage == KeyboardLayoutPage.LETTERS) {
+        KeyboardLayoutPage.SYMBOLS
+    } else {
+        layoutPage
+    }
+
+    val rows = remember(effectiveLayoutPage, prefs.activeLocale, prefs.showGermanUmlautKeys, prefs.showNumberRow, fieldContext) {
         KeyboardLayouts.rowsFor(
-            page = layoutPage,
+            page = effectiveLayoutPage,
             locale = prefs.activeLocale,
             showGermanUmlauts = prefs.showGermanUmlautKeys,
             showNumberRow = prefs.showNumberRow,
@@ -147,48 +172,39 @@ fun KeyboardGrid(
         )
     }
 
-    val gestureScope = rememberCoroutineScope()
-    val altPopupState = remember { mutableStateOf<AlternatePopup?>(null) }
-    val activePreviews = remember { mutableStateMapOf<Long, KeyPreviewBubble>() }
-    val touchCoordinator = remember { BoardTouchCoordinator() }
-    var shiftChordActive by remember { mutableStateOf(false) }
-    var trackpadModeActive by remember { mutableStateOf(false) }
-    var trackpadLastDir by remember { mutableStateOf(0 to 0) }
-    val isSwipingActiveState = remember { mutableStateOf(false) }
-    // Non-snapshot geometry holders so onGloballyPositioned NEVER triggers cascading recompositions
-    val gridGeometry = remember { GridGeometry() }
-    val keyCenterMap = remember { HashMap<String, KeyCenter>(36) }
-    val swipeTrail = remember { mutableStateListOf<SwipePoint>() }
-
     val view = LocalView.current
     val density = LocalDensity.current
-    val itemWidthPx = with(density) { 44.dp.toPx() }
-    val containerPaddingPx = with(density) { 4.dp.toPx() }
-    val popupHeightPx = with(density) { 48.dp.toPx() }
-    val popupGapPx = with(density) { 4.dp.toPx() }
+    val itemWidthPx = with(density) { 46.dp.toPx() }
+    val itemHeightPx = with(density) { 44.dp.toPx() }
+    val containerPaddingPx = with(density) { 6.dp.toPx() }
+    val popupGapPx = with(density) { 6.dp.toPx() }
     val edgePx = with(density) { 6.dp.toPx() }
     val deadZonePx = with(density) { 14.dp.toPx() }
     val swipeSlopPx = with(density) { 38.dp.toPx() }
     val cursorStepXPx = with(density) { 12.dp.toPx() }
     val cursorStepYPx = with(density) { 22.dp.toPx() }
-    val cursorSlopPx = with(density) { 22.dp.toPx() }
-    val backspaceSwipeStartPx = with(density) { 42.dp.toPx() }
-    val backspaceSwipeWordPx = with(density) { 32.dp.toPx() }
+    val cursorSlopPx = with(density) { 13.dp.toPx() }
+    val backspaceSwipeStartPx = with(density) { 36.dp.toPx() }
+    val backspaceSwipeWordPx = with(density) { 30.dp.toPx() }
 
     val effectiveShiftState = if (shiftChordActive && shiftState == ShiftState.OFF) ShiftState.ONCE else shiftState
-    val currentLayoutPage by rememberUpdatedState(layoutPage)
+    val currentLayoutPage by rememberUpdatedState(effectiveLayoutPage)
     val currentShiftState by rememberUpdatedState(effectiveShiftState)
     val currentPrefs by rememberUpdatedState(prefs)
     val currentIsPasswordField by rememberUpdatedState(isPasswordField)
     val currentOnSwipeWord by rememberUpdatedState(onSwipeWord)
     val currentOnSwipePreview by rememberUpdatedState(onSwipePreview)
+    val currentNextCharWeights by rememberUpdatedState(nextCharWeights)
     val lastSwipePreviewMsHolder = remember { longArrayOf(0L) }
 
-    val gridKeysAlpha by animateFloatAsState(
-        targetValue = if (trackpadModeActive) 0.28f else 1f,
-        animationSpec = tween(140, easing = FastOutSlowInEasing),
-        label = "trackpadKeysAlpha"
-    )
+    LaunchedEffect(altPopupState.value != null) {
+        onAltPopupVisibilityChanged(altPopupState.value != null)
+    }
+
+    // Clear stale hitboxes when chording ?123 -> SYMBOLS without wiping activePointers/symbolsChordActive!
+    LaunchedEffect(effectiveLayoutPage) {
+        touchCoordinator.clearHitboxes()
+    }
 
     LaunchedEffect(layoutPage, prefs.activeLocale, prefs.showNumberRow, prefs.showGermanUmlautKeys, isPasswordField) {
         activePreviews.clear()
@@ -196,14 +212,15 @@ fun KeyboardGrid(
         touchCoordinator.reset()
         touchCoordinator.clearHitboxes()
         shiftChordActive = false
+        symbolsChordActive = false
         trackpadModeActive = false
-        trackpadLastDir = 0 to 0
+        trackpadLastDirX = 0
         isSwipingActiveState.value = false
         swipeTrail.clear()
         keyCenterMap.clear()
     }
 
-    val isNumpadPage = layoutPage == KeyboardLayoutPage.NUMPAD || layoutPage == KeyboardLayoutPage.PHONE_PAD
+    val isNumpadPage = effectiveLayoutPage == KeyboardLayoutPage.NUMPAD || effectiveLayoutPage == KeyboardLayoutPage.PHONE_PAD
     val config = LocalConfiguration.current
     val screenWidthDp = config.screenWidthDp
     val screenHeightDp = config.screenHeightDp
@@ -254,7 +271,6 @@ fun KeyboardGrid(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .graphicsLayer { alpha = gridKeysAlpha }
                     .padding(horizontal = 2.5.dp, vertical = 1.dp)
             ) {
                 rows.forEachIndexed { rowIndex, row ->
@@ -280,13 +296,21 @@ fun KeyboardGrid(
                                         onKeyPress(action.key, output)
                                     }
                                     is BoardTouchAction.ModifierChordStarted -> {
-                                        if (action.key.type == KeyActionType.SHIFT) {
-                                            shiftChordActive = true
+                                        when (action.key.type) {
+                                            KeyActionType.SHIFT -> shiftChordActive = true
+                                            KeyActionType.SYMBOLS_TOGGLE -> {
+                                                if (layoutPage == KeyboardLayoutPage.LETTERS) {
+                                                    symbolsChordActive = true
+                                                }
+                                            }
+                                            else -> Unit
                                         }
                                     }
                                     is BoardTouchAction.ModifierChordEnded -> {
-                                        if (action.key.type == KeyActionType.SHIFT) {
-                                            shiftChordActive = false
+                                        when (action.key.type) {
+                                            KeyActionType.SHIFT -> shiftChordActive = false
+                                            KeyActionType.SYMBOLS_TOGGLE -> symbolsChordActive = false
+                                            else -> Unit
                                         }
                                     }
                                     is BoardTouchAction.ShowPreview -> {
@@ -323,7 +347,11 @@ fun KeyboardGrid(
                                         keySpec.type == KeyActionType.CHAR &&
                                         keySpec.label.length == 1 &&
                                         keySpec.label[0].isLetter()
-                                    val keyIdentity = "${layoutPage.name}_${rowIndex}_${halfIdx}_${keyIdx}_${keySpec.type.name}_${keySpec.label}"
+                                    val keyIdentity = if (keySpec.type == KeyActionType.SYMBOLS_TOGGLE) {
+                                        "KEY_SYMBOLS_TOGGLE_${rowIndex}_${halfIdx}_${keyIdx}"
+                                    } else {
+                                        "${effectiveLayoutPage.name}_${rowIndex}_${halfIdx}_${keyIdx}_${keySpec.type.name}_${keySpec.label}"
+                                    }
                                     val isLeftIndentedEdge = isIndentedAlphaRow && halfIdx == 0 && keyIdx == 0
                                     val isRightIndentedEdge = isIndentedAlphaRow && halfIdx == renderRowKeys.lastIndex && keyIdx == halfKeys.lastIndex
                                     val effectiveKeyWeight = keySpec.weight +
@@ -375,77 +403,80 @@ fun KeyboardGrid(
                                             altPopupState.value = null
                                             onKeyPress(keySpec, resolvedOutput)
                                         },
-                                        onLongPress = { centerX, topY ->
-                                            when {
-                                                keySpec.alternates.size == 1 -> {
-                                                    onKeyPress(
-                                                        keySpec,
-                                                        applyShiftCase(
-                                                            keySpec.alternates.first(),
-                                                            currentShiftState,
-                                                            currentPrefs.activeLocale
-                                                        )
+                                        onLongPress = { centerX, topY, fingerX, fingerY ->
+                                            if (keySpec.alternates.isNotEmpty()) {
+                                                val relX = if (gridGeometry.widthPx > 0f) {
+                                                    (centerX - gridGeometry.leftRoot) / gridGeometry.widthPx
+                                                } else 0.5f
+                                                val isRightHalf = relX > 0.55f
+                                                val isLeftEdge = relX < 0.16f
+                                                val gridPopup = buildAlternatePopupGrid(
+                                                    alternates = keySpec.alternates,
+                                                    hint = keySpec.hint,
+                                                    isRightHalf = isRightHalf,
+                                                    isLeftEdge = isLeftEdge,
+                                                    preferredFirst = germanLongPressDefault(
+                                                        label = keySpec.label,
+                                                        locale = currentPrefs.activeLocale
                                                     )
-                                                }
-                                                keySpec.alternates.size > 1 -> {
-                                                    val isRightHalf = centerX > gridGeometry.leftRoot + gridGeometry.widthPx * 0.55f
-                                                    val (items, defaultIndex) = orderAlternatesForPopup(
-                                                        alternates = keySpec.alternates,
-                                                        hint = keySpec.hint,
-                                                        isRightHalf = isRightHalf,
-                                                        // German umlaut / ß is the pre-selected
-                                                        // default (Issue #139), so a plain
-                                                        // hold-and-release commits it directly.
-                                                        preferredFirst = germanLongPressDefault(
-                                                            label = keySpec.label,
-                                                            locale = currentPrefs.activeLocale
-                                                        )
-                                                    )
-                                                    val (left, popupTop) = computeAlternatePopupPosition(
-                                                        centerXRoot = centerX,
-                                                        topYRoot = topY,
-                                                        gridLeftRoot = gridGeometry.leftRoot,
-                                                        gridWidthPx = gridGeometry.widthPx,
-                                                        itemCount = items.size,
-                                                        itemWidthPx = itemWidthPx,
-                                                        containerPaddingPx = containerPaddingPx,
-                                                        popupHeightPx = popupHeightPx,
-                                                        gapPx = popupGapPx,
-                                                        edgePx = edgePx,
-                                                        isRightHalf = isRightHalf
-                                                    )
-                                                    altPopupState.value = AlternatePopup(
-                                                        items = items,
-                                                        origin = keySpec,
-                                                        selected = defaultIndex,
-                                                        defaultIndex = defaultIndex,
-                                                        leftRootPx = left,
-                                                        topYRootPx = popupTop,
-                                                        startXPx = centerX,
-                                                        hasLeftDeadZone = false
-                                                    )
-                                                }
+                                                )
+                                                val (left, popupTop) = computeAlternatePopupGridPosition(
+                                                    centerXRoot = centerX,
+                                                    topYRoot = topY,
+                                                    gridLeftRoot = gridGeometry.leftRoot,
+                                                    gridWidthPx = gridGeometry.widthPx,
+                                                    rowCount = gridPopup.rows.size,
+                                                    colCount = gridPopup.cols,
+                                                    defaultCol = gridPopup.defaultCol,
+                                                    itemWidthPx = itemWidthPx,
+                                                    itemHeightPx = itemHeightPx,
+                                                    containerPaddingPx = containerPaddingPx,
+                                                    gapPx = popupGapPx,
+                                                    edgePx = edgePx
+                                                )
+                                                altPopupState.value = AlternatePopup(
+                                                    rows = gridPopup.rows,
+                                                    origin = keySpec,
+                                                    selectedRow = gridPopup.defaultRow,
+                                                    selectedCol = gridPopup.defaultCol,
+                                                    defaultRow = gridPopup.defaultRow,
+                                                    defaultCol = gridPopup.defaultCol,
+                                                    leftRootPx = left,
+                                                    topYRootPx = popupTop,
+                                                    startXPx = fingerX,
+                                                    startYPx = fingerY,
+                                                    hasLeftDeadZone = false
+                                                )
                                             }
                                         },
-                                        onAlternateDrag = { x ->
+                                        onAlternateDrag = { x, y ->
                                             val p = altPopupState.value
                                             if (p != null) {
-                                                val (idx, leftDeadZone) = resolveAlternateDragIndex(
+                                                val (rowSel, colSel, leftDeadZone) = resolveAlternateDrag2D(
                                                     xRoot = x,
+                                                    yRoot = y,
                                                     startXRoot = p.startXPx,
+                                                    startYRoot = p.startYPx,
                                                     leftRootPx = p.leftRootPx,
-                                                    itemCount = p.items.size,
+                                                    topRootPx = p.topYRootPx,
+                                                    rows = p.rows,
                                                     itemWidthPx = itemWidthPx,
+                                                    itemHeightPx = itemHeightPx,
                                                     containerPaddingPx = containerPaddingPx,
                                                     deadZonePx = deadZonePx,
-                                                    defaultIndex = p.defaultIndex,
+                                                    defaultRow = p.defaultRow,
+                                                    defaultCol = p.defaultCol,
                                                     hasLeftDeadZone = p.hasLeftDeadZone
                                                 )
-                                                if (idx != p.selected || leftDeadZone != p.hasLeftDeadZone) {
-                                                    if (idx != p.selected && currentPrefs.hapticFeedback) {
+                                                if (rowSel != p.selectedRow || colSel != p.selectedCol || leftDeadZone != p.hasLeftDeadZone) {
+                                                    if ((rowSel != p.selectedRow || colSel != p.selectedCol) && currentPrefs.hapticFeedback) {
                                                         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                                     }
-                                                    altPopupState.value = p.copy(selected = idx, hasLeftDeadZone = leftDeadZone)
+                                                    altPopupState.value = p.copy(
+                                                        selectedRow = rowSel,
+                                                        selectedCol = colSel,
+                                                        hasLeftDeadZone = leftDeadZone
+                                                    )
                                                 }
                                             }
                                         },
@@ -453,14 +484,17 @@ fun KeyboardGrid(
                                             val p = altPopupState.value
                                             altPopupState.value = null
                                             if (p != null) {
-                                                onKeyPress(
-                                                    p.origin,
-                                                    applyShiftCase(
-                                                        p.items[p.selected],
-                                                        currentShiftState,
-                                                        currentPrefs.activeLocale
+                                                val chosen = p.selectedChar()
+                                                if (chosen != null) {
+                                                    onKeyPress(
+                                                        p.origin,
+                                                        applyShiftCase(
+                                                            chosen,
+                                                            currentShiftState,
+                                                            currentPrefs.activeLocale
+                                                        )
                                                     )
-                                                )
+                                                }
                                             }
                                         },
                                         onSwipeStart = { rx, ry ->
@@ -502,20 +536,31 @@ fun KeyboardGrid(
                                             swipeTrail.clear()
                                             isSwipingActiveState.value = false
                                         },
-                                        onCursorMove = { dx, dy ->
-                                            if (trackpadModeActive) trackpadLastDir = dx to dy
-                                            onCursorMove(dx, dy)
+                                        onCursorMove = { dx, _ ->
+                                            if (trackpadModeActive && dx != 0) trackpadLastDirX = dx
+                                            onCursorMove(dx, 0)
                                         },
                                         onTrackpadModeChanged = { active ->
                                             trackpadModeActive = active
-                                            if (!active) trackpadLastDir = 0 to 0
+                                            if (!active) trackpadLastDirX = 0
                                             if (active) {
                                                 activePreviews.clear()
                                                 altPopupState.value = null
                                             }
                                         },
+                                        onSpaceLongPress = onSwitchLanguage,
                                         onSwipeBackspaceWord = onDeletePreviousWord,
-                                        onSwipeBackspaceEnd = onSwipeBackspaceEnd
+                                        onSwipeBackspaceEnd = onSwipeBackspaceEnd,
+                                        onSwipeBackspaceSelectDelta = onSwipeBackspaceSelectDelta,
+                                        onSwipeBackspaceCommit = onSwipeBackspaceCommit,
+                                        onHoldBackspaceChar = onHoldBackspaceChar,
+                                        nextCharWeightsProvider = {
+                                            if (currentIsPasswordField || currentLayoutPage != KeyboardLayoutPage.LETTERS) {
+                                                emptyMap()
+                                            } else {
+                                                currentNextCharWeights
+                                            }
+                                        }
                                     )
                                     }
                                 }
@@ -525,46 +570,45 @@ fun KeyboardGrid(
                 }
             }
 
-            // 2D Spacebar Trackpad overlay badge with live directional highlight
+            // Horizontal Spacebar Cursor control indicator pill (left / right within line only)
             androidx.compose.animation.AnimatedVisibility(
                 visible = trackpadModeActive,
-                enter = fadeIn(tween(110)) + scaleIn(initialScale = 0.94f, animationSpec = tween(140)),
-                exit = fadeOut(tween(100)),
+                enter = fadeIn(tween(100)) + scaleIn(
+                    initialScale = 0.92f,
+                    animationSpec = spring(dampingRatio = 0.74f, stiffness = 700f)
+                ),
+                exit = fadeOut(tween(90)),
                 modifier = Modifier.align(Alignment.Center)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = kbColors.cardSurface.copy(alpha = 0.94f),
-                    border = BorderStroke(1.dp, kbColors.actionSurface.copy(alpha = 0.45f)),
+                    shape = CircleShape,
+                    color = kbColors.cardAltSurface.copy(alpha = 0.96f),
                     shadowElevation = 8.dp
                 ) {
-                    val isDe = com.tapwing.keyboard.data.KeyboardLocales.baseLang(prefs.activeLocale) == "de"
-                    val (dirX, dirY) = trackpadLastDir
+                    val dirX = trackpadLastDirX
                     Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            text = if (isDe) "Trackpad" else "Trackpad",
+                            text = "←",
+                            color = if (dirX < 0) kbColors.actionSurface else kbColors.keyHintText,
+                            fontSize = if (dirX < 0) 16.sp else 14.sp,
+                            fontWeight = if (dirX < 0) FontWeight.Bold else FontWeight.Medium
+                        )
+                        Text(
+                            text = "Cursor",
                             color = kbColors.keyText,
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Medium
                         )
-                        val arrows = listOf(
-                            "←" to (dirX < 0),
-                            "↑" to (dirY < 0),
-                            "↓" to (dirY > 0),
-                            "→" to (dirX > 0)
+                        Text(
+                            text = "→",
+                            color = if (dirX > 0) kbColors.actionSurface else kbColors.keyHintText,
+                            fontSize = if (dirX > 0) 16.sp else 14.sp,
+                            fontWeight = if (dirX > 0) FontWeight.Bold else FontWeight.Medium
                         )
-                        arrows.forEach { (glyph, lit) ->
-                            Text(
-                                text = glyph,
-                                color = if (lit) kbColors.actionSurface else kbColors.keyHintText,
-                                fontSize = if (lit) 15.sp else 13.sp,
-                                fontWeight = if (lit) FontWeight.Bold else FontWeight.Medium
-                            )
-                        }
                     }
                 }
             }
@@ -581,7 +625,7 @@ fun KeyboardGrid(
             AlternatePopupOverlay(
                 altPopupProvider = { altPopupState.value },
                 gridGeometry = gridGeometry,
-                shiftState = shiftState,
+                shiftState = effectiveShiftState,
                 activeLocale = prefs.activeLocale,
                 kbColors = kbColors
             )
@@ -674,6 +718,7 @@ private val MODIFIER_KEY_TYPES = setOf(
     KeyActionType.BACKSPACE,
     KeyActionType.SYMBOLS_TOGGLE,
     KeyActionType.SYMBOLS_EXT_TOGGLE,
+    KeyActionType.NUMPAD_TOGGLE,
     KeyActionType.COMMA,
     KeyActionType.EMOJI_PANEL,
     KeyActionType.PERIOD
@@ -704,39 +749,55 @@ private fun AlternatePopupOverlay(
             ) {
                 AnimatedVisibility(
                     visibleState = altTransitionState,
-                    enter = fadeIn(tween(90)) + scaleIn(
-                        initialScale = 0.90f,
-                        animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMedium)
+                    enter = fadeIn(tween(80)) + scaleIn(
+                        initialScale = 0.88f,
+                        animationSpec = spring(dampingRatio = 0.74f, stiffness = 760f)
                     ),
-                    exit = fadeOut(tween(80))
+                    exit = fadeOut(tween(75))
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(24.dp),
+                        shape = RoundedCornerShape(26.dp),
                         color = kbColors.cardAltSurface,
-                        shadowElevation = 10.dp
+                        shadowElevation = 12.dp
                     ) {
-                        Row(modifier = Modifier.padding(4.dp)) {
-                            pop.items.forEachIndexed { i, alt ->
-                                val sel = i == pop.selected
-                                val bg by animateColorAsState(
-                                    if (sel) kbColors.actionSurface else Color.Transparent,
-                                    animationSpec = tween(110),
-                                    label = "altItemBg"
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .width(44.dp)
-                                        .height(40.dp)
-                                        .clip(CircleShape)
-                                        .background(bg),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = applyShiftCase(alt, shiftState, activeLocale),
-                                        color = if (sel) kbColors.actionText else kbColors.keyText,
-                                        fontSize = 20.sp,
-                                        fontWeight = if (sel) FontWeight.Medium else FontWeight.Normal
-                                    )
+                        Column(
+                            modifier = Modifier.padding(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            pop.rows.forEachIndexed { rIdx, rowItems ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
+                                    rowItems.forEachIndexed { cIdx, alt ->
+                                        val sel = rIdx == pop.selectedRow && cIdx == pop.selectedCol
+                                        val bg by animateColorAsState(
+                                            if (sel) kbColors.actionSurface else Color.Transparent,
+                                            animationSpec = spring(dampingRatio = 1f, stiffness = 2400f),
+                                            label = "altItemBg"
+                                        )
+                                        val cellScale by animateFloatAsState(
+                                            targetValue = if (sel) 1.04f else 1f,
+                                            animationSpec = spring(dampingRatio = 0.72f, stiffness = 800f),
+                                            label = "altItemScale"
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .width(46.dp)
+                                                .height(44.dp)
+                                                .graphicsLayer {
+                                                    scaleX = cellScale
+                                                    scaleY = cellScale
+                                                }
+                                                .clip(CircleShape)
+                                                .background(bg),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = applyShiftCase(alt, shiftState, activeLocale),
+                                                color = if (sel) kbColors.actionText else kbColors.keyText,
+                                                fontSize = 21.sp,
+                                                fontWeight = if (sel) FontWeight.Medium else FontWeight.Normal
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -772,8 +833,8 @@ private fun KeyPreviewOverlay(
     if (previewTransitionState.currentState || previewTransitionState.targetState) {
         val density = LocalDensity.current
         lastPreview?.let { preview ->
-            val bubbleHalfPx = with(density) { 22.dp.toPx() }
-            val bubbleRaisePx = with(density) { 46.dp.toPx() }
+            val bubbleHalfPx = with(density) { 23.dp.toPx() }
+            val bubbleRaisePx = with(density) { 52.dp.toPx() }
             val offsetX = (preview.centerXRoot - gridGeometry.leftRoot - bubbleHalfPx)
                 .coerceIn(0f, (gridGeometry.widthPx - bubbleHalfPx * 2f).coerceAtLeast(0f))
                 .roundToInt()
@@ -785,27 +846,26 @@ private fun KeyPreviewOverlay(
             ) {
                 AnimatedVisibility(
                     visibleState = previewTransitionState,
-                    enter = fadeIn(tween(55)) + scaleIn(
-                        initialScale = 0.88f,
-                        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessHigh)
+                    enter = fadeIn(tween(45)) + scaleIn(
+                        initialScale = 0.86f,
+                        animationSpec = spring(dampingRatio = 0.70f, stiffness = 900f)
                     ),
-                    exit = fadeOut(tween(65))
+                    exit = fadeOut(tween(55))
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = kbColors.cardSurface,
-                        border = BorderStroke(0.8.dp, kbColors.keyGlassHighlight),
-                        shadowElevation = 8.dp
+                        shape = RoundedCornerShape(percent = 50),
+                        color = kbColors.cardAltSurface,
+                        shadowElevation = 10.dp
                     ) {
                         Box(
-                            modifier = Modifier.width(44.dp).height(48.dp),
+                            modifier = Modifier.width(46.dp).height(54.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = preview.char,
                                 color = kbColors.keyText,
                                 fontSize = 26.sp,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Normal
                             )
                         }
                     }
@@ -891,8 +951,8 @@ private fun ExpressiveKeyCap(
     onPressStateChanged: (Boolean, Float, Float) -> Unit,
     onKeySound: () -> Unit,
     onPress: (String) -> Unit,
-    onLongPress: (Float, Float) -> Unit,
-    onAlternateDrag: (Float) -> Unit,
+    onLongPress: (Float, Float, Float, Float) -> Unit,
+    onAlternateDrag: (Float, Float) -> Unit,
     onAlternateRelease: () -> Unit,
     onSwipeStart: (Float, Float) -> Unit,
     onSwipeMove: (Float, Float) -> Unit,
@@ -900,8 +960,13 @@ private fun ExpressiveKeyCap(
     onSwipeCancel: () -> Unit,
     onCursorMove: (Int, Int) -> Unit,
     onTrackpadModeChanged: (Boolean) -> Unit,
+    onSpaceLongPress: () -> Unit = {},
     onSwipeBackspaceWord: () -> Unit,
-    onSwipeBackspaceEnd: () -> Unit = {}
+    onSwipeBackspaceEnd: () -> Unit = {},
+    onSwipeBackspaceSelectDelta: ((Int) -> Unit)? = null,
+    onSwipeBackspaceCommit: (() -> Unit)? = null,
+    onHoldBackspaceChar: (() -> Unit)? = null,
+    nextCharWeightsProvider: () -> Map<Char, Float> = { emptyMap() }
 ) {
     val kbColors = LocalTapwingKeyboardColors.current
     val view = LocalView.current
@@ -927,8 +992,13 @@ private fun ExpressiveKeyCap(
     val currentOnSwipeCancel by rememberUpdatedState(onSwipeCancel)
     val currentOnCursorMove by rememberUpdatedState(onCursorMove)
     val currentOnTrackpadModeChanged by rememberUpdatedState(onTrackpadModeChanged)
+    val currentOnSpaceLongPress by rememberUpdatedState(onSpaceLongPress)
     val currentOnSwipeBackspaceWord by rememberUpdatedState(onSwipeBackspaceWord)
     val currentOnSwipeBackspaceEnd by rememberUpdatedState(onSwipeBackspaceEnd)
+    val currentOnSwipeBackspaceSelectDelta by rememberUpdatedState(onSwipeBackspaceSelectDelta)
+    val currentOnSwipeBackspaceCommit by rememberUpdatedState(onSwipeBackspaceCommit)
+    val currentOnHoldBackspaceChar by rememberUpdatedState(onHoldBackspaceChar)
+    val currentNextCharWeightsProvider by rememberUpdatedState(nextCharWeightsProvider)
 
     val pressScale by animateFloatAsState(
         targetValue = if (pressed) (if (kbColors.appleLiquidGlass) 0.945f else 0.965f) else 1f,
@@ -1019,6 +1089,7 @@ private fun ExpressiveKeyCap(
         KeyActionType.EMOJI_PANEL -> "Emoji"
         KeyActionType.SYMBOLS_TOGGLE, KeyActionType.SYMBOLS_EXT_TOGGLE ->
             if (isDeLocale) "Symbole $displayText" else "Symbols $displayText"
+        KeyActionType.NUMPAD_TOGGLE -> if (isDeLocale) "Ziffernblock" else "Number pad"
         KeyActionType.ENTER -> when (imeActionLabel) {
             KeyActionLabel.SEARCH -> if (isDeLocale) "Suchen" else "Search"
             KeyActionLabel.SEND -> if (isDeLocale) "Senden" else "Send"
@@ -1062,15 +1133,17 @@ private fun ExpressiveKeyCap(
                 var lastY = down.position.y
                 var lastTimeMs = down.uptimeMillis
                 val verticalCancelPx = 14.dp.toPx()
+                var longPressLanguageSwitched = false
+                var announcedCursorMode = false
 
                 val longJob: Job = scope.launch {
                     delay(currentPrefs.longPressDelayMs.toLong() + 80L)
                     if (!tracker.isQuickHorizontalSwiping) {
-                        tracker.activate2DTrackpad()
-                        currentOnTrackpadModeChanged(true)
+                        longPressLanguageSwitched = true
                         if (currentPrefs.hapticFeedback) {
                             view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                         }
+                        currentOnSpaceLongPress()
                     }
                 }
                 try {
@@ -1078,6 +1151,10 @@ private fun ExpressiveKeyCap(
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == pid } ?: break
                         if (!change.pressed) break
+                        if (longPressLanguageSwitched) {
+                            change.consume()
+                            continue
+                        }
                         val dx = change.position.x - lastX
                         val dy = change.position.y - lastY
                         val dtMs = (change.uptimeMillis - lastTimeMs).coerceAtLeast(1L)
@@ -1085,30 +1162,34 @@ private fun ExpressiveKeyCap(
                         lastY = change.position.y
                         lastTimeMs = change.uptimeMillis
 
-                        if (!tracker.is2DTrackpadActive && kotlin.math.abs(change.position.y - down.position.y) > verticalCancelPx) {
+                        if (kotlin.math.abs(change.position.y - down.position.y) > verticalCancelPx) {
                             longJob.cancel()
                         }
 
                         val step = tracker.onDragDelta(dx, dy, dtMs = dtMs)
                         if (tracker.isQuickHorizontalSwiping) {
                             longJob.cancel()
+                            if (!announcedCursorMode) {
+                                announcedCursorMode = true
+                                currentOnTrackpadModeChanged(true)
+                            }
                         }
                         if (step.hasMovement) {
-                            currentOnCursorMove(step.dx, step.dy)
+                            currentOnCursorMove(step.dx, 0)
                             if (currentPrefs.hapticFeedback) {
                                 view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                             }
                         }
-                        if (tracker.is2DTrackpadActive || tracker.isQuickHorizontalSwiping) {
+                        if (tracker.isQuickHorizontalSwiping) {
                             change.consume()
                         }
                     }
-                    if (!tracker.is2DTrackpadActive && !tracker.isQuickHorizontalSwiping) {
+                    if (!longPressLanguageSwitched && !tracker.isQuickHorizontalSwiping) {
                         currentOnPress(" ")
                     }
                 } finally {
                     longJob.cancel()
-                    if (tracker.is2DTrackpadActive) {
+                    if (announcedCursorMode) {
                         currentOnTrackpadModeChanged(false)
                     }
                     tracker.reset()
@@ -1130,6 +1211,7 @@ private fun ExpressiveKeyCap(
                 var triggeredRepeatOrSwipe = false
                 var isHoldRepeating = false
                 var usedWordSwipe = false
+                var usedSelectionSwipe = false
                 val startX = down.position.x
                 val startY = down.position.y
                 var anchorX = down.position.x
@@ -1143,7 +1225,13 @@ private fun ExpressiveKeyCap(
                             usedWordSwipe = true
                             currentOnSwipeBackspaceWord()
                         } else {
-                            currentOnPress("")
+                            val holdHandler = currentOnHoldBackspaceChar
+                            if (holdHandler != null) {
+                                usedWordSwipe = true
+                                holdHandler()
+                            } else {
+                                currentOnPress("")
+                            }
                         }
                         if (currentPrefs.hapticFeedback) {
                             view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -1158,7 +1246,8 @@ private fun ExpressiveKeyCap(
                         val change = event.changes.firstOrNull { it.id == pid } ?: break
                         if (!change.pressed) break
                         if (currentPrefs.swipeBackspaceDeleteWord && !isHoldRepeating) {
-                            if (!usedWordSwipe) {
+                            val selectDeltaCb = currentOnSwipeBackspaceSelectDelta
+                            if (!usedWordSwipe && !usedSelectionSwipe) {
                                 val totalDx = change.position.x - startX
                                 val totalDy = change.position.y - startY
                                 if (totalDx <= -backspaceSwipeStartPx &&
@@ -1166,15 +1255,37 @@ private fun ExpressiveKeyCap(
                                 ) {
                                     holdJob.cancel()
                                     triggeredRepeatOrSwipe = true
-                                    usedWordSwipe = true
                                     anchorX = change.position.x
                                     if (currentPrefs.hapticFeedback) {
                                         view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                     }
-                                    currentOnSwipeBackspaceWord()
+                                    if (selectDeltaCb != null) {
+                                        usedSelectionSwipe = true
+                                        selectDeltaCb(-1)
+                                    } else {
+                                        usedWordSwipe = true
+                                        currentOnSwipeBackspaceWord()
+                                    }
                                     change.consume()
                                 }
-                            } else {
+                            } else if (usedSelectionSwipe && selectDeltaCb != null) {
+                                val dx = change.position.x - anchorX
+                                if (dx <= -backspaceSwipeWordPx) {
+                                    anchorX = change.position.x
+                                    if (currentPrefs.hapticFeedback) {
+                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    }
+                                    selectDeltaCb(-1)
+                                    change.consume()
+                                } else if (dx >= backspaceSwipeWordPx) {
+                                    anchorX = change.position.x
+                                    if (currentPrefs.hapticFeedback) {
+                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    }
+                                    selectDeltaCb(+1)
+                                    change.consume()
+                                }
+                            } else if (usedWordSwipe) {
                                 val dx = change.position.x - anchorX
                                 if (dx <= -backspaceSwipeWordPx) {
                                     anchorX = change.position.x
@@ -1192,7 +1303,9 @@ private fun ExpressiveKeyCap(
                     }
                 } finally {
                     holdJob.cancel()
-                    if (usedWordSwipe) {
+                    if (usedSelectionSwipe) {
+                        currentOnSwipeBackspaceCommit?.invoke()
+                    } else if (usedWordSwipe) {
                         currentOnSwipeBackspaceEnd()
                     }
                     pressed = false
@@ -1209,8 +1322,15 @@ private fun ExpressiveKeyCap(
                 var lastRootX = startRootX
                 var lastRootY = startRootY
                 pressed = true
+                // Dynamic LM hitbox bias for ambiguous rim taps on letter keys (disabled on password/non-letter)
+                val resolvedBox = if (currentKey.type == KeyActionType.CHAR && currentKey.label.length == 1) {
+                    val weights = currentNextCharWeightsProvider()
+                    if (weights.isNotEmpty()) touchCoordinator.hitTestBiased(startRootX, startRootY, weights) else null
+                } else null
+                val effectiveKeyId = resolvedBox?.keyId ?: keyIdentity
+                val effectiveKey = resolvedBox?.key ?: currentKey
                 currentOnCoordinatorActions(
-                    touchCoordinator.onPointerDown(pid.value, keyIdentity, currentKey, startRootX, startRootY)
+                    touchCoordinator.onPointerDown(pid.value, effectiveKeyId, effectiveKey, startRootX, startRootY)
                 )
                 if (currentPrefs.hapticFeedback) {
                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
@@ -1231,7 +1351,12 @@ private fun ExpressiveKeyCap(
                             if (currentPrefs.hapticFeedback) {
                                 view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                             }
-                            currentOnLongPress(bounds.leftRoot + bounds.widthPx / 2f, bounds.topRoot)
+                            currentOnLongPress(
+                                bounds.leftRoot + bounds.widthPx / 2f,
+                                bounds.topRoot,
+                                lastRootX,
+                                lastRootY
+                            )
                         }
                     }
                 }
@@ -1246,7 +1371,7 @@ private fun ExpressiveKeyCap(
                         if (!change.pressed) break
 
                         if (triggeredLong) {
-                            currentOnAltDrag(curRootX)
+                            currentOnAltDrag(curRootX, curRootY)
                             change.consume()
                         } else if (currentCanSwipe) {
                             val dist = hypot(curRootX - startRootX, curRootY - startRootY)
@@ -1475,9 +1600,28 @@ private fun ExpressiveKeyCap(
                     KeyActionType.SYMBOLS_TOGGLE, KeyActionType.SYMBOLS_EXT_TOGGLE -> Text(
                         text = displayText,
                         color = fgColor,
-                        fontSize = if (largeLabels) 14.5.sp else 13.sp,
-                        fontWeight = FontWeight.SemiBold
+                        fontSize = if (largeLabels) 14.5.sp else 13.5.sp,
+                        fontWeight = FontWeight.Medium
                     )
+                    KeyActionType.NUMPAD_TOGGLE -> Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = "12",
+                            color = fgColor,
+                            fontSize = if (largeLabels) 11.sp else 10.sp,
+                            lineHeight = if (largeLabels) 11.sp else 10.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "34",
+                            color = fgColor,
+                            fontSize = if (largeLabels) 11.sp else 10.sp,
+                            lineHeight = if (largeLabels) 11.sp else 10.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                     else -> Text(
                         text = displayText,
                         color = fgColor,
@@ -1485,7 +1629,7 @@ private fun ExpressiveKeyCap(
                             isNumpadKey && largeLabels -> 27.sp
                             isNumpadKey -> 24.sp
                             largeLabels -> 24.sp
-                            else -> 21.sp
+                            else -> 21.5.sp
                         },
                         fontWeight = if (isNumpadKey || largeLabels) FontWeight.Medium else FontWeight.Normal,
                         modifier = Modifier.padding(
@@ -1579,15 +1723,29 @@ private class KeyBounds(
 )
 
 private data class AlternatePopup(
-    val items: List<String>,
+    val rows: List<List<String>>,
     val origin: KeySpec,
-    val selected: Int,
-    val defaultIndex: Int,
+    val selectedRow: Int,
+    val selectedCol: Int,
+    val defaultRow: Int,
+    val defaultCol: Int,
     val leftRootPx: Float,
     val topYRootPx: Float,
     val startXPx: Float,
+    val startYPx: Float,
     val hasLeftDeadZone: Boolean = false
-)
+) {
+    fun selectedChar(): String? = rows.getOrNull(selectedRow)?.getOrNull(selectedCol)
+}
+
+internal data class AlternatePopupGrid(
+    val rows: List<List<String>>,
+    val defaultRow: Int,
+    val defaultCol: Int
+) {
+    val cols: Int get() = rows.maxOfOrNull { it.size } ?: 0
+    val defaultChar: String? get() = rows.getOrNull(defaultRow)?.getOrNull(defaultCol)
+}
 
 private data class KeyPreviewBubble(
     val keyId: String,
@@ -1623,8 +1781,6 @@ internal fun orderAlternatesForPopup(
 ): Pair<List<String>, Int> {
     if (alternates.isEmpty()) return emptyList<String>() to 0
     val ordered = when {
-        // German umlaut / ß first (Issue #139): the held key's umlaut is the
-        // default selection, so releasing without dragging commits it.
         !preferredFirst.isNullOrEmpty() && preferredFirst in alternates ->
             listOf(preferredFirst) + alternates.filter { it != preferredFirst }
         !hint.isNullOrEmpty() && hint in alternates ->
@@ -1634,6 +1790,118 @@ internal fun orderAlternatesForPopup(
     val items = if (isRightHalf) ordered.reversed() else ordered
     val defaultIndex = if (isRightHalf) items.lastIndex else 0
     return items to defaultIndex
+}
+
+/**
+ * Builds a 1-row (<= 5 items) or 2-row (> 5 items) accent popup grid matching modern Material 3
+ * keyboard layout:
+ * - Default umlaut (`ä`/`ö`/`ü`/`ß`) sits in the bottom row directly above the pressed key.
+ * - For 3-item popups not on the left edge (e.g. `s` -> `š [ß] ś`), default sits centered.
+ * - For > 5 items (e.g. `o` -> top `ō ø œ õ`, bottom `ò ô ó [ö]`), overflow wraps into a clean 2nd row.
+ */
+internal fun buildAlternatePopupGrid(
+    alternates: List<String>,
+    hint: String?,
+    isRightHalf: Boolean,
+    isLeftEdge: Boolean = false,
+    preferredFirst: String? = null
+): AlternatePopupGrid {
+    if (alternates.isEmpty()) return AlternatePopupGrid(emptyList(), 0, 0)
+    val ordered = when {
+        !preferredFirst.isNullOrEmpty() && preferredFirst in alternates ->
+            listOf(preferredFirst) + alternates.filter { it != preferredFirst }
+        !hint.isNullOrEmpty() && hint in alternates ->
+            listOf(hint) + alternates.filter { it != hint }
+        else -> alternates.sortedBy { alt -> if (alt.firstOrNull()?.isLetter() == true) 0 else 1 }
+    }
+    if (ordered.size <= 5) {
+        if (!isRightHalf && !isLeftEdge && ordered.size == 3) {
+            return AlternatePopupGrid(
+                rows = listOf(listOf(ordered[2], ordered[0], ordered[1])),
+                defaultRow = 0,
+                defaultCol = 1
+            )
+        }
+        val row = if (isRightHalf) ordered.reversed() else ordered
+        val defaultCol = if (isRightHalf) row.lastIndex else 0
+        return AlternatePopupGrid(rows = listOf(row), defaultRow = 0, defaultCol = defaultCol)
+    }
+
+    val cols = (ordered.size + 1) / 2
+    val bottomOrdered = ordered.take(cols)
+    val topOrdered = ordered.drop(cols)
+    val bottomRow = if (isRightHalf) bottomOrdered.reversed() else bottomOrdered
+    val topRow = if (isRightHalf) topOrdered.reversed() else topOrdered
+    val defaultCol = if (isRightHalf) bottomRow.lastIndex else 0
+    return AlternatePopupGrid(
+        rows = listOf(topRow, bottomRow),
+        defaultRow = 1,
+        defaultCol = defaultCol
+    )
+}
+
+internal fun computeAlternatePopupGridPosition(
+    centerXRoot: Float,
+    topYRoot: Float,
+    gridLeftRoot: Float,
+    gridWidthPx: Float,
+    rowCount: Int,
+    colCount: Int,
+    defaultCol: Int,
+    itemWidthPx: Float,
+    itemHeightPx: Float,
+    containerPaddingPx: Float,
+    gapPx: Float,
+    edgePx: Float
+): Pair<Float, Float> {
+    val totalWidth = colCount * itemWidthPx + containerPaddingPx * 2f
+    val totalHeight = rowCount * itemHeightPx + containerPaddingPx * 2f
+    val minLeft = gridLeftRoot + edgePx
+    val maxLeft = (gridLeftRoot + gridWidthPx - totalWidth - edgePx).coerceAtLeast(minLeft)
+    val defaultItemCenterOffset = containerPaddingPx + (defaultCol + 0.5f) * itemWidthPx
+    val rawLeft = centerXRoot - defaultItemCenterOffset
+    val leftRoot = rawLeft.coerceIn(minLeft, maxLeft)
+    val topPopupRoot = topYRoot - totalHeight - gapPx
+    return leftRoot to topPopupRoot
+}
+
+internal fun resolveAlternateDrag2D(
+    xRoot: Float,
+    yRoot: Float,
+    startXRoot: Float,
+    startYRoot: Float,
+    leftRootPx: Float,
+    topRootPx: Float,
+    rows: List<List<String>>,
+    itemWidthPx: Float,
+    itemHeightPx: Float,
+    containerPaddingPx: Float,
+    deadZonePx: Float,
+    defaultRow: Int,
+    defaultCol: Int,
+    hasLeftDeadZone: Boolean
+): Triple<Int, Int, Boolean> {
+    if (rows.isEmpty()) return Triple(0, 0, false)
+    val dist = hypot(xRoot - startXRoot, yRoot - startYRoot)
+    if (dist < deadZonePx) {
+        return Triple(defaultRow, defaultCol, hasLeftDeadZone)
+    }
+    // Dragging clearly downward past the key cancels the alternate popup cleanly (no accidental commit).
+    if (yRoot - startYRoot > itemHeightPx * 1.15f) {
+        return Triple(-1, -1, true)
+    }
+    val rowIdx = if (rows.size == 1) {
+        0
+    } else {
+        val dividerY = topRootPx + containerPaddingPx + itemHeightPx
+        val draggedUpEnough = (startYRoot - yRoot) > itemHeightPx * 0.65f
+        if (yRoot < dividerY || draggedUpEnough) 0 else 1
+    }.coerceIn(0, rows.lastIndex)
+
+    val rowSize = rows[rowIdx].size.coerceAtLeast(1)
+    val contentX = xRoot - (leftRootPx + containerPaddingPx)
+    val colIdx = (contentX / itemWidthPx).toInt().coerceIn(0, rowSize - 1)
+    return Triple(rowIdx, colIdx, true)
 }
 
 internal fun computeAlternatePopupPosition(

@@ -7,6 +7,7 @@ import com.google.mlkit.genai.common.DownloadCallback
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.common.GenAiException
 import com.google.mlkit.genai.prompt.Generation
+import com.google.mlkit.genai.prompt.GenerativeModel
 import com.google.mlkit.genai.proofreading.ProofreaderOptions
 import com.google.mlkit.genai.proofreading.Proofreading
 import com.google.mlkit.genai.proofreading.ProofreadingRequest
@@ -17,6 +18,8 @@ import com.tapwing.keyboard.data.KeyboardLocales
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.guava.await
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -37,17 +40,34 @@ object GeminiNanoClient {
     private const val CHECK_TIMEOUT_MS = 2_500L
     private const val INFER_TIMEOUT_MS = 8_000L
 
+    private val promptMutex = Mutex()
+    @Volatile
+    private var persistentPromptClient: GenerativeModel? = null
+
+    private fun getOrCreatePromptClientLocked(): GenerativeModel {
+        persistentPromptClient?.let { return it }
+        return Generation.getClient().also { persistentPromptClient = it }
+    }
+
+    fun closePersistentClient() {
+        val current = persistentPromptClient
+        persistentPromptClient = null
+        runCatching { current?.close() }
+    }
+
     suspend fun checkPromptAvailability(): NanoAvailability =
         withContext(Dispatchers.IO) {
             runCatching {
-                val model = Generation.getClient()
-                try {
+                promptMutex.withLock {
+                    val model = getOrCreatePromptClientLocked()
                     val status = withTimeoutOrNull(CHECK_TIMEOUT_MS) {
                         model.checkStatus()
                     } ?: FeatureStatus.UNAVAILABLE
-                    mapStatus(status)
-                } finally {
-                    runCatching { model.close() }
+                    val mapped = mapStatus(status)
+                    if (mapped != NanoAvailability.AVAILABLE) {
+                        closePersistentClient()
+                    }
+                    mapped
                 }
             }.getOrDefault(NanoAvailability.UNAVAILABLE)
         }
@@ -55,18 +75,19 @@ object GeminiNanoClient {
     suspend fun warmupPrompt(): Boolean =
         withContext(Dispatchers.IO) {
             runCatching {
-                val model = Generation.getClient()
-                try {
+                promptMutex.withLock {
+                    val model = getOrCreatePromptClientLocked()
                     val status = withTimeoutOrNull(CHECK_TIMEOUT_MS) {
                         model.checkStatus()
                     } ?: FeatureStatus.UNAVAILABLE
-                    if (status != FeatureStatus.AVAILABLE) return@runCatching false
+                    if (status != FeatureStatus.AVAILABLE) {
+                        closePersistentClient()
+                        return@withLock false
+                    }
                     withTimeoutOrNull(CHECK_TIMEOUT_MS) {
                         model.warmup()
                         true
                     } ?: false
-                } finally {
-                    runCatching { model.close() }
                 }
             }.getOrDefault(false)
         }
@@ -75,20 +96,24 @@ object GeminiNanoClient {
         withContext(Dispatchers.IO) {
             runCatching {
                 require(prompt.isNotBlank()) { "Prompt is empty" }
-                val model = Generation.getClient()
-                try {
+                promptMutex.withLock {
+                    val model = getOrCreatePromptClientLocked()
                     val status = withTimeoutOrNull(CHECK_TIMEOUT_MS) {
                         model.checkStatus()
                     } ?: FeatureStatus.UNAVAILABLE
-                    check(status == FeatureStatus.AVAILABLE) { "ML Kit GenAI Prompt unavailable ($status)" }
+                    if (status != FeatureStatus.AVAILABLE) {
+                        closePersistentClient()
+                        error("ML Kit GenAI Prompt unavailable ($status)")
+                    }
                     val response = withTimeoutOrNull(INFER_TIMEOUT_MS) {
                         model.generateContent(prompt)
-                    } ?: error("ML Kit GenAI Prompt timeout")
+                    } ?: run {
+                        closePersistentClient()
+                        error("ML Kit GenAI Prompt timeout")
+                    }
                     val text = response.candidates.firstOrNull()?.text?.trim().orEmpty()
                     check(text.isNotEmpty()) { "Empty ML Kit GenAI Prompt response" }
                     text
-                } finally {
-                    runCatching { model.close() }
                 }
             }
         }

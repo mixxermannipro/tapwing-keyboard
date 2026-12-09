@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
@@ -36,6 +37,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -75,9 +77,32 @@ internal fun ApiKeysVaultScreen(
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
-    var vaultRevision by remember { mutableIntStateOf(0) }
     var globalNotice by remember { mutableStateOf<String?>(null) }
     var pendingTestConsent by remember { mutableStateOf<Pair<AiProviderType, () -> Unit>?>(null) }
+    var pendingDeleteAction by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+
+    pendingDeleteAction?.let { (providerLabel, onConfirmDelete) ->
+        AlertDialog(
+            onDismissRequest = { pendingDeleteAction = null },
+            title = { Text(stringResource(R.string.apikeys_delete_dialog_title)) },
+            text = { Text(stringResource(R.string.apikeys_delete_dialog_body, providerLabel)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingDeleteAction = null
+                        onConfirmDelete()
+                    }
+                ) {
+                    Text(stringResource(R.string.cd_delete), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingDeleteAction = null }) {
+                    Text(stringResource(R.string.btn_cancel))
+                }
+            }
+        )
+    }
 
     pendingTestConsent?.let { (prov, onConfirmed) ->
         CloudProviderPolicy.disclosureFor(prov)?.let { disclosure ->
@@ -121,12 +146,12 @@ internal fun ApiKeysVaultScreen(
         }
 
         SecureKeyStorage.CLOUD_PROVIDERS.forEach { provider ->
-            item(key = "${provider.name}_$vaultRevision") {
-                var savedKey by remember(vaultRevision) { mutableStateOf(secureKeyStorage.readKey(provider)) }
-                var keyInput by remember { mutableStateOf("") }
-                var revealKey by remember { mutableStateOf(false) }
-                var testing by remember { mutableStateOf(false) }
-                var testResult by remember { mutableStateOf<String?>(null) }
+            item(key = provider.name) {
+                var savedKey by remember(provider) { mutableStateOf(secureKeyStorage.readKey(provider)) }
+                var keyInput by remember(provider) { mutableStateOf("") }
+                var revealKey by remember(provider) { mutableStateOf(false) }
+                var testing by remember(provider) { mutableStateOf(false) }
+                var testResult by remember(provider) { mutableStateOf<String?>(null) }
 
                 val isFreeProvider = provider in setOf(
                     AiProviderType.GEMINI_API,
@@ -236,11 +261,12 @@ internal fun ApiKeysVaultScreen(
                                         }
                                         IconButton(
                                             onClick = {
-                                                secureKeyStorage.deleteKey(provider)
-                                                savedKey = ""
-                                                revealKey = false
-                                                testResult = resources.getString(R.string.apikeys_removed)
-                                                vaultRevision++
+                                                pendingDeleteAction = providerLabel to {
+                                                    secureKeyStorage.deleteKey(provider)
+                                                    savedKey = ""
+                                                    revealKey = false
+                                                    testResult = resources.getString(R.string.apikeys_removed)
+                                                }
                                             },
                                             modifier = Modifier.size(32.dp)
                                         ) {
@@ -284,7 +310,6 @@ internal fun ApiKeysVaultScreen(
                                             savedKey = secureKeyStorage.readKey(provider)
                                             keyInput = ""
                                             testResult = resources.getString(R.string.apikeys_saved_vault)
-                                            vaultRevision++
                                         }
                                     },
                                     enabled = keyInput.isNotBlank(),

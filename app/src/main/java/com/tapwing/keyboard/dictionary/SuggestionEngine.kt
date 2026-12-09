@@ -60,6 +60,34 @@ object SuggestionEngine {
         "the", "you", "your", "are", "have", "can", "would", "could", "should", "let", "thank", "thanks", "please", "see", "looking"
     )
 
+    private val englishContractionFixes = mapOf(
+        "dont" to "don't",
+        "cant" to "can't",
+        "wont" to "won't",
+        "didnt" to "didn't",
+        "doesnt" to "doesn't",
+        "isnt" to "isn't",
+        "arent" to "aren't",
+        "wasnt" to "wasn't",
+        "werent" to "weren't",
+        "hasnt" to "hasn't",
+        "havent" to "haven't",
+        "hadnt" to "hadn't",
+        "wouldnt" to "wouldn't",
+        "couldnt" to "couldn't",
+        "shouldnt" to "shouldn't",
+        "youre" to "you're",
+        "theyre" to "they're",
+        "thats" to "that's",
+        "whats" to "what's",
+        "whos" to "who's",
+        "heres" to "here's",
+        "theres" to "there's",
+        "ive" to "I've",
+        "id" to "I'd",
+        "im" to "I'm"
+    )
+
     /**
      * Returns true ONLY when the user is explicitly typing a domain/URL (e.g. "https://...",
      * "www.foo", "tapwing.de", "tapwing.") rather than a normal search query in a browser omnibox.
@@ -303,8 +331,15 @@ object SuggestionEngine {
         val prefixEndIdx = textBeforeCursor.length - currentWord.length
         val (prevWord, prevTwoWord) = extractPreviousTwoWordsRange(textBeforeCursor, prefixEndIdx)
 
-        // Dynamic bilingual language detection for the current sentence
-        val activeLangOrder = resolveActiveLocaleOrder(locale, secondaryLocales, prevWord, prevTwoWord)
+        // Dynamic bilingual language detection for the current sentence (including current prefix & learned word language)
+        val activeLangOrder = resolveActiveLocaleOrder(
+            primaryLocale = locale,
+            secondaryLocales = secondaryLocales,
+            prevWord = prevWord,
+            prevTwoWord = prevTwoWord,
+            currentWord = currentWord,
+            dictionaryStore = dictionaryStore
+        )
         val primaryLang = activeLangOrder.first()
         val primaryBase = KeyboardLocales.baseLang(primaryLang)
         val primaryIndex = LanguageVocabularies.indexFor(primaryLang)
@@ -319,7 +354,8 @@ object SuggestionEngine {
                         previousWord = prevWord,
                         limit = 6,
                         previousTwoWord = prevTwoWord,
-                        appPackage = appPackage
+                        appPackage = appPackage,
+                        locale = primaryLang
                     ).orEmpty()
                     val contextual = activeLangOrder.firstNotNullOfOrNull { language ->
                         LanguageVocabularies.commonNextWords(language, prevWord, prevTwoWord).takeIf { it.isNotEmpty() }
@@ -336,7 +372,11 @@ object SuggestionEngine {
                 }
                 atSentenceStart -> {
                     val learnedStarts = if (textBeforeCursor.isNotBlank()) {
-                        dictionaryStore?.predictSentenceStartWords(limit = 3, appPackage = appPackage).orEmpty()
+                        dictionaryStore?.predictSentenceStartWords(
+                            limit = 3,
+                            appPackage = appPackage,
+                            locale = primaryLang
+                        ).orEmpty()
                     } else emptyList()
                     (learnedStarts + LanguageVocabularies.defaultEmptyChipsFor(locale))
                         .distinctBy { it.lowercase() }
@@ -427,7 +467,8 @@ object SuggestionEngine {
                 previousWord = prevWord.takeIf { it.isNotEmpty() },
                 previousTwoWord = prevTwoWord.takeIf { it.isNotEmpty() },
                 atSentenceStart = atSentenceStart,
-                appPackage = appPackage
+                appPackage = appPackage,
+                locale = primaryLang
             ).forEach { match ->
                 val adjusted = adjustCandidateCase(currentWord, match, primaryLang, atSentenceStart, dictionaryStore)
                 if (results.size < 3 && adjusted != currentWord && results.none { it.text == adjusted }) {
@@ -710,37 +751,91 @@ object SuggestionEngine {
     }
 
     /**
+     * Detects the most likely language of the current sentence across primary + secondary enabled locales,
+     * used both for prediction ranking and for recording bilingual learned words under the right language.
+     */
+    internal fun detectSentenceLocale(
+        primaryLocale: String,
+        secondaryLocales: List<String>,
+        prevWord: String = "",
+        prevTwoWord: String = "",
+        currentWord: String = "",
+        dictionaryStore: AdaptiveDictionaryStore? = null
+    ): String = resolveActiveLocaleOrder(
+        primaryLocale = primaryLocale,
+        secondaryLocales = secondaryLocales,
+        prevWord = prevWord,
+        prevTwoWord = prevTwoWord,
+        currentWord = currentWord,
+        dictionaryStore = dictionaryStore
+    ).first()
+
+    /**
      * Detects whether the user is currently writing in a secondary enabled language (e.g., English
-     * while on German QWERTZ layout) based on the previous 1-2 words, and prioritizes that language.
+     * while on German QWERTZ layout) based on the previous 1-2 words, current word (len >= 3),
+     * and the user's learned per-word language history, and prioritizes that language.
      */
     private fun resolveActiveLocaleOrder(
         primaryLocale: String,
         secondaryLocales: List<String>,
         prevWord: String,
-        prevTwoWord: String
+        prevTwoWord: String,
+        currentWord: String = "",
+        dictionaryStore: AdaptiveDictionaryStore? = null
     ): List<String> {
         if (secondaryLocales.isEmpty()) return listOf(primaryLocale)
         val primaryBase = KeyboardLocales.baseLang(primaryLocale)
         val filteredSecondary = secondaryLocales.filter { KeyboardLocales.baseLang(it) != primaryBase }
         if (filteredSecondary.isEmpty()) return listOf(primaryLocale)
-        if (prevWord.isEmpty()) return listOf(primaryLocale) + filteredSecondary
+        if (prevWord.isEmpty() && currentWord.length < 3) return listOf(primaryLocale) + filteredSecondary
 
         val p1 = prevWord.lowercase()
         val p1Base = p1.substringBefore('\'').substringBefore('’')
         val p2 = prevTwoWord.lowercase()
         val p2Base = p2.substringBefore('\'').substringBefore('’')
-        val primaryIndex = LanguageVocabularies.indexFor(primaryLocale)
-        val primaryScore = (if (primaryIndex.lowerToCanonical.containsKey(p1) || (p1Base != p1 && primaryIndex.lowerToCanonical.containsKey(p1Base))) 1 else 0) +
-            (if (p2.isNotEmpty() && (primaryIndex.lowerToCanonical.containsKey(p2) || (p2Base != p2 && primaryIndex.lowerToCanonical.containsKey(p2Base)))) 1 else 0) +
-            (if (LanguageVocabularies.commonNextWords(primaryLocale, p1, p2).isNotEmpty()) 1 else 0)
+        val cur = currentWord.lowercase()
 
+        fun scoreForLocale(loc: String, isSecondary: Boolean): Int {
+            val base = KeyboardLocales.baseLang(loc)
+            val idx = LanguageVocabularies.indexFor(loc)
+            var score = 0
+            if (p1.isNotEmpty()) {
+                if (idx.lowerToCanonical.containsKey(p1) || (p1Base != p1 && idx.lowerToCanonical.containsKey(p1Base))) {
+                    score += 2
+                }
+                if (dictionaryStore?.dominantLanguageFor(p1) == base) {
+                    score += 1
+                }
+            }
+            if (p2.isNotEmpty()) {
+                if (idx.lowerToCanonical.containsKey(p2) || (p2Base != p2 && idx.lowerToCanonical.containsKey(p2Base))) {
+                    score += 2
+                }
+                if (dictionaryStore?.dominantLanguageFor(p2) == base) {
+                    score += 1
+                }
+            }
+            if (p1.isNotEmpty() && LanguageVocabularies.commonNextWords(loc, p1, p2).isNotEmpty()) {
+                score += if (isSecondary) 3 else 2
+            }
+            if (cur.length >= 3) {
+                if (idx.lowerToCanonical.containsKey(cur)) {
+                    score += 2
+                } else if (p1.isEmpty() && idx.prefixMatches(cur, limit = 1).isNotEmpty()) {
+                    score += 1
+                }
+                if (dictionaryStore?.dominantLanguageFor(cur) == base) {
+                    score += 1
+                }
+            }
+            return score
+        }
+
+        val primaryScore = scoreForLocale(primaryLocale, isSecondary = false)
         var bestSec: String? = null
         var bestSecScore = primaryScore
         for (sec in filteredSecondary) {
-            val secIndex = LanguageVocabularies.indexFor(sec)
-            val secScore = (if (secIndex.lowerToCanonical.containsKey(p1) || (p1Base != p1 && secIndex.lowerToCanonical.containsKey(p1Base))) 1 else 0) +
-                (if (p2.isNotEmpty() && (secIndex.lowerToCanonical.containsKey(p2) || (p2Base != p2 && secIndex.lowerToCanonical.containsKey(p2Base)))) 1 else 0) +
-                (if (LanguageVocabularies.commonNextWords(sec, p1, p2).isNotEmpty()) 2 else 0)
+            val secScore = scoreForLocale(sec, isSecondary = true)
             if (secScore > bestSecScore) {
                 bestSecScore = secScore
                 bestSec = sec
@@ -868,23 +963,22 @@ object SuggestionEngine {
             val leftRank = primaryIndex.frequencyRank[left]
             val rightRank = primaryIndex.frequencyRank[right]
 
-            val leftValid = leftCanon != null && (leftRank != null && leftRank < 350)
-            val rightValid = rightCanon != null && (rightRank != null && rightRank < 350)
-            if (!leftValid || !rightValid) continue
+            if (leftCanon == null || rightCanon == null || leftRank == null || rightRank == null) continue
+            if (leftRank >= 350 || rightRank >= 350) continue
 
             // Guard against splitting valid German compound nouns (where both halves are nouns and left is long)
-            if (baseLang == "de" && leftCanon!![0].isUpperCase() && rightCanon!![0].isUpperCase()) continue
+            if (baseLang == "de" && leftCanon[0].isUpperCase() && rightCanon[0].isUpperCase()) continue
 
             val nextWords = LanguageVocabularies.commonNextWords(locale, left)
             val isCommonBigram = nextWords.any { it.equals(right, ignoreCase = true) }
-            val freqScore = (400 - leftRank!!) + (400 - rightRank!!) + (if (isCommonBigram) 500 else 0)
+            val freqScore = (400 - leftRank) + (400 - rightRank) + (if (isCommonBigram) 500 else 0)
             // Require strong evidence: either a known bigram or two top-180 words
             if (!isCommonBigram && (leftRank > 160 || rightRank > 160)) continue
 
             if (freqScore > bestScore) {
                 bestScore = freqScore.toDouble()
-                val leftOut = if (baseLang == "en" && left == "i") "I" else leftCanon!!
-                bestSplit = "$leftOut ${rightCanon!!}"
+                val leftOut = if (baseLang == "en" && left == "i") "I" else leftCanon
+                bestSplit = "$leftOut $rightCanon"
             }
         }
         return bestSplit
@@ -1011,8 +1105,27 @@ object SuggestionEngine {
             offlinePack?.contains(word) == true ||
             (baseLocale == "de" && isLikelyValidGermanCompoundOrInflection(lower, primaryIndex, offlinePack, dictionaryStore))
 
+        val activeSentenceBase = KeyboardLocales.baseLang(
+            detectSentenceLocale(
+                primaryLocale = locale,
+                secondaryLocales = secondaryLocales,
+                prevWord = prevLower,
+                prevTwoWord = prev2Lower,
+                currentWord = lower,
+                dictionaryStore = dictionaryStore
+            )
+        )
+        // Safe English contraction restoration (e.g. "dont" -> "don't", "im" -> "I'm" strictly in English sentence context)
+        if (activeSentenceBase == "en") {
+            val contraction = englishContractionFixes[lower]
+            if (contraction != null && !(baseLocale != "en" && (lower == "im" || lower == "id"))) {
+                val cased = if (contraction.startsWith("I'")) contraction else preserveLeadingCase(word, contraction)
+                return finalizeCandidate(cased)
+            }
+        }
+
         // Check exact validity in secondary languages (stock + cached 50k packs) BEFORE typoMap & German suffix cap
-        // so valid bilingual words like "function", "comment", or "im" are never corrupted!
+        // so valid bilingual words like "function", "comment", or German "im" are never corrupted!
         val secondaryExactValid = secondaryLocales.any { sec ->
             val secBase = KeyboardLocales.baseLang(sec)
             if (secBase == baseLocale) return@any false
@@ -1099,19 +1212,35 @@ object SuggestionEngine {
                 previousWord = prevLower,
                 limit = 8,
                 previousTwoWord = prev2Lower.takeIf { it.isNotEmpty() },
-                appPackage = appPackage
+                appPackage = appPackage,
+                locale = activeSentenceBase
             )?.forEach { contextNext += it.lowercase() }
             LanguageVocabularies.commonNextWords(locale, prevLower, prev2Lower)
                 .forEach { contextNext += it.lowercase() }
         }
 
-        // Check high-confidence keyboard-proximity / transposition typo in user's learned words via O(1) SymSpell index
-        if (word.length >= 4 && dictionaryStore != null && !atSentenceStart) {
+        // Precompute keyboard coordinate table ONCE per autoCorrectionFor call instead of per candidate
+        val coordTable = if (liveKeyCenters.size >= 10) {
+            buildLiveKeyCoordTable(liveKeyCenters)
+        } else {
+            keyGridCoordTable(locale)
+        }
+
+        // Check high-confidence keyboard-proximity / transposition typo in user's learned/custom words via O(1) SymSpell index
+        // (works both mid-sentence and at sentence starts while respecting adjustCandidateCase)
+        if (word.length >= 4 && dictionaryStore != null) {
             val learnedMatch = dictionaryStore.symSpellCandidates(lower, limit = 32)
                 .asSequence()
                 .filter { abs(it.length - word.length) <= 1 && dictionaryStore.wordScore(it) >= 15 }
                 .map { cand ->
-                    val rawDist = weightedKeyboardDistance(lower, cand.lowercase(), locale, maxDistance = 0.85, liveKeyCenters = liveKeyCenters)
+                    val rawDist = weightedKeyboardDistance(
+                        lower,
+                        cand.lowercase(),
+                        locale,
+                        maxDistance = 0.85,
+                        liveKeyCenters = liveKeyCenters,
+                        precomputedCoordTable = coordTable
+                    )
                     val ctxDiscount = if (cand.lowercase() in contextNext) 0.18 else 0.0
                     cand to (rawDist - ctxDiscount).coerceAtLeast(0.01)
                 }
@@ -1124,7 +1253,7 @@ object SuggestionEngine {
         }
 
         // Safe context-aware & frequency-weighted proximity/transposition/omission/insertion autocorrect
-        // across primary stock vocab, primary 50k offlinePack, and secondary cached offlinePacks
+        // across primary stock vocab, user's learned words, primary 50k offlinePack, and secondary cached offlinePacks
         if (word.length >= 3) {
             var bestWord: String? = null
             var bestScore = 99.0
@@ -1137,6 +1266,9 @@ object SuggestionEngine {
             val minMargin = if (word.length >= 5) 0.12 else 0.18
             val candidates = LinkedHashSet<String>(96).apply {
                 addAll(primaryIndex.symSpellCandidates(lower))
+                dictionaryStore?.symSpellCandidates(lower, limit = 24)
+                    ?.filter { dictionaryStore.wordScore(it) >= 10 }
+                    ?.let { addAll(it) }
                 offlinePack?.symSpellCandidates(lower, limit = 32)?.let { addAll(it) }
                 for (sec in secondaryLocales) {
                     val secBase = KeyboardLocales.baseLang(sec)
@@ -1165,14 +1297,24 @@ object SuggestionEngine {
                 if (blockOffensiveWords && LanguageVocabularies.isOffensiveWord(cl)) continue
                 val inContext = cl in contextNext
                 val stockRank = primaryIndex.frequencyRank[cl]
-                val rawDist = weightedKeyboardDistance(lower, cl, locale, maxDistance = maxRawDist, liveKeyCenters = liveKeyCenters)
+                val rawDist = weightedKeyboardDistance(
+                    lower,
+                    cl,
+                    locale,
+                    maxDistance = maxRawDist,
+                    liveKeyCenters = liveKeyCenters,
+                    precomputedCoordTable = coordTable
+                )
                 if (rawDist <= 0.0 || rawDist > maxRawDist) continue
-                val highConfidenceShortWord = word.length == 3 && rawDist <= 0.65 && stockRank != null && stockRank < 120
+                val personalScore = dictionaryStore?.wordScore(cand) ?: 0
+                val highConfidenceShortWord = word.length == 3 && rawDist <= 0.65 && (
+                    (stockRank != null && stockRank < 120) || personalScore >= 25
+                )
                 if (word.length == 3 && !inContext && !highConfidenceShortWord) continue
                 val packFreq = offlinePack?.wordFreq?.get(cl) ?: 0
                 val freqBonus = when {
-                    (stockRank != null && stockRank < 450) || packFreq >= 500 -> 0.28
-                    (stockRank != null && stockRank < 1_500) || packFreq >= 100 -> 0.16
+                    (stockRank != null && stockRank < 450) || packFreq >= 500 || personalScore >= 30 -> 0.28
+                    (stockRank != null && stockRank < 1_500) || packFreq >= 100 || personalScore >= 15 -> 0.16
                     else -> 0.0
                 }
                 val ctxBonus = if (inContext) 0.22 else 0.0
@@ -1572,13 +1714,14 @@ object SuggestionEngine {
         b: String,
         locale: String = "de",
         maxDistance: Double = Double.MAX_VALUE,
-        liveKeyCenters: List<KeyCenter> = emptyList()
+        liveKeyCenters: List<KeyCenter> = emptyList(),
+        precomputedCoordTable: FloatArray? = null
     ): Double {
         if (a == b) return 0.0
         val n = a.length
         val m = b.length
         if (abs(n - m) > 2) return 99.0
-        val table = if (liveKeyCenters.size >= 10) buildLiveKeyCoordTable(liveKeyCenters) else keyGridCoordTable(locale)
+        val table = precomputedCoordTable ?: if (liveKeyCenters.size >= 10) buildLiveKeyCoordTable(liveKeyCenters) else keyGridCoordTable(locale)
         val scratch = dpRowScratch.get()
         var prev2: DoubleArray
         var prev1: DoubleArray

@@ -41,17 +41,58 @@ object DictationFidelityGuard {
         "bullet", "bullets", "points", "point", "at", "dot"
     )
 
+    // Discourse particles that AI cleanup may drop for cleaner prose without causing false recall rejections.
+    private val ALLOWED_REMOVABLE_DISCOURSE_FILLERS = setOf(
+        "halt", "quasi", "irgendwie", "eigentlich", "sozusagen", "eben", "mal",
+        "basically", "literally", "actually", "like", "just", "well"
+    )
+
     private val SELF_CORRECTION_HINTS = listOf(
         "nein", "warte", "nee", "sorry", "entschuldigung", "meine", "besser",
         "eigentlich", "vergiss", "streich", "zurück", "wait", "actually",
         "scratch", "nevermind", "never mind", "forget", "disregard"
     )
 
-    private val META_EDIT_HINTS = listOf(
-        "professionell", "kürzer", "zusammenfass", "stichpunkte", "formeller",
-        "freundlicher", "lockerer", "umformulieren", "korrigiere", "übersetze",
-        "professional", "shorter", "concise", "summarize", "bullet points",
-        "formal", "casual", "rephrase", "proofread", "translate"
+    private val SAFE_GRAMMAR_EQUIVALENTS: Map<String, Set<String>> = mapOf(
+        "das" to setOf("dass"),
+        "dass" to setOf("das"),
+        "seid" to setOf("seit"),
+        "seit" to setOf("seid"),
+        "den" to setOf("denn"),
+        "denn" to setOf("den"),
+        "wen" to setOf("wenn"),
+        "wenn" to setOf("wen"),
+        "im" to setOf("i", "m"),
+        "dont" to setOf("don", "do", "not"),
+        "cant" to setOf("can", "cannot", "not"),
+        "wont" to setOf("won", "will", "not"),
+        "its" to setOf("it"),
+        "youre" to setOf("you", "re", "are"),
+        "were" to setOf("we", "re", "are"),
+        "theyre" to setOf("they", "re", "are"),
+        "ive" to setOf("i", "ve", "have"),
+        "didnt" to setOf("didn", "did", "not"),
+        "doesnt" to setOf("doesn", "does", "not"),
+        "isnt" to setOf("isn", "is", "not"),
+        "arent" to setOf("aren", "are", "not"),
+        "wasnt" to setOf("wasn", "was", "not"),
+        "werent" to setOf("weren", "were", "not"),
+        "couldnt" to setOf("couldn", "could", "not"),
+        "wouldnt" to setOf("wouldn", "would", "not"),
+        "shouldnt" to setOf("shouldn", "should", "not"),
+        "hasnt" to setOf("hasn", "has", "not"),
+        "havent" to setOf("haven", "have", "not")
+    )
+
+    private val CONTRACTION_PARTS = setOf("don", "can", "won", "didn", "doesn", "isn", "aren", "wasn", "weren", "couldn", "wouldn", "shouldn", "hasn", "haven", "re", "ve", "ll")
+
+    private val SYMBOL_WORD_MAP = mapOf(
+        "euro" to '€',
+        "eur" to '€',
+        "dollar" to '$',
+        "dollars" to '$',
+        "prozent" to '%',
+        "percent" to '%'
     )
 
     private val NUMBER_WORD_TOKENS = setOf(
@@ -81,8 +122,21 @@ object DictationFidelityGuard {
         if (candTrimmed.isEmpty()) return false
 
         val rawLower = rawTrimmed.lowercase()
-        val hasMetaCommand = META_EDIT_HINTS.any { rawLower.endsWith(it) || rawLower.contains(" $it") }
-        if (hasMetaCommand) return true
+        val rawProperEntities = extractCriticalEntities(rawTrimmed, customVocabulary)
+        val parsedMetaPlan = VoiceEditCommandParser.parsePlan(rawTrimmed)
+        if (parsedMetaPlan is VoicePlan.Edit || parsedMetaPlan is VoicePlan.DictateAndEdit) {
+            // Even for explicit voice edit directives, verify critical numbers/URLs/emails weren't dropped unless replaced.
+            val candLower = candTrimmed.lowercase()
+            val hasReplace = when (parsedMetaPlan) {
+                is VoicePlan.Edit -> parsedMetaPlan.ops.any { it is VoiceEditOp.Replace || it is VoiceEditOp.Delete }
+                is VoicePlan.DictateAndEdit -> parsedMetaPlan.ops.any { it is VoiceEditOp.Replace || it is VoiceEditOp.Delete }
+            }
+            if (!hasReplace) {
+                val criticalUrlsAndEmails = rawProperEntities.filter { '@' in it || it.startsWith("http") }
+                if (criticalUrlsAndEmails.any { it !in candLower }) return false
+            }
+            return true
+        }
 
         val rawTokens = tokenizeNormalized(rawTrimmed)
         val candTokens = tokenizeNormalized(candTrimmed)
@@ -105,23 +159,34 @@ object DictationFidelityGuard {
             if (token in customVocabTokens) continue
             if (rawHasNumberWords && token.all(Char::isDigit)) continue
             if (isJoinedOrSplitMatch(token, rawTokens)) continue
+            if (isSafeGrammarEquivalent(token, rawTokenSet)) continue
+            if (isSafeInflectionMatch(token, rawTokens, rawProperEntities)) continue
             return false
         }
 
-        // 2) Recall guard when no spoken self-correction occurred: preserve content words.
+        // 2) Recall guard when no spoken self-correction occurred: preserve content words (allowing discourse filler removal).
         val hasSelfCorrection = SELF_CORRECTION_HINTS.any { rawLower.contains(it) }
         if (!hasSelfCorrection) {
             val candFoldedSet = candTokens.mapTo(hashSetOf(), ::foldUmlauts)
             val candSet = candTokens.toHashSet()
             val activeCustomInCand = customVocabTokens.filter { it in candSet }
-            val substantiveRaw = rawTokens.filter { it.length >= 3 && it !in ALLOWED_FILLERS_AND_STOPWORDS }
+            val substantiveRaw = rawTokens.filter {
+                it.length >= 3 &&
+                    it !in ALLOWED_FILLERS_AND_STOPWORDS &&
+                    it !in ALLOWED_REMOVABLE_DISCOURSE_FILLERS
+            }
             if (substantiveRaw.isNotEmpty()) {
                 val missing = substantiveRaw.count { tok ->
                     val matchedLiterally = tok in candSet || foldUmlauts(tok) in candFoldedSet
                     val matchedAsNumber = tok in NUMBER_WORD_TOKENS && candTokens.any { it.all(Char::isDigit) }
+                    val matchedAsSymbol = SYMBOL_WORD_MAP[tok]?.let { sym -> candTrimmed.contains(sym) } == true
                     val matchedJoined = isJoinedOrSplitMatch(tok, candTokens)
+                    val matchedGrammar = isSafeGrammarEquivalent(tok, candSet)
+                    val matchedInflection = tok !in rawProperEntities &&
+                        isSafeInflectionMatch(tok, candTokens, emptySet())
                     val matchedCustomFix = activeCustomInCand.any { cust -> isNearSpelling(tok, cust) }
-                    !(matchedLiterally || matchedAsNumber || matchedJoined || matchedCustomFix)
+                    !(matchedLiterally || matchedAsNumber || matchedAsSymbol || matchedJoined ||
+                        matchedGrammar || matchedInflection || matchedCustomFix)
                 }
                 if (missing > 0) {
                     return false
@@ -129,6 +194,38 @@ object DictationFidelityGuard {
             }
         }
         return true
+    }
+
+    private fun isSafeGrammarEquivalent(token: String, otherSet: Set<String>): Boolean {
+        val direct = SAFE_GRAMMAR_EQUIVALENTS[token]
+        if (direct != null && direct.any { it in otherSet }) return true
+        if (token in CONTRACTION_PARTS) {
+            return SAFE_GRAMMAR_EQUIVALENTS.any { (rawForm, parts) ->
+                token in parts && rawForm in otherSet
+            }
+        }
+        return false
+    }
+
+    private fun isSafeInflectionMatch(
+        token: String,
+        otherTokens: List<String>,
+        protectedProperEntities: Set<String>
+    ): Boolean {
+        if (token.length < 5 || token in protectedProperEntities) return false
+        return otherTokens.any { other ->
+            other.length >= 5 &&
+                other !in protectedProperEntities &&
+                kotlin.math.abs(other.length - token.length) <= 3 &&
+                commonPrefixLength(token, other) >= 5
+        }
+    }
+
+    private fun commonPrefixLength(a: String, b: String): Int {
+        val max = minOf(a.length, b.length)
+        var i = 0
+        while (i < max && a[i] == b[i]) i++
+        return i
     }
 
     private fun isNearSpelling(a: String, b: String): Boolean {

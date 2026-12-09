@@ -106,7 +106,20 @@ internal object VoiceEditCommandParser {
         RegexOption.IGNORE_CASE
     )
 
-    private val trailingDelimiterRegex = Regex("""[,;.–-]\s+|\s+(?=(?:bitte\s+|please\s+)?(?:ändere|aendere|ersetze|tausche|change|replace|lösche|loesche|streiche|delete|remove|füge|fuege|add|insert|mach\s+(?:das|es)|make\s+it)\b)""", RegexOption.IGNORE_CASE)
+    private val trailingDelimiterRegex = Regex("""[,;.–-]\s+|\s+(?=(?:bitte\s+|please\s+)?(?:ändere|aendere|ersetze|tausche|change|replace|lösche|loesche|streiche|delete|remove|füge|fuege|add|insert|(?<!\bich\s)mach\s+(?:das|es)|make\s+it)\b)""", RegexOption.IGNORE_CASE)
+
+    private val narrativeSubjectPrefixRegex = Regex(
+        """^(?:ich|wir|du|er|sie|man|heute|morgen|gestern|i|we|you|he|she|they|today|tomorrow)\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val imperativeRestyleLeadRegex = Regex(
+        """^(?:(?:bitte|please)\s+)?(?:mach|mache|formulier\p{L}*|umformulier\p{L}*|schreib|schreibe|fasse|zusammenfass\p{L}*|korrigier\p{L}*|übersetz\p{L}*|als\s+(?:stichpunkt\p{L}*|liste)|(?:das|es|der\s+text)\s+klingt|klingt\s+(?:zu|etwas|sehr)|kürzer|direkter|professioneller|höflicher|formeller|lockerer|freundlicher|herzlicher|wärmer|stichpunkte|make\s+(?:it|this|that)|sound\s+more|(?:it|this|that)\s+sounds|sounds?\s+too|rephrase|summarize|proofread|translate|turn\s+(?:it|this|that)\s+into|as\s+(?:a\s+)?(?:bullet|list)|bullet\s+(?:points|list)|shorter|concise|more\s+(?:professional|polite|formal|casual|direct)|friendlier|warmer)\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val standaloneListCueRegex = Regex(
+        """\b(?:stichpunkt\p{L}*|bullet\p{L}*|(?:als|eine|in\s+eine)\s+liste|as\s+a\s+list)\b""",
+        RegexOption.IGNORE_CASE
+    )
 
     private val punctuationTrimChars = charArrayOf('"', '\'', '„', '“', '”', '«', '»', '.', '!', '?')
     private val wordSpanRegex = Regex("""[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*""")
@@ -270,41 +283,12 @@ internal object VoiceEditCommandParser {
             if (text.isNotEmpty()) return VoiceEditOp.Insert(position = pos, text = text)
         }
 
-        // 5. Free-form style/tone/format rewrite (guarded to short directive utterances)
+        // 5. Free-form style/tone/format rewrite (strictly requires imperative/critique lead-in; never hijack first-person prose)
         val wordCount = clean.split(' ').count { it.isNotBlank() }
         if (wordCount <= 12) {
             val lower = clean.lowercase().trimEnd('.', '!', '?')
-            val isDirective = lower.contains("klingt") ||
-                lower.contains("formulier") ||
-                lower.contains("mach") ||
-                lower.contains("schreib") ||
-                lower.contains("kürzer") ||
-                lower.contains("direkter") ||
-                lower.contains("professioneller") ||
-                lower.contains("höflicher") ||
-                lower.contains("formell") ||
-                lower.contains("lockerer") ||
-                lower.contains("freundlicher") ||
-                lower.contains("stichpunkt") ||
-                lower.contains("zusammenfass") ||
-                lower.contains("korrigier") ||
-                lower.contains("übersetz") ||
-                lower.contains("make it") ||
-                lower.contains("sound more") ||
-                lower.contains("more professional") ||
-                lower.contains("more polite") ||
-                lower.contains("polite") ||
-                lower.contains("more formal") ||
-                lower.contains("shorter") ||
-                lower.contains("concise") ||
-                lower.contains("more direct") ||
-                lower.contains("more casual") ||
-                lower.contains("friendlier") ||
-                lower.contains("bullet") ||
-                lower.contains("summarize") ||
-                lower.contains("proofread") ||
-                lower.contains("rephrase") ||
-                lower.contains("translate")
+            val isNarrativeProse = narrativeSubjectPrefixRegex.containsMatchIn(lower)
+            val isDirective = !isNarrativeProse && imperativeRestyleLeadRegex.containsMatchIn(lower)
             if (isDirective) {
                 val style = when {
                     "höflich" in lower || "polite" in lower -> VoiceEditStyle.POLITE
@@ -316,7 +300,7 @@ internal object VoiceEditCommandParser {
                         "friendly" in lower || "friendlier" in lower -> VoiceEditStyle.CASUAL
                     "herzlicher" in lower || "wärmer" in lower || "emotive" in lower ||
                         "warmer" in lower -> VoiceEditStyle.EMOTIVE
-                    "stichpunkt" in lower || "liste" in lower || "bullet" in lower -> VoiceEditStyle.BULLET_LIST
+                    standaloneListCueRegex.containsMatchIn(lower) -> VoiceEditStyle.BULLET_LIST
                     "zusammenfass" in lower || "summarize" in lower -> VoiceEditStyle.SUMMARIZE
                     "korrigier" in lower || "proofread" in lower || "grammar" in lower -> VoiceEditStyle.PROOFREAD
                     "umformulier" in lower || "rephrase" in lower -> VoiceEditStyle.REPHRASE

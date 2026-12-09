@@ -46,6 +46,7 @@ enum class KeyActionType {
     BACKSPACE,
     SYMBOLS_TOGGLE,
     SYMBOLS_EXT_TOGGLE,
+    NUMPAD_TOGGLE,
     COMMA,
     EMOJI_PANEL,
     SPACE,
@@ -68,68 +69,68 @@ object KeyboardLayouts {
 
     private val germanPixelRows: List<List<KeySpec>> = listOf(
         listOf(
-            KeySpec("q", hint = "%", alternates = listOf("%", "1")),
-            KeySpec("w", hint = "\\", alternates = listOf("\\", "2")),
-            KeySpec("e", hint = "|", alternates = listOf("|", "€", "é", "è", "ê", "ë", "ě", "3")),
-            KeySpec("r", hint = "=", alternates = listOf("=", "ř", "4")),
-            KeySpec("t", hint = "[", alternates = listOf("[", "ṭ", "ť", "5")),
-            KeySpec("z", hint = "]", alternates = listOf("]", "ž", "ź", "ż", "ẓ", "6")),
-            KeySpec("u", hint = "<", alternates = listOf("<", "ü", "ú", "ù", "ū", "ů", "7")),
-            KeySpec("i", hint = ">", alternates = listOf(">", "í", "ì", "ı", "İ", "ī", "8")),
-            KeySpec("o", hint = "{", alternates = listOf("{", "ö", "ó", "ò", "9")),
-            KeySpec("p", hint = "}", alternates = listOf("}", "0"))
+            KeySpec("q"),
+            KeySpec("w"),
+            KeySpec("e", alternates = listOf("é", "è", "ê", "ë", "ē", "ė", "ę", "€")),
+            KeySpec("r", alternates = listOf("ř")),
+            KeySpec("t", alternates = listOf("ť", "ṭ")),
+            KeySpec("z", alternates = listOf("ž", "ź", "ż", "ẓ")),
+            KeySpec("u", alternates = listOf("ü", "ú", "û", "ù", "ū")),
+            KeySpec("i", alternates = listOf("í", "ì", "î", "ï", "ī", "į", "ı", "İ")),
+            KeySpec("o", alternates = listOf("ö", "ó", "ô", "ò", "õ", "œ", "ø", "ō")),
+            KeySpec("p")
         ),
         listOf(
-            KeySpec("a", hint = "@", alternates = listOf("@", "ä", "á", "à", "â", "ā")),
-            KeySpec("s", hint = "#", alternates = listOf("#", "ß", "ş", "ś", "š", "ṣ")),
-            KeySpec("d", hint = "€", alternates = listOf("€", "$", "£", "đ", "ď", "ḍ")),
-            KeySpec("f", hint = "_", alternates = listOf("_")),
-            KeySpec("g", hint = "&", alternates = listOf("&", "ğ")),
-            KeySpec("h", hint = "-", alternates = listOf("-", "ḥ")),
-            KeySpec("j", hint = "+", alternates = listOf("+")),
-            KeySpec("k", hint = "(", alternates = listOf("(")),
-            KeySpec("l", hint = ")", alternates = listOf(")", "ł"))
+            KeySpec("a", alternates = listOf("ä", "á", "à", "â", "æ", "ã", "å", "ā")),
+            KeySpec("s", alternates = listOf("ß", "ś", "š", "ş", "ṣ")),
+            KeySpec("d", alternates = listOf("€", "$", "£", "đ", "ď", "ḍ")),
+            KeySpec("f"),
+            KeySpec("g", alternates = listOf("ğ")),
+            KeySpec("h", alternates = listOf("ḥ")),
+            KeySpec("j"),
+            KeySpec("k"),
+            KeySpec("l", alternates = listOf("ł"))
         ),
         listOf(
             KeySpec("⇧", weight = 1.45f, type = KeyActionType.SHIFT),
-            KeySpec("y", hint = "*", alternates = listOf("*")),
-            KeySpec("x", hint = "\"", alternates = listOf("\"", "„", "“")),
-            KeySpec("c", hint = "'", alternates = listOf("'", "ç", "ć", "č")),
-            KeySpec("v", hint = ":", alternates = listOf(":")),
-            KeySpec("b", hint = ";", alternates = listOf(";")),
-            KeySpec("n", hint = "!", alternates = listOf("!", "ñ", "ń", "ň")),
-            KeySpec("m", hint = "?", alternates = listOf("?")),
+            KeySpec("y", alternates = listOf("ÿ")),
+            KeySpec("x", alternates = listOf("„", "“", "«", "»")),
+            KeySpec("c", alternates = listOf("ç", "ć", "č")),
+            KeySpec("v"),
+            KeySpec("b"),
+            KeySpec("n", alternates = listOf("ñ", "ń")),
+            KeySpec("m"),
             KeySpec("⌫", weight = 1.45f, type = KeyActionType.BACKSPACE)
         ),
-        bottomRow("Deutsch")
+        bottomRow("Deutsch", locale = "de")
     )
 
     private val germanRowsWithDirectUmlauts: List<List<KeySpec>> = listOf(
         listOf(
-            KeySpec("q", hint = "%", alternates = listOf("%", "1")),
-            KeySpec("w", hint = "\\", alternates = listOf("\\", "2")),
-            KeySpec("e", hint = "|", alternates = listOf("|", "€", "é", "è", "ê", "3")),
-            KeySpec("r", hint = "=", alternates = listOf("=", "4")),
-            KeySpec("t", hint = "[", alternates = listOf("[", "5")),
-            KeySpec("z", hint = "]", alternates = listOf("]", "6")),
-            KeySpec("u", hint = "<", alternates = listOf("<", "ü", "ú", "ù", "7")),
-            KeySpec("i", hint = ">", alternates = listOf(">", "í", "ì", "8")),
-            KeySpec("o", hint = "{", alternates = listOf("{", "ö", "ó", "ò", "9")),
-            KeySpec("p", hint = "}", alternates = listOf("}", "0")),
-            KeySpec("ü", alternates = listOf("u", "ú", "ù"))
+            KeySpec("q"),
+            KeySpec("w"),
+            KeySpec("e", alternates = listOf("é", "è", "ê", "ë", "ē", "ė", "ę", "€")),
+            KeySpec("r", alternates = listOf("ř")),
+            KeySpec("t", alternates = listOf("ť", "ṭ")),
+            KeySpec("z", alternates = listOf("ž", "ź", "ż", "ẓ")),
+            KeySpec("u", alternates = listOf("ü", "ú", "û", "ù", "ū")),
+            KeySpec("i", alternates = listOf("í", "ì", "î", "ï", "ī", "į", "ı", "İ")),
+            KeySpec("o", alternates = listOf("ö", "ó", "ô", "ò", "õ", "œ", "ø", "ō")),
+            KeySpec("p"),
+            KeySpec("ü", alternates = listOf("u", "ú", "û", "ù", "ū"))
         ),
         listOf(
-            KeySpec("a", hint = "@", alternates = listOf("@", "ä", "á", "à", "â")),
-            KeySpec("s", hint = "#", alternates = listOf("#", "ß", "ś", "š")),
-            KeySpec("d", hint = "€", alternates = listOf("€", "$", "£")),
-            KeySpec("f", hint = "_", alternates = listOf("_")),
-            KeySpec("g", hint = "&", alternates = listOf("&")),
-            KeySpec("h", hint = "-", alternates = listOf("-")),
-            KeySpec("j", hint = "+", alternates = listOf("+")),
-            KeySpec("k", hint = "(", alternates = listOf("(")),
-            KeySpec("l", hint = ")", alternates = listOf(")")),
-            KeySpec("ö", alternates = listOf("o", "ó", "ò")),
-            KeySpec("ä", alternates = listOf("a", "á", "à", "â"))
+            KeySpec("a", alternates = listOf("ä", "á", "à", "â", "æ", "ã", "å", "ā")),
+            KeySpec("s", alternates = listOf("ß", "ś", "š", "ş", "ṣ")),
+            KeySpec("d", alternates = listOf("€", "$", "£", "đ", "ď", "ḍ")),
+            KeySpec("f"),
+            KeySpec("g", alternates = listOf("ğ")),
+            KeySpec("h", alternates = listOf("ḥ")),
+            KeySpec("j"),
+            KeySpec("k"),
+            KeySpec("l", alternates = listOf("ł")),
+            KeySpec("ö", alternates = listOf("o", "ó", "ô", "ò", "õ", "œ", "ø", "ō")),
+            KeySpec("ä", alternates = listOf("a", "á", "à", "â", "æ", "ã", "å", "ā"))
         ),
         germanPixelRows[2],
         germanPixelRows[3]
@@ -137,40 +138,40 @@ object KeyboardLayouts {
 
     private val swissGermanRows: List<List<KeySpec>> = listOf(
         listOf(
-            KeySpec("q", hint = "%", alternates = listOf("%", "1")),
-            KeySpec("w", hint = "\\", alternates = listOf("\\", "2")),
-            KeySpec("e", hint = "|", alternates = listOf("|", "é", "è", "ê", "€", "3")),
-            KeySpec("r", hint = "=", alternates = listOf("=", "4")),
-            KeySpec("t", hint = "[", alternates = listOf("[", "5")),
-            KeySpec("z", hint = "]", alternates = listOf("]", "6")),
-            KeySpec("u", hint = "<", alternates = listOf("<", "ü", "ù", "ú", "7")),
-            KeySpec("i", hint = ">", alternates = listOf(">", "î", "ï", "í", "8")),
-            KeySpec("o", hint = "{", alternates = listOf("{", "ö", "ô", "ò", "9")),
-            KeySpec("p", hint = "}", alternates = listOf("}", "0"))
+            KeySpec("q"),
+            KeySpec("w"),
+            KeySpec("e", alternates = listOf("é", "è", "ê", "ë", "€")),
+            KeySpec("r"),
+            KeySpec("t"),
+            KeySpec("z", alternates = listOf("ž", "ź", "ż")),
+            KeySpec("u", alternates = listOf("ü", "ù", "ú", "û")),
+            KeySpec("i", alternates = listOf("î", "ï", "í", "ì")),
+            KeySpec("o", alternates = listOf("ö", "ô", "ò", "ó", "œ")),
+            KeySpec("p")
         ),
         listOf(
-            KeySpec("a", hint = "@", alternates = listOf("@", "ä", "à", "â", "á")),
-            KeySpec("s", hint = "#", alternates = listOf("#", "ś", "š")),
+            KeySpec("a", alternates = listOf("ä", "à", "â", "á", "æ")),
+            KeySpec("s", alternates = listOf("ś", "š")),
             KeySpec("d", hint = "CHF", alternates = listOf("CHF", "Fr.", "€", "$")),
-            KeySpec("f", hint = "_", alternates = listOf("_")),
-            KeySpec("g", hint = "&", alternates = listOf("&")),
-            KeySpec("h", hint = "-", alternates = listOf("-")),
-            KeySpec("j", hint = "+", alternates = listOf("+")),
-            KeySpec("k", hint = "(", alternates = listOf("(")),
-            KeySpec("l", hint = ")", alternates = listOf(")"))
+            KeySpec("f"),
+            KeySpec("g"),
+            KeySpec("h"),
+            KeySpec("j"),
+            KeySpec("k"),
+            KeySpec("l")
         ),
         listOf(
             KeySpec("⇧", weight = 1.45f, type = KeyActionType.SHIFT),
-            KeySpec("y", hint = "*", alternates = listOf("*")),
-            KeySpec("x", hint = "\"", alternates = listOf("\"", "«", "»")),
-            KeySpec("c", hint = "'", alternates = listOf("'", "ç", "ć")),
-            KeySpec("v", hint = ":", alternates = listOf(":")),
-            KeySpec("b", hint = ";", alternates = listOf(";")),
-            KeySpec("n", hint = "!", alternates = listOf("!", "ñ")),
-            KeySpec("m", hint = "?", alternates = listOf("?")),
+            KeySpec("y", alternates = listOf("ÿ")),
+            KeySpec("x", alternates = listOf("«", "»", "„", "“")),
+            KeySpec("c", alternates = listOf("ç", "ć", "č")),
+            KeySpec("v"),
+            KeySpec("b"),
+            KeySpec("n", alternates = listOf("ñ", "ń")),
+            KeySpec("m"),
             KeySpec("⌫", weight = 1.45f, type = KeyActionType.BACKSPACE)
         ),
-        bottomRow("Deutsch (CH)")
+        bottomRow("Deutsch (CH)", locale = "de_CH")
     )
 
     private val swissGermanRowsWithDirectUmlauts: List<List<KeySpec>> = listOf(
@@ -460,7 +461,7 @@ object KeyboardLayouts {
             listOf(
                 KeySpec("ABC", weight = 1.42f, type = KeyActionType.SYMBOLS_TOGGLE),
                 KeySpec(",", weight = 0.95f, type = KeyActionType.COMMA),
-                KeySpec("☺", weight = 0.95f, type = KeyActionType.EMOJI_PANEL),
+                KeySpec("12\n34", weight = 0.95f, type = KeyActionType.NUMPAD_TOGGLE),
                 KeySpec(" ", weight = 4.18f, type = KeyActionType.SPACE),
                 KeySpec(".", weight = 0.95f, type = KeyActionType.PERIOD, alternates = listOf(".", "…")),
                 KeySpec("↵", weight = 1.55f, type = KeyActionType.ENTER)
@@ -634,11 +635,24 @@ object KeyboardLayouts {
                 val rowsWithTopHints = if (showNumberRow) {
                     base
                 } else {
+                    val isDeCompact = KeyboardLocales.baseLang(normalizedLocale) == "de" && !showGermanUmlauts
                     val topRow = base.firstOrNull().orEmpty().mapIndexed { idx, spec ->
                         if (idx < 10) {
                             val digitHint = ((idx + 1) % 10).toString()
-                            val mergedAlts = (listOf(digitHint) + spec.alternates).distinct()
-                            spec.copy(hint = digitHint, alternates = mergedAlts)
+                            val preferredUmlaut = if (isDeCompact) {
+                                when (spec.label.lowercase()) {
+                                    "o" -> "ö"
+                                    "u" -> "ü"
+                                    else -> null
+                                }
+                            } else null
+                            if (preferredUmlaut != null && preferredUmlaut in spec.alternates) {
+                                val mergedAlts = (listOf(preferredUmlaut) + spec.alternates + digitHint).distinct()
+                                spec.copy(hint = preferredUmlaut, alternates = mergedAlts)
+                            } else {
+                                val mergedAlts = (listOf(digitHint) + spec.alternates).distinct()
+                                spec.copy(hint = digitHint, alternates = mergedAlts)
+                            }
                         } else {
                             spec
                         }

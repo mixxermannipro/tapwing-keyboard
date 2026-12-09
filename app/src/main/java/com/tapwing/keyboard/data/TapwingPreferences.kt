@@ -137,6 +137,7 @@ data class TapwingPrefs(
     val keyboardHeight: KeyboardHeightMode = KeyboardHeightMode.NORMAL,
     val keyboardScalePercent: Int = 100,
     val keyboardBottomLiftDp: Int = 0,
+    val showBottomNavBar: Boolean = true,
     val longPressDelayMs: Int = 280,
     val oneHandedMode: OneHandedMode = OneHandedMode.OFF,
     val splitKeyboardMode: SplitKeyboardMode = SplitKeyboardMode.AUTO,
@@ -217,6 +218,8 @@ data class TapwingPrefs(
     val clipboardRetention: ClipboardRetention = ClipboardRetention.DAYS_7,
     val clipboardMaxItems: Int = 100,
     val screenshotSuggestionChip: Boolean = true,
+    val clipboardSensitiveMaskedChip: Boolean = true,
+    val clipboardAutoClearSystemSensitive: Boolean = false,
 
     val emojiScale: Int = 26,
     val candidateEmojiSuggestions: Boolean = true,
@@ -267,6 +270,7 @@ class TapwingPreferencesRepository private constructor(
         val KEYBOARD_HEIGHT = stringPreferencesKey("keyboard_height")
         val KEYBOARD_SCALE_PERCENT = intPreferencesKey("keyboard_scale_percent")
         val KEYBOARD_BOTTOM_LIFT_DP = intPreferencesKey("keyboard_bottom_lift_dp")
+        val SHOW_BOTTOM_NAV_BAR = booleanPreferencesKey("show_bottom_nav_bar")
         val LONG_PRESS_DELAY_MS = intPreferencesKey("long_press_delay_ms")
         val ONE_HANDED_MODE = stringPreferencesKey("one_handed_mode")
         val SPLIT_KEYBOARD_MODE = stringPreferencesKey("split_keyboard_mode")
@@ -349,6 +353,8 @@ class TapwingPreferencesRepository private constructor(
         val CLIPBOARD_RETENTION = stringPreferencesKey("clipboard_retention")
         val CLIPBOARD_MAX_ITEMS = intPreferencesKey("clipboard_max_items")
         val SCREENSHOT_SUGGESTION_CHIP = booleanPreferencesKey("screenshot_suggestion_chip")
+        val CLIPBOARD_SENSITIVE_MASKED_CHIP = booleanPreferencesKey("clipboard_sensitive_masked_chip")
+        val CLIPBOARD_AUTO_CLEAR_SYSTEM_SENSITIVE = booleanPreferencesKey("clipboard_auto_clear_system_sensitive")
 
         val EMOJI_SCALE = intPreferencesKey("emoji_scale")
         val CANDIDATE_EMOJI_SUGGESTIONS = booleanPreferencesKey("candidate_emoji_suggestions")
@@ -493,6 +499,7 @@ class TapwingPreferencesRepository private constructor(
             keyboardHeight = parseEnum(p[Keys.KEYBOARD_HEIGHT], KeyboardHeightMode.NORMAL),
             keyboardScalePercent = (p[Keys.KEYBOARD_SCALE_PERCENT] ?: 100).coerceIn(75, 135),
             keyboardBottomLiftDp = (p[Keys.KEYBOARD_BOTTOM_LIFT_DP] ?: 0).coerceIn(0, 48),
+            showBottomNavBar = p[Keys.SHOW_BOTTOM_NAV_BAR] ?: true,
             longPressDelayMs = (p[Keys.LONG_PRESS_DELAY_MS] ?: 280).coerceIn(150, 500),
             oneHandedMode = parseEnum(p[Keys.ONE_HANDED_MODE], OneHandedMode.OFF),
             splitKeyboardMode = parseEnum(p[Keys.SPLIT_KEYBOARD_MODE], SplitKeyboardMode.AUTO),
@@ -621,6 +628,8 @@ class TapwingPreferencesRepository private constructor(
             clipboardRetention = parseEnum(p[Keys.CLIPBOARD_RETENTION], ClipboardRetention.DAYS_7),
             clipboardMaxItems = (p[Keys.CLIPBOARD_MAX_ITEMS] ?: 100).coerceIn(20, 200),
             screenshotSuggestionChip = p[Keys.SCREENSHOT_SUGGESTION_CHIP] ?: true,
+            clipboardSensitiveMaskedChip = p[Keys.CLIPBOARD_SENSITIVE_MASKED_CHIP] ?: true,
+            clipboardAutoClearSystemSensitive = p[Keys.CLIPBOARD_AUTO_CLEAR_SYSTEM_SENSITIVE] ?: false,
 
             emojiScale = (p[Keys.EMOJI_SCALE] ?: 26).coerceIn(20, 34),
             candidateEmojiSuggestions = p[Keys.CANDIDATE_EMOJI_SUGGESTIONS] ?: true,
@@ -653,6 +662,7 @@ class TapwingPreferencesRepository private constructor(
         mutable[Keys.KEYBOARD_HEIGHT] = next.keyboardHeight.name
         mutable[Keys.KEYBOARD_SCALE_PERCENT] = next.keyboardScalePercent.coerceIn(75, 135)
         mutable[Keys.KEYBOARD_BOTTOM_LIFT_DP] = next.keyboardBottomLiftDp.coerceIn(0, 48)
+        mutable[Keys.SHOW_BOTTOM_NAV_BAR] = next.showBottomNavBar
         mutable[Keys.LONG_PRESS_DELAY_MS] = next.longPressDelayMs.coerceIn(150, 500)
         mutable[Keys.ONE_HANDED_MODE] = next.oneHandedMode.name
         mutable[Keys.SPLIT_KEYBOARD_MODE] = next.splitKeyboardMode.name
@@ -736,6 +746,8 @@ class TapwingPreferencesRepository private constructor(
         mutable[Keys.CLIPBOARD_RETENTION] = next.clipboardRetention.name
         mutable[Keys.CLIPBOARD_MAX_ITEMS] = next.clipboardMaxItems.coerceIn(20, 200)
         mutable[Keys.SCREENSHOT_SUGGESTION_CHIP] = next.screenshotSuggestionChip
+        mutable[Keys.CLIPBOARD_SENSITIVE_MASKED_CHIP] = next.clipboardSensitiveMaskedChip
+        mutable[Keys.CLIPBOARD_AUTO_CLEAR_SYSTEM_SENSITIVE] = next.clipboardAutoClearSystemSensitive
         mutable.remove(booleanPreferencesKey("auto_copy_screenshots"))
         mutable[Keys.EMOJI_SCALE] = next.emojiScale.coerceIn(20, 34)
         mutable[Keys.CANDIDATE_EMOJI_SUGGESTIONS] = next.candidateEmojiSuggestions

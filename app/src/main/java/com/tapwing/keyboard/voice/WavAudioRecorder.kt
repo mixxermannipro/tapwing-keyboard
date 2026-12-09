@@ -11,6 +11,7 @@ import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.NoiseSuppressor
 import android.os.Build
@@ -23,6 +24,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -127,21 +129,32 @@ class WavAudioRecorder(
         val audioSession = acquireAudioRoutingAndFocus()
         val minBuffer = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL_CONFIG, AUDIO_FORMAT)
         check(minBuffer > 0)
-        val (recorder, sourceName) = checkNotNull(createBestAudioRecord(maxOf(minBuffer * 4, SAMPLE_RATE * 2)))
+        val preferCommunication = audioSession.usedBluetoothSco || audioSession.usedCommunicationDevice
+        val (recorder, _) = checkNotNull(
+            createBestAudioRecord(
+                bufferSize = maxOf(minBuffer * 4, SAMPLE_RATE * 2),
+                preferCommunicationSource = preferCommunication
+            )
+        )
         val sessionId = recorder.audioSessionId
         val noiseSuppression = runCatching {
-            if (sourceName == "MIC" && NoiseSuppressor.isAvailable()) {
+            if (NoiseSuppressor.isAvailable()) {
                 NoiseSuppressor.create(sessionId)?.apply { enabled = true }
             } else null
         }.getOrNull()
         val gainControl = runCatching {
-            if (sourceName == "MIC" && AutomaticGainControl.isAvailable()) {
+            if (AutomaticGainControl.isAvailable()) {
                 AutomaticGainControl.create(sessionId)?.apply { enabled = true }
+            } else null
+        }.getOrNull()
+        val echoCanceler = runCatching {
+            if (AcousticEchoCanceler.isAvailable()) {
+                AcousticEchoCanceler.create(sessionId)?.apply { enabled = true }
             } else null
         }.getOrNull()
 
         val pcmChannel = onPcm?.let {
-            Channel<ByteArray>(capacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+            Channel<ByteArray>(capacity = 320, onBufferOverflow = BufferOverflow.DROP_OLDEST)
         }
         val pcmWorker = if (pcmChannel != null) {
             scope.launch(Dispatchers.IO) {
@@ -201,16 +214,23 @@ class WavAudioRecorder(
                     }
                     var sumSquares = 0.0
                     var framePeak = 0
+                    var zeroCrossings = 0
+                    var prevSample = 0
                     for (i in 0 until read) {
                         val sample = pcm[i].toInt()
                         framePeak = maxOf(framePeak, abs(sample))
                         sumSquares += sample.toDouble() * sample
+                        if (i > 0 && ((sample >= 0 && prevSample < 0) || (sample < 0 && prevSample >= 0))) {
+                            zeroCrossings++
+                        }
+                        prevSample = sample
                         writeShortLE(bytes, i * 2, sample)
                     }
                     peak = maxOf(peak, framePeak)
                     val byteCount = read * 2
                     val rms = sqrt(sumSquares / read).coerceAtLeast(1.0)
-                    val voiced = vad.observe(rms)
+                    val zcr = if (read > 1) zeroCrossings.toDouble() / (read - 1) else 0.0
+                    val voiced = vad.observe(rms, zcr)
                     val hasSignal = vad.hasSignal(framePeak)
                     if (voiced) {
                         if (firstActivity < 0) firstActivity = totalBytes
@@ -253,6 +273,7 @@ class WavAudioRecorder(
                 runCatching { Process.setThreadPriority(previousPriority) }
             }
             runCatching { recorder.stop() }
+            runCatching { echoCanceler?.release() }
             runCatching { gainControl?.release() }
             runCatching { noiseSuppression?.release() }
             recorder.release()
@@ -268,7 +289,7 @@ class WavAudioRecorder(
     )
 
     @SuppressLint("MissingPermission")
-    private fun acquireAudioRoutingAndFocus(): AudioSessionHandle {
+    private suspend fun acquireAudioRoutingAndFocus(): AudioSessionHandle {
         val am = runCatching {
             appContext?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         }.getOrNull() ?: return AudioSessionHandle(null, null, false, false)
@@ -296,6 +317,14 @@ class WavAudioRecorder(
                 }
                 if (btDevice != null) {
                     usedCommDevice = am.setCommunicationDevice(btDevice)
+                    if (usedCommDevice) {
+                        // Allow Bluetooth SCO/BLE link to negotiate briefly so initial audio isn't dropped.
+                        repeat(10) {
+                            val current = runCatching { am.communicationDevice }.getOrNull()
+                            if (current?.id == btDevice.id) return@repeat
+                            delay(40L)
+                        }
+                    }
                 }
             }
         } else {
@@ -311,6 +340,11 @@ class WavAudioRecorder(
                     @Suppress("DEPRECATION")
                     am.isBluetoothScoOn = true
                     usedSco = true
+                    repeat(10) {
+                        @Suppress("DEPRECATION")
+                        if (am.isBluetoothScoOn) return@repeat
+                        delay(40L)
+                    }
                 }
             }
         }
@@ -409,11 +443,22 @@ class WavAudioRecorder(
     }
 
     @SuppressLint("MissingPermission")
-    private fun createBestAudioRecord(bufferSize: Int): Pair<AudioRecord, String>? {
-        val sources = listOf(
-            MediaRecorder.AudioSource.VOICE_RECOGNITION to "VOICE_RECOGNITION",
-            MediaRecorder.AudioSource.MIC to "MIC"
-        )
+    private fun createBestAudioRecord(
+        bufferSize: Int,
+        preferCommunicationSource: Boolean = false
+    ): Pair<AudioRecord, String>? {
+        val sources = if (preferCommunicationSource) {
+            listOf(
+                MediaRecorder.AudioSource.VOICE_COMMUNICATION to "VOICE_COMMUNICATION",
+                MediaRecorder.AudioSource.VOICE_RECOGNITION to "VOICE_RECOGNITION",
+                MediaRecorder.AudioSource.MIC to "MIC"
+            )
+        } else {
+            listOf(
+                MediaRecorder.AudioSource.VOICE_RECOGNITION to "VOICE_RECOGNITION",
+                MediaRecorder.AudioSource.MIC to "MIC"
+            )
+        }
         for ((src, name) in sources) {
             val rec = runCatching {
                 AudioRecord(src, SAMPLE_RATE, CHANNEL_CONFIG, AUDIO_FORMAT, bufferSize)
@@ -496,8 +541,16 @@ internal object WavHeaderUtil {
  * so cloud APIs and batch decoders process unlimited-length speech reliably.
  */
 internal object WavChunker {
-    fun splitIfNeeded(wavFile: File, maxChunkSeconds: Int = 45): List<File> {
-        val maxPcmBytes = maxChunkSeconds.coerceAtLeast(1) * WavHeaderUtil.PCM_BYTES_PER_SECOND
+    fun splitIfNeeded(
+        wavFile: File,
+        maxChunkSeconds: Int = 45,
+        overlapSeconds: Int = 0
+    ): List<File> {
+        val safeChunkSec = maxChunkSeconds.coerceAtLeast(2)
+        val safeOverlapSec = overlapSeconds.coerceIn(0, safeChunkSec / 3)
+        val maxPcmBytes = safeChunkSec * WavHeaderUtil.PCM_BYTES_PER_SECOND
+        val overlapBytes = safeOverlapSec * WavHeaderUtil.PCM_BYTES_PER_SECOND
+        val strideBytes = (maxPcmBytes - overlapBytes).coerceAtLeast(WavHeaderUtil.PCM_BYTES_PER_SECOND)
         val fileLen = wavFile.length()
         if (fileLen <= WavHeaderUtil.HEADER_BYTES) return listOf(wavFile)
         val totalPcmBytes = fileLen - WavHeaderUtil.HEADER_BYTES
@@ -506,13 +559,13 @@ internal object WavChunker {
         val chunks = mutableListOf<File>()
         try {
             RandomAccessFile(wavFile, "r").use { src ->
-                src.seek(WavHeaderUtil.HEADER_BYTES.toLong())
-                var remaining = totalPcmBytes
+                var offset = 0L
                 val buffer = ByteArray(16_384)
-                while (remaining > 0) {
-                    val partSize = minOf(remaining, maxPcmBytes)
+                while (offset < totalPcmBytes) {
+                    val partSize = minOf(totalPcmBytes - offset, maxPcmBytes)
                     val part = File.createTempFile("tapwing_cloud_chunk_", ".wav", wavFile.parentFile)
                     chunks += part
+                    src.seek(WavHeaderUtil.HEADER_BYTES.toLong() + offset)
                     RandomAccessFile(part, "rw").use { dst ->
                         dst.write(WavHeaderUtil.buildHeader(partSize))
                         var leftInPart = partSize
@@ -523,7 +576,8 @@ internal object WavChunker {
                             leftInPart -= toRead
                         }
                     }
-                    remaining -= partSize
+                    if (offset + partSize >= totalPcmBytes) break
+                    offset += strideBytes
                 }
             }
             return chunks

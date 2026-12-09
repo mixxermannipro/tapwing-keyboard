@@ -5,7 +5,7 @@ package com.tapwing.keyboard.settings
 import android.content.Intent
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
-import android.view.autofill.AutofillManager
+import com.tapwing.keyboard.ime.AutofillProviderInspector
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
@@ -48,6 +48,7 @@ import kotlinx.coroutines.CancellationException
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Badge
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Book
 import androidx.compose.material.icons.rounded.DashboardCustomize
@@ -187,7 +188,10 @@ fun TapwingSettingsApp(
     var installedSearchApp by remember(prefs.quickSearchEngine) {
         mutableStateOf(prefs.quickSearchEngine.installedApp(context))
     }
-    var hasAutofillProvider by remember { mutableStateOf(false) }
+    var autofillEnv by remember {
+        mutableStateOf(AutofillProviderInspector.inspect(context))
+    }
+    val hasAutofillProvider = autofillEnv.hasActiveProvider
 
     fun navigateTo(target: SettingsRoute) {
         if (route != target) {
@@ -239,7 +243,7 @@ fun TapwingSettingsApp(
             Settings.Secure.DEFAULT_INPUT_METHOD
         ).orEmpty()
         imeSelected = defaultIme.startsWith("$pkg/")
-        hasAutofillProvider = context.getSystemService(AutofillManager::class.java)?.isEnabled == true
+        autofillEnv = AutofillProviderInspector.inspect(context)
     }
 
     val ioScope = rememberCoroutineScope()
@@ -355,6 +359,7 @@ fun TapwingSettingsApp(
                                     SettingsRoute.AUTOFILL -> AutofillSettingsScreen(
                                         prefs = prefs,
                                         hasAutofillProvider = hasAutofillProvider,
+                                        autofillEnv = autofillEnv,
                                         dictionaryStore = dictionaryStore,
                                         onUpdatePrefs = onUpdatePrefs
                                     )
@@ -373,6 +378,7 @@ fun TapwingSettingsApp(
                                         prefs = prefs,
                                         dictionaryStore = dictionaryStore,
                                         packManager = packManager,
+                                        externalRevision = dictRevision,
                                         onDictionaryChanged = { dictRevision++ },
                                         onUpdatePrefs = onUpdatePrefs
                                     )
@@ -519,7 +525,7 @@ private fun SettingsRoute.icon(): ImageVector = when (this) {
     SettingsRoute.WRITING_TOOLS -> Icons.Rounded.AutoAwesome
     SettingsRoute.API_KEYS -> Icons.Rounded.Key
     SettingsRoute.QUICK_SEARCH -> Icons.Rounded.Search
-    SettingsRoute.AUTOFILL -> Icons.Rounded.Key
+    SettingsRoute.AUTOFILL -> Icons.Rounded.Badge
     SettingsRoute.STATS -> Icons.Rounded.BarChart
     SettingsRoute.PRIVACY -> Icons.Rounded.Lock
     SettingsRoute.LICENSES -> Icons.Rounded.Description
@@ -538,7 +544,7 @@ private fun SettingsRoute.iconTint(): Color {
     }
 }
 private fun themePreviewAccent(mode: ThemeMode, fallback: Color): Color = when (mode) {
-    ThemeMode.SLATE -> Color(0xFF5F6368)
+    ThemeMode.SLATE -> Color(0xFFA8C7FA)
     ThemeMode.EXPRESSIVE_LAVENDER -> Color(0xFF6750A4)
     ThemeMode.DYNAMIC -> fallback
     ThemeMode.COBALT -> Color(0xFF1A73E8)
@@ -678,7 +684,7 @@ private fun HomeSettingsScreen(
 ) {
     val context = LocalContext.current
     val search = searchQuery.trim()
-    val searchMatches = remember(search) {
+    val searchMatches = remember(search, prefs.appUiLocale) {
         if (search.isEmpty()) emptyList()
         else SettingsCatalog.search(search) { r -> context.getString(r.label()) }
     }

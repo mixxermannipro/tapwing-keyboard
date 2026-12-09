@@ -49,6 +49,7 @@ class ClipboardStore(
     private var pendingSnapshot: List<ClipboardClip>? = null
     private var pendingFlush: java.util.concurrent.ScheduledFuture<*>? = null
     private var seenClearGeneration: Long = clearGeneration.get()
+    private val pendingDeletedImagePaths = LinkedHashSet<String>()
 
     init {
         loadFromDisk()
@@ -138,40 +139,200 @@ class ClipboardStore(
     }
 
     @Synchronized
+    fun addManualClip(
+        rawText: String,
+        pinned: Boolean = true,
+        retention: ClipboardRetention = ClipboardRetention.DAYS_7,
+        maxUnpinnedItems: Int = 100
+    ): ClipboardClip? {
+        syncClearGenerationIfNeeded()
+        if (rawText.isBlank()) return null
+        if (SensitiveEditorGuard.isSensitiveClipboardText(rawText)) return null
+        val boundedText = if (rawText.length > MAX_CLIP_CHARS) {
+            rawText.take(MAX_CLIP_CHARS)
+        } else {
+            rawText
+        }
+        val now = clockMs()
+        val existing = _items.value.firstOrNull { !it.isImage && it.text == boundedText }
+        val clip = existing?.copy(timestampMs = now, pinned = existing.pinned || pinned) ?: ClipboardClip(
+            id = UUID.randomUUID().toString(),
+            text = boundedText,
+            timestampMs = now,
+            pinned = pinned
+        )
+        val saved = applyAndSave(
+            listOf(clip) + _items.value.filterNot { it.id == clip.id },
+            retention,
+            maxUnpinnedItems,
+            now
+        )
+        return if (saved) _items.value.firstOrNull { it.id == clip.id } else null
+    }
+
+    @Synchronized
+    fun editClip(
+        id: String,
+        rawText: String,
+        retention: ClipboardRetention = ClipboardRetention.DAYS_7,
+        maxUnpinnedItems: Int = 100
+    ): Boolean {
+        syncClearGenerationIfNeeded()
+        if (rawText.isBlank()) return false
+        if (SensitiveEditorGuard.isSensitiveClipboardText(rawText)) return false
+        val target = _items.value.firstOrNull { it.id == id && !it.isImage } ?: return false
+        val boundedText = if (rawText.length > MAX_CLIP_CHARS) {
+            rawText.take(MAX_CLIP_CHARS)
+        } else {
+            rawText
+        }
+        if (target.text == boundedText) return true
+        val now = clockMs()
+        // Merge cleanly if an identical text clip already exists
+        val duplicate = _items.value.firstOrNull { it.id != id && !it.isImage && it.text == boundedText }
+        val updated = if (duplicate != null) {
+            val merged = duplicate.copy(
+                pinned = duplicate.pinned || target.pinned,
+                timestampMs = now
+            )
+            listOf(merged) + _items.value.filterNot { it.id == id || it.id == duplicate.id }
+        } else {
+            _items.value.map { clip ->
+                if (clip.id == id) clip.copy(text = boundedText, timestampMs = now) else clip
+            }
+        }
+        return applyAndSave(updated, retention, maxUnpinnedItems, now)
+    }
+
+    @Synchronized
     fun togglePin(id: String, retention: ClipboardRetention, maxUnpinnedItems: Int) {
         syncClearGenerationIfNeeded()
         val now = clockMs()
         val updated = _items.value.map { clip ->
-            if (clip.id == id) clip.copy(pinned = !clip.pinned, timestampMs = now) else clip
+            if (clip.id == id) {
+                val nextPinned = !clip.pinned
+                // Keep original timestamp when unpinning so age/order stays faithful;
+                // refresh timestamp when pinning so newest pins stay protected by MAX_PINNED_ITEMS.
+                clip.copy(
+                    pinned = nextPinned,
+                    timestampMs = if (nextPinned) maxOf(clip.timestampMs, now) else clip.timestampMs
+                )
+            } else clip
         }
         applyAndSave(updated, retention, maxUnpinnedItems, now)
     }
 
     @Synchronized
-    fun deleteClip(id: String, retention: ClipboardRetention, maxUnpinnedItems: Int) {
+    fun setPinnedForClips(
+        ids: Set<String>,
+        pinned: Boolean,
+        retention: ClipboardRetention,
+        maxUnpinnedItems: Int
+    ) {
         syncClearGenerationIfNeeded()
+        if (ids.isEmpty()) return
         val now = clockMs()
-        val target = _items.value.firstOrNull { it.id == id }
-        val updated = _items.value.filterNot { it.id == id }
-        if (!applyAndSave(updated, retention, maxUnpinnedItems, now)) return
-        target?.imagePath?.let { path ->
-            if (updated.none { it.imagePath == path }) {
+        val updated = _items.value.map { clip ->
+            if (clip.id in ids) {
+                clip.copy(
+                    pinned = pinned,
+                    timestampMs = if (pinned) maxOf(clip.timestampMs, now) else clip.timestampMs
+                )
+            } else clip
+        }
+        applyAndSave(updated, retention, maxUnpinnedItems, now)
+    }
+
+    private fun flushPendingDeletedImages(activeClips: List<ClipboardClip>) {
+        if (pendingDeletedImagePaths.isEmpty()) return
+        val activePaths = activeClips.mapNotNull { it.imagePath }.toSet()
+        for (path in pendingDeletedImagePaths) {
+            if (path !in activePaths) {
                 runCatching { File(path).delete() }
             }
         }
+        pendingDeletedImagePaths.clear()
     }
 
     @Synchronized
-    fun clearUnpinned(retention: ClipboardRetention, maxUnpinnedItems: Int) {
+    fun deleteClip(id: String, retention: ClipboardRetention, maxUnpinnedItems: Int): ClipboardClip? {
+        syncClearGenerationIfNeeded()
+        val now = clockMs()
+        val target = _items.value.firstOrNull { it.id == id } ?: return null
+        val updated = _items.value.filterNot { it.id == id }
+        flushPendingDeletedImages(updated)
+        if (!applyAndSave(updated, retention, maxUnpinnedItems, now)) return null
+        target.imagePath?.let { path ->
+            if (updated.none { it.imagePath == path }) {
+                pendingDeletedImagePaths.add(path)
+            }
+        }
+        return target
+    }
+
+    @Synchronized
+    fun deleteClips(
+        ids: Set<String>,
+        retention: ClipboardRetention,
+        maxUnpinnedItems: Int
+    ): List<ClipboardClip> {
+        syncClearGenerationIfNeeded()
+        if (ids.isEmpty()) return emptyList()
+        val now = clockMs()
+        val removed = _items.value.filter { it.id in ids }
+        if (removed.isEmpty()) return emptyList()
+        val updated = _items.value.filterNot { it.id in ids }
+        flushPendingDeletedImages(updated)
+        if (!applyAndSave(updated, retention, maxUnpinnedItems, now)) return emptyList()
+        val keptPaths = updated.mapNotNull { it.imagePath }.toSet()
+        removed.mapNotNull { it.imagePath }.filter { it !in keptPaths }.forEach { path ->
+            pendingDeletedImagePaths.add(path)
+        }
+        return removed
+    }
+
+    @Synchronized
+    fun clearUnpinned(retention: ClipboardRetention, maxUnpinnedItems: Int): List<ClipboardClip> {
         syncClearGenerationIfNeeded()
         val now = clockMs()
         val kept = _items.value.filter { it.pinned }
         val removed = _items.value.filter { !it.pinned }
-        if (!applyAndSave(kept, retention, maxUnpinnedItems, now)) return
+        if (removed.isEmpty()) return emptyList()
+        flushPendingDeletedImages(kept)
+        if (!applyAndSave(kept, retention, maxUnpinnedItems, now)) return emptyList()
         val keptPaths = kept.mapNotNull { it.imagePath }.toSet()
         removed.mapNotNull { it.imagePath }.filter { it !in keptPaths }.forEach { path ->
-            runCatching { File(path).delete() }
+            pendingDeletedImagePaths.add(path)
         }
+        return removed
+    }
+
+    /**
+     * Restores previously deleted/cleared text and image clips for immediate Undo inside the clipboard panel.
+     * Soft-deleted image files are retained until the next destructive action or prune so Undo works seamlessly.
+     */
+    @Synchronized
+    fun restoreClips(
+        clipsToRestore: List<ClipboardClip>,
+        retention: ClipboardRetention,
+        maxUnpinnedItems: Int
+    ) {
+        syncClearGenerationIfNeeded()
+        if (clipsToRestore.isEmpty()) return
+        val restorable = clipsToRestore.filter { clip ->
+            if (clip.isImage) {
+                clip.imagePath?.let { path ->
+                    pendingDeletedImagePaths.remove(path)
+                    File(path).isFile
+                } == true
+            } else {
+                clip.text.isNotBlank() && !SensitiveEditorGuard.isSensitiveClipboardText(clip.text)
+            }
+        }
+        if (restorable.isEmpty()) return
+        val existingIds = _items.value.map { it.id }.toSet()
+        val merged = _items.value + restorable.filterNot { it.id in existingIds }
+        applyAndSave(merged, retention, maxUnpinnedItems, clockMs())
     }
 
     @Synchronized
@@ -180,7 +341,8 @@ class ClipboardStore(
         pendingFlush = null
         dirty = false
         pendingSnapshot = null
-        val removedPaths = _items.value.mapNotNull { it.imagePath }.toSet()
+        val removedPaths = _items.value.mapNotNull { it.imagePath }.toSet() + pendingDeletedImagePaths
+        pendingDeletedImagePaths.clear()
         _items.value = emptyList()
         seenClearGeneration = clearGeneration.get()
         saveToDisk(emptyList())
@@ -191,8 +353,12 @@ class ClipboardStore(
     @Synchronized
     fun prune(retention: ClipboardRetention, maxUnpinnedItems: Int) {
         if (syncClearGenerationIfNeeded()) return
+        flushPendingDeletedImages(_items.value)
         applyAndSave(_items.value, retention, maxUnpinnedItems, clockMs())
     }
+
+    @Synchronized
+    fun syncIfClearedExternally(): Boolean = syncClearGenerationIfNeeded()
 
     private fun syncClearGenerationIfNeeded(): Boolean {
         val currentGen = clearGeneration.get()

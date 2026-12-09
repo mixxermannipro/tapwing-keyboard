@@ -83,6 +83,15 @@ object NativeModelMemoryGuard {
             throw IllegalStateException(insufficientRamMessage(spec, total))
         }
     }
+
+    /**
+     * Returns true on 8+ GB devices where keeping a lightweight streaming speech recognizer (~100 MB)
+     * resident alongside a small local cleanup LLM avoids repeated cold-load thrashing.
+     */
+    fun canCoexistLightSpeechAndLlm(totalRamBytes: Long? = cachedTotalRamBytes): Boolean {
+        val total = totalRamBytes ?: return false
+        return hasEnoughRam(total, 8)
+    }
 }
 
 /**

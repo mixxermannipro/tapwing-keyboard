@@ -40,7 +40,6 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -66,6 +65,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tapwing.keyboard.ui.theme.LocalTapwingIsDark
 import com.tapwing.keyboard.ui.theme.TapwingMotion
+import com.tapwing.keyboard.ui.theme.pixelCanvasColor
 import com.tapwing.keyboard.ui.theme.pixelCardColor
 
 /**
@@ -291,12 +291,17 @@ fun AppleGroupedSurface(
     }
 }
 
+/**
+ * Material 3 Expressive segmented-list gap (Android 16 / Pixel Settings):
+ * cuts cleanly across grouped cards using the outer canvas tone for crisp 2dp item separation.
+ */
 @Composable
-fun AppleHairlineDivider(startIndent: Dp = 68.dp) {
-    HorizontalDivider(
-        modifier = Modifier.padding(start = startIndent, end = 16.dp),
-        thickness = 0.75.dp,
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.30f)
+fun AppleHairlineDivider(@Suppress("UNUSED_PARAMETER") startIndent: Dp = 68.dp) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(2.dp)
+            .background(pixelCanvasColor())
     )
 }
 
@@ -622,7 +627,7 @@ fun ExpressiveThemeTile(
                                     modifier = Modifier
                                         .weight(1f)
                                         .height(14.dp)
-                                        .clip(RoundedCornerShape(4.dp))
+                                        .clip(RoundedCornerShape(percent = 50))
                                         .background(keyColor)
                                 )
                             }
@@ -636,21 +641,21 @@ fun ExpressiveThemeTile(
                             modifier = Modifier
                                 .weight(1.2f)
                                 .height(14.dp)
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(RoundedCornerShape(percent = 50))
                                 .background(keyColor.copy(alpha = 0.8f))
                         )
                         Box(
                             modifier = Modifier
                                 .weight(3.2f)
                                 .height(14.dp)
-                                .clip(RoundedCornerShape(4.dp))
+                                .clip(RoundedCornerShape(percent = 50))
                                 .background(keyColor)
                         )
                         Box(
                             modifier = Modifier
                                 .weight(1.4f)
                                 .height(14.dp)
-                                .clip(RoundedCornerShape(7.dp))
+                                .clip(RoundedCornerShape(percent = 50))
                                 .background(accentColor)
                         )
                     }

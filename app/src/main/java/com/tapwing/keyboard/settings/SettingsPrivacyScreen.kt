@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -33,8 +34,11 @@ import com.tapwing.keyboard.ai.CloudProviderPolicy
 import com.tapwing.keyboard.data.AiProviderType
 import com.tapwing.keyboard.data.SettingsBackupCodec
 import com.tapwing.keyboard.data.TapwingPrefs
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-private const val ONLINE_PRIVACY_URL = "https://github.com/mixxermannipro/tapwing-keyboard/blob/main/PRIVACY.md"
+private const val ONLINE_PRIVACY_URL = "https://github.com/mixxermannipro/tapwing-keyboard/blob/main/PRIVACY_POLICY.md"
 
 @Composable
 internal fun PrivacySettingsScreen(
@@ -44,21 +48,28 @@ internal fun PrivacySettingsScreen(
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
+    val scope = rememberCoroutineScope()
     var backupStatus by remember { mutableStateOf<String?>(null) }
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
         if (uri != null) {
-            val ok = runCatching {
-                context.contentResolver.openOutputStream(uri)?.use { out ->
-                    out.write(SettingsBackupCodec.exportToJson(prefs).toByteArray(Charsets.UTF_8))
+            val snapshotPrefs = prefs
+            scope.launch {
+                val ok = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val payload = SettingsBackupCodec.exportToJson(snapshotPrefs).toByteArray(Charsets.UTF_8)
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(payload)
+                        } ?: return@runCatching false
+                        true
+                    }.getOrDefault(false)
                 }
-                true
-            }.getOrDefault(false)
-            backupStatus = if (ok) {
-                resources.getString(R.string.privacy_export_ok)
-            } else {
-                resources.getString(R.string.privacy_export_failed)
+                backupStatus = if (ok) {
+                    resources.getString(R.string.privacy_export_ok)
+                } else {
+                    resources.getString(R.string.privacy_export_failed)
+                }
             }
         }
     }
@@ -66,15 +77,20 @@ internal fun PrivacySettingsScreen(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            val restored = runCatching {
-                val raw = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
-                if (!raw.isNullOrBlank()) SettingsBackupCodec.importFromJson(raw, prefs) else null
-            }.getOrNull()
-            if (restored != null) {
-                onUpdatePrefs { restored }
-                backupStatus = resources.getString(R.string.privacy_restore_ok)
-            } else {
-                backupStatus = resources.getString(R.string.privacy_restore_invalid)
+            val basePrefs = prefs
+            scope.launch {
+                val restored = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val raw = context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                        if (!raw.isNullOrBlank()) SettingsBackupCodec.importFromJson(raw, basePrefs) else null
+                    }.getOrNull()
+                }
+                if (restored != null) {
+                    onUpdatePrefs { restored }
+                    backupStatus = resources.getString(R.string.privacy_restore_ok)
+                } else {
+                    backupStatus = resources.getString(R.string.privacy_restore_invalid)
+                }
             }
         }
     }

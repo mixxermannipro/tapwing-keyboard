@@ -40,7 +40,7 @@ class SpacebarTrackpadTest {
     }
 
     @Test
-    fun longPress2DTrackpadMovesInAllFourDirections() {
+    fun longPressSpacebarTrackpadMovesHorizontallyOnlyAndIgnoresVertical() {
         val tracker = SpacebarTrackpadTracker(
             horizontalStepPx = 20f,
             verticalStepPx = 40f,
@@ -60,15 +60,14 @@ class SpacebarTrackpadTest {
         assertEquals(-1, left.dx)
         assertEquals(0, left.dy)
 
-        // Down
-        val down = tracker.onDragDelta(0f, 44f)
+        // Vertical drags down and up must never emit vertical cursor steps
+        val down = tracker.onDragDelta(0f, 120f)
         assertEquals(0, down.dx)
-        assertEquals(1, down.dy)
+        assertEquals(0, down.dy)
 
-        // Up
-        val up = tracker.onDragDelta(0f, -44f)
+        val up = tracker.onDragDelta(0f, -120f)
         assertEquals(0, up.dx)
-        assertEquals(-1, up.dy)
+        assertEquals(0, up.dy)
     }
 
     @Test

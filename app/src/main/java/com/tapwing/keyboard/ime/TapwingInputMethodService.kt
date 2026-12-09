@@ -85,13 +85,24 @@ class TapwingInputMethodService :
 
     private lateinit var prefsRepo: TapwingPreferencesRepository
     private lateinit var secureKeyStorage: SecureKeyStorage
+    private val storeInitLock = Any()
     @Volatile
-    private lateinit var dictionaryStore: AdaptiveDictionaryStore
+    private var dictionaryStore: AdaptiveDictionaryStore? = null
     private lateinit var offlinePackManager: OfflineDictionaryPackManager
     @Volatile
-    private lateinit var statsStore: TypingStatsStore
+    private var statsStore: TypingStatsStore? = null
     private lateinit var modelManager: LocalModelManager
     private lateinit var writingToolsEngine: WritingToolsEngine
+
+    private fun getOrCreateDictionaryStore(): AdaptiveDictionaryStore =
+        dictionaryStore ?: synchronized(storeInitLock) {
+            dictionaryStore ?: AdaptiveDictionaryStore.createForContext(this).also { dictionaryStore = it }
+        }
+
+    private fun getOrCreateStatsStore(): TypingStatsStore =
+        statsStore ?: synchronized(storeInitLock) {
+            statsStore ?: TypingStatsStore.createForContext(this).also { statsStore = it }
+        }
 
     private val editorController = EditorSessionController()
     private val textCoordinator = TextInputCoordinator()
@@ -125,12 +136,10 @@ class TapwingInputMethodService :
         override fun updateUiState(transform: (ImeUiState) -> ImeUiState) {
             this@TapwingInputMethodService.uiState = transform(this@TapwingInputMethodService.uiState)
         }
-        override fun dictionaryStoreOrNull(): AdaptiveDictionaryStore? =
-            if (::dictionaryStore.isInitialized) dictionaryStore else null
+        override fun dictionaryStoreOrNull(): AdaptiveDictionaryStore? = dictionaryStore
         override fun offlinePack(locale: String): LoadedDictionaryPack? =
             if (::offlinePackManager.isInitialized) offlinePackManager.getCachedPack(locale) else null
-        override fun statsStoreOrNull(): TypingStatsStore? =
-            if (::statsStore.isInitialized) statsStore else null
+        override fun statsStoreOrNull(): TypingStatsStore? = statsStore
         override fun latestClipboardText(): String =
             if (clipboardAllowed()) clipboardController.clipboardStore.items.value.firstOrNull { !it.isImage }?.text.orEmpty() else ""
         override fun lastVoiceInsertedWords(): Set<String> =
@@ -143,10 +152,7 @@ class TapwingInputMethodService :
         override fun onToggleLocale() = toggleLocale()
         override fun onResetWritingRequest() = resetWritingRequest()
         override fun defaultUndoLabel(): String = getString(R.string.btn_undo)
-        override fun ocrUndoLabel(): String {
-            val de = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
-            return if (de) "OCR rückgängig" else "Undo OCR"
-        }
+        override fun ocrUndoLabel(): String = getString(R.string.ocr_undo_label)
     }
 
     private val viewBridge: KeyboardServiceBridge = object : KeyboardServiceBridge {
@@ -163,8 +169,8 @@ class TapwingInputMethodService :
         override val autofillCoordinator get() = this@TapwingInputMethodService.autofillCoordinator
         override val textInputHost get() = this@TapwingInputMethodService.textInputHost
         override val writingToolsEngine get() = this@TapwingInputMethodService.writingToolsEngine
-        override fun activeDictionaryStore(): AdaptiveDictionaryStore = dictionaryStore
-        override fun activeStatsStore(): TypingStatsStore = statsStore
+        override fun activeDictionaryStore(): AdaptiveDictionaryStore = getOrCreateDictionaryStore()
+        override fun activeStatsStore(): TypingStatsStore = getOrCreateStatsStore()
         override fun currentInputConnection(): InputConnection? = getCurrentInputConnection()
         override fun currentInputEditorInfo(): EditorInfo? = getCurrentInputEditorInfo()
         override fun currentTarget(): TextTarget? = this@TapwingInputMethodService.currentTarget()
@@ -240,9 +246,7 @@ class TapwingInputMethodService :
 
         prefsRepo = TapwingPreferencesRepository.getInstance(this)
         secureKeyStorage = SecureKeyStorage.getInstance(this)
-        dictionaryStore = AdaptiveDictionaryStore.createForContext(this)
         offlinePackManager = OfflineDictionaryPackManager(this)
-        statsStore = TypingStatsStore.createForContext(this)
         modelManager = LocalModelManager.getInstance(this)
         writingToolsEngine = WritingToolsEngine(
             secureKeyStorage = secureKeyStorage,
@@ -253,20 +257,29 @@ class TapwingInputMethodService :
 
         val initialUnlockEpoch = unlockEpoch.get()
         serviceScope.launch {
-            val loadedClipboard = withContext(Dispatchers.IO) {
-                ClipboardStore.createForContext(this@TapwingInputMethodService)
+            val (loadedDict, loadedStats, loadedClipboard) = withContext(Dispatchers.IO) {
+                val dict = getOrCreateDictionaryStore()
+                val stats = getOrCreateStatsStore()
+                val clip = ClipboardStore.createForContext(this@TapwingInputMethodService)
+                Triple(dict, stats, clip)
             }
             if (unlockEpoch.get() != initialUnlockEpoch) return@launch
+            val initialSnippets = withContext(Dispatchers.IO) { loadedDict.listSnippets() }
+            val initialEmojis = withContext(Dispatchers.IO) { loadedDict.listRecentEmojis() }
+            if (unlockEpoch.get() != initialUnlockEpoch) return@launch
             clipboardController.attachStore(loadedClipboard, prefsLoaded, prefs)
-            if (inputViewActive) syncClipboard()
+            uiState = uiState.copy(
+                snippets = initialSnippets,
+                recentEmojis = initialEmojis
+            )
+            if (inputViewActive) {
+                syncClipboard()
+                textCoordinator.refreshContextAndSuggestions(textInputHost, currentTarget(), force = true)
+            }
         }
         registerUserUnlockedReceiverIfNeeded()
         registerScreenOffReceiver()
-        uiState = uiState.copy(
-            snippets = dictionaryStore.listSnippets(),
-            recentEmojis = dictionaryStore.listRecentEmojis(),
-            isPowerSaveMode = isDevicePowerSaveMode()
-        )
+        uiState = uiState.copy(isPowerSaveMode = isDevicePowerSaveMode())
 
         voiceCoordinator = VoiceSessionCoordinator(
             context = this,
@@ -274,8 +287,8 @@ class TapwingInputMethodService :
             modelManager = modelManager,
             secureKeyStorage = secureKeyStorage,
             writingToolsEngine = writingToolsEngine,
-            dictionaryStoreProvider = { dictionaryStore },
-            statsStoreProvider = { statsStore },
+            dictionaryStoreProvider = { getOrCreateDictionaryStore() },
+            statsStoreProvider = { getOrCreateStatsStore() },
             prefsProvider = { prefs },
             editorSnapshotProvider = { editorController.snapshot },
             inputViewActiveProvider = { inputViewActive },
@@ -295,6 +308,7 @@ class TapwingInputMethodService :
             onPerformUndo = { textCoordinator.performUndoWithSideEffects(textInputHost, currentTarget()) },
             onPerformEnter = { target -> textCoordinator.performEditorEnterAction(textInputHost, target) },
             onRefreshContext = { textCoordinator.refreshContextAndSuggestions(textInputHost, currentTarget()) },
+            onSavePendingVoiceDraft = { draft -> uiState = uiState.copy(pendingVoiceDraft = draft) },
             onTranscriptReady = { raw, formatted -> voiceCoordinator.handleTranscript(raw, formatted) }
         )
 
@@ -322,14 +336,29 @@ class TapwingInputMethodService :
                     editorController.refreshImeAction(nextPrefs.enterKeyAlwaysNewline)
                     syncEditorUiState()
                 }
-                if (inputViewActive && clipboardWasAllowed != clipboardAllowed()) {
-                    if (clipboardAllowed()) syncClipboard()
-                    else clipboardController.updatePasteSuggestion(this@TapwingInputMethodService, serviceScope, inputViewActive, false)
+                val sensitiveChipWasAllowed = clipboardController.isSensitiveChipAllowed(hadPrefs, previous)
+                val sensitiveChipNowAllowed = clipboardController.isSensitiveChipAllowed(prefsLoaded, nextPrefs)
+                if (inputViewActive && (clipboardWasAllowed != clipboardAllowed() || sensitiveChipWasAllowed != sensitiveChipNowAllowed)) {
+                    if (clipboardAllowed() || sensitiveChipNowAllowed) syncClipboard()
+                    else clipboardController.updatePasteSuggestion(
+                        this@TapwingInputMethodService,
+                        serviceScope,
+                        inputViewActive,
+                        historyAllowed = false,
+                        sensitiveChipAllowed = false
+                    )
                 }
                 if (hadPrefs && previous.incognitoMode != nextPrefs.incognitoMode) {
                     resetWritingRequest()
                     voiceCoordinator.cancel()
                     clipboardController.recentScreenshot = null
+                    if (nextPrefs.incognitoMode) {
+                        clipboardController.clearSensitiveVolatile()
+                        uiState = uiState.copy(pendingVoiceDraft = null)
+                    }
+                }
+                if (!nextPrefs.clipboardSensitiveMaskedChip) {
+                    clipboardController.clearSensitiveVolatile()
                 }
                 if (inputViewActive) textCoordinator.refreshContextAndSuggestions(textInputHost, currentTarget())
                 if (!nextPrefs.inlineAutofillEnabled) autofillCoordinator.clear()
@@ -355,6 +384,7 @@ class TapwingInputMethodService :
                 if (::voiceCoordinator.isInitialized) {
                     voiceCoordinator.cancel(keepRotationResume = false)
                 }
+                clipboardController.clearSensitiveVolatile()
                 LocalInferenceEngine.unloadAll()
                 LocalLlmEngine.unloadAll()
                 LocalAudioLlmEngine.unloadAll()
@@ -405,8 +435,10 @@ class TapwingInputMethodService :
             val unlockedClipboard = ClipboardStore.createForContext(this@TapwingInputMethodService)
             val refreshedSnippets = unlockedDict.listSnippets()
             val refreshedEmojis = unlockedDict.listRecentEmojis()
-            dictionaryStore = unlockedDict
-            statsStore = unlockedStats
+            synchronized(storeInitLock) {
+                dictionaryStore = unlockedDict
+                statsStore = unlockedStats
+            }
             withContext(Dispatchers.Main) {
                 if (unlockEpoch.get() != epoch) return@withContext
                 clipboardController.attachStore(unlockedClipboard, prefsLoaded, prefs)
@@ -437,12 +469,18 @@ class TapwingInputMethodService :
             voiceCoordinator.cancel()
             voiceCoordinator.clearLastInsertedWords()
             textCoordinator.resetForNewEditor()
-            autofillCoordinator.clear()
+            autofillCoordinator.clearForEditorChange(currentEditorKey(info), restarting)
             uiState = uiState.copy(proactiveUndo = null)
         }
         syncEditorUiState()
         if (inputViewActive) {
-            clipboardController.updatePasteSuggestion(this, serviceScope, inputViewActive, clipboardAllowed())
+            clipboardController.updatePasteSuggestion(
+                context = this,
+                scope = serviceScope,
+                inputViewActive = inputViewActive,
+                historyAllowed = clipboardAllowed(),
+                sensitiveChipAllowed = clipboardController.isSensitiveChipAllowed(prefsLoaded, prefs)
+            )
             textCoordinator.refreshContextAndSuggestions(textInputHost, currentTarget())
         }
     }
@@ -469,13 +507,14 @@ class TapwingInputMethodService :
             lastDiskStateRefreshElapsedMs = nowElapsedMs
         }
         serviceScope.launch(Dispatchers.IO) {
-            dictionaryStore.reloadIfModifiedOnDisk()
+            val dict = getOrCreateDictionaryStore()
+            dict.reloadIfModifiedOnDisk()
             if (shouldRefreshDisk) {
                 offlinePackManager.refreshStates()
                 modelManager.refreshStates()
             }
-            val refreshedSnippets = dictionaryStore.listSnippets()
-            val refreshedEmojis = dictionaryStore.listRecentEmojis()
+            val refreshedSnippets = dict.listSnippets()
+            val refreshedEmojis = dict.listRecentEmojis()
             withContext(Dispatchers.Main) {
                 if (uiState.snippets != refreshedSnippets || uiState.recentEmojis != refreshedEmojis) {
                     uiState = uiState.copy(snippets = refreshedSnippets, recentEmojis = refreshedEmojis)
@@ -529,8 +568,8 @@ class TapwingInputMethodService :
         inputViewActive = false
         uiState = uiState.copy(proactiveUndo = null)
         clipboardController.clearTransientOnViewFinish()
-        val dictToFlush = if (::dictionaryStore.isInitialized) dictionaryStore else null
-        val statsToFlush = if (::statsStore.isInitialized) statsStore else null
+        val dictToFlush = dictionaryStore
+        val statsToFlush = statsStore
         serviceScope.launch(Dispatchers.IO) {
             dictToFlush?.flush()
             statsToFlush?.flush()
@@ -549,19 +588,33 @@ class TapwingInputMethodService :
     private fun isSystemNightMode(): Boolean =
         (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
 
-    private fun isKeyboardDark(): Boolean = when (prefs.darkMode) {
-        DarkModePreference.SYSTEM -> isSystemNightMode() || prefs.themeMode == ThemeMode.AMOLED_DARK
-        DarkModePreference.LIGHT -> false
-        DarkModePreference.DARK -> true
+    private fun isKeyboardDark(): Boolean = isDarkThemeForNavBar(prefs, isSystemNightMode())
+
+    private fun currentEditorKey(info: EditorInfo?): String? {
+        if (info == null) return null
+        return "${info.packageName.orEmpty()}:${info.fieldId}:${info.fieldName.orEmpty()}"
     }
 
     @RequiresApi(Build.VERSION_CODES.R)
     override fun onCreateInlineSuggestionsRequest(uiExtras: Bundle): InlineSuggestionsRequest? =
-        autofillCoordinator.createRequest(this, prefs.inlineAutofillEnabled, isKeyboardDark(), uiExtras)
+        autofillCoordinator.createRequest(
+            context = this,
+            enabled = prefs.inlineAutofillEnabled,
+            isDark = isKeyboardDark(),
+            uiExtras = uiExtras,
+            isAmoled = prefs.themeMode == ThemeMode.AMOLED_DARK,
+            isHighContrast = prefs.highContrastKeys,
+            activeLocale = prefs.activeLocale
+        )
 
     @RequiresApi(Build.VERSION_CODES.R)
     override fun onInlineSuggestionsResponse(response: InlineSuggestionsResponse): Boolean =
-        autofillCoordinator.handleResponse(this, response, { prefs.inlineAutofillEnabled }, currentInputConnection != null)
+        autofillCoordinator.handleResponse(
+            context = this,
+            response = response,
+            isEnabled = { prefs.inlineAutofillEnabled },
+            editorKey = currentEditorKey(currentInputEditorInfo)
+        )
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         voiceCoordinator.voiceController.markConfigurationPause()
@@ -638,8 +691,8 @@ class TapwingInputMethodService :
 
     override fun onDestroy() {
         syncBackCallback(KeyboardPanelMode.KEYS)
-        if (::dictionaryStore.isInitialized) dictionaryStore.flush()
-        if (::statsStore.isInitialized) statsStore.flush()
+        dictionaryStore?.flush()
+        statsStore?.flush()
         clipboardController.flushIfReady()
         if (::offlinePackManager.isInitialized) offlinePackManager.close()
         runCatching { getSystemService(ClipboardManager::class.java)?.removePrimaryClipChangedListener(clipboardListener) }
@@ -709,8 +762,7 @@ internal fun shouldInterceptBackForPanel(panelMode: KeyboardPanelMode): Boolean 
 
 internal fun isDarkThemeForNavBar(prefs: TapwingPrefs, systemNightMode: Boolean): Boolean =
     when (prefs.darkMode) {
-        DarkModePreference.SYSTEM ->
-            systemNightMode || (!prefs.appleModeEnabled && prefs.themeMode == ThemeMode.AMOLED_DARK)
+        DarkModePreference.SYSTEM -> systemNightMode || prefs.themeMode == ThemeMode.AMOLED_DARK
         DarkModePreference.LIGHT -> false
         DarkModePreference.DARK -> true
     }

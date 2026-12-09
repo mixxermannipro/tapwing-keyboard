@@ -30,6 +30,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -74,6 +76,9 @@ internal fun PreferencesScreen(
                     }
                 )
                 AppleGroupedSurface {
+                    var scaleSlider by remember(prefs.keyboardScalePercent) {
+                        mutableFloatStateOf(prefs.keyboardScalePercent.toFloat())
+                    }
                     Column(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -83,15 +88,24 @@ internal fun PreferencesScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(stringResource(R.string.basics_keyboard_height), fontSize = 15.sp)
-                            Text("${prefs.keyboardScalePercent}%", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
+                            Text("${scaleSlider.roundToInt()}%", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
                         }
                         Slider(
-                            value = prefs.keyboardScalePercent.toFloat(),
-                            onValueChange = { v -> onUpdatePrefs { it.copy(keyboardScalePercent = v.roundToInt()) } },
+                            value = scaleSlider,
+                            onValueChange = { scaleSlider = it },
+                            onValueChangeFinished = {
+                                val next = scaleSlider.roundToInt()
+                                if (next != prefs.keyboardScalePercent) {
+                                    onUpdatePrefs { it.copy(keyboardScalePercent = next) }
+                                }
+                            },
                             valueRange = 75f..135f
                         )
                     }
                     AppleHairlineDivider(startIndent = 16.dp)
+                    var liftSlider by remember(prefs.keyboardBottomLiftDp) {
+                        mutableFloatStateOf(prefs.keyboardBottomLiftDp.toFloat())
+                    }
                     Column(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -101,14 +115,25 @@ internal fun PreferencesScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(stringResource(R.string.basics_bottom_offset), fontSize = 15.sp)
-                            Text("${prefs.keyboardBottomLiftDp} dp", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
+                            Text("${liftSlider.roundToInt()} dp", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
                         }
                         Slider(
-                            value = prefs.keyboardBottomLiftDp.toFloat(),
-                            onValueChange = { v -> onUpdatePrefs { it.copy(keyboardBottomLiftDp = v.roundToInt()) } },
+                            value = liftSlider,
+                            onValueChange = { liftSlider = it },
+                            onValueChangeFinished = {
+                                val next = liftSlider.roundToInt()
+                                if (next != prefs.keyboardBottomLiftDp) {
+                                    onUpdatePrefs { it.copy(keyboardBottomLiftDp = next) }
+                                }
+                            },
                             valueRange = 0f..48f
                         )
                     }
+                    AppleHairlineDivider(startIndent = 16.dp)
+                    MinimalToggleRow(
+                        title = stringResource(R.string.basics_show_bottom_bar),
+                        checked = prefs.showBottomNavBar
+                    ) { v -> onUpdatePrefs { it.copy(showBottomNavBar = v) } }
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalToggleRow(
                         title = stringResource(R.string.basics_always_newline),
@@ -123,7 +148,7 @@ internal fun PreferencesScreen(
                         onClick = onOpenQuickBar
                     )
                 }
-                AppleSectionFooter(stringResource(R.string.basics_enter_footer))
+                AppleSectionFooter(stringResource(R.string.basics_bottom_bar_footer) + " " + stringResource(R.string.basics_enter_footer))
             }
         }
 
@@ -147,6 +172,9 @@ internal fun PreferencesScreen(
                         checked = prefs.showKeyPopupPreview
                     ) { v -> onUpdatePrefs { it.copy(showKeyPopupPreview = v) } }
                     AppleHairlineDivider(startIndent = 16.dp)
+                    var longPressSlider by remember(prefs.longPressDelayMs) {
+                        mutableFloatStateOf(prefs.longPressDelayMs.toFloat())
+                    }
                     Column(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -156,11 +184,17 @@ internal fun PreferencesScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(stringResource(R.string.basics_longpress_delay), fontSize = 15.sp)
-                            Text("${prefs.longPressDelayMs} ms", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
+                            Text("${longPressSlider.roundToInt()} ms", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
                         }
                         Slider(
-                            value = prefs.longPressDelayMs.toFloat(),
-                            onValueChange = { v -> onUpdatePrefs { it.copy(longPressDelayMs = v.roundToInt()) } },
+                            value = longPressSlider,
+                            onValueChange = { longPressSlider = it },
+                            onValueChangeFinished = {
+                                val next = longPressSlider.roundToInt()
+                                if (next != prefs.longPressDelayMs) {
+                                    onUpdatePrefs { it.copy(longPressDelayMs = next) }
+                                }
+                            },
                             valueRange = 150f..500f
                         )
                     }
@@ -353,6 +387,9 @@ internal fun EmojiSettingsScreen(
             Column {
                 AppleSectionHeader(stringResource(R.string.emoji_size_header))
                 AppleGroupedSurface {
+                    var emojiScaleSlider by remember(prefs.emojiScale) {
+                        mutableFloatStateOf(prefs.emojiScale.toFloat())
+                    }
                     Column(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -363,17 +400,23 @@ internal fun EmojiSettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(stringResource(R.string.emoji_size_label), fontSize = 15.sp)
-                            Text("${prefs.emojiScale} sp", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
+                            Text("${emojiScaleSlider.roundToInt()} sp", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
                         }
                         Text(
                             text = "😀  🔥  ✨  🙏  🚀",
-                            fontSize = prefs.emojiScale.sp,
+                            fontSize = emojiScaleSlider.roundToInt().sp,
                             modifier = Modifier.fillMaxWidth(),
                             textAlign = TextAlign.Center
                         )
                         Slider(
-                            value = prefs.emojiScale.toFloat(),
-                            onValueChange = { v -> onUpdatePrefs { it.copy(emojiScale = v.roundToInt()) } },
+                            value = emojiScaleSlider,
+                            onValueChange = { emojiScaleSlider = it },
+                            onValueChangeFinished = {
+                                val next = emojiScaleSlider.roundToInt()
+                                if (next != prefs.emojiScale) {
+                                    onUpdatePrefs { it.copy(emojiScale = next) }
+                                }
+                            },
                             valueRange = 20f..34f
                         )
                     }

@@ -67,7 +67,7 @@ object NaturalVoiceCleaner {
         RegexOption.IGNORE_CASE
     )
 
-    private val germanMarker = """(?:nein\s*,?\s*warte(?:\s+mal)?|oder\s+nee|nee\s*,?\s*warte|sorry\s*,?\s*ich\s+meine|entschuldigung\s*,?\s*ich\s+meine|ich\s+meine|besser\s+gesagt|ach\s+nein|ach\s+nee|äh\s+nein|äh\s+warte|eigentlich\s+lieber)"""
+    private val germanMarker = """(?:nein\s*,?\s*warte(?:\s+mal)?|oder\s+nee|nee\s*,?\s*warte|sorry\s*,?\s*ich\s+meine|entschuldigung\s*,?\s*ich\s+meine|ich\s+meine|ich\s+korrigiere|korrektur|besser\s+gesagt|ach\s+nein|ach\s+nee|äh\s+nein|äh\s+warte|eigentlich\s+lieber|nein\s*,?\s*doch|nee\s*,?\s*doch)"""
     private val germanWeekdays = "montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag"
     private val germanSimpleValueCorrection = Regex(
         """(?<![.!?]\s{0,3})\b(?:$germanWeekdays|\d{1,2}(?::\d{2})?(?:\s*uhr)?)\s*,\s*(?:nein|nee|also)\s*,?\s*(?=(?:$germanWeekdays|\d{1,2}(?::\d{2})?(?:\s*uhr)?)\b)""",
@@ -89,7 +89,7 @@ object NaturalVoiceCleaner {
         RegexOption.IGNORE_CASE
     )
     private val germanPhraseCorrection = Regex(
-        """(?<!\.\s)\b(?:\d+(?:[.,:]\d+)?(?:\s*(?:€|euro|uhr|prozent|minuten|personen))?|[\p{L}-]+)\s*,?\s+(?:nein\s*,?\s*warte(?:\s+mal)?|oder\s+nee|nee\s*,?\s*warte|sorry\s*,?\s*ich\s+meine|entschuldigung\s*,?\s*ich\s+meine|ach\s+nein|ach\s+nee|äh\s+nein|äh\s+warte|besser\s+gesagt|eigentlich\s+lieber)\s*,?\s*(?=\S)""",
+        """(?<!\.\s)\b(?:\d+(?:[.,:]\d+)?(?:\s*(?:€|euro|uhr|prozent|minuten|personen))?|[\p{L}-]+)\s*,?\s+(?:nein\s*,?\s*warte(?:\s+mal)?|oder\s+nee|nee\s*,?\s*warte|sorry\s*,?\s*ich\s+meine|entschuldigung\s*,?\s*ich\s+meine|ich\s+korrigiere|korrektur|ach\s+nein|ach\s+nee|äh\s+nein|äh\s+warte|besser\s+gesagt|eigentlich\s+lieber|nein\s*,?\s*doch|nee\s*,?\s*doch)\s*,?\s*(?=\S)""",
         RegexOption.IGNORE_CASE
     )
     private val germanCommaMeanCorrection = Regex(
@@ -98,7 +98,7 @@ object NaturalVoiceCleaner {
     )
 
     private val weekdays = "monday|tuesday|wednesday|thursday|friday|saturday|sunday"
-    private val englishMarker = """(?:actually\s*,?\s*make\s+that|no\s*,?\s*wait|wait\s*,?\s*no|no\s*,?\s*sorry|sorry\s*,?\s*i\s+mean|or\s+rather)"""
+    private val englishMarker = """(?:actually\s*,?\s*make\s+(?:that|it)|wait\s*,?\s*make\s+(?:that|it)|no\s*,?\s*make\s+(?:that|it)|let'?s\s+make\s+(?:that|it)|actually\s*,?\s*no|no\s*,?\s*wait|wait\s*,?\s*no|no\s*,?\s*sorry|sorry\s*,?\s*i\s+mean|or\s+rather)"""
     private val englishClauseScratchCorrection = Regex(
         """(?:^|(?<=[.!?]\s))[^.!?\n]{1,140}?\s*,?\s*\bscratch\s+that\b\s*,?\s*(?=\S)""",
         RegexOption.IGNORE_CASE
@@ -132,6 +132,10 @@ object NaturalVoiceCleaner {
     )
     private val midSentenceGrammaticalRepeats = setOf("das")
     private val prefixStutterRegex = Regex("""(?<=\s|^)\p{L}{1,3}-\s+(?=\p{L}{2,})""")
+    private val repeatedPhraseStutterRegex = Regex(
+        """\b(\p{L}+(?:\s+\p{L}+){1,2})(?:,\s*|\s+)\1(?=\s|[,!?.]|$)""",
+        RegexOption.IGNORE_CASE
+    )
     private val commaDuplicateWord = Regex("""\b(\p{L}+),\s+\1(?=\s|[,!?.]|$)""", RegexOption.IGNORE_CASE)
     private val consecutiveDuplicateWord = Regex("""\b(\p{L}+)[ \t]+\1(?=\s|[,!?.]|$)""", RegexOption.IGNORE_CASE)
 
@@ -158,7 +162,15 @@ object NaturalVoiceCleaner {
     private val englishTagQuestions = Regex(""",\s*(?:right|isn't it|aren't you|don't you|won't you|okay)$""", RegexOption.IGNORE_CASE)
 
     private val germanSubordinateConj = Regex(
-        """(?<=\p{L})\s+(?=(?:weil|obwohl|damit|sodass|sobald|falls|nachdem|bevor|während|dass)\b)""",
+        """(?<=\p{L})\s+(?=(?:weil|obwohl|damit|sodass|sobald|falls|nachdem|bevor|während|dass|ob)\b)""",
+        RegexOption.IGNORE_CASE
+    )
+    private val germanPrepWaehrendFollow = Regex(
+        """^während\s+(?:der|des|dem|den|einer|eines|einem|meiner|meines|deiner|seiner|ihrer|unserer|dieser|dieses|diesem|jeder|allen|aller)\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val germanPronominalDamitFollow = Regex(
+        """^damit\s+(?:bin|bist|ist|sind|war|waren|wird|werden|habe|hast|hat|haben|kann|kannst|können|einverstanden|zufrieden|fertig|gemeint|verbunden|schluss)\b""",
         RegexOption.IGNORE_CASE
     )
     private val germanCommaExcludePrev = setOf(
@@ -205,9 +217,25 @@ object NaturalVoiceCleaner {
         RegexOption.IGNORE_CASE
     )
 
-    // Smart clock time with minutes ("14 uhr 30" -> "14:30 Uhr") and spoken email
+    // Smart clock time with minutes ("14 uhr 30" -> "14:30 Uhr"), time ranges, currency cents, percent & spoken email
     private val germanTimeWithMinutesRegex = Regex(
         """\b([01]?\d|2[0-3])\s+uhr\s+([0-5]\d)\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val germanTimeRangeRegex = Regex(
+        """\b([01]?\d|2[0-3])(?:\s+uhr)?\s+bis\s+([01]?\d|2[0-3])\s+uhr\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val germanEuroWithCentsRegex = Regex(
+        """\b(\d+(?:\.\d{3})*)\s+euro\s+(\d{2})(?:\s+cent)?\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val germanPercentRegex = Regex(
+        """\b(\d+(?:,\d+)?)\s+prozent\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val englishPercentRegex = Regex(
+        """\b(\d+(?:\.\d+)?)\s+percent\b""",
         RegexOption.IGNORE_CASE
     )
     private val spokenEmailRegex = Regex(
@@ -224,20 +252,26 @@ object NaturalVoiceCleaner {
     private val spacesAroundNewlineRegex = Regex(""" *\n+ *""")
     private val listLineEndRegex = Regex("""^(?:•|\d+\.)\s.*""")
 
+    private val germanPunctNounDeterminers = setOf(
+        "ein", "einen", "einem", "einer", "kein", "keinen", "keinem",
+        "der", "die", "das", "den", "dem", "des",
+        "dieses", "dieser", "diesen", "diesem",
+        "welches", "welcher", "jedes", "jeder", "ohne", "mit", "als"
+    )
+    private val germanArticleGuardedPunctRegex = Regex(
+        """\b(fragezeichen|ausrufezeichen|doppelpunkt|semikolon|komma)\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val germanSpokenPunktRegex = Regex(
+        """(?:,\s*\bpunkt\b|(?<!\b(?:guter|guten|gute|ein|einen|einem|einer|kein|keinen|keinem|der|die|das|den|dem|des|dieser|diesen|diesem|jeder|jeden|wichtiger|wichtigen|letzter|erster|zweiter|dritter|weiterer|zusätzlicher|kritischer|wesentlicher|zentraler|schwacher|starker|schöner|toller|interessanter|wunder|toter|auf|am|zum|vom|im|als)\s)\bpunkt\b(?=\s*(?:$|\n))(?!\s+(?:\d+|eins|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn)\b))""",
+        RegexOption.IGNORE_CASE
+    )
+
     private val spokenPunctByLang: Map<String, List<Pair<Regex, String>>> = mapOf(
         "de" to listOf(
             Regex("""\bneuer absatz\b""", RegexOption.IGNORE_CASE) to "\n\n",
             Regex("""\bneue zeile\b""", RegexOption.IGNORE_CASE) to "\n",
             Regex("""\b(?:stichpunkt|aufzählungspunkt|spiegelstrich|nächster punkt)\b\s*""", RegexOption.IGNORE_CASE) to "\n• ",
-            Regex("""\bfragezeichen\b""", RegexOption.IGNORE_CASE) to "?",
-            Regex("""\bausrufezeichen\b""", RegexOption.IGNORE_CASE) to "!",
-            Regex("""\bdoppelpunkt\b""", RegexOption.IGNORE_CASE) to ":",
-            Regex("""\bsemikolon\b""", RegexOption.IGNORE_CASE) to ";",
-            Regex("""\bkomma\b""", RegexOption.IGNORE_CASE) to ",",
-            Regex(
-                """(?:,\s*\bpunkt\b|(?<!\b(?:guter|guten|gute|ein|einen|einem|einer|kein|keinen|keinem|der|die|das|den|dem|des|dieser|diesen|diesem|jeder|jeden|wichtiger|wichtigen|letzter|erster|zweiter|dritter|weiterer|zusätzlicher|kritischer|wesentlicher|zentraler|schwacher|starker|schöner|toller|interessanter|wunder|toter|auf|am|zum|vom|im|als)\s)\bpunkt\b(?=\s*(?:$|\n))(?!\s+(?:\d+|eins|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn)\b))""",
-                RegexOption.IGNORE_CASE
-            ) to ".",
             Regex("""\bgedankenstrich\b""", RegexOption.IGNORE_CASE) to " – ",
             Regex("""\bbindestrich\b""", RegexOption.IGNORE_CASE) to "-",
             Regex("""\bschrägstrich\b""", RegexOption.IGNORE_CASE) to "/",
@@ -655,10 +689,15 @@ object NaturalVoiceCleaner {
             val word = match.groupValues[1]
             if (word.lowercase() in intentionalRepeatedWords) match.value else word
         }
-        return consecutiveDuplicateWord.replace(withoutCommaDups) { match ->
+        val withoutPhraseStutters = repeatedPhraseStutterRegex.replace(withoutCommaDups) { match ->
+            val phrase = match.groupValues[1]
+            val words = phrase.lowercase().split(whitespaceSplitRegex)
+            if (words.all { it in intentionalRepeatedWords }) match.value else phrase
+        }
+        return consecutiveDuplicateWord.replace(withoutPhraseStutters) { match ->
             val word = match.groupValues[1]
             val lower = word.lowercase()
-            val atSentenceStart = isSentenceStartBefore(withoutCommaDups, match.range.first)
+            val atSentenceStart = isSentenceStartBefore(withoutPhraseStutters, match.range.first)
             when {
                 lower in intentionalRepeatedWords -> match.value
                 lower in midSentenceGrammaticalRepeats && !atSentenceStart -> match.value
@@ -696,8 +735,33 @@ object NaturalVoiceCleaner {
             text = germanTimeWithMinutesRegex.replace(text) { m ->
                 "${m.groupValues[1]}:${m.groupValues[2]} Uhr"
             }
+            if (text.contains("bis", ignoreCase = true)) {
+                text = germanTimeRangeRegex.replace(text) { m ->
+                    "${m.groupValues[1]}–${m.groupValues[2]} Uhr"
+                }
+            }
+        }
+        if (baseLang == "de" && text.contains("euro", ignoreCase = true)) {
+            text = germanEuroWithCentsRegex.replace(text) { m ->
+                "${m.groupValues[1]},${m.groupValues[2]} €"
+            }
+        }
+        if (text.contains("prozent", ignoreCase = true)) {
+            text = germanPercentRegex.replace(text) { m -> "${m.groupValues[1]} %" }
+        }
+        if (text.contains("percent", ignoreCase = true)) {
+            text = englishPercentRegex.replace(text) { m -> "${m.groupValues[1]}%" }
         }
         return text
+    }
+
+    private fun precedingWordLower(source: String, matchStart: Int): String {
+        var end = matchStart - 1
+        while (end >= 0 && source[end] == ' ') end--
+        if (end < 0 || !source[end].isLetter()) return ""
+        var start = end
+        while (start > 0 && source[start - 1].isLetter()) start--
+        return source.substring(start, end + 1).lowercase()
     }
 
     private fun replaceSpokenPunctuation(input: String, baseLang: String, multilingual: Boolean): String {
@@ -705,6 +769,29 @@ object NaturalVoiceCleaner {
         val replacements = spokenPunctByLang[baseLang] ?: spokenPunctByLang["en"].orEmpty()
         for ((pattern, symbol) in replacements) {
             text = text.replace(pattern, symbol)
+        }
+        if (baseLang == "de") {
+            if (germanArticleGuardedPunctRegex.containsMatchIn(text)) {
+                val snapshot = text
+                text = germanArticleGuardedPunctRegex.replace(snapshot) { m ->
+                    val prev = precedingWordLower(snapshot, m.range.first)
+                    if (prev in germanPunctNounDeterminers) {
+                        m.value
+                    } else {
+                        when (m.value.lowercase()) {
+                            "fragezeichen" -> "?"
+                            "ausrufezeichen" -> "!"
+                            "doppelpunkt" -> ":"
+                            "semikolon" -> ";"
+                            "komma" -> ","
+                            else -> m.value
+                        }
+                    }
+                }
+            }
+            if (text.contains("punkt", ignoreCase = true)) {
+                text = text.replace(germanSpokenPunktRegex, ".")
+            }
         }
         if (multilingual && baseLang != "en") {
             for ((pattern, symbol) in bilingualSafeEnglishPunct) {
@@ -890,6 +977,12 @@ object NaturalVoiceCleaner {
         if (input.length < 18) return input
         return germanSubordinateConj.replace(input) { match ->
             val before = input.substring(0, match.range.first)
+            val after = input.substring(match.range.last + 1)
+            if (germanPrepWaehrendFollow.containsMatchIn(after) ||
+                germanPronominalDamitFollow.containsMatchIn(after)
+            ) {
+                return@replace match.value
+            }
             val currentSentence = before.substringAfterLast('.').substringAfterLast('!').substringAfterLast('?').substringAfterLast('\n')
             val words = currentSentence.trim().split(whitespaceSplitRegex).filter { it.isNotEmpty() }
             val lastWord = words.lastOrNull()?.lowercase()?.trim(',', '.', '!', '?', ':').orEmpty()
