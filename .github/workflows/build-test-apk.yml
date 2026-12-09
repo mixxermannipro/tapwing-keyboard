@@ -1,0 +1,117 @@
+name: Build Test APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Test-APK als GitHub-Pre-Release veröffentlichen'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-test-apk
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build installable R8 test APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Validate Gradle Wrapper
+        uses: gradle/actions/wrapper-validation@v6
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Build R8-minified test APK
+        run: ./gradlew :app:assembleRelease -PtapwingTestBuild=true --no-daemon
+
+      - name: Verify test APK package, label and signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=app/build/outputs/apk/release/app-release.apk
+          test -s "$apk"
+          build_tools=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -1)
+          "$build_tools/aapt" dump badging "$apk" | grep -E "^package:|^application-label:"
+          "$build_tools/apksigner" verify --print-certs "$apk" | grep -E "Signer #1 certificate DN|Signer #1 certificate SHA-256"
+
+      - name: Prepare download files
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist-test
+          cp app/build/outputs/apk/release/app-release.apk dist-test/Tapwing-test.apk
+          (cd dist-test && sha256sum Tapwing-test.apk > SHA256SUMS.txt)
+          ls -lh dist-test
+
+      - name: Upload workflow artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: tapwing-test-apk
+          path: dist-test/*
+          if-no-files-found: error
+
+      - name: Publish installable pre-release
+        if: inputs.publish_release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          COMMIT_SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          tag="test-build"
+          version_name=$(grep -E '^versionName=' version.properties | head -n 1 | cut -d'=' -f2-)
+          version_code=$(grep -E '^versionCode=' version.properties | head -n 1 | cut -d'=' -f2- | tr -dc '0-9')
+          notes=/tmp/tapwing-test-apk-notes.md
+          {
+            echo "## Tapwing Test-APK"
+            echo
+            echo "Automatisch gebaut aus \`main\` am $(date -u +%Y-%m-%d)."
+            echo
+            echo "- **Version:** \`${version_name}-test\` (\`versionCode = ${version_code}\`)"
+            echo "- **Paket-ID:** \`com.tapwing.keyboard.debug\`"
+            echo "- **Build:** R8-minifiziert wie das Release, signiert mit dem Android-Debug-Key"
+            echo "- **Commit:** \`${COMMIT_SHA}\`"
+            echo "- **Workflow:** ${RUN_URL}"
+            echo
+            echo "### Installation"
+            echo "1. APK herunterladen und installieren („Unbekannte Quellen“ für den Browser/Dateimanager erlauben)."
+            echo "2. Android: *Einstellungen → System → Sprachen & Eingabe → Bildschirmtastatur → Tastaturen verwalten* → **Tapwing Test** aktivieren."
+            echo "3. **Tapwing Test** als aktuelle Tastatur auswählen."
+            echo
+            echo "> Testbuild, nicht für den Productiveinsatz. Die installierte Play-Version bleibt unberührt und kann jederzeit wieder ausgewählt werden."
+          } > "$notes"
+
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release edit "$tag" \
+              --title "Tapwing Test Build" \
+              --notes-file "$notes" \
+              --prerelease
+            gh release upload "$tag" dist-test/* --clobber
+          else
+            gh release create "$tag" dist-test/* \
+              --title "Tapwing Test Build" \
+              --notes-file "$notes" \
+              --prerelease
+          fi
+
+          download_url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}/Tapwing-test.apk"
+          echo "### Test-APK" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Download: ${download_url}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Release: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${tag}" >> "$GITHUB_STEP_SUMMARY"
+          echo "- SHA-256: \`$(cut -d' ' -f1 dist-test/SHA256SUMS.txt)\`" >> "$GITHUB_STEP_SUMMARY"
