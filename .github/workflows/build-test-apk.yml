@@ -46,8 +46,11 @@ jobs:
           apk=app/build/outputs/apk/release/app-release.apk
           test -s "$apk"
           build_tools=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -1)
-          "$build_tools/aapt" dump badging "$apk" | grep -E "^package:|^application-label:"
-          "$build_tools/apksigner" verify --print-certs "$apk" | grep -E "Signer #1 certificate DN|Signer #1 certificate SHA-256"
+          badging=$("$build_tools/aapt" dump badging "$apk")
+          grep -E "^package:|^application-label:" <<<"$badging"
+          grep -q "package: name='com.tapwing.keyboard.debug'" <<<"$badging"
+          grep -q "application-label:'Tapwing Test'" <<<"$badging"
+          "$build_tools/apksigner" verify --print-certs "$apk" | grep -E "certificate (DN|SHA-256 digest):"
 
       - name: Prepare download files
         shell: bash
