@@ -6,16 +6,23 @@
 
 **Fast, privacy-first Android keyboard with intent-based offline dictation, free-form voice editing, on-device Audio-LLM, and text OCR.**
 
-![Version 2.9.4](https://img.shields.io/badge/Version-2.9.4-6750A4?style=flat-square)
+![Version 2.9.6](https://img.shields.io/badge/Version-2.9.6-6750A4?style=flat-square)
 ![Android 10+](https://img.shields.io/badge/Android-10%2B-307D5D?style=flat-square&logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7451BD?style=flat-square&logo=kotlin&logoColor=white)
 ![License Open Source (GPL-3.0-or-later)](https://img.shields.io/badge/License-Open%20Source%20(GPL--3.0--or--later)-307D5D?style=flat-square)
+[![Website](https://img.shields.io/badge/Website-live-307D5D?style=flat-square&logo=cloudflare&logoColor=white)](https://tapwing-keyboard.mixxermannipropvp.workers.dev)
 
-[Google Play · Closed test](https://play.google.com/apps/testing/com.tapwing.keyboard) · [Screenshots](../README.md#screenshots) · [Dictation Benchmarks](dictation-vs-rambler.md) · [Deutsch](../README.md)
+[Website](https://tapwing-keyboard.mixxermannipropvp.workers.dev) · [Google Play · Closed test](https://play.google.com/apps/testing/com.tapwing.keyboard) · [Screenshots](../README.md#screenshots) · [Dictation Benchmarks](dictation-vs-rambler.md) · [Deutsch](../README.md)
 
 </div>
 
-Tapwing `2.9.4` (`versionCode = 22`) supports Android 10+ (`arm64-v8a`) with verified 16 KB ELF page alignment, focusing on private on-device dictation, local AI writing tools, and strict data isolation.
+Tapwing `2.9.6` (`versionCode = 24`) supports Android 10+ (`arm64-v8a`) with verified 16 KB ELF page alignment, focusing on private on-device dictation, local AI writing tools, and strict data isolation.
+
+<!-- auto:latest-changes:start -->
+### Upcoming Changes
+
+**Work in progress** · [Full changelog](../CHANGELOG.md)
+<!-- auto:latest-changes:end -->
 
 ## What You Can Do
 
@@ -28,7 +35,7 @@ Tapwing `2.9.4` (`versionCode = 22`) supports Android 10+ (`arm64-v8a`) with ver
 | **Writing aid & OCR** | Proofread, rephrase, summarize, or translate using offline rules, local GGUF models (`Llamatik` with automatic idle unloading), or explicitly consented cloud providers. Live CameraX + ML Kit OCR and System Photo Picker single-image OCR (**zero storage permissions**). |
 | **Dictionaries, clipboard & Material 3 UI** | SHA-256 verified offline `FrequencyWords` packs, Gboard-compatible import/export, snippets (`/date`, `/time`), OTP clipboard filtering, **Material 3 Expressive** cards & springs, predictive back, live height scaling (`75%–135%`), and WCAG-AAA contrast. |
 
-## Highlights in `2.9.x` (including `2.9.3` & `2.9.4`)
+## Highlights in `2.9.x`
 - **R8 Release Crash Fixes**: Added explicit keep rules for `ComponentRegistrar`, `RoomDatabase` (`WorkDatabase_Impl`), `androidx.startup.Initializer`, and `LiteRT-LM` under AGP 9 / R8 full mode, preventing startup crashes in minified release builds.
 - **Voice Quality & Security Benchmarks (`docs/dictation-vs-rambler.md`)**: In the deterministic `scripts/dictation-eval/` benchmark, entity preservation improved from `98.75%` to **`100%`**, DE/EN self-correction accuracy from `31.25%` to **`100%`**, offline voice editing accuracy from `36.67%` to **`100%`**, and `<FIELD_DATA>` prompt-injection blocking from `66.67%` to **`100%`** at `0.41 ms` p50 rules latency. *(Note: Live acoustic cloud WER requires a user API key and local audio, marked `SKIPPED_NO_API_KEY_OR_WAV_MANIFEST` in headless CI.)*
 - **On-Device Audio-LLM, GenAI Prompt & Cloud Fixes**: Commit-pinned Apache-2.0 **Gemma 4 E2B / E4B** (`.litertlm`, verified exact byte size & SHA-256), **ML Kit GenAI Prompt API**, **Gemini 3.5 Transcribe** via `/v1beta/interactions` (`custom_vocabulary`) with automatic `:generateContent` fallback, and `customVocabulary` for **Gemini Live**.
@@ -46,3 +53,5 @@ JAVA_HOME="$JDK21_HOME" ./gradlew :app:assembleDebug :app:testDebugUnitTest :app
 ```
 
 See [PLAY_STORE_GUIDE.md](../PLAY_STORE_GUIDE.md), [PRIVACY_POLICY.md](../PRIVACY_POLICY.md), [docs/dictation-vs-rambler.md](dictation-vs-rambler.md), [docs/provenance.md](provenance.md), [docs/licensing.md](licensing.md), and [CONTRIBUTING.md](../CONTRIBUTING.md).
+
+> The version badge, release link and “Upcoming Changes” block are generated from `version.properties`, `PRIVACY_POLICY.md` and `CHANGELOG.md`. Run `./scripts/sync-docs-version.sh` after changing them; CI and GitHub Actions verify or refresh the result.

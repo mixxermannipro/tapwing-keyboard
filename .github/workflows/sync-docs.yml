@@ -1,0 +1,69 @@
+name: Sync Docs & Version
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'version.properties'
+      - 'CHANGELOG.md'
+      - 'PRIVACY_POLICY.md'
+      - 'scripts/sync-docs-version.sh'
+      - 'scripts/sync_docs_version.py'
+      - 'scripts/check-docs-version.sh'
+      - '.github/workflows/sync-docs.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: sync-docs-main
+  cancel-in-progress: true
+
+jobs:
+  sync:
+    name: Synchronize README, docs and website metadata
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout main branch
+        uses: actions/checkout@v7
+        with:
+          ref: main
+
+      - name: Synchronize generated documentation blocks
+        run: ./scripts/sync-docs-version.sh
+
+      - name: Commit and push if something changed
+        id: commit
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git diff --quiet; then
+            echo "Documentation is already in sync."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add README.md docs/README.en.md CHANGELOG.md PLAY_STORE_GUIDE.md \
+            docs/play-store/DATA_SAFETY_AND_REVIEW.md \
+            site/public/js/site-config.js site/public/index.html site/public/privacy.html
+
+          if git diff --cached --quiet -- site; then
+            echo "site_changed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "site_changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+          git commit -s -m "docs(sync): update version and changelog references [skip ci]"
+          git push origin HEAD:main
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Trigger website deploy after metadata changes
+        if: steps.commit.outputs.site_changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy-site.yml --ref main

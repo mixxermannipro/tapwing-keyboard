@@ -14,6 +14,13 @@ All notable changes to Tapwing are documented in this file.
 - **UI & Sprachen**: Feiner abgestimmtes Gboard-Slate-Theme (dunkel/hell), Option zum Ausblenden der unteren Navigationsleiste, aufgeräumte Werkzeugleiste und vollständige Übersetzungen der neuen Texte in allen 9 Locales.
 - **Website**: Neue statische Tapwing-Website unter `site/` mit interaktiver Demo, Themes, i18n, Datenschutz/Impressum/Kontakt, `_headers`, `robots.txt`, `sitemap.xml`, Web-Manifest sowie `llms.txt`/`llms-full.txt` für Such- und KI-Crawler.
 
+### Automatisierung & Dokumentation
+- **Automatischer Website-Deploy**: Der neue Workflow `.github/workflows/deploy-site.yml` veröffentlicht `site/` bei jeder Änderung auf `main` direkt zu Cloudflare Workers und prüft anschließend die Live-Routen.
+- **Automatische Versions- und README-Pflege**: `scripts/sync-docs-version.sh` synchronisiert Version, `versionCode`, Release-Überschriften, den letzten Changelog-Auszug, das Datenschutz-Datum und die Website-Metadaten aus `version.properties`, `PRIVACY_POLICY.md` und `CHANGELOG.md`. CI und Release-Workflow prüfen bzw. erzeugen den Stand automatisch.
+- **GitHub-Repo**: Die Website ist als Repository-Homepage und über die README verlinkt.
+
+## [2.9.6] — `versionCode = 24` (2026-12-07)
+
 ### Gboard Design & Typing (#139)
 - **Design wie Gboard (dunkel)**: Standard-Theme (Slate, dunkel) jetzt mit fast schwarzem Hintergrund `#141418`, blaugrauen Pillentasten `#2E3138`, bläulichen Funktionstasten `#3A4050` und hellem Enter `#A8C7FA` mit dunklem Icon. Ziffernreihe, Kleinbuchstaben und Pillentastenform waren bereits Standard.
 - **Löschen mitten im Text repariert**: Beim Tippen auf eine Stelle mitten im Wort wurde bisher automatisch eine Composing-Region über das ganze Wort gelegt; `finishComposingText()` springt in echten Editoren ans Ende dieser Region, sodass Backspace / Tippen danach am Wortende statt an der Cursorposition wirkte. Die automatische Region wurde entfernt; Vorschläge funktionieren weiter über den umgebenden Text.

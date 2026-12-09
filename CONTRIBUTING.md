@@ -5,9 +5,31 @@ describe the change, what you tested and the origin of any third-party code
 or assets. Before submitting code, run:
 
 ```sh
+./scripts/check-docs-version.sh
+./scripts/check-spdx-headers.sh
 ./gradlew testDebugUnitTest assembleDebug
 git diff --check
 ```
+
+## Documentation & version sync
+
+Version badges, the “Letzte Änderungen” block, Play Store docs and website
+metadata are generated. Do not edit them by hand. Update the source instead:
+
+- `version.properties` for `versionName` / `versionCode`
+- `PRIVACY_POLICY.md` for the effective date
+- `CHANGELOG.md` for release notes
+
+Then run:
+
+```sh
+./scripts/sync-docs-version.sh
+./scripts/check-docs-version.sh
+```
+
+The `Sync Docs & Version` workflow keeps `main` up to date automatically.
+The `Deploy Website` workflow publishes `site/` to Cloudflare Workers after
+changes on `main` (see [docs/website-deploy.md](docs/website-deploy.md)).
 
 ## Licensing & Developer Certificate of Origin (DCO)
 
