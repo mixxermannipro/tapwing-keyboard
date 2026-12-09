@@ -1,0 +1,24 @@
+{
+  "name": "Tapwing Tastatur",
+  "short_name": "Tapwing",
+  "description": "Schnelle, datenschutzfreundliche Open-Source-Android-Tastatur im Material 3 Expressive Design mit Offline-Diktat, Sprachbearbeitung und OCR.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F3EDF7",
+  "theme_color": "#6750A4",
+  "lang": "de",
+  "icons": [
+    {
+      "src": "/assets/tapwing-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/tapwing-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
