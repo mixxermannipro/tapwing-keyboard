@@ -86,12 +86,13 @@ object LocalInferenceEngine {
     suspend fun warmSpeechModel(
         spec: LocalModelSpec,
         modelPath: File,
-        languageCode: String? = null
+        languageCode: String? = null,
+        hotwords: Set<String> = emptySet()
     ): Result<Unit> {
         return when {
             spec.kind.isLlm -> LocalLlmEngine.warmModel(modelPath, spec)
             spec.kind.isAudioLlm -> LocalAudioLlmEngine.warmModel(modelPath, spec)
-            spec.kind.isSherpa -> SherpaOnnxEngine.warmModel(spec, modelPath, languageCode)
+            spec.kind.isSherpa -> SherpaOnnxEngine.warmModel(spec, modelPath, languageCode, hotwords)
             else -> warmWhisper(modelPath, spec)
         }
     }
@@ -251,12 +252,16 @@ object LocalInferenceEngine {
         unloadWhisper()
         SherpaOnnxEngine.unloadAll()
         LocalLlmEngine.unloadAll()
+        LocalAudioLlmEngine.unloadAll()
+        GeminiNanoClient.closePersistentClient()
     }
 
     suspend fun unloadAllBlocking() {
         unloadWhisperBlocking()
         SherpaOnnxEngine.unloadAllBlocking()
         LocalLlmEngine.unloadAllBlocking()
+        LocalAudioLlmEngine.unloadAllBlocking()
+        GeminiNanoClient.closePersistentClient()
     }
 
     private fun extractSegmentsText(jsonRaw: String): String {

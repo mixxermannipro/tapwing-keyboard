@@ -32,6 +32,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
@@ -61,6 +62,9 @@ object SherpaOnnxEngine {
     @Volatile
     private var loadedOnlineKey: String? = null
     private var onlineRecognizer: OnlineRecognizer? = null
+
+    private data class CachedTokenVocab(val tokens: Set<String>, val maxTokenLen: Int)
+    private val tokenVocabCache = ConcurrentHashMap<String, CachedTokenVocab>()
 
     private fun optimalThreads(): Int =
         (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 4)
@@ -93,23 +97,39 @@ object SherpaOnnxEngine {
         }
     }
 
+    internal fun cacheKeyFor(
+        spec: LocalModelSpec,
+        languageCode: String? = null,
+        useBeamHotwords: Boolean = false
+    ): String {
+        val allowBeam = useBeamHotwords &&
+            (spec.kind == LocalModelKind.SHERPA_TRANSDUCER || spec.kind == LocalModelKind.SHERPA_STREAMING)
+        return when (spec.kind) {
+            LocalModelKind.SHERPA_CANARY -> "${spec.id}:${resolveCanaryLanguage(languageCode)}"
+            LocalModelKind.SHERPA_STREAMING,
+            LocalModelKind.SHERPA_TRANSDUCER -> if (allowBeam) "${spec.id}:beam" else spec.id
+            else -> spec.id
+        }
+    }
+
     private suspend fun evictOtherHeavyModelsIfNeeded(
         spec: LocalModelSpec,
         languageCode: String?,
         useBeamHotwords: Boolean = false
     ) {
-        val beamSuffix = if (useBeamHotwords) ":beam" else ""
+        val key = cacheKeyFor(spec, languageCode, useBeamHotwords)
         val alreadyLoaded = when (spec.kind) {
-            LocalModelKind.SHERPA_STREAMING -> loadedOnlineKey == "${spec.id}$beamSuffix" && onlineRecognizer != null
-            LocalModelKind.SHERPA_TRANSDUCER -> loadedOfflineKey == "${spec.id}$beamSuffix" && offlineRecognizer != null
-            LocalModelKind.SHERPA_CANARY -> {
-                val canaryLang = resolveCanaryLanguage(languageCode)
-                loadedOfflineKey == "${spec.id}:$canaryLang" && offlineRecognizer != null
-            }
+            LocalModelKind.SHERPA_STREAMING -> loadedOnlineKey == key && onlineRecognizer != null
+            LocalModelKind.SHERPA_TRANSDUCER,
+            LocalModelKind.SHERPA_CANARY -> loadedOfflineKey == key && offlineRecognizer != null
             else -> true
         }
         if (alreadyLoaded) return
-        LocalLlmEngine.unloadAllBlocking()
+        val allowCoResidencyWithLlm = spec.kind == LocalModelKind.SHERPA_STREAMING &&
+            NativeModelMemoryGuard.canCoexistLightSpeechAndLlm()
+        if (!allowCoResidencyWithLlm) {
+            LocalLlmEngine.unloadAllBlocking()
+        }
         LocalInferenceEngine.unloadWhisperBlocking()
         LocalAudioLlmEngine.unloadAllBlocking()
     }
@@ -117,24 +137,32 @@ object SherpaOnnxEngine {
     suspend fun warmModel(
         spec: LocalModelSpec,
         modelDir: File,
-        languageCode: String? = null
+        languageCode: String? = null,
+        hotwords: Set<String> = emptySet()
     ): Result<Unit> = withContext(Dispatchers.Default) {
         runCatching {
+            val useBeamHotwords = if (hotwords.isNotEmpty() &&
+                (spec.kind == LocalModelKind.SHERPA_TRANSDUCER || spec.kind == LocalModelKind.SHERPA_STREAMING)
+            ) {
+                buildHotwordsString(hotwords, File(modelDir, "tokens.txt")).isNotEmpty()
+            } else {
+                false
+            }
             if (spec.kind.isSherpa) {
                 NativeModelMemoryGuard.requireSufficientRam(spec)
-                evictOtherHeavyModelsIfNeeded(spec, languageCode)
+                evictOtherHeavyModelsIfNeeded(spec, languageCode, useBeamHotwords)
             }
             engineMutex.withLock {
                 cancelIdleUnload()
                 try {
                     when (spec.kind) {
                         LocalModelKind.SHERPA_STREAMING -> {
-                            ensureOnlineLocked(spec, modelDir)
+                            ensureOnlineLocked(spec, modelDir, useBeamHotwords)
                             Unit
                         }
                         LocalModelKind.SHERPA_TRANSDUCER,
                         LocalModelKind.SHERPA_CANARY -> {
-                            ensureOfflineLocked(spec, modelDir, languageCode)
+                            ensureOfflineLocked(spec, modelDir, languageCode, useBeamHotwords)
                             Unit
                         }
                         LocalModelKind.WHISPER_STT,
@@ -525,12 +553,9 @@ object SherpaOnnxEngine {
      * Converts personal hotwords (names, domain terms, custom dictionary words) into
      * SentencePiece/BPE token lines compatible with Sherpa-ONNX's per-stream hotwords parameter.
      */
-    internal fun buildHotwordsString(
-        hotwords: Collection<String>,
-        tokensFile: File?,
-        maxTerms: Int = 25
-    ): String {
-        if (hotwords.isEmpty() || tokensFile == null || !tokensFile.isFile) return ""
+    private fun loadTokenVocabCached(tokensFile: File): CachedTokenVocab {
+        val cacheKey = "${tokensFile.absolutePath}:${tokensFile.lastModified()}:${tokensFile.length()}"
+        tokenVocabCache[cacheKey]?.let { return it }
         val vocab = hashSetOf<String>()
         var maxTokenLen = 1
         tokensFile.forEachLine(Charsets.UTF_8) { line ->
@@ -542,6 +567,19 @@ object SherpaOnnxEngine {
                 if (sym.length > maxTokenLen) maxTokenLen = sym.length
             }
         }
+        val entry = CachedTokenVocab(vocab, maxTokenLen)
+        if (tokenVocabCache.size >= 8) tokenVocabCache.clear()
+        tokenVocabCache[cacheKey] = entry
+        return entry
+    }
+
+    internal fun buildHotwordsString(
+        hotwords: Collection<String>,
+        tokensFile: File?,
+        maxTerms: Int = 25
+    ): String {
+        if (hotwords.isEmpty() || tokensFile == null || !tokensFile.isFile) return ""
+        val (vocab, maxTokenLen) = loadTokenVocabCached(tokensFile)
         if (vocab.isEmpty()) return ""
 
         val seenLower = hashSetOf<String>()

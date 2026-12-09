@@ -115,4 +115,16 @@ class SensitiveEditorGuardTest {
         assertTrue(SensitiveEditorGuard.isSensitiveEditor(InputType.TYPE_CLASS_NUMBER, 0, hint = "PIN"))
         assertTrue(SensitiveEditorGuard.isSensitiveEditor(textType, 0, hint = "PIN eingeben"))
     }
+
+    @Test
+    fun luhnCheckRequiresKnownCardIinPrefixToAvoidTrackingAndEanFalsePositives() {
+        // Known card issuers with valid Luhn checksum MUST still be blocked
+        assertTrue(SensitiveEditorGuard.isSensitiveClipboardText("4111 1111 1111 1111")) // Visa
+        assertTrue(SensitiveEditorGuard.isSensitiveClipboardText("5500 0000 0000 0004")) // Mastercard
+        assertTrue(SensitiveEditorGuard.isSensitiveClipboardText("3782 822463 10005"))   // Amex (15 digits)
+
+        // Valid-Luhn non-card identifiers (15-digit IMEI starting with 86, 16-digit tracking starting with 12) MUST be allowed
+        assertFalse(SensitiveEditorGuard.isSensitiveClipboardText("IMEI 867530912345674"))
+        assertFalse(SensitiveEditorGuard.isSensitiveClipboardText("Sendungsnummer 1234567890123452"))
+    }
 }

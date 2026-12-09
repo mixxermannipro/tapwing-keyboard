@@ -3,6 +3,7 @@
 package com.tapwing.keyboard.ime
 
 import android.text.InputType
+import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.undo.UndoReason
@@ -12,6 +13,8 @@ import com.tapwing.keyboard.dictionary.SuggestionChip
 import com.tapwing.keyboard.data.TypingStatsStore
 import com.tapwing.keyboard.ui.keyboard.KeyActionType
 import com.tapwing.keyboard.ui.keyboard.KeySpec
+import com.tapwing.keyboard.ui.keyboard.KeyboardLayoutPage
+import com.tapwing.keyboard.ui.keyboard.ShiftState
 import com.tapwing.keyboard.ui.keyboard.TextEditAction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -484,5 +487,195 @@ class TextInputCoordinatorTest {
         } finally {
             host.close()
         }
+    }
+
+    @Test
+    fun typingOverActiveSelectionReplacesSelectionCleanlyWithoutCorruptingComposingRegion() {
+        val host = FakeTextInputHost()
+        val coord = TextInputCoordinator()
+        val target = FakeTextTarget("Hallo Welt")
+        target.setSelection(6, 10) // select "Welt"
+
+        try {
+            coord.handleKeyPress(host, target, KeySpec("T"), "T")
+            assertEquals("Hallo T", target.text)
+            assertEquals(7, target.getSelectionStart())
+
+            // Mid-word selection replacement: "Hallo Ma[nu]el" -> type "x" -> "Hallo Maxel"
+            val midTarget = FakeTextTarget("Hallo Manuel")
+            midTarget.setSelection(8, 10)
+            coord.handleKeyPress(host, midTarget, KeySpec("x"), "x")
+            assertEquals("Hallo Maxel", midTarget.text)
+            assertEquals(9, midTarget.getSelectionStart())
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun midWordSpaceAndPunctuationSplitCleanlyWithoutDoubleSpacePeriodOrAutocorrect() {
+        var now = 1_000L
+        val host = FakeTextInputHost(
+            currentPrefs = TapwingPrefs(autoCorrect = true, doubleSpacePeriod = true, activeLocale = "de")
+        )
+        val coord = TextInputCoordinator(uptimeMsProvider = { now })
+        val target = FakeTextTarget("hallo", initialCursor = 3) // "hal|lo"
+
+        try {
+            coord.handleKeyPress(host, target, KeySpec(" ", type = KeyActionType.SPACE), " ")
+            assertEquals("hal lo", target.text)
+            assertEquals(4, target.getSelectionStart())
+
+            // Rapid second space right before "lo" must NOT turn into ". " mid-word
+            now = 1_150L
+            coord.handleKeyPress(host, target, KeySpec(" ", type = KeyActionType.SPACE), " ")
+            assertEquals("hal  lo", target.text)
+
+            // Mid-word punctuation inserts cleanly at cursor without corrupting prefix
+            val punctTarget = FakeTextTarget("hallo", initialCursor = 3)
+            coord.handleKeyPress(host, punctTarget, KeySpec(","), ",")
+            assertEquals("hal,lo", punctTarget.text)
+            assertEquals(4, punctTarget.getSelectionStart())
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun resetForInputViewStartClearsStaleManualShiftState() {
+        val host = FakeTextInputHost()
+        val coord = TextInputCoordinator()
+        val target = FakeTextTarget("hello ")
+
+        try {
+            host.updateUiState { it.copy(shiftState = ShiftState.OFF) }
+            coord.handleKeyPress(host, target, KeySpec("⇧", type = KeyActionType.SHIFT), "")
+            assertEquals(ShiftState.ONCE, host.uiState.shiftState)
+
+            coord.resetForInputViewStart()
+            // After input view restart, refreshContextAndSuggestions on mid-sentence text should leave shift off
+            coord.refreshContextAndSuggestions(host, target, force = true)
+            assertEquals(ShiftState.OFF, host.uiState.shiftState)
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun numpadToggleSwitchesBetweenSymbolsAndNumpadPages() {
+        val host = FakeTextInputHost()
+        val coord = TextInputCoordinator()
+        val target = FakeTextTarget()
+
+        try {
+            host.updateUiState { it.copy(layoutPage = KeyboardLayoutPage.SYMBOLS) }
+            coord.handleKeyPress(host, target, KeySpec("12\n34", type = KeyActionType.NUMPAD_TOGGLE), "")
+            assertEquals(KeyboardLayoutPage.NUMPAD, host.uiState.layoutPage)
+
+            coord.handleKeyPress(host, target, KeySpec("12\n34", type = KeyActionType.NUMPAD_TOGGLE), "")
+            assertEquals(KeyboardLayoutPage.SYMBOLS, host.uiState.layoutPage)
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun moveCursor2DUsesDirectSelectionWhenAvailableAndFallsBackToHorizontalDpad() {
+        val coord = TextInputCoordinator()
+        val target = FakeTextTarget("erste zeile\nzweite zeile", initialCursor = 10)
+
+        // Pure vertical steps must neither move cursor nor emit key events
+        coord.moveCursor2D(target, dx = 0, dy = 5)
+        coord.moveCursor2D(target, dx = 0, dy = -5)
+        assertEquals(10, target.selStart)
+        assertEquals(0, target.sentKeyEvents.size)
+
+        // With selection offset available, horizontal movement uses direct setSelection (0 DPAD events)
+        coord.moveCursor2D(target, dx = 2, dy = 3)
+        assertEquals(12, target.selStart)
+        assertEquals(0, target.sentKeyEvents.size)
+
+        coord.moveCursor2D(target, dx = -3, dy = -4)
+        assertEquals(9, target.selStart)
+        assertEquals(0, target.sentKeyEvents.size)
+
+        // When editor does not report selectionStart (e.g. WebView), falls back to horizontal DPAD events only
+        val fallbackDelegate = FakeTextTarget("erste zeile\nzweite zeile")
+        val noSelectionTarget = object : TextTarget by fallbackDelegate {
+            override fun getSelectionStart(): Int? = null
+        }
+        coord.moveCursor2D(noSelectionTarget, dx = 2, dy = 3)
+        assertEquals(4, fallbackDelegate.sentKeyEvents.size)
+        coord.moveCursor2D(noSelectionTarget, dx = -1, dy = -4)
+        assertEquals(6, fallbackDelegate.sentKeyEvents.size)
+    }
+
+    @Test
+    fun wordDeleteSliceStopsCleanlyAtNewlineBoundary() {
+        val coord = TextInputCoordinator()
+        assertEquals("word", coord.findWordDeleteSlice("line1\nword"))
+        assertEquals("\n", coord.findWordDeleteSlice("line1\n"))
+        assertEquals("line1", coord.findWordDeleteSlice("line1"))
+    }
+
+    @Test
+    fun liveSelectionBackspaceSwipeExtendsShrinksAndCommitsSingleUndo() {
+        val host = FakeTextInputHost()
+        val coord = TextInputCoordinator()
+        val target = FakeTextTarget("eins zwei drei")
+
+        try {
+            // Swipe left 2 words -> highlights " drei" then " zwei drei" without deleting yet
+            coord.adjustBackspaceSwipeSelection(target, deltaWords = -1)
+            assertEquals(" drei", target.getSelectedText())
+            coord.adjustBackspaceSwipeSelection(target, deltaWords = -1)
+            assertEquals(" zwei drei", target.getSelectedText())
+
+            // Slide back right 1 word -> shrinks selection back to " drei"
+            coord.adjustBackspaceSwipeSelection(target, deltaWords = 1)
+            assertEquals(" drei", target.getSelectedText())
+
+            // Release commits deletion cleanly without dangling space and creates a single undo restore step
+            coord.commitBackspaceSwipeSelection(host, target)
+            assertEquals("eins zwei", target.text)
+            assertTrue(coord.undoManager.canUndo())
+            assertTrue(coord.performUndo(target))
+            assertEquals("eins zwei drei", target.text)
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun coalescedHoldBackspaceCombinesIntoSingleUndoStep() {
+        val host = FakeTextInputHost()
+        val coord = TextInputCoordinator()
+        val target = FakeTextTarget("Hallo Welt")
+
+        try {
+            repeat(4) { coord.handleHoldBackspaceChar(host, target) }
+            assertEquals("Hallo ", target.text)
+            coord.finishBackspaceSwipe(host, target)
+            assertTrue(coord.undoManager.canUndo())
+            assertTrue(coord.performUndo(target))
+            assertEquals("Hallo Welt", target.text)
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun doubleSpacePeriodWorksAfterClosingParenthesisAndQuote() {
+        val coord = TextInputCoordinator()
+
+        val parenTarget = FakeTextTarget("Hallo (Test)")
+        assertTrue(coord.handleSpace(parenTarget, nowUptimeMs = 1_000L, doubleSpacePeriodEnabled = true, languageToolsAllowed = true))
+        assertTrue(coord.handleSpace(parenTarget, nowUptimeMs = 1_200L, doubleSpacePeriodEnabled = true, languageToolsAllowed = true))
+        assertEquals("Hallo (Test). ", parenTarget.text)
+
+        val quoteTarget = FakeTextTarget("Er sagte \"Hi\"")
+        assertTrue(coord.handleSpace(quoteTarget, nowUptimeMs = 2_000L, doubleSpacePeriodEnabled = true, languageToolsAllowed = true))
+        assertTrue(coord.handleSpace(quoteTarget, nowUptimeMs = 2_200L, doubleSpacePeriodEnabled = true, languageToolsAllowed = true))
+        assertEquals("Er sagte \"Hi\". ", quoteTarget.text)
     }
 }

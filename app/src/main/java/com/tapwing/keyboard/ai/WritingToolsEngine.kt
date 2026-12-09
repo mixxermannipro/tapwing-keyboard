@@ -4,11 +4,14 @@ package com.tapwing.keyboard.ai
 
 import android.content.Context
 import com.tapwing.keyboard.data.AiProviderType
+import com.tapwing.keyboard.data.DialectProfile
 import com.tapwing.keyboard.data.KeyboardLocales
 import com.tapwing.keyboard.data.SecureKeyStorage
 import com.tapwing.keyboard.data.TapwingPrefs
+import com.tapwing.keyboard.data.VoiceDictationMode
 import com.tapwing.keyboard.dictionary.AdaptiveDictionaryStore
 import com.tapwing.keyboard.voice.DictationFidelityGuard
+import com.tapwing.keyboard.voice.DictationFieldCategory
 
 data class WritingToolsOutput(
     val rewrittenText: String,
@@ -127,14 +130,15 @@ class WritingToolsEngine(
         rawTranscript: String,
         prefs: TapwingPrefs,
         ruleCleaned: String,
-        appPackage: String? = null
+        appPackage: String? = null,
+        fieldCategory: DictationFieldCategory = DictationFieldCategory.GENERAL
     ): WritingToolsOutput {
         if (rawTranscript.isBlank()) return WritingToolsOutput("", "On-Device")
 
         val primaryProvider = prefs.cleanupProvider
         val primaryModel = prefs.cleanupModel.ifBlank { AiModelCatalog.defaultTextModelFor(primaryProvider) }
 
-        if (!prefs.voiceAiPolish || shouldSkipCloudPolish(rawTranscript, ruleCleaned)) {
+        if (!prefs.voiceAiPolish || shouldSkipCloudPolish(rawTranscript, ruleCleaned, prefs.dialectProfile, prefs.voiceMode)) {
             return WritingToolsOutput(
                 rewrittenText = ruleCleaned,
                 badge = "On-Device Rules"
@@ -160,7 +164,8 @@ class WritingToolsEngine(
                 provider = primaryProvider,
                 model = primaryModel,
                 prefs = prefs,
-                appPackage = appPackage
+                appPackage = appPackage,
+                fieldCategory = fieldCategory
             )
             if (primary is ProviderAttempt.Success &&
                 !looksOverTruncated(rawTranscript, primary.output.rewrittenText) &&
@@ -183,7 +188,8 @@ class WritingToolsEngine(
                 provider = fallbackProvider,
                 model = fallbackModel,
                 prefs = prefs,
-                appPackage = appPackage
+                appPackage = appPackage,
+                fieldCategory = fieldCategory
             )
             if (fallback is ProviderAttempt.Success &&
                 !looksOverTruncated(rawTranscript, fallback.output.rewrittenText) &&
@@ -212,7 +218,8 @@ class WritingToolsEngine(
         provider: AiProviderType,
         model: String,
         prefs: TapwingPrefs,
-        appPackage: String?
+        appPackage: String?,
+        fieldCategory: DictationFieldCategory = DictationFieldCategory.GENERAL
     ): ProviderAttempt {
         if (provider == AiProviderType.LOCAL_RULES) {
             if (action == WritingAction.TRANSLATE) {
@@ -255,7 +262,10 @@ class WritingToolsEngine(
                 customCleanupPrompt = prefs.voiceCleanupPrompt,
                 useSystemLanguageForCleanup = prefs.voiceCleanupUseSystemLanguage,
                 customVocabulary = personalVocabulary,
-                autoBulletLists = prefs.voiceAutoBulletLists
+                autoBulletLists = prefs.voiceAutoBulletLists,
+                dialectProfile = prefs.dialectProfile,
+                voiceMode = prefs.voiceMode,
+                fieldCategory = fieldCategory
             )
             return if (res.isSuccess) {
                 ProviderAttempt.Success(
@@ -284,7 +294,7 @@ class WritingToolsEngine(
                     action == WritingAction.CASUAL ||
                     action == WritingAction.REPHRASE
                 ) {
-                    val prompt = buildNanoPrompt(sourceText, action, locale, prefs, personalVocabulary)
+                    val prompt = buildNanoPrompt(sourceText, action, locale, prefs, personalVocabulary, fieldCategory)
                     val promptRes = GeminiNanoClient.runPrompt(prompt)
                     if (promptRes.isSuccess) {
                         val cleaned = promptRes.getOrThrow().trim()
@@ -359,7 +369,10 @@ class WritingToolsEngine(
                     useSystemLanguageForCleanup = prefs.voiceCleanupUseSystemLanguage,
                     customVocabulary = personalVocabulary,
                     autoBulletLists = prefs.voiceAutoBulletLists,
-                    consent = consent
+                    consent = consent,
+                    dialectProfile = prefs.dialectProfile,
+                    voiceMode = prefs.voiceMode,
+                    fieldCategory = fieldCategory
                 )
             ) {
                 is CloudAiResult.Success -> ProviderAttempt.Success(
@@ -381,7 +394,8 @@ class WritingToolsEngine(
         action: WritingAction,
         locale: String,
         prefs: TapwingPrefs,
-        personalVocabulary: Set<String>
+        personalVocabulary: Set<String>,
+        fieldCategory: DictationFieldCategory = DictationFieldCategory.GENERAL
     ): String {
         val sysPrompt = if (action == WritingAction.VOICE_CLEANUP) {
             CleanupPromptBuilder.resolveSystemPrompt(
@@ -391,7 +405,8 @@ class WritingToolsEngine(
                 customVocabulary = personalVocabulary,
                 autoBulletLists = prefs.voiceAutoBulletLists,
                 dialectProfile = prefs.dialectProfile,
-                mode = prefs.voiceMode
+                mode = prefs.voiceMode,
+                fieldCategory = fieldCategory
             )
         } else {
             CleanupPromptBuilder.buildWritingActionSystemPrompt(
@@ -440,9 +455,16 @@ class WritingToolsEngine(
         /**
          * Avoids a network/LLM round-trip when a short 1-4 word phrase already needs no AI semantic rewrite.
          */
-        fun shouldSkipCloudPolish(rawTranscript: String, ruleCleaned: String): Boolean {
+        fun shouldSkipCloudPolish(
+            rawTranscript: String,
+            ruleCleaned: String,
+            dialectProfile: DialectProfile = DialectProfile.STANDARD,
+            voiceMode: VoiceDictationMode = VoiceDictationMode.NATURAL_CLEANUP
+        ): Boolean {
             val trimmed = rawTranscript.trim()
             if (trimmed.isEmpty() || ruleCleaned.isBlank()) return true
+            if (dialectProfile != DialectProfile.STANDARD) return false
+            if (voiceMode == VoiceDictationMode.CONCISE) return false
             val words = trimmed.split(WHITESPACE_REGEX).filter { it.isNotBlank() }
             if (words.size > 4) return false
             return words.none { word ->

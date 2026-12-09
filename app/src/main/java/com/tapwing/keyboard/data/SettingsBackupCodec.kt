@@ -30,6 +30,7 @@ object SettingsBackupCodec {
             put("keyboardHeight", prefs.keyboardHeight.name)
             put("keyboardScalePercent", prefs.keyboardScalePercent)
             put("keyboardBottomLiftDp", prefs.keyboardBottomLiftDp)
+            put("showBottomNavBar", prefs.showBottomNavBar)
             put("longPressDelayMs", prefs.longPressDelayMs)
             put("oneHandedMode", prefs.oneHandedMode.name)
             put("splitKeyboardMode", prefs.splitKeyboardMode.name)
@@ -109,9 +110,10 @@ object SettingsBackupCodec {
             showKeyBorders = obj.optBoolean("showKeyBorders", base.showKeyBorders),
             showKeyPopupPreview = obj.optBoolean("showKeyPopupPreview", base.showKeyPopupPreview),
             keyboardHeight = parseEnum(obj.optString("keyboardHeight"), base.keyboardHeight),
-            keyboardScalePercent = obj.optInt("keyboardScalePercent", base.keyboardScalePercent).coerceIn(80, 125),
-            keyboardBottomLiftDp = obj.optInt("keyboardBottomLiftDp", base.keyboardBottomLiftDp).coerceIn(0, 64),
-            longPressDelayMs = obj.optInt("longPressDelayMs", base.longPressDelayMs).coerceIn(180, 600),
+            keyboardScalePercent = obj.optInt("keyboardScalePercent", base.keyboardScalePercent).coerceIn(75, 135),
+            keyboardBottomLiftDp = obj.optInt("keyboardBottomLiftDp", base.keyboardBottomLiftDp).coerceIn(0, 48),
+            showBottomNavBar = obj.optBoolean("showBottomNavBar", base.showBottomNavBar),
+            longPressDelayMs = obj.optInt("longPressDelayMs", base.longPressDelayMs).coerceIn(150, 500),
             oneHandedMode = parseEnum(obj.optString("oneHandedMode"), base.oneHandedMode),
             splitKeyboardMode = parseEnum(obj.optString("splitKeyboardMode"), base.splitKeyboardMode),
             hapticFeedback = obj.optBoolean("hapticFeedback", base.hapticFeedback),

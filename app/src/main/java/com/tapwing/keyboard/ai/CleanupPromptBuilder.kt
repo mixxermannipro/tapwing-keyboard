@@ -154,7 +154,10 @@ Output ONLY valid compact JSON matching one of those three schemas.
         customCleanupPrompt: String = "",
         useSystemLanguageForCleanup: Boolean = true,
         customVocabulary: Set<String> = emptySet(),
-        autoBulletLists: Boolean = true
+        autoBulletLists: Boolean = true,
+        dialectProfile: DialectProfile = DialectProfile.STANDARD,
+        mode: VoiceDictationMode = VoiceDictationMode.NATURAL_CLEANUP,
+        fieldCategory: DictationFieldCategory = DictationFieldCategory.GENERAL
     ): String {
         if (action == WritingAction.VOICE_CLEANUP) {
             return resolveSystemPrompt(
@@ -162,7 +165,10 @@ Output ONLY valid compact JSON matching one of those three schemas.
                 useSystemLanguage = useSystemLanguageForCleanup,
                 activeKeyboardLocale = locale,
                 customVocabulary = customVocabulary,
-                autoBulletLists = autoBulletLists
+                autoBulletLists = autoBulletLists,
+                dialectProfile = dialectProfile,
+                mode = mode,
+                fieldCategory = fieldCategory
             )
         }
         val spec = KeyboardLocales.specFor(locale)

@@ -3,7 +3,6 @@
 package com.tapwing.keyboard.ui.keyboard
 
 import android.view.HapticFeedbackConstants
-import android.view.View
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.snap
@@ -36,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import com.tapwing.keyboard.R
 import com.tapwing.keyboard.ai.WritingAction
 import com.tapwing.keyboard.ai.WritingToolsOutput
+import com.tapwing.keyboard.clipboard.ClipboardCategory
 import com.tapwing.keyboard.clipboard.ClipboardClip
 import com.tapwing.keyboard.clipboard.RecentScreenshot
 import com.tapwing.keyboard.data.KeyboardLocales
@@ -59,6 +60,7 @@ import com.tapwing.keyboard.dictionary.KeyCenter
 import com.tapwing.keyboard.dictionary.SuggestionChip
 import com.tapwing.keyboard.dictionary.SwipePoint
 import com.tapwing.keyboard.dictionary.TextSnippet
+import com.tapwing.keyboard.ime.InlineAutofillStripState
 import com.tapwing.keyboard.ui.theme.LocalTapwingKeyboardColors
 import com.tapwing.keyboard.ui.theme.TapwingMotion
 import com.tapwing.keyboard.ui.theme.TapwingTheme
@@ -82,9 +84,11 @@ fun TapwingKeyboardRoot(
     clipboardPreview: String?,
     clipboardTimestamp: Long?,
     clipboardVerificationCode: Boolean,
+    clipboardSensitive: Boolean = false,
+    clipboardCategory: ClipboardCategory = ClipboardCategory.TEXT,
     onPasteClipboard: (Long) -> Unit,
     onDismissClipboard: (Long) -> Unit,
-    inlineAutofillViews: List<View> = emptyList(),
+    inlineAutofillState: InlineAutofillStripState = InlineAutofillStripState(),
     snippets: List<TextSnippet> = emptyList(),
     recentEmojis: List<String> = emptyList(),
     voiceState: VoiceUiState,
@@ -103,6 +107,13 @@ fun TapwingKeyboardRoot(
     onCursorMove: (Int, Int) -> Unit,
     onDeletePreviousWord: () -> Unit,
     onSwipeBackspaceEnd: () -> Unit = {},
+    onSwipeBackspaceSelectDelta: ((Int) -> Unit)? = null,
+    onSwipeBackspaceCommit: (() -> Unit)? = null,
+    onHoldBackspaceChar: (() -> Unit)? = null,
+    onOpenPasswordManager: (() -> Unit)? = null,
+    pendingVoiceDraft: String? = null,
+    onRestoreVoiceDraft: () -> Unit = {},
+    onDismissVoiceDraft: () -> Unit = {},
     onSwitchLanguage: () -> Unit,
     onToggleOneHandedSide: () -> Unit,
     onExitOneHanded: () -> Unit,
@@ -130,10 +141,18 @@ fun TapwingKeyboardRoot(
     onOpenSnippets: () -> Unit = {},
     onInsertSnippet: (TextSnippet, String) -> Unit = { _, _ -> },
     onPasteClip: (ClipboardClip) -> Unit,
+    onPasteClipboardRawText: ((String, Boolean) -> Unit)? = null,
     onPasteClipOcr: (ClipboardClip) -> Unit,
     onTogglePinClip: (ClipboardClip) -> Unit,
     onDeleteClip: (ClipboardClip) -> Unit,
     onClearUnpinnedClips: () -> Unit,
+    onEditClip: (ClipboardClip, String) -> Boolean = { _, _ -> false },
+    onAddManualClip: (String, Boolean) -> Boolean = { _, _ -> false },
+    onBatchSetPinnedClips: (Set<String>, Boolean) -> Unit = { _, _ -> },
+    onBatchDeleteClips: (Set<String>) -> List<ClipboardClip> = { emptyList() },
+    onDeleteClipWithUndo: ((ClipboardClip) -> ClipboardClip?)? = null,
+    onClearUnpinnedWithUndo: (() -> List<ClipboardClip>)? = null,
+    onRestoreClips: (List<ClipboardClip>) -> Unit = {},
     onOpenResize: () -> Unit,
     onUpdateScalePercent: (Int) -> Unit,
     onUpdateBottomLiftDp: (Int) -> Unit,
@@ -237,7 +256,9 @@ fun TapwingKeyboardRoot(
                         mode == KeyboardPanelMode.VOICE_ONBOARDING ||
                         mode == KeyboardPanelMode.WRITING_ONBOARDING ||
                         mode == KeyboardPanelMode.RESIZE ||
-                        mode == KeyboardPanelMode.QUICK_SEARCH
+                        mode == KeyboardPanelMode.QUICK_SEARCH ||
+                        mode == KeyboardPanelMode.CLIPBOARD ||
+                        mode == KeyboardPanelMode.EMOJI
                     ) Modifier else Modifier.fillMaxWidth().height(panelHeight)
                     Box(modifier = lockedModifier) {
                         when (mode) {
@@ -272,6 +293,7 @@ fun TapwingKeyboardRoot(
                                     prefs = prefs,
                                     onClose = onCloseSubPanel,
                                     onOpenCustomizeBar = onOpenCustomizeBar,
+                                    onQuickAction = onQuickAction,
                                     onOpenWritingTools = onOpenWritingTools,
                                     onOpenClipboard = onOpenClipboard,
                                     onOpenSnippets = onOpenSnippets,
@@ -300,12 +322,22 @@ fun TapwingKeyboardRoot(
                                 ClipboardPanel(
                                     prefs = prefs,
                                     clips = clips,
+                                    panelHeight = panelHeight,
                                     onBack = onCloseSubPanel,
                                     onPasteClip = onPasteClip,
+                                    onPasteRawText = onPasteClipboardRawText,
                                     onPasteClipOcr = onPasteClipOcr,
                                     onTogglePin = onTogglePinClip,
                                     onDeleteClip = onDeleteClip,
-                                    onClearUnpinned = onClearUnpinnedClips
+                                    onClearUnpinned = onClearUnpinnedClips,
+                                    onEditClip = onEditClip,
+                                    onAddManualClip = onAddManualClip,
+                                    onBatchSetPinned = onBatchSetPinnedClips,
+                                    onBatchDelete = onBatchDeleteClips,
+                                    onDeleteClipWithUndo = onDeleteClipWithUndo,
+                                    onClearUnpinnedWithUndo = onClearUnpinnedWithUndo,
+                                    onRestoreClips = onRestoreClips,
+                                    onSwitchLanguage = onSwitchLanguage
                                 )
                             }
                             KeyboardPanelMode.SNIPPETS -> {
@@ -322,9 +354,11 @@ fun TapwingKeyboardRoot(
                                 EmojiPanel(
                                     prefs = prefs,
                                     recentEmojis = recentEmojis,
+                                    panelHeight = panelHeight,
                                     onBack = onCloseSubPanel,
                                     onInsertEmoji = onInsertEmoji,
-                                    onBackspace = onBackspace
+                                    onBackspace = onBackspace,
+                                    onSwitchLanguage = onSwitchLanguage
                                 )
                             }
                             KeyboardPanelMode.RESIZE -> {
@@ -360,6 +394,30 @@ fun TapwingKeyboardRoot(
                                 )
                             }
                             KeyboardPanelMode.KEYS -> {
+                                var altPopupVisible by remember { mutableStateOf(false) }
+                                val nextCharWeights = remember(suggestions, isPasswordField) {
+                                    if (isPasswordField || suggestions.isEmpty()) {
+                                        emptyMap()
+                                    } else {
+                                        val weights = HashMap<Char, Float>(4)
+                                        suggestions.take(3).forEachIndexed { idx, chip ->
+                                            val pos = chip.replaceCharCount
+                                            if (pos > 0 && chip.text.length > pos && !chip.isEmoji && !chip.isMath) {
+                                                val ch = chip.text[pos].lowercaseChar()
+                                                if (ch.isLetter()) {
+                                                    val rankW = when (idx) {
+                                                        0 -> 1.0f
+                                                        1 -> 0.65f
+                                                        else -> 0.4f
+                                                    }
+                                                    val prev = weights[ch] ?: 0f
+                                                    if (rankW > prev) weights[ch] = rankW
+                                                }
+                                            }
+                                        }
+                                        weights
+                                    }
+                                }
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -379,9 +437,17 @@ fun TapwingKeyboardRoot(
                                         clipboardPreview = clipboardPreview,
                                         clipboardTimestamp = clipboardTimestamp,
                                         clipboardVerificationCode = clipboardVerificationCode,
+                                        clipboardSensitive = clipboardSensitive,
+                                        clipboardCategory = clipboardCategory,
                                         onPasteClipboard = onPasteClipboard,
                                         onDismissClipboard = onDismissClipboard,
-                                        inlineAutofillViews = inlineAutofillViews,
+                                        inlineAutofillState = inlineAutofillState,
+                                        isPasswordField = isPasswordField,
+                                        suppressAutofillSurfaces = altPopupVisible || panelMode != KeyboardPanelMode.KEYS,
+                                        onOpenPasswordManager = onOpenPasswordManager,
+                                        pendingVoiceDraft = pendingVoiceDraft,
+                                        onRestoreVoiceDraft = onRestoreVoiceDraft,
+                                        onDismissVoiceDraft = onDismissVoiceDraft,
                                         voiceState = voiceState,
                                         isTyping = isTyping,
                                         onOpenToolsHub = onOpenToolsHub,
@@ -423,6 +489,11 @@ fun TapwingKeyboardRoot(
                                             onCursorMove = onCursorMove,
                                             onDeletePreviousWord = onDeletePreviousWord,
                                             onSwipeBackspaceEnd = onSwipeBackspaceEnd,
+                                            onSwipeBackspaceSelectDelta = onSwipeBackspaceSelectDelta,
+                                            onSwipeBackspaceCommit = onSwipeBackspaceCommit,
+                                            onHoldBackspaceChar = onHoldBackspaceChar,
+                                            onAltPopupVisibilityChanged = { visible -> altPopupVisible = visible },
+                                            nextCharWeights = nextCharWeights,
                                             onSwitchLanguage = onSwitchLanguage,
                                             onToggleOneHandedSide = onToggleOneHandedSide,
                                             onExitOneHanded = onExitOneHanded
@@ -442,60 +513,62 @@ fun TapwingKeyboardRoot(
                     )
                 }
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(footerHeight)
-                ) {
+                if (prefs.showBottomNavBar) {
                     Box(
                         modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .padding(start = 22.dp, top = 4.dp)
-                            .width(52.dp)
-                            .height(40.dp)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = ripple(bounded = false, radius = 24.dp),
-                                onClick = {
-                                    if (prefs.hapticFeedback) {
-                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                    }
-                                    onSwitchLanguage()
-                                }
-                            ),
-                        contentAlignment = Alignment.Center
+                            .fillMaxWidth()
+                            .height(footerHeight)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Language,
-                            contentDescription = stringResource(R.string.cd_switch_language),
-                            tint = kbColors.keyHintText,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .padding(end = 30.dp, top = 4.dp)
-                            .width(52.dp)
-                            .height(40.dp)
-                            .clickable(
-                                interactionSource = remember { MutableInteractionSource() },
-                                indication = ripple(bounded = false, radius = 24.dp),
-                                onClick = {
-                                    if (prefs.hapticFeedback) {
-                                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterStart)
+                                .padding(start = 22.dp, top = 4.dp)
+                                .width(52.dp)
+                                .height(40.dp)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = ripple(bounded = false, radius = 24.dp),
+                                    onClick = {
+                                        if (prefs.hapticFeedback) {
+                                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                        }
+                                        onSwitchLanguage()
                                     }
-                                    onHideKeyboard()
-                                }
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.KeyboardArrowDown,
-                            contentDescription = stringResource(R.string.cd_hide_keyboard),
-                            tint = kbColors.keyHintText,
-                            modifier = Modifier.size(28.dp)
-                        )
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Language,
+                                contentDescription = stringResource(R.string.cd_switch_language),
+                                tint = kbColors.keyHintText,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.CenterEnd)
+                                .padding(end = 30.dp, top = 4.dp)
+                                .width(52.dp)
+                                .height(40.dp)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = ripple(bounded = false, radius = 24.dp),
+                                    onClick = {
+                                        if (prefs.hapticFeedback) {
+                                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                        }
+                                        onHideKeyboard()
+                                    }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = stringResource(R.string.cd_hide_keyboard),
+                                tint = kbColors.keyHintText,
+                                modifier = Modifier.size(28.dp)
+                            )
+                        }
                     }
                 }
             }
@@ -507,6 +580,7 @@ internal const val KEYBOARD_FOOTER_HEIGHT_DP: Float = 44f
 
 internal fun computeKeyboardFooterTotalHeightDp(
     navBarBottomDp: Float,
-    footerRowDp: Float = KEYBOARD_FOOTER_HEIGHT_DP
-): Float = navBarBottomDp.coerceAtLeast(0f) + footerRowDp
+    footerRowDp: Float = KEYBOARD_FOOTER_HEIGHT_DP,
+    showBottomNavBar: Boolean = true
+): Float = navBarBottomDp.coerceAtLeast(0f) + if (showBottomNavBar) footerRowDp else 0f
 

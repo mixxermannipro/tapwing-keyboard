@@ -68,7 +68,8 @@ internal class TapwingVoiceController(
     private val context: Context,
     private val modelManager: LocalModelManager,
     private val onTranscriptReady: (String, Boolean) -> Unit,
-    private val onNeedAudioPermission: () -> Unit
+    private val onNeedAudioPermission: () -> Unit,
+    private val onPartialTextChanged: ((String) -> Unit)? = null
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val controllerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -159,7 +160,8 @@ internal class TapwingVoiceController(
     fun warmInstalledLocalModel(
         locale: String,
         preferredModelId: String,
-        preferMultilingual: Boolean = false
+        preferMultilingual: Boolean = false,
+        hotwords: Set<String> = emptySet()
     ) {
         if (sessionActive || _state.value.isProcessing) return
         val best = modelManager.bestInstalledSpeechModel(
@@ -172,7 +174,8 @@ internal class TapwingVoiceController(
             LocalInferenceEngine.warmSpeechModel(
                 spec = best.first,
                 modelPath = best.second,
-                languageCode = if (preferMultilingual) null else KeyboardLocales.baseLang(locale)
+                languageCode = if (preferMultilingual) null else KeyboardLocales.baseLang(locale),
+                hotwords = hotwords
             )
         }
     }
@@ -470,24 +473,22 @@ internal class TapwingVoiceController(
             return
         }
 
-        // In AUTO_LOCAL_FIRST: prefer an installed next-gen Sherpa-ONNX model matching the active language first.
-        if (engineMode == VoiceEngineMode.AUTO_LOCAL_FIRST &&
-            bestLocal != null &&
+        val hasSherpaForLocale = bestLocal != null &&
             bestLocal.first.kind.isSherpa &&
             bestLocal.first.supportsLocale(locale)
-        ) {
-            startAudioCapture(locale, localModel = bestLocal, cloud = null)
-            return
-        }
-
-        if (engineMode == VoiceEngineMode.AUTO_LOCAL_FIRST && strictLanguageLock &&
+        val hasStrictAndroidOffline = strictLanguageLock &&
             readyLanguageTag == KeyboardLocales.specFor(locale).bcp47Tag
+
+        when (
+            resolveLocalVoiceRoute(
+                engineMode = engineMode,
+                hasAudioLlm = audioLlmModel != null,
+                hasSherpaMatchingLocale = hasSherpaForLocale,
+                hasStrictAndroidOffline = hasStrictAndroidOffline,
+                hasBestLocal = bestLocal != null
+            )
         ) {
-            startSystemSpeechSession(locale, strictLanguageLock, onDevice = true)
-            return
-        }
-        if (engineMode == VoiceEngineMode.LOCAL_WHISPER || engineMode == VoiceEngineMode.AUTO_LOCAL_FIRST) {
-            if (audioLlmModel != null) {
+            LocalVoiceRoute.AUDIO_LLM -> {
                 startAudioCapture(
                     locale = locale,
                     localModel = bestLocal,
@@ -495,33 +496,36 @@ internal class TapwingVoiceController(
                     fallbackLocalModel = bestLocal,
                     audioLlmModel = audioLlmModel
                 )
-                return
             }
-            if (bestLocal != null) {
+            LocalVoiceRoute.SHERPA_LOCAL,
+            LocalVoiceRoute.BEST_LOCAL -> {
                 startAudioCapture(locale, localModel = bestLocal, cloud = null)
-                return
             }
-            if (engineMode == VoiceEngineMode.LOCAL_WHISPER) {
+            LocalVoiceRoute.ANDROID_OFFLINE_STRICT -> {
+                startSystemSpeechSession(locale, strictLanguageLock, onDevice = true)
+            }
+            LocalVoiceRoute.ERROR_NO_LOCAL_MODEL -> {
                 showError(
                     if (de) "Lade unter Diktat ein Offline-Sprachmodell"
                     else "Download an offline model in Dictation settings"
                 )
-                return
             }
-        }
-        val onDevice = offlineOnly || engineMode == VoiceEngineMode.ON_DEVICE_SPEECH
-        val available = if (onDevice) {
-            isOnDeviceSpeechAvailable(context)
-        } else {
-            SpeechRecognizer.isRecognitionAvailable(context)
-        }
-        if (available) {
-            startSystemSpeechSession(locale, strictLanguageLock, onDevice)
-        } else {
-            showError(
-                if (de) "Android-Diktat fehlt. Lade ein Offline-Sprachmodell"
-                else "Android dictation unavailable. Download an offline model"
-            )
+            LocalVoiceRoute.SYSTEM_SPEECH -> {
+                val onDevice = offlineOnly || engineMode == VoiceEngineMode.ON_DEVICE_SPEECH
+                val available = if (onDevice) {
+                    isOnDeviceSpeechAvailable(context)
+                } else {
+                    SpeechRecognizer.isRecognitionAvailable(context)
+                }
+                if (available) {
+                    startSystemSpeechSession(locale, strictLanguageLock, onDevice)
+                } else {
+                    showError(
+                        if (de) "Android-Diktat fehlt. Lade ein Offline-Sprachmodell"
+                        else "Android dictation unavailable. Download an offline model"
+                    )
+                }
+            }
         }
     }
 
@@ -557,6 +561,7 @@ internal class TapwingVoiceController(
         fun preview(text: String) {
             if (generation == sessionGeneration && _state.value.isListening) {
                 _state.value = _state.value.copy(partialText = text)
+                onPartialTextChanged?.invoke(text)
             }
         }
 
@@ -667,7 +672,7 @@ internal class TapwingVoiceController(
                         val active = activeSherpaStream
                         if (active != null) {
                             active.offerPcm(pcmBytes, count)
-                        } else if (preStreamBuffer.size < 160) {
+                        } else if (preStreamBuffer.size < 320) {
                             preStreamBuffer.offer(pcmBytes.copyOf(count))
                         }
                     }
@@ -747,7 +752,12 @@ internal class TapwingVoiceController(
             }
         } else if (localModel != null && incremental == null && streamingDeferred == null) {
             controllerScope.launch {
-                LocalInferenceEngine.warmSpeechModel(localModel.first, localModel.second, langHint)
+                LocalInferenceEngine.warmSpeechModel(
+                    spec = localModel.first,
+                    modelPath = localModel.second,
+                    languageCode = langHint,
+                    hotwords = hotwords
+                )
             }
         }
     }
@@ -909,7 +919,9 @@ internal class TapwingVoiceController(
                 if (text.isNotEmpty()) {
                     if (segmentPartial != text) lastPartialChangedAt = SystemClock.elapsedRealtime()
                     segmentPartial = text
-                    _state.value = _state.value.copy(partialText = joinText(accumulated.toString(), text))
+                    val joined = joinText(accumulated.toString(), text)
+                    _state.value = _state.value.copy(partialText = joined)
+                    onPartialTextChanged?.invoke(joined)
                 }
             }
 
@@ -990,6 +1002,7 @@ internal class TapwingVoiceController(
         activeSherpaStreamJob = null
         mainHandler.removeCallbacksAndMessages(null)
         destroyRecognizerLocked()
+        onPartialTextChanged?.invoke("")
     }
 
     private fun commitAccumulated() {
@@ -1150,7 +1163,15 @@ internal class TapwingVoiceController(
                             languageCode = languageHint,
                             customVocabulary = activeCustomVocabulary,
                             dialectProfile = activeDialectProfile,
-                            cursorContext = activeLocalCursorContext
+                            cursorContext = activeLocalCursorContext,
+                            onPartialToken = { streamedPreview ->
+                                mainHandler.post {
+                                    if (generation == sessionGeneration && sessionActive) {
+                                        _state.value = _state.value.copy(partialText = streamedPreview)
+                                        onPartialTextChanged?.invoke(streamedPreview)
+                                    }
+                                }
+                            }
                         )
                         val audioText = audioRes.getOrNull().orEmpty()
                         if (audioRes.isSuccess && audioText.isNotBlank()) {
@@ -1253,15 +1274,16 @@ internal class TapwingVoiceController(
         val (spec, path) = localModel
         val chunkSecs = if (spec.kind.isSherpa) SHERPA_CHUNK_SECONDS else LOCAL_FALLBACK_CHUNK_SECONDS
         val parts = withContext(Dispatchers.IO) {
-            WavChunker.splitIfNeeded(wavFile, maxChunkSeconds = chunkSecs)
+            WavChunker.splitIfNeeded(wavFile, maxChunkSeconds = chunkSecs, overlapSeconds = 1)
         }
         val tempParts = parts.filter { it != wavFile }
         return try {
             var stitched = ""
             val hotwords = IncrementalWhisper.parseHotwords(vocabularyHint)
+            var lastError: Throwable? = null
             for (part in parts) {
                 val prompt = IncrementalWhisper.buildContextPrompt(vocabularyHint, stitched)
-                val res = LocalInferenceEngine.transcribeWav(
+                var res = LocalInferenceEngine.transcribeWav(
                     wavPath = part.absolutePath,
                     spec = spec,
                     modelPath = path,
@@ -1269,13 +1291,31 @@ internal class TapwingVoiceController(
                     initialPrompt = prompt,
                     hotwords = hotwords
                 )
-                if (res.isFailure) return res
+                if (res.isFailure) {
+                    res = LocalInferenceEngine.transcribeWav(
+                        wavPath = part.absolutePath,
+                        spec = spec,
+                        modelPath = path,
+                        languageCode = languageHint,
+                        initialPrompt = prompt,
+                        hotwords = hotwords
+                    )
+                }
+                if (res.isFailure) {
+                    lastError = res.exceptionOrNull()
+                    if (stitched.isBlank()) return res
+                    continue
+                }
                 val seg = res.getOrNull()?.trim().orEmpty()
                 if (seg.isNotEmpty()) {
                     stitched = IncrementalWhisper.joinTranscriptSegments(stitched, seg)
                 }
             }
-            Result.success(stitched)
+            if (stitched.isBlank() && lastError != null) {
+                Result.failure(lastError)
+            } else {
+                Result.success(stitched)
+            }
         } finally {
             withContext(Dispatchers.IO) {
                 tempParts.forEach { it.delete() }
@@ -1349,6 +1389,15 @@ internal class TapwingVoiceController(
         ERROR_MISSING_KEY
     }
 
+    internal enum class LocalVoiceRoute {
+        AUDIO_LLM,
+        SHERPA_LOCAL,
+        ANDROID_OFFLINE_STRICT,
+        BEST_LOCAL,
+        SYSTEM_SPEECH,
+        ERROR_NO_LOCAL_MODEL
+    }
+
     companion object {
         private const val MAX_RECORDING_SECONDS = 3600
         private const val SHERPA_CHUNK_SECONDS = 16
@@ -1374,6 +1423,29 @@ internal class TapwingVoiceController(
             hasCloud -> CloudModeRoute.USE_CLOUD
             hasBestLocal -> CloudModeRoute.USE_LOCAL_FALLBACK
             else -> CloudModeRoute.ERROR_MISSING_KEY
+        }
+
+        internal fun resolveLocalVoiceRoute(
+            engineMode: VoiceEngineMode,
+            hasAudioLlm: Boolean,
+            hasSherpaMatchingLocale: Boolean,
+            hasStrictAndroidOffline: Boolean,
+            hasBestLocal: Boolean
+        ): LocalVoiceRoute {
+            if ((engineMode == VoiceEngineMode.LOCAL_WHISPER || engineMode == VoiceEngineMode.AUTO_LOCAL_FIRST) && hasAudioLlm) {
+                return LocalVoiceRoute.AUDIO_LLM
+            }
+            if (engineMode == VoiceEngineMode.AUTO_LOCAL_FIRST && hasSherpaMatchingLocale) {
+                return LocalVoiceRoute.SHERPA_LOCAL
+            }
+            if (engineMode == VoiceEngineMode.AUTO_LOCAL_FIRST && hasStrictAndroidOffline) {
+                return LocalVoiceRoute.ANDROID_OFFLINE_STRICT
+            }
+            if (engineMode == VoiceEngineMode.LOCAL_WHISPER || engineMode == VoiceEngineMode.AUTO_LOCAL_FIRST) {
+                if (hasBestLocal) return LocalVoiceRoute.BEST_LOCAL
+                if (engineMode == VoiceEngineMode.LOCAL_WHISPER) return LocalVoiceRoute.ERROR_NO_LOCAL_MODEL
+            }
+            return LocalVoiceRoute.SYSTEM_SPEECH
         }
 
         private val RESTARTABLE_ERRORS = setOf(

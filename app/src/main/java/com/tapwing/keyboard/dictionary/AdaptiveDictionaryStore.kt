@@ -32,7 +32,8 @@ data class DictionaryStats(
     val learnedBigramCount: Int,
     val learnedTrigramCount: Int = 0,
     val perAppProfileCount: Int = 0,
-    val rejectedCount: Int
+    val rejectedCount: Int,
+    val voiceCorrectionCount: Int = 0
 )
 
 data class ImportSummary(
@@ -62,10 +63,11 @@ class AdaptiveDictionaryStore(
 
     private val learnedUnigrams = linkedMapOf<String, Int>()
     private val learnedUnigramsLower = linkedMapOf<String, String>()
-    // O(1) 1-char & 2-char prefix bucket indices + 1-delete SymSpell index across customWords + learnedUnigrams
+    // O(1) 1-char & 2-char prefix bucket indices + 1-delete SymSpell index + swipe (first,last) bucket index
     private val prefix1Index = HashMap<Char, LinkedHashSet<String>>(32)
     private val prefix2Index = HashMap<String, LinkedHashSet<String>>(256)
     private val symSpell1Deletes = HashMap<String, LinkedHashSet<String>>(512)
+    private val swipeBuckets = HashMap<Int, LinkedHashSet<String>>(512)
     // Tracks mid-sentence exact casing counts: lowercase -> (exactForm -> count)
     private val midSentenceCaseCounts = linkedMapOf<String, LinkedHashMap<String, Int>>()
     // Monotonic order index for recency weighting
@@ -76,15 +78,20 @@ class AdaptiveDictionaryStore(
     private val learnedTrigrams = linkedMapOf<String, LinkedHashMap<String, Int>>()
     private val sentenceStartWords = linkedMapOf<String, Int>()
     private val perAppSentenceStarts = linkedMapOf<String, LinkedHashMap<String, Int>>()
+    // Tracks per-word language observations: lowerWord -> (baseLang -> count) for clean bilingual DE/EN separation
+    private val learnedWordLocales = linkedMapOf<String, LinkedHashMap<String, Int>>()
     private val learnedEmojis = linkedMapOf<String, LinkedHashMap<String, Int>>()
     private val perAppUnigrams = linkedMapOf<String, LinkedHashMap<String, Int>>()
     private val perAppBigrams = linkedMapOf<String, LinkedHashMap<String, LinkedHashMap<String, Int>>>()
     private val perAppTones = linkedMapOf<String, String>()
     private val learnedCorrections = linkedMapOf<String, String>()
+    // Tracks frequency of personal typo corrections: mistypedLower -> (chosenWord -> count)
+    private val learnedCorrectionVotes = linkedMapOf<String, LinkedHashMap<String, Int>>()
     private val voiceCorrections = linkedMapOf<String, String>()
     private val recentEmojis = mutableListOf<String>()
     private val snippets = mutableListOf<TextSnippet>()
     private val rejectedCorrections = linkedSetOf<String>()
+    private val rejectedCorrectionPairs = linkedSetOf<String>()
     private val blockedWords = linkedSetOf<String>()
     // Dynamic auto-learned personal smart-fill entries: SmartFieldType.name -> (value -> usageScore)
     private val learnedProfileFields = linkedMapOf<String, LinkedHashMap<String, Int>>()
@@ -111,6 +118,12 @@ class AdaptiveDictionaryStore(
         }
     }
 
+    private fun swipeBucketKeyFor(lower: String): Int {
+        val first = LanguageVocabularies.foldCharBase(lower[0]).code
+        val last = LanguageVocabularies.foldCharBase(lower[lower.length - 1]).code
+        return (first shl 16) or last
+    }
+
     private fun indexWord(word: String) {
         if (word.isEmpty()) return
         val lower = word.lowercase()
@@ -118,6 +131,7 @@ class AdaptiveDictionaryStore(
         if (lower.length >= 2) {
             val key = lower.substring(0, 2)
             prefix2Index.getOrPut(key) { linkedSetOf() }.add(word)
+            swipeBuckets.getOrPut(swipeBucketKeyFor(lower)) { linkedSetOf() }.add(word)
         }
         if (lower.length in 3..24) {
             val sb = StringBuilder(lower.length - 1)
@@ -145,6 +159,11 @@ class AdaptiveDictionaryStore(
                 bucket.remove(word)
                 if (bucket.isEmpty()) prefix2Index.remove(key)
             }
+            val swipeKey = swipeBucketKeyFor(lower)
+            swipeBuckets[swipeKey]?.let { bucket ->
+                bucket.remove(word)
+                if (bucket.isEmpty()) swipeBuckets.remove(swipeKey)
+            }
         }
         if (lower.length in 3..24) {
             val sb = StringBuilder(lower.length - 1)
@@ -165,8 +184,21 @@ class AdaptiveDictionaryStore(
         prefix1Index.clear()
         prefix2Index.clear()
         symSpell1Deletes.clear()
+        swipeBuckets.clear()
         for (w in customWords.keys) indexWord(w)
         for (w in learnedUnigrams.keys) indexWord(w)
+    }
+
+    /**
+     * O(1) spatial swipe candidate lookup across custom + learned words using folded (first, last) keys.
+     */
+    fun swipeCandidatesForBuckets(bucketKeys: IntArray): List<String> = rwLock.read {
+        if (bucketKeys.isEmpty() || swipeBuckets.isEmpty()) return emptyList()
+        val out = ArrayList<String>(32)
+        for (key in bucketKeys) {
+            swipeBuckets[key]?.let { out.addAll(it) }
+        }
+        return out
     }
 
     /**
@@ -340,6 +372,10 @@ class AdaptiveDictionaryStore(
         indexWord(unigramKey)
         recencyClock++
         wordRecency[lower] = recencyClock
+
+        val baseLang = KeyboardLocales.baseLang(locale)
+        val langMap = learnedWordLocales.getOrPut(lower) { linkedMapOf() }
+        langMap[baseLang] = ((langMap[baseLang] ?: 0) + 1).coerceAtMost(10_000)
 
         if (!wasSentenceStart) {
             val caseMap = midSentenceCaseCounts.getOrPut(lower) { linkedMapOf() }
@@ -524,10 +560,20 @@ class AdaptiveDictionaryStore(
         val chosen = chosenWord.trim()
         if (rawLower.length < 2 || chosen.length < 2 || rawLower == chosen.lowercase()) return
         rejectedCorrections.remove(rawLower)
-        learnedCorrections[rawLower] = chosen
+        rejectedCorrectionPairs.remove("$rawLower->${chosen.lowercase()}")
+        val votes = touchOrPutLru(learnedCorrectionVotes, rawLower) { linkedMapOf() }
+        votes[chosen] = ((votes[chosen] ?: 0) + 1).coerceAtMost(1_000)
+        trimSubMap(votes, 4)
+        trimOuterMap(learnedCorrectionVotes, MAX_LEARNED_CORRECTIONS)
+        val bestChoice = votes.entries.maxByOrNull { it.value }?.key ?: chosen
+        learnedCorrections.remove(rawLower)
+        learnedCorrections[rawLower] = bestChoice
         if (learnedCorrections.size > MAX_LEARNED_CORRECTIONS) {
             val oldest = learnedCorrections.keys.firstOrNull()
-            if (oldest != null) learnedCorrections.remove(oldest)
+            if (oldest != null) {
+                learnedCorrections.remove(oldest)
+                learnedCorrectionVotes.remove(oldest)
+            }
         }
         saveToDisk()
     }
@@ -535,7 +581,9 @@ class AdaptiveDictionaryStore(
     fun preferredCorrectionFor(word: String): String? = rwLock.read {
         val lower = word.trim().lowercase()
         if (lower in rejectedCorrections) return null
-        return learnedCorrections[lower]
+        val target = learnedCorrections[lower] ?: return null
+        if ("$lower->${target.lowercase()}" in rejectedCorrectionPairs) return null
+        return target
     }
 
     /**
@@ -553,6 +601,7 @@ class AdaptiveDictionaryStore(
         val target = correctedWord.trim()
         if (heardLower.length < 2 || target.length < 2) return
         if (heardLower == target.lowercase() && heardWord.trim() == target) return
+        voiceCorrections.remove(heardLower)
         voiceCorrections[heardLower] = target
         if (voiceCorrections.size > MAX_VOICE_CORRECTIONS) {
             val oldest = voiceCorrections.keys.firstOrNull()
@@ -571,6 +620,37 @@ class AdaptiveDictionaryStore(
         val lower = word.trim().lowercase()
         if (lower.length < 2) return null
         return voiceCorrections[lower]
+    }
+
+    fun listVoiceCorrections(): List<Pair<String, String>> = rwLock.read {
+        voiceCorrections.entries.toList().asReversed().map { it.key to it.value }
+    }
+
+    fun removeVoiceCorrection(heardWord: String) = rwLock.write {
+        if (voiceCorrections.remove(heardWord.trim().lowercase()) != null) {
+            saveToDisk()
+        }
+    }
+
+    /**
+     * Returns the user's observed language affinity in [0.0, 1.0] for [word] in [baseLang],
+     * or null if no language observations exist for that word.
+     */
+    fun wordLanguageAffinity(word: String, baseLang: String): Double? = rwLock.read {
+        val langMap = learnedWordLocales[word.trim().lowercase()] ?: return null
+        if (langMap.isEmpty()) return null
+        val total = langMap.values.sum()
+        if (total <= 0) return null
+        return (langMap[baseLang] ?: 0).toDouble() / total.toDouble()
+    }
+
+    /** Returns the dominant observed base language for [word] when observed >= 2 times with >= 70% share. */
+    fun dominantLanguageFor(word: String): String? = rwLock.read {
+        val langMap = learnedWordLocales[word.trim().lowercase()] ?: return null
+        val total = langMap.values.sum()
+        if (total < 2) return null
+        val top = langMap.entries.maxByOrNull { it.value } ?: return null
+        return if (top.value.toDouble() / total.toDouble() >= 0.70) top.key else null
     }
 
     /**
@@ -642,7 +722,7 @@ class AdaptiveDictionaryStore(
         for ((customWord, weight) in customWords) {
             if (customWord.length < 5) continue
             val customLower = customWord.lowercase()
-            if (rejectedCorrections.contains("$lower->$customLower")) continue
+            if (rejectedCorrections.contains(lower) || rejectedCorrectionPairs.contains("$lower->$customLower")) continue
             if (kotlin.math.abs(customLower.length - lower.length) > maxDist) continue
             // Never swap words that differ solely by a trailing 1-char inflection/gender letter (e.g. Manuel vs Manuela).
             if (isSingleTrailingSuffixDiff(lower, customLower)) continue
@@ -735,14 +815,22 @@ class AdaptiveDictionaryStore(
         saveToDisk()
     }
 
-    fun recordCorrectionRejected(originalWord: String, learningEnabled: Boolean, incognito: Boolean) = rwLock.write {
+    fun recordCorrectionRejected(
+        originalWord: String,
+        learningEnabled: Boolean,
+        incognito: Boolean,
+        rejectedTarget: String? = null
+    ) = rwLock.write {
         if (!learningEnabled || incognito) return
         val clean = originalWord.trim()
         if (clean.length < 2) return
         val lower = clean.lowercase()
         rejectedCorrections += lower
+        if (!rejectedTarget.isNullOrBlank()) {
+            rejectedCorrectionPairs += "$lower->${rejectedTarget.trim().lowercase()}"
+        }
         learnedCorrections.remove(lower)
-        customWordsLower.putIfAbsent(lower, clean)
+        learnedCorrectionVotes.remove(lower)
         learnedUnigrams[clean] = maxOf(learnedUnigrams[clean] ?: 0, 3)
         learnedUnigramsLower[lower] = clean
         indexWord(clean)
@@ -752,7 +840,9 @@ class AdaptiveDictionaryStore(
     }
 
     fun unrejectCorrection(word: String) = rwLock.write {
-        rejectedCorrections.remove(word.trim().lowercase())
+        val lower = word.trim().lowercase()
+        rejectedCorrections.remove(lower)
+        rejectedCorrectionPairs.removeIf { it.startsWith("$lower->") }
         saveToDisk()
     }
 
@@ -769,6 +859,7 @@ class AdaptiveDictionaryStore(
         if (!customWords.containsKey(clean)) unindexWord(clean)
         midSentenceCaseCounts.remove(lower)
         wordRecency.remove(lower)
+        learnedWordLocales.remove(lower)
 
         // Clean bigram heads & followers
         learnedBigrams.remove(lower)
@@ -802,10 +893,15 @@ class AdaptiveDictionaryStore(
         learnedCorrections.entries.removeIf { (k, v) ->
             k.equals(lower, ignoreCase = true) || v.equals(lower, ignoreCase = true)
         }
+        learnedCorrectionVotes.remove(lower)
+        learnedCorrectionVotes.values.forEach { votes ->
+            votes.entries.removeIf { it.key.equals(lower, ignoreCase = true) }
+        }
         voiceCorrections.entries.removeIf { (k, v) ->
             k.equals(lower, ignoreCase = true) || v.equals(lower, ignoreCase = true)
         }
         rejectedCorrections.remove(lower)
+        rejectedCorrectionPairs.removeIf { it.startsWith("$lower->") || it.endsWith("->$lower") }
         // Permanently suppress stock / 50k suggestions for removed word
         blockedWords += lower
         saveToDisk()
@@ -857,8 +953,11 @@ class AdaptiveDictionaryStore(
         val bestUpper = counts.entries
             .filter { it.key != lower }
             .maxByOrNull { it.value } ?: return null
-        // Require at least 2 mid-sentence uses and clear preference over lowercase.
-        return if (bestUpper.value >= 2 && bestUpper.value > lowerCount * 2) {
+        // Mixed-case brand/camelCase terms (e.g. "iPhone", "GitHub", "TapwingAI") typed mid-sentence
+        // with zero lowercase occurrences immediately establish canonical casing; TitleCase requires >= 2 uses.
+        val isMixedCaseBrand = bestUpper.key.drop(1).any { it.isUpperCase() }
+        val minCount = if (isMixedCaseBrand && lowerCount == 0) 1 else 2
+        return if (bestUpper.value >= minCount && bestUpper.value > lowerCount * 2) {
             bestUpper.key
         } else {
             null
@@ -895,11 +994,13 @@ class AdaptiveDictionaryStore(
         previousWord: String? = null,
         previousTwoWord: String? = null,
         atSentenceStart: Boolean = false,
-        appPackage: String? = null
+        appPackage: String? = null,
+        locale: String? = null
     ): List<String> = rwLock.read {
         val lower = prefix.lowercase()
         if (lower.isEmpty()) return emptyList()
         val scored = linkedMapOf<String, Double>()
+        val targetBaseLang = locale?.let { KeyboardLocales.baseLang(it) }
 
         val prevLower = previousWord?.trim()?.lowercase().orEmpty()
         val prev2Lower = previousTwoWord?.trim()?.lowercase().orEmpty()
@@ -924,12 +1025,25 @@ class AdaptiveDictionaryStore(
                 word
             }
             if (!cleanWord.lowercase().startsWith(lower) || cleanWord == prefix) return
-            val recencyBonus = ((wordRecency[cleanWord.lowercase()] ?: 0L).toDouble() / maxOf(1L, recencyClock)) * 180.0
-            val biBoost = (bigramMap?.get(cleanWord) ?: bigramMap?.get(cleanWord.lowercase()) ?: 0) * 400.0
-            val appBiBoost = (appBigramFollowers?.get(cleanWord) ?: appBigramFollowers?.get(cleanWord.lowercase()) ?: 0) * 600.0
-            val triBoost = (trigramMap?.get(cleanWord) ?: trigramMap?.get(cleanWord.lowercase()) ?: 0) * 750.0
-            val appBoost = (appMap?.get(cleanWord) ?: appMap?.get(cleanWord.lowercase()) ?: 0) * 260.0
-            val total = baseScore + recencyBonus + biBoost + appBiBoost + triBoost + appBoost
+            val wordLower = cleanWord.lowercase()
+            val recencyBonus = ((wordRecency[wordLower] ?: 0L).toDouble() / maxOf(1L, recencyClock)) * 180.0
+            val biBoost = (bigramMap?.get(cleanWord) ?: bigramMap?.get(wordLower) ?: 0) * 400.0
+            val appBiBoost = (appBigramFollowers?.get(cleanWord) ?: appBigramFollowers?.get(wordLower) ?: 0) * 600.0
+            val triBoost = (trigramMap?.get(cleanWord) ?: trigramMap?.get(wordLower) ?: 0) * 750.0
+            val appBoost = (appMap?.get(cleanWord) ?: appMap?.get(wordLower) ?: 0) * 260.0
+            val langMultiplier = if (targetBaseLang != null && !customWordsLower.containsKey(wordLower)) {
+                val langMap = learnedWordLocales[wordLower]
+                if (!langMap.isNullOrEmpty()) {
+                    val total = langMap.values.sum().coerceAtLeast(1)
+                    val share = (langMap[targetBaseLang] ?: 0).toDouble() / total.toDouble()
+                    when {
+                        share >= 0.5 -> 1.15
+                        share == 0.0 && total >= 2 -> 0.55
+                        else -> 0.90
+                    }
+                } else 1.0
+            } else 1.0
+            val total = (baseScore + recencyBonus + biBoost + appBiBoost + triBoost + appBoost) * langMultiplier
             scored[cleanWord] = maxOf(scored[cleanWord] ?: 0.0, total)
         }
 
@@ -1185,23 +1299,26 @@ class AdaptiveDictionaryStore(
         previousWord: String,
         limit: Int = 3,
         previousTwoWord: String? = null,
-        appPackage: String? = null
+        appPackage: String? = null,
+        locale: String? = null
     ): List<String> = predictNextWordsScored(
         previousWord = previousWord,
         limit = limit,
         previousTwoWord = previousTwoWord,
-        appPackage = appPackage
+        appPackage = appPackage,
+        locale = locale
     ).map { it.first }
 
     /**
      * Interpolated Stupid-Backoff next-word predictor combining trigram, per-app bigram,
-     * global bigram, unigram frequency prior, and recency decay.
+     * global bigram, unigram frequency prior, recency decay, and optional active-language affinity.
      */
     fun predictNextWordsScored(
         previousWord: String,
         limit: Int = 3,
         previousTwoWord: String? = null,
-        appPackage: String? = null
+        appPackage: String? = null,
+        locale: String? = null
     ): List<Pair<String, Double>> = rwLock.read {
         val prevLower = previousWord.trim().lowercase()
         if (prevLower.isEmpty() || limit <= 0) return emptyList()
@@ -1209,6 +1326,7 @@ class AdaptiveDictionaryStore(
         val forms = linkedMapOf<String, String>()
         val cleanPkg = appPackage?.trim()?.takeIf { it.isNotEmpty() }
         val maxClock = maxOf(1L, recencyClock).toDouble()
+        val targetBaseLang = locale?.let { KeyboardLocales.baseLang(it) }
 
         fun addContext(words: Map<String, Int>?, weight: Double) {
             if (words.isNullOrEmpty()) return
@@ -1230,13 +1348,25 @@ class AdaptiveDictionaryStore(
 
         if (scores.isEmpty()) return emptyList()
 
-        // Smooth interpolation with recency decay and unigram frequency prior (Stupid-Backoff tail)
+        // Smooth interpolation with recency decay, unigram frequency prior, and bilingual language affinity
         for (key in scores.keys) {
             val recencyRatio = (wordRecency[key] ?: 0L).toDouble() / maxClock
             val unigramForm = learnedUnigramsLower[key]
             val uniCount = unigramForm?.let { learnedUnigrams[it] } ?: 0
             val prior = kotlin.math.ln1p(uniCount.toDouble()) * 0.008
-            scores[key] = (scores[key] ?: 0.0) + recencyRatio * 0.04 + prior
+            val langFactor = if (targetBaseLang != null) {
+                val langMap = learnedWordLocales[key]
+                if (!langMap.isNullOrEmpty()) {
+                    val total = langMap.values.sum().coerceAtLeast(1)
+                    val share = (langMap[targetBaseLang] ?: 0).toDouble() / total.toDouble()
+                    when {
+                        share >= 0.5 -> 1.18
+                        share == 0.0 && total >= 2 -> 0.45
+                        else -> 0.90
+                    }
+                } else 1.0
+            } else 1.0
+            scores[key] = ((scores[key] ?: 0.0) + recencyRatio * 0.04 + prior) * langFactor
         }
 
         return scores.entries
@@ -1256,13 +1386,15 @@ class AdaptiveDictionaryStore(
      */
     fun predictSentenceStartWords(
         limit: Int = 3,
-        appPackage: String? = null
+        appPackage: String? = null,
+        locale: String? = null
     ): List<String> = rwLock.read {
         if (limit <= 0) return emptyList()
         val scores = linkedMapOf<String, Double>()
         val forms = linkedMapOf<String, String>()
         val cleanPkg = appPackage?.trim()?.takeIf { it.isNotEmpty() }
         val maxClock = maxOf(1L, recencyClock).toDouble()
+        val targetBaseLang = locale?.let { KeyboardLocales.baseLang(it) }
 
         fun accumulate(map: Map<String, Int>?, weight: Double) {
             if (map.isNullOrEmpty()) return
@@ -1271,7 +1403,15 @@ class AdaptiveDictionaryStore(
                 val lower = word.lowercase()
                 if (count < 2 && !customWordsLower.containsKey(lower)) continue
                 forms.putIfAbsent(lower, word)
-                scores[lower] = (scores[lower] ?: 0.0) + weight * (count.toDouble() / total)
+                val langFactor = if (targetBaseLang != null) {
+                    val langMap = learnedWordLocales[lower]
+                    if (!langMap.isNullOrEmpty()) {
+                        val langTotal = langMap.values.sum().coerceAtLeast(1)
+                        val share = (langMap[targetBaseLang] ?: 0).toDouble() / langTotal.toDouble()
+                        if (share >= 0.5) 1.20 else if (share == 0.0 && langTotal >= 2) 0.50 else 1.0
+                    } else 1.0
+                } else 1.0
+                scores[lower] = (scores[lower] ?: 0.0) + weight * (count.toDouble() / total) * langFactor
             }
         }
 
@@ -1340,14 +1480,17 @@ class AdaptiveDictionaryStore(
         learnedTrigrams.clear()
         sentenceStartWords.clear()
         perAppSentenceStarts.clear()
+        learnedWordLocales.clear()
         learnedEmojis.clear()
         perAppUnigrams.clear()
         perAppBigrams.clear()
         perAppTones.clear()
         learnedCorrections.clear()
+        learnedCorrectionVotes.clear()
         voiceCorrections.clear()
         recentEmojis.clear()
         rejectedCorrections.clear()
+        rejectedCorrectionPairs.clear()
         blockedWords.clear()
         learnedProfileFields.clear()
         perAppProfileChoices.clear()
@@ -1375,7 +1518,8 @@ class AdaptiveDictionaryStore(
             learnedBigramCount = bigramPairs,
             learnedTrigramCount = trigramPairs,
             perAppProfileCount = perAppUnigrams.size,
-            rejectedCount = rejectedCorrections.size
+            rejectedCount = rejectedCorrections.size,
+            voiceCorrectionCount = voiceCorrections.size
         )
     }
 
@@ -1414,7 +1558,15 @@ class AdaptiveDictionaryStore(
 
     private fun trimUnigramsIfNeeded() {
         if (learnedUnigrams.size <= MAX_UNIGRAMS) return
-        val toRemove = learnedUnigrams.entries.sortedBy { it.value }.take(learnedUnigrams.size - MAX_UNIGRAMS).map { it.key }
+        val maxClock = maxOf(1L, recencyClock)
+        // LFU + LRU hybrid eviction: protect recently typed personal words even if count is still low.
+        val toRemove = learnedUnigrams.entries
+            .sortedBy { (word, count) ->
+                val rec = wordRecency[word.lowercase()] ?: 0L
+                count * 10L + (rec * 25L / maxClock)
+            }
+            .take(learnedUnigrams.size - MAX_UNIGRAMS)
+            .map { it.key }
         toRemove.forEach { key ->
             learnedUnigrams.remove(key)
             if (!customWords.containsKey(key)) unindexWord(key)
@@ -1422,6 +1574,7 @@ class AdaptiveDictionaryStore(
             learnedUnigramsLower.remove(lower)
             midSentenceCaseCounts.remove(lower)
             wordRecency.remove(lower)
+            learnedWordLocales.remove(lower)
         }
     }
 
@@ -1598,11 +1751,58 @@ class AdaptiveDictionaryStore(
                 }
             }
 
+            sentenceStartWords.clear()
+            root.optJSONObject("sentenceStartWords")?.let { obj ->
+                obj.keys().forEach { w ->
+                    val count = obj.optInt(w, 1)
+                    if (count > 0) sentenceStartWords[w] = count
+                }
+            }
+
+            perAppSentenceStarts.clear()
+            root.optJSONObject("perAppSentenceStarts")?.let { obj ->
+                obj.keys().forEach { pkg ->
+                    val sub = obj.optJSONObject(pkg) ?: return@forEach
+                    val map = linkedMapOf<String, Int>()
+                    sub.keys().forEach { w ->
+                        val count = sub.optInt(w, 1)
+                        if (count > 0) map[w] = count
+                    }
+                    if (map.isNotEmpty()) perAppSentenceStarts[pkg] = map
+                }
+            }
+
+            learnedWordLocales.clear()
+            root.optJSONObject("learnedWordLocales")?.let { obj ->
+                obj.keys().forEach { w ->
+                    val sub = obj.optJSONObject(w) ?: return@forEach
+                    val map = linkedMapOf<String, Int>()
+                    sub.keys().forEach { lang ->
+                        val count = sub.optInt(lang, 1)
+                        if (count > 0) map[lang] = count
+                    }
+                    if (map.isNotEmpty()) learnedWordLocales[w] = map
+                }
+            }
+
             learnedCorrections.clear()
             root.optJSONObject("learnedCorrections")?.let { obj ->
                 obj.keys().forEach { k ->
                     val v = obj.optString(k, "").trim()
                     if (v.isNotEmpty()) learnedCorrections[k] = v
+                }
+            }
+
+            learnedCorrectionVotes.clear()
+            root.optJSONObject("learnedCorrectionVotes")?.let { obj ->
+                obj.keys().forEach { k ->
+                    val sub = obj.optJSONObject(k) ?: return@forEach
+                    val map = linkedMapOf<String, Int>()
+                    sub.keys().forEach { chosen ->
+                        val count = sub.optInt(chosen, 1)
+                        if (count > 0) map[chosen] = count
+                    }
+                    if (map.isNotEmpty()) learnedCorrectionVotes[k] = map
                 }
             }
 
@@ -1656,11 +1856,20 @@ class AdaptiveDictionaryStore(
                 }
             }
 
-            if (!mergeWithExisting) rejectedCorrections.clear()
+            if (!mergeWithExisting) {
+                rejectedCorrections.clear()
+                rejectedCorrectionPairs.clear()
+            }
             root.optJSONArray("rejected")?.let { arr ->
                 for (i in 0 until arr.length()) {
                     val v = arr.optString(i, "")
                     if (v.isNotEmpty()) rejectedCorrections += v
+                }
+            }
+            root.optJSONArray("rejectedPairs")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    val v = arr.optString(i, "")
+                    if (v.isNotEmpty()) rejectedCorrectionPairs += v
                 }
             }
 
@@ -1799,8 +2008,26 @@ class AdaptiveDictionaryStore(
                 })
             }
         })
+        root.put("sentenceStartWords", JSONObject().apply {
+            sentenceStartWords.forEach { (w, c) -> put(w, c) }
+        })
+        root.put("perAppSentenceStarts", JSONObject().apply {
+            perAppSentenceStarts.forEach { (pkg, sub) ->
+                put(pkg, JSONObject().apply { sub.forEach { (w, c) -> put(w, c) } })
+            }
+        })
+        root.put("learnedWordLocales", JSONObject().apply {
+            learnedWordLocales.forEach { (w, sub) ->
+                put(w, JSONObject().apply { sub.forEach { (lang, c) -> put(lang, c) } })
+            }
+        })
         root.put("learnedCorrections", JSONObject().apply {
             learnedCorrections.forEach { (k, v) -> put(k, v) }
+        })
+        root.put("learnedCorrectionVotes", JSONObject().apply {
+            learnedCorrectionVotes.forEach { (k, sub) ->
+                put(k, JSONObject().apply { sub.forEach { (chosen, c) -> put(chosen, c) } })
+            }
         })
         root.put("voiceCorrections", JSONObject().apply {
             voiceCorrections.forEach { (k, v) -> put(k, v) }
@@ -1823,6 +2050,9 @@ class AdaptiveDictionaryStore(
         })
         root.put("rejected", JSONArray().apply {
             rejectedCorrections.forEach { put(it) }
+        })
+        root.put("rejectedPairs", JSONArray().apply {
+            rejectedCorrectionPairs.forEach { put(it) }
         })
         root.put("blockedWords", JSONArray().apply {
             blockedWords.forEach { put(it) }

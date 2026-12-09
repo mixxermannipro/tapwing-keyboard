@@ -169,4 +169,53 @@ class BoardTouchCoordinatorTest {
         val upA = coord.onPointerUp(1L, 90f, 130f)
         assertTrue(upA.none { it is BoardTouchAction.CommitKey })
     }
+
+    @Test
+    fun shiftDoubleTapFromAutoCapPromotesToCapsLockInTwoTaps() {
+        // Tap 1 dismisses auto-cap ONCE -> OFF and records lastAutoCapDismissUptimeMs
+        val tap1 = resolveShiftTap(
+            currentState = ShiftState.ONCE,
+            activatedByAutoCap = true,
+            lastManualTapUptimeMs = 0L,
+            nowUptimeMs = 1_000L
+        )
+        assertEquals(ShiftState.OFF, tap1.nextState)
+        assertEquals(1_000L, tap1.lastAutoCapDismissUptimeMs)
+
+        // Tap 2 within 350ms promotes directly to CAPS_LOCK (2 taps total, Gboard behavior)
+        val tap2Fast = resolveShiftTap(
+            currentState = tap1.nextState,
+            activatedByAutoCap = tap1.activatedByAutoCap,
+            lastManualTapUptimeMs = tap1.lastManualTapUptimeMs,
+            nowUptimeMs = 1_220L,
+            lastAutoCapDismissUptimeMs = tap1.lastAutoCapDismissUptimeMs
+        )
+        assertEquals(ShiftState.CAPS_LOCK, tap2Fast.nextState)
+
+        // Slow Tap 2 (> 350ms) stays normal manual ONCE
+        val tap2Slow = resolveShiftTap(
+            currentState = tap1.nextState,
+            activatedByAutoCap = tap1.activatedByAutoCap,
+            lastManualTapUptimeMs = tap1.lastManualTapUptimeMs,
+            nowUptimeMs = 1_500L,
+            lastAutoCapDismissUptimeMs = tap1.lastAutoCapDismissUptimeMs
+        )
+        assertEquals(ShiftState.ONCE, tap2Slow.nextState)
+    }
+
+    @Test
+    fun dynamicLmHitboxBiasAssistsOuterRimTapWithoutOverridingCenterTap() {
+        val coord = setupCoordinator()
+        // 'a' is [60..120], centerX=90; 'b' is [120..180], centerX=150
+        val strongBWeights = mapOf('b' to 0.95f, 'a' to 0.05f)
+
+        // Dead-center tap on 'a' ALWAYS stays 'a' regardless of LM weights
+        assertEquals("a", coord.hitTestBiased(90f, 130f, strongBWeights)?.keyId)
+
+        // Rim tap 3px inside 'a' right next to 'b' (x = 117f) snaps to strongly predicted 'b'
+        assertEquals("b", coord.hitTestBiased(117f, 130f, strongBWeights)?.keyId)
+
+        // With empty weights (e.g. password field), exact geometric box 'a' wins
+        assertEquals("a", coord.hitTestBiased(117f, 130f, emptyMap())?.keyId)
+    }
 }

@@ -40,12 +40,12 @@ internal fun AppearanceScreen(
         Triple(
             ThemeMode.SLATE,
             stringResource(R.string.theme_slate),
-            Triple(Color(0xFF1F2124), Color(0xFF33363B), Color(0xFF8AB4F8))
+            Triple(Color(0xFF121419), Color(0xFF282C35), Color(0xFFA8C7FA))
         ),
         Triple(
             ThemeMode.DYNAMIC,
             "Material You",
-            Triple(scheme.surfaceVariant, scheme.surface, scheme.primary)
+            Triple(scheme.surfaceContainerLowest, scheme.surfaceContainerHigh, scheme.primary)
         ),
         Triple(
             ThemeMode.COBALT,

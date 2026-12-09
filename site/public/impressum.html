@@ -4,76 +4,92 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Impressum – Tapwing Tastatur</title>
-  <meta name="description" content="Anbieterkennzeichnung für Tapwing Tastatur (com.tapwing.keyboard)." />
+  <meta name="description" content="Anbieterkennzeichnung und Impressum für Tapwing Tastatur (com.tapwing.keyboard)." />
+  <meta name="robots" content="index, follow" />
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F3EDF7" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#141218" />
   <link rel="canonical" href="https://tapwing-keyboard.mixxermannipropvp.workers.dev/impressum" />
-  <style>
-  :root { color-scheme: light dark; --bg: #f5f5f7; --card: #ffffff; --text: #1d1d1f; --muted: #6e6e73; --accent: #007aff; --border: rgba(0,0,0,.08); }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #000000; --card: #1c1c1e; --text: #f5f5f7; --muted: #98989f; --accent: #0a84ff; --border: rgba(255,255,255,.12); }
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--text); line-height: 1.6; }
-  .wrap { max-width: 780px; margin: 0 auto; padding: 28px 20px 64px; }
-  .topbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 18px; margin-bottom: 24px; border-bottom: 1px solid var(--border); }
-  .brand { font-weight: 700; font-size: 16px; color: var(--text); text-decoration: none; }
-  nav { display: flex; flex-wrap: wrap; gap: 16px; font-size: 14px; }
-  header { margin-bottom: 20px; }
-  h1 { font-size: 32px; letter-spacing: -0.025em; margin: 0 0 8px; line-height: 1.15; }
-  .lead, .sub { color: var(--muted); font-size: 15px; margin: 0; }
-  .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 22px 24px; margin-top: 18px; }
-  h2 { font-size: 19px; margin: 0 0 12px; }
-  h3 { font-size: 15px; margin: 16px 0 6px; }
-  ul { margin: 8px 0 12px 20px; padding: 0; }
-  li { margin-bottom: 6px; }
-  a { color: var(--accent); text-decoration: none; }
-  a:hover { text-decoration: underline; }
-  a.btn { display: inline-block; background: var(--accent); color: #fff; padding: 10px 18px; border-radius: 10px; font-weight: 600; font-size: 14px; margin-right: 10px; margin-top: 8px; }
-  a.btn:hover { text-decoration: none; opacity: .92; }
-  code { font-size: 13px; opacity: .9; }
-  address { font-style: normal; }
-  footer { margin-top: 32px; padding-top: 18px; border-top: 1px solid var(--border); color: var(--muted); font-size: 13px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
-  footer div { display: flex; flex-wrap: wrap; gap: 14px; }
-</style>
+  <link rel="icon" type="image/png" href="/assets/tapwing-icon.png" />
+  <link rel="stylesheet" href="/fonts.css" />
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="/js/theme-init.js"></script>
 </head>
 <body>
-  <div class="wrap">
-    <div class="topbar">
-      <a class="brand" href="/">Tapwing Tastatur</a>
-      <nav aria-label="Navigation">
-        <a href="/">Start</a>
-        <a href="/privacy">Datenschutz / Privacy</a>
-        <a href="/kontakt">Kontakt</a>
-        <a href="/impressum">Impressum</a>
-      </nav>
-    </div>
-    <main>
-    <header>
-      <h1>Impressum</h1>
-      <p class="sub">App-Paket: <code>com.tapwing.keyboard</code></p>
-    </header>
-    <section class="card">
-      <h2>Betreiber der Website und App</h2>
-      <address>
-        Manuel Blasaditsch<br />
-        B&uuml;rgermeister-Geier-Stra&szlig;e 11<br />
-        86668 Karlshuld<br />
-        Deutschland
-      </address>
-    </section>
-    <section class="card">
-      <h2>Kontakt</h2>
-      <p>E-Mail: <a href="mailto:mixxermannipropvp@gmail.com">mixxermannipropvp@gmail.com</a></p>
-      <p>Weitere Hinweise zur Datenverarbeitung stehen in der <a href="/privacy">Datenschutzerkl&auml;rung / Privacy Policy</a>.</p>
-    </section>
-  </main>
-    <footer>
-      <span>&copy; 2026 Tapwing Tastatur &bull; <code>com.tapwing.keyboard</code></span>
-      <div>
-        <a href="/kontakt">Kontakt</a>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand-mark" href="/">
+        <img class="brand-icon" src="/assets/tapwing-icon.png" width="30" height="30" alt="" aria-hidden="true" />
+        <span>Tapwing</span>
+      </a>
+
+      <nav class="primary-nav" aria-label="Hauptnavigation">
+        <a href="/">Startseite</a>
         <a href="/privacy">Datenschutz</a>
-        <a href="/impressum">Impressum</a>
+        <a href="/kontakt">Kontakt</a>
+        <a href="/impressum" aria-current="page">Impressum</a>
+        <a href="https://github.com/mixxermannipro/tapwing-keyboard" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+
+      <div class="header-cta-wrap">
+        <button type="button" class="btn btn-outline btn-sm header-theme-btn" data-header-theme-toggle aria-label="Farbmodus umschalten">Dunkel</button>
+        <a class="btn btn-primary btn-sm header-cta-desktop" href="/#play-test">Test beitreten</a>
+        <button type="button" class="mobile-menu-btn" id="mobile-menu-btn" aria-label="Menü öffnen" aria-expanded="false" aria-controls="mobile-drawer">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <line x1="4" y1="7" x2="20" y2="7" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="17" x2="20" y2="17" />
+          </svg>
+        </button>
       </div>
-    </footer>
-  </div>
+    </div>
+  </header>
+
+  <nav class="mobile-drawer" id="mobile-drawer" aria-label="Mobile Navigation">
+    <a href="/">Startseite</a>
+    <a href="/privacy">Datenschutz / Privacy</a>
+    <a href="/kontakt">Kontakt</a>
+    <a href="/impressum">Impressum</a>
+    <a href="/#play-test">Geschlossener Play-Test</a>
+  </nav>
+
+  <main class="legal-main">
+    <div class="container-narrow">
+      <div class="legal-header">
+        <p class="section-eyebrow">Anbieterkennzeichnung</p>
+        <h1>Impressum</h1>
+        <p class="legal-sub">App-Paket: <code class="mono">com.tapwing.keyboard</code></p>
+      </div>
+
+      <section class="legal-card">
+        <h2>Betreiber der Website und App</h2>
+        <address>
+          Manuel Blasaditsch<br />
+          B&uuml;rgermeister-Geier-Stra&szlig;e 11<br />
+          86668 Karlshuld<br />
+          Deutschland
+        </address>
+      </section>
+
+      <section class="legal-card">
+        <h2>Kontakt &amp; Lizenzhinweis</h2>
+        <p>E-Mail: <a href="mailto:mixxermannipropvp@gmail.com">mixxermannipropvp@gmail.com</a></p>
+        <p>Quellcode: <a href="https://github.com/mixxermannipro/tapwing-keyboard" target="_blank" rel="noopener noreferrer">github.com/mixxermannipro/tapwing-keyboard</a> (Open Source, <code class="mono">GPL-3.0-or-later</code>; Markenname und Logo „Tapwing“ gemäß <code class="mono">TRADEMARKS.md</code> vorbehalten).</p>
+        <p>Weitere Hinweise zur Datenverarbeitung stehen in der <a href="/privacy">Datenschutzerkl&auml;rung / Privacy Policy</a>.</p>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container-narrow">
+      <div class="footer-bottom" style="border-top:none; padding-top:0;">
+        <span>&copy; <span data-current-year>2026</span> Manuel Blasaditsch · Tapwing Tastatur · <code class="mono">com.tapwing.keyboard</code></span>
+        <div style="display:flex; gap:16px;">
+          <a href="/">Startseite</a>
+          <a href="/kontakt">Kontakt</a>
+          <a href="/privacy">Datenschutz</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="/js/app.js"></script>
 </body>
 </html>

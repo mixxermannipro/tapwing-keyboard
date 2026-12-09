@@ -26,6 +26,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.tapwing.keyboard.R
 import com.tapwing.keyboard.ai.WritingAction
 import com.tapwing.keyboard.ai.WritingToolsEngine
+import com.tapwing.keyboard.clipboard.ClipboardCategory
 import com.tapwing.keyboard.clipboard.ClipboardClip
 import com.tapwing.keyboard.clipboard.RecentScreenshot
 import com.tapwing.keyboard.data.OneHandedMode
@@ -212,13 +213,17 @@ internal fun createKeyboardComposeView(
             clipboardPreview = bridge.clipboardController.previewText(),
             clipboardTimestamp = pasteChip?.timestampMs,
             clipboardVerificationCode = pasteChip?.isVerificationCode == true,
+            clipboardSensitive = pasteChip?.isSensitive == true,
+            clipboardCategory = pasteChip?.category ?: ClipboardCategory.TEXT,
             onPasteClipboard = { ts ->
                 bridge.clipboardController.pasteFromSuggestion(
                     timestamp = ts,
                     context = bridge.context,
                     scope = bridge.scope,
                     inputViewActive = bridge.inputViewActive,
-                    allowed = bridge.clipboardAllowed(),
+                    historyAllowed = bridge.clipboardAllowed(),
+                    sensitiveChipAllowed = bridge.clipboardController.isSensitiveChipAllowed(true, bridge.prefs),
+                    autoClearSystemOnSensitive = bridge.prefs.clipboardAutoClearSystemSensitive,
                     commitText = { text ->
                         bridge.textCoordinator.commitTextWithUndo(
                             bridge.textInputHost,
@@ -230,7 +235,7 @@ internal fun createKeyboardComposeView(
                 )
             },
             onDismissClipboard = bridge.clipboardController::dismiss,
-            inlineAutofillViews = bridge.autofillCoordinator.inlineAutofillViews,
+            inlineAutofillState = bridge.autofillCoordinator.stripState,
             snippets = ui.snippets,
             recentEmojis = ui.recentEmojis,
             voiceState = voiceUiState,
@@ -260,6 +265,34 @@ internal fun createKeyboardComposeView(
             },
             onSwipeBackspaceEnd = {
                 bridge.currentTarget()?.let { bridge.textCoordinator.finishBackspaceSwipe(bridge.textInputHost, it) }
+            },
+            onSwipeBackspaceSelectDelta = { delta ->
+                bridge.currentTarget()?.let { bridge.textCoordinator.adjustBackspaceSwipeSelection(it, delta) }
+            },
+            onSwipeBackspaceCommit = {
+                bridge.currentTarget()?.let { bridge.textCoordinator.commitBackspaceSwipeSelection(bridge.textInputHost, it) }
+            },
+            onHoldBackspaceChar = {
+                bridge.currentTarget()?.let { bridge.textCoordinator.handleHoldBackspaceChar(bridge.textInputHost, it) }
+            },
+            onOpenPasswordManager = {
+                AutofillProviderInspector.launchActiveOrInstalledPasswordManager(bridge.context)
+            },
+            pendingVoiceDraft = ui.pendingVoiceDraft,
+            onRestoreVoiceDraft = {
+                val draft = bridge.uiState.pendingVoiceDraft
+                bridge.updateUiState { it.copy(pendingVoiceDraft = null) }
+                if (!draft.isNullOrBlank()) {
+                    bridge.textCoordinator.commitTextWithUndo(
+                        bridge.textInputHost,
+                        bridge.currentTarget(),
+                        draft,
+                        UndoReason.VOICE_INSERT
+                    )
+                }
+            },
+            onDismissVoiceDraft = {
+                bridge.updateUiState { it.copy(pendingVoiceDraft = null) }
             },
             onSwitchLanguage = bridge::toggleLocale,
             onToggleOneHandedSide = bridge::swapOneHandedSide,
@@ -418,7 +451,7 @@ internal fun createKeyboardComposeView(
             onPasteClip = { clip: ClipboardClip ->
                 if (bridge.clipboardAllowed()) {
                     if (clip.isImage) {
-                        bridge.clipboardController.pasteImageClip(
+                        val outcome = bridge.clipboardController.pasteImageClip(
                             context = bridge.context,
                             clip = clip,
                             ic = bridge.currentInputConnection(),
@@ -433,6 +466,13 @@ internal fun createKeyboardComposeView(
                                 )
                             }
                         )
+                        if (outcome == ImagePasteOutcome.COPIED_FALLBACK) {
+                            Toast.makeText(
+                                bridge.context,
+                                R.string.clipboard_image_copied_fallback,
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
                     } else {
                         bridge.textCoordinator.commitTextWithUndo(
                             bridge.textInputHost,
@@ -442,6 +482,19 @@ internal fun createKeyboardComposeView(
                         )
                     }
                     bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.KEYS) }
+                }
+            },
+            onPasteClipboardRawText = { text: String, closePanel: Boolean ->
+                if (bridge.clipboardAllowed() && text.isNotEmpty()) {
+                    bridge.textCoordinator.commitTextWithUndo(
+                        bridge.textInputHost,
+                        bridge.currentTarget(),
+                        text,
+                        addSpace = false
+                    )
+                    if (closePanel) {
+                        bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.KEYS) }
+                    }
                 }
             },
             onPasteClipOcr = { clip: ClipboardClip ->
@@ -477,6 +530,57 @@ internal fun createKeyboardComposeView(
                 bridge.clipboardController.clipboardStore.clearUnpinned(
                     bridge.prefs.clipboardRetention,
                     bridge.prefs.clipboardMaxItems
+                )
+            },
+            onEditClip = { clip, newText ->
+                bridge.clipboardController.clipboardStore.editClip(
+                    id = clip.id,
+                    rawText = newText,
+                    retention = bridge.prefs.clipboardRetention,
+                    maxUnpinnedItems = bridge.prefs.clipboardMaxItems
+                )
+            },
+            onAddManualClip = { text, pinned ->
+                bridge.clipboardController.clipboardStore.addManualClip(
+                    rawText = text,
+                    pinned = pinned,
+                    retention = bridge.prefs.clipboardRetention,
+                    maxUnpinnedItems = bridge.prefs.clipboardMaxItems
+                ) != null
+            },
+            onBatchSetPinnedClips = { ids, pinned ->
+                bridge.clipboardController.clipboardStore.setPinnedForClips(
+                    ids = ids,
+                    pinned = pinned,
+                    retention = bridge.prefs.clipboardRetention,
+                    maxUnpinnedItems = bridge.prefs.clipboardMaxItems
+                )
+            },
+            onBatchDeleteClips = { ids ->
+                bridge.clipboardController.clipboardStore.deleteClips(
+                    ids = ids,
+                    retention = bridge.prefs.clipboardRetention,
+                    maxUnpinnedItems = bridge.prefs.clipboardMaxItems
+                )
+            },
+            onDeleteClipWithUndo = { clip ->
+                bridge.clipboardController.clipboardStore.deleteClip(
+                    clip.id,
+                    bridge.prefs.clipboardRetention,
+                    bridge.prefs.clipboardMaxItems
+                )
+            },
+            onClearUnpinnedWithUndo = {
+                bridge.clipboardController.clipboardStore.clearUnpinned(
+                    bridge.prefs.clipboardRetention,
+                    bridge.prefs.clipboardMaxItems
+                )
+            },
+            onRestoreClips = { removed ->
+                bridge.clipboardController.clipboardStore.restoreClips(
+                    clipsToRestore = removed,
+                    retention = bridge.prefs.clipboardRetention,
+                    maxUnpinnedItems = bridge.prefs.clipboardMaxItems
                 )
             },
             onOpenResize = { bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.RESIZE) } },

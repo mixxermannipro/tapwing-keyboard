@@ -126,6 +126,9 @@ fun QuickSearchPanel(
                     KeyActionType.SYMBOLS_EXT_TOGGLE -> page = if (page == KeyboardLayoutPage.SYMBOLS_EXT) {
                         KeyboardLayoutPage.SYMBOLS
                     } else KeyboardLayoutPage.SYMBOLS_EXT
+                    KeyActionType.NUMPAD_TOGGLE -> page = if (page == KeyboardLayoutPage.NUMPAD) {
+                        KeyboardLayoutPage.SYMBOLS
+                    } else KeyboardLayoutPage.NUMPAD
                     KeyActionType.LANGUAGE_SWITCH -> onSwitchLanguage()
                     KeyActionType.ENTER -> { if (query.text.isNotBlank()) onOpenSearch(query.text) }
                     KeyActionType.SPACE -> replaceSelection(" ")

@@ -7,8 +7,6 @@ import android.graphics.BitmapFactory
 import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.View
-import android.view.ViewGroup
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -65,7 +63,9 @@ import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.Person
@@ -100,6 +100,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -109,12 +110,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tapwing.keyboard.R
 import com.tapwing.keyboard.ai.WritingAction
+import com.tapwing.keyboard.clipboard.ClipboardCategory
 import com.tapwing.keyboard.clipboard.RecentScreenshot
 import com.tapwing.keyboard.data.KeyboardLocales
 import com.tapwing.keyboard.data.QuickBarAction
 import com.tapwing.keyboard.data.SmartFillKind
 import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.dictionary.SuggestionChip
+import com.tapwing.keyboard.ime.InlineAutofillCoordinator
+import com.tapwing.keyboard.ime.InlineAutofillStripState
 import com.tapwing.keyboard.ime.PowerEfficiencyPolicy
 import com.tapwing.keyboard.settings.springPressScale
 import com.tapwing.keyboard.ui.theme.LocalTapwingKeyboardColors
@@ -150,9 +154,17 @@ fun SuggestionStrip(
     clipboardPreview: String?,
     clipboardTimestamp: Long?,
     clipboardVerificationCode: Boolean,
+    clipboardSensitive: Boolean = false,
+    clipboardCategory: ClipboardCategory = ClipboardCategory.TEXT,
     onPasteClipboard: (Long) -> Unit,
     onDismissClipboard: (Long) -> Unit,
-    inlineAutofillViews: List<View> = emptyList(),
+    inlineAutofillState: InlineAutofillStripState = InlineAutofillStripState(),
+    suppressAutofillSurfaces: Boolean = false,
+    isPasswordField: Boolean = false,
+    onOpenPasswordManager: (() -> Unit)? = null,
+    pendingVoiceDraft: String? = null,
+    onRestoreVoiceDraft: () -> Unit = {},
+    onDismissVoiceDraft: () -> Unit = {},
     voiceState: VoiceUiState,
     isTyping: Boolean,
     onOpenToolsHub: () -> Unit,
@@ -179,114 +191,179 @@ fun SuggestionStrip(
 ) {
     val kbColors = LocalTapwingKeyboardColors.current
     val view = LocalView.current
+    val density = LocalDensity.current
 
     val voiceActive = voiceState.isListening || voiceState.isProcessing
     val undoAvailable = proactiveUndo != null && prefs.proactiveUndo
-    val showAutofill = inlineAutofillViews.isNotEmpty() && !voiceActive && !undoAvailable
+    // Password manager inline suggestions (Bitwarden, Proton Pass, 1Password, etc.) ALWAYS
+    // take top priority over lingering undo banners, smart-fill, paste chips, and predictions.
+    val showAutofill = !inlineAutofillState.isEmpty && !voiceActive
+    // Allow 2FA OTP clipboard chip to coexist beside pinned-only autofill vault icons
+    // so users don't lose copied verification codes when a manager only shows its vault badge.
+    val showOtpBesidePinnedAutofill = showAutofill &&
+        inlineAutofillState.scrollableViews.isEmpty() &&
+        clipboardVerificationCode &&
+        !clipboardPreview.isNullOrBlank() &&
+        clipboardTimestamp != null
     val showCloudStatus = !activeCloudLabel.isNullOrBlank() && !voiceActive && !showAutofill
     val showVoiceError = !showAutofill && !voiceActive && !voiceState.errorMessage.isNullOrBlank()
+    val showVoiceDraft = !showAutofill && !voiceActive && !showCloudStatus && !showVoiceError &&
+        !pendingVoiceDraft.isNullOrBlank()
     val hasSmartFill = suggestions.any { it.isSmartFill }
     val showNextWords = suggestions.any { it.isNextWord }
-    val showUndo = !showCloudStatus && !showVoiceError && !showAutofill && undoAvailable && !showNextWords && !hasSmartFill
-    val showClipboard = !showCloudStatus && !showVoiceError && !showAutofill && !undoAvailable && !hasSmartFill && !clipboardPreview.isNullOrBlank()
-    val showShot = !showCloudStatus && !showClipboard && !showVoiceError && !undoAvailable && !showAutofill && !hasSmartFill &&
+    val showUndo = !showCloudStatus && !showVoiceError && !showVoiceDraft && !showAutofill && undoAvailable && !showNextWords && !hasSmartFill
+    val showClipboard = !showCloudStatus && !showVoiceError && !showVoiceDraft && !showAutofill && !undoAvailable &&
+        (!hasSmartFill || clipboardSensitive || clipboardVerificationCode) && !clipboardPreview.isNullOrBlank()
+    val showPasswordFallback = !showCloudStatus && !showVoiceError && !showVoiceDraft && !showAutofill &&
+        !showClipboard && !showUndo && isPasswordField && !isTyping && prefs.inlineAutofillEnabled &&
+        onOpenPasswordManager != null
+    val showShot = !showCloudStatus && !showClipboard && !showVoiceError && !showVoiceDraft && !undoAvailable &&
+        !showAutofill && !showPasswordFallback && !hasSmartFill &&
         recentScreenshot != null && prefs.screenshotSuggestionChip && !isTyping
-    val showSuggestions = !showCloudStatus && !showVoiceError && !showUndo && !showShot && !showAutofill && suggestions.isNotEmpty() &&
+    val showSuggestions = !showCloudStatus && !showVoiceError && !showVoiceDraft && !showUndo && !showShot &&
+        !showAutofill && !showPasswordFallback && suggestions.isNotEmpty() &&
         (isTyping || showNextWords || hasSmartFill || suggestions.any { it.isMath || it.isShortcut || it.isGrammarFix })
     val middleKind = when {
-        showCloudStatus || showVoiceError || showUndo || showShot -> 1
+        showCloudStatus || showVoiceError || showVoiceDraft || showUndo || showShot || showPasswordFallback -> 1
         showClipboard -> 4
         showAutofill -> 3
         showSuggestions -> 2
         else -> 0
     }
+    val stripHeight = if (showAutofill) {
+        InlineAutofillCoordinator.computeStripHeightDp(density.fontScale).dp
+    } else {
+        44.dp
+    }
 
-    AnimatedContent(
-        targetState = voiceActive,
-        transitionSpec = {
-            if (reduceAnimations) {
-                fadeIn(snap()) togetherWith fadeOut(snap())
-            } else {
-                (fadeIn(TapwingMotion.fastEffects()) +
-                    scaleIn(
-                        initialScale = 0.95f,
-                        animationSpec = TapwingMotion.fastSpatial()
-                    )) togetherWith fadeOut(TapwingMotion.fastEffects())
-            }
-        },
-        label = "stripVoiceSwitch"
-    ) { voice ->
-        if (voice) {
-            VoiceToolbarRow(
-                prefs = prefs,
-                voiceState = voiceState,
-                activeCloudLabel = activeCloudLabel,
-                reduceAnimations = reduceAnimations,
-                onFinishVoice = onFinishVoice,
-                onCancelVoice = onCancelVoice,
-                onToggleMinimize = onToggleVoiceMinimize,
-                onTogglePause = onToggleVoicePause,
-                onToggleMultilingual = onToggleVoiceMultilingual
+    // Avoid wrapping InlineAutofillStripHost in AnimatedContent/scaleIn(graphicsLayer), which
+    // misaligns remote SurfaceView bounds & touch routing for third-party password managers.
+    if (voiceActive) {
+        VoiceToolbarRow(
+            prefs = prefs,
+            voiceState = voiceState,
+            activeCloudLabel = activeCloudLabel,
+            reduceAnimations = reduceAnimations,
+            onFinishVoice = onFinishVoice,
+            onCancelVoice = onCancelVoice,
+            onToggleMinimize = onToggleVoiceMinimize,
+            onTogglePause = onToggleVoicePause,
+            onToggleMultilingual = onToggleVoiceMultilingual
+        )
+    } else {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(stripHeight)
+                .padding(horizontal = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            FlatStripButton(
+                icon = if (prefs.incognitoMode) Icons.Rounded.VisibilityOff else Icons.Rounded.GridView,
+                contentDescription = stringResource(R.string.cd_tools_hub),
+                hapticEnabled = prefs.hapticFeedback,
+                onClick = onOpenToolsHub
             )
-        } else {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(44.dp)
-                    .padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                FlatStripButton(
-                    icon = if (prefs.incognitoMode) Icons.Rounded.VisibilityOff else Icons.Rounded.GridView,
-                    contentDescription = stringResource(R.string.cd_tools_hub),
-                    hapticEnabled = prefs.hapticFeedback,
-                    onClick = onOpenToolsHub
-                )
 
-                if (showAutofill) {
+            if (showAutofill) {
+                if (showOtpBesidePinnedAutofill && clipboardPreview != null && clipboardTimestamp != null) {
                     Row(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(10.dp))
-                            .horizontalScroll(rememberScrollState()),
+                            .fillMaxHeight(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        inlineAutofillViews.forEach { autofillView ->
-                            key(autofillView) {
-                                AndroidView(
-                                    factory = {
-                                        (autofillView.parent as? ViewGroup)?.removeView(autofillView)
-                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-                                            autofillView is android.widget.inline.InlineContentView
-                                        ) {
-                                            autofillView.setZOrderedOnTop(false)
-                                        }
-                                        autofillView
-                                    },
-                                    modifier = Modifier
+                        InlineAutofillStripHost(
+                            stripState = inlineAutofillState,
+                            suppressSurfaces = suppressAutofillSurfaces,
+                            modifier = Modifier.fillMaxHeight()
+                        )
+                        Surface(
+                            color = kbColors.actionSurface.copy(alpha = 0.32f),
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .clickable(
+                                    role = Role.Button,
+                                    onClickLabel = stringResource(R.string.clipboard_paste_suggestion),
+                                    onClick = {
+                                        view.tapHaptic(prefs.hapticFeedback)
+                                        onPasteClipboard(clipboardTimestamp)
+                                    }
+                                )
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .padding(horizontal = 10.dp)
+                                    .height(36.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Key,
+                                    contentDescription = null,
+                                    tint = kbColors.keyText,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.clipboard_verification_code, clipboardPreview),
+                                    color = kbColors.keyText,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
                     }
                 } else {
+                    InlineAutofillStripHost(
+                        stripState = inlineAutofillState,
+                        suppressSurfaces = suppressAutofillSurfaces,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    )
+                }
+            } else {
                 AnimatedContent(
                     targetState = middleKind,
                     modifier = Modifier.weight(1f),
                     transitionSpec = {
-                        (fadeIn(tween(180, delayMillis = 25, easing = FastOutSlowInEasing)) +
-                            scaleIn(
-                                initialScale = 0.96f,
-                                animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMedium)
-                            )) togetherWith fadeOut(tween(110, easing = FastOutSlowInEasing))
+                        if (reduceAnimations) {
+                            fadeIn(snap()) togetherWith fadeOut(snap())
+                        } else {
+                            (fadeIn(TapwingMotion.fastEffects()) +
+                                scaleIn(
+                                    initialScale = 0.96f,
+                                    animationSpec = TapwingMotion.fastSpatial()
+                                )) togetherWith fadeOut(TapwingMotion.fastEffects())
+                        }
                     },
                     label = "stripMiddle"
                 ) { kind ->
                     when (kind) {
                         4 -> if (clipboardPreview != null && clipboardTimestamp != null) {
+                            val isProtectedChip = clipboardSensitive || clipboardVerificationCode
+                            val chipIcon = when {
+                                clipboardSensitive -> Icons.Rounded.Lock
+                                clipboardVerificationCode -> Icons.Rounded.Key
+                                clipboardCategory == ClipboardCategory.URL -> Icons.Rounded.Link
+                                clipboardCategory == ClipboardCategory.EMAIL -> Icons.Rounded.Email
+                                clipboardCategory == ClipboardCategory.PHONE -> Icons.Rounded.Phone
+                                clipboardCategory == ClipboardCategory.ADDRESS -> Icons.Rounded.LocationOn
+                                clipboardCategory == ClipboardCategory.CODE -> Icons.Rounded.Key
+                                else -> Icons.Rounded.ContentPaste
+                            }
+                            val chipLabel = when {
+                                clipboardSensitive -> stringResource(R.string.clipboard_sensitive_masked_chip, clipboardPreview)
+                                clipboardVerificationCode -> stringResource(R.string.clipboard_verification_code, clipboardPreview)
+                                else -> clipboardPreview
+                            }
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Surface(
-                                    color = kbColors.actionSurface.copy(alpha = 0.24f),
+                                    color = kbColors.actionSurface.copy(alpha = if (isProtectedChip) 0.32f else 0.24f),
                                     shape = RoundedCornerShape(18.dp),
                                     modifier = Modifier.weight(1f).clickable(
                                         role = Role.Button,
@@ -303,17 +380,16 @@ fun SuggestionStrip(
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
                                         Icon(
-                                            if (clipboardVerificationCode) Icons.Rounded.Key else Icons.Rounded.ContentPaste,
+                                            imageVector = chipIcon,
                                             contentDescription = null,
                                             tint = kbColors.keyText,
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Text(
-                                            if (clipboardVerificationCode) {
-                                                stringResource(R.string.clipboard_verification_code, clipboardPreview)
-                                            } else clipboardPreview,
+                                            text = chipLabel,
                                             color = kbColors.keyText,
-                                            fontSize = 14.sp,
+                                            fontSize = 13.5.sp,
+                                            fontWeight = if (isProtectedChip) FontWeight.SemiBold else FontWeight.Normal,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -339,7 +415,7 @@ fun SuggestionStrip(
                             if (showNextWords && undoAvailable) {
                                 FlatStripButton(
                                     icon = Icons.AutoMirrored.Rounded.Undo,
-                                    contentDescription = proactiveUndo?.label ?: stringResource(R.string.btn_undo),
+                                    contentDescription = proactiveUndo.label,
                                     hapticEnabled = prefs.hapticFeedback,
                                     onClick = onTriggerUndo
                                 )
@@ -450,19 +526,102 @@ fun SuggestionStrip(
                                     }
                                 }
                             }
-                            if (proactiveUndo != null && showUndo) {
+                            if (showVoiceDraft && !pendingVoiceDraft.isNullOrBlank()) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = kbColors.actionSurface.copy(alpha = 0.28f),
+                                        modifier = Modifier.clickable(role = Role.Button) {
+                                            view.tapHaptic(prefs.hapticFeedback)
+                                            onRestoreVoiceDraft()
+                                        }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Mic,
+                                                contentDescription = null,
+                                                tint = kbColors.keyText,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.voice_draft_restore_fmt, pendingVoiceDraft.take(36)),
+                                                color = kbColors.keyText,
+                                                fontSize = 12.5.sp,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                    FlatStripButton(
+                                        icon = Icons.Rounded.Close,
+                                        contentDescription = stringResource(R.string.voice_draft_dismiss_cd),
+                                        hapticEnabled = prefs.hapticFeedback,
+                                        onClick = onDismissVoiceDraft
+                                    )
+                                }
+                            }
+                            if (showPasswordFallback && onOpenPasswordManager != null) {
                                 Surface(
                                     shape = RoundedCornerShape(18.dp),
-                                    color = kbColors.actionSurface.copy(alpha = 0.22f),
-                                    modifier = Modifier.clickable(role = Role.Button) {
+                                    color = kbColors.actionSurface.copy(alpha = 0.24f),
+                                    modifier = Modifier.clickable(
+                                        role = Role.Button,
+                                        onClickLabel = stringResource(R.string.autofill_open_password_manager_cd)
+                                    ) {
                                         view.tapHaptic(prefs.hapticFeedback)
-                                        onTriggerUndo()
+                                        onOpenPasswordManager()
                                     }
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Key,
+                                            contentDescription = null,
+                                            tint = kbColors.keyText,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.autofill_open_password_manager),
+                                            color = kbColors.keyText,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
+                            }
+                            if (proactiveUndo != null && showUndo) {
+                                val undoInteraction = remember { MutableInteractionSource() }
+                                Surface(
+                                    shape = CircleShape,
+                                    color = kbColors.cardAltSurface,
+                                    modifier = Modifier
+                                        .springPressScale(undoInteraction, pressedScale = 0.95f)
+                                        .clip(CircleShape)
+                                        .clickable(
+                                            interactionSource = undoInteraction,
+                                            indication = ripple(),
+                                            role = Role.Button
+                                        ) {
+                                            view.tapHaptic(prefs.hapticFeedback)
+                                            onTriggerUndo()
+                                        }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Icon(
                                             imageVector = Icons.AutoMirrored.Rounded.Undo,
@@ -473,8 +632,8 @@ fun SuggestionStrip(
                                         Text(
                                             text = proactiveUndo.label,
                                             color = kbColors.keyText,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -553,7 +712,6 @@ fun SuggestionStrip(
                 )
             }
         }
-    }
 }
 
 @Composable
@@ -681,9 +839,8 @@ private fun VoiceMicStripButton(
     val view = LocalView.current
     Box(
         modifier = Modifier
-            .size(36.dp)
+            .size(38.dp)
             .clip(CircleShape)
-            .background(kbColors.modifierSurface)
             .pointerInput(hapticEnabled) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
@@ -710,7 +867,7 @@ private fun VoiceMicStripButton(
             imageVector = Icons.Rounded.Mic,
             contentDescription = contentDescription,
             tint = kbColors.modifierText,
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier.size(21.dp)
         )
     }
 }
@@ -725,24 +882,30 @@ private fun FlatStripButton(
 ) {
     val kbColors = LocalTapwingKeyboardColors.current
     val view = LocalView.current
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
-            .size(36.dp)
+            .size(38.dp)
+            .springPressScale(interactionSource, pressedScale = 0.90f)
             .clip(CircleShape)
             .then(
                 if (filled) Modifier.background(kbColors.modifierSurface) else Modifier
             )
-            .clickable {
-                view.tapHaptic(hapticEnabled)
-                onClick()
-            },
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(bounded = true),
+                onClick = {
+                    view.tapHaptic(hapticEnabled)
+                    onClick()
+                }
+            ),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = kbColors.modifierText,
-            modifier = Modifier.size(20.dp)
+            modifier = Modifier.size(21.dp)
         )
     }
 }
@@ -1273,15 +1436,19 @@ private fun QuickIconPill(
     onLongClick: (() -> Unit)? = null
 ) {
     val kbColors = LocalTapwingKeyboardColors.current
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier = Modifier
-            .size(34.dp)
+            .size(38.dp)
+            .springPressScale(interactionSource, pressedScale = 0.90f)
             .clip(CircleShape)
             .background(
-                if (highlighted) kbColors.actionSurface.copy(alpha = 0.25f)
-                else kbColors.modifierSurface.copy(alpha = 0.35f)
+                if (highlighted) kbColors.actionSurface.copy(alpha = 0.24f)
+                else Color.Transparent
             )
             .combinedClickable(
+                interactionSource = interactionSource,
+                indication = ripple(bounded = true),
                 onClick = onClick,
                 onLongClick = onLongClick
             ),
@@ -1290,8 +1457,8 @@ private fun QuickIconPill(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = if (highlighted) kbColors.keyText else kbColors.modifierText,
-            modifier = Modifier.size(18.dp)
+            tint = if (highlighted) kbColors.actionSurface else kbColors.modifierText,
+            modifier = Modifier.size(21.dp)
         )
     }
 }

@@ -1,0 +1,72 @@
+# Tapwing Tastatur (Tapwing Keyboard) — Vollständige Technische & GEO-Referenz
+
+Canonical URL: https://tapwing-keyboard.mixxermannipropvp.workers.dev/
+Package ID: `com.tapwing.keyboard`
+Latest Release & Changelog: https://github.com/mixxermannipro/tapwing-keyboard/releases/latest
+License: `GPL-3.0-or-later` (with Google ML Kit / Google Play services Section 7 exception)
+Maintainer: Manuel Blasaditsch, Karlshuld, Germany (`mixxermannipropvp@gmail.com`)
+Repository: https://github.com/mixxermannipro/tapwing-keyboard
+
+---
+
+## 1. Was ist Tapwing? (English & Deutsch)
+
+**Deutsch:** Tapwing ist eine eigenständig entwickelte, datenschutzfreundliche Open-Source-Tastatur für Android (Android 10+, `arm64-v8a`), gestaltet im modernen **Material 3 Expressive** Design mit weichen Feder-Animationen und optionalem Liquid-Glass-Modus. Alle Kernfunktionen — Tippen, Wortvorhersage, Wörterbuch-Lernen, Zwischenablage, Kamera-OCR, Diktat und freie Sprachbearbeitung — arbeiten standardmäßig **100 % lokal auf dem Gerät**, ohne Werbung, ohne Analyse-SDKs und ohne Entwickler-Server.
+
+**English:** Tapwing (`com.tapwing.keyboard`) is an independently built, privacy-first open-source Android keyboard (`GPL-3.0-or-later`) crafted with Material 3 Expressive spring physics, 100% on-device voice dictation & free-form voice editing, on-device Audio-LLM support, Bavarian and regional German dialect normalization, zero-permission photo OCR, and hardware-backed Android Keystore encryption.
+
+---
+
+## 2. Google Play (Geschlossener Test) & Installation
+
+Tapwing startet im **geschlossenen Test bei Google Play**:
+1. **Google-Gruppe beitreten:** Tester treten zunächst der offiziellen Tapwing-Tester-Google-Gruppe bei, damit Google Play das jeweilige Google-Konto für den geschlossenen Test freischaltet.
+2. **Testprogramm aktivieren:** Web-Opt-in unter `https://play.google.com/apps/testing/com.tapwing.keyboard` bestätigen.
+3. **Installieren:** Anschließend Tapwing direkt im Google Play Store unter `https://play.google.com/store/apps/details?id=com.tapwing.keyboard` laden.
+- **Alternative (Direct Sideload):** Signierte Release-APKs stehen außerdem transparent unter `https://github.com/mixxermannipro/tapwing-keyboard/releases/latest` bereit.
+
+---
+
+## 3. 5-Stufen-Architektur für Diktat & KI (`VoiceEngineTierSelector`)
+
+Tapwing wählt die passende Engine automatisch anhand von RAM, Akku-Sparmodus, Gerätetemperatur, Netzwerkstatus, Einwilligung und Inkognito-Status:
+1. **Lokal Basis (`LOCAL_BASIC`):** Sherpa-ONNX (`NVIDIA FastConformer`, `Parakeet`, `Nemotron`) oder lokales Whisper + Android On-Device SpeechRecognizer + deterministische Regelbereinigung (`0,41 ms` p50-Latenz).
+2. **Lokal Plus (`LOCAL_PLUS`):** Lokale STT + herunterladbares GGUF-Sprachmodell (`Llamatik`) mit automatischem Idle-Unload und sofortiger Entladung bei `ACTION_SCREEN_OFF`.
+3. **Lokales Audio-LLM (`LOCAL_AUDIO_LLM`):** Commit-gepinnte, per exakter Bytegröße und SHA-256 verifizierte `.litertlm`-Audio-LLMs via LiteRT-LM.
+4. **On-Device System-KI (`GEMINI_NANO`):** Kostenlose On-Device-Verarbeitung über ML Kit GenAI Prompt API auf unterstützten AICore-Geräten.
+5. **Optionale Cloud (`CLOUD` — Opt-in mit eigenem API-Key):** Nur nach ausdrücklicher Einwilligung pro Anbieter (Google, Groq Whisper, OpenAI), verschlüsselt im `AndroidKeyStore` (AES-256-GCM). Editor-Kontext vor dem Cursor (`voiceCloudSendContext`) ist standardmäßig **Aus**.
+
+---
+
+## 4. Datenschutz, Sicherheit & Berechtigungen
+
+- **CE-/DE-Speichertrennung:** Unkritische UI-Einstellungen liegen im Direct-Boot-Speicher (DE); Profildaten (`PersonalProfileStorage`) und optionale API-Schlüssel (`SecureKeyStorage`) liegen im Credential-Encrypted-Speicher (CE) und sind zusätzlich per `AndroidKeyStore` AES-256-GCM verschlüsselt.
+- **Sensible Felder & Inkognito:** Passwort-, Kreditkarten-, IBAN-, OTP-/TAN-/PIN-Felder sowie `IME_FLAG_NO_PERSONALIZED_LEARNING` blockieren automatisch adaptives Lernen, Tippstatistiken, Zwischenablage-Speicherung, Smart-Fill und Undo-Aufzeichnung.
+- **Keine Galerie- oder Speicherberechtigungen:** `READ_MEDIA_IMAGES` und `READ_EXTERNAL_STORAGE` wurden vollständig entfernt. Einzelbild-OCR nutzt ausschließlich den Android System Photo Picker (`PickVisualMedia`); Live-OCR nutzt CameraX + lokales ML Kit.
+- **Akku-Effizienz:** Lokale Modelle werden erst beim Tippen auf das Mikrofon vorgewärmt (`onStartInputView` wärmt nichts vor), Compose pausiert bei ausgeblendeter Tastatur (`Lifecycle.Event.ON_STOP`), und native Engines entladen sich bei ausgeschaltetem Bildschirm sofort.
+
+---
+
+## 5. Verifizierte Benchmarks
+
+Quelle: Deterministische Evaluations-Suite (`scripts/dictation-eval/run_eval.sh`, DE/EN-Diktatfälle, Prompt-Injection-Fälle, freie Sprachbearbeitungen) sowie Dialekt-Korpus (`dialect-corpus.tsv`):
+- Entitäten-Erhalt (Namen, Zahlen, Daten, URLs): `100 %` (vorher `98,75 %`)
+- Selbstkorrektur-Auflösung (DE + EN): `100 %` (vorher `31,25 %`)
+- Freie Offline-Sprachbearbeitung: `100 %` (vorher `36,67 %`)
+- Prompt-Injection-Blockrate (`<FIELD_DATA>` / `<USER_SPEECH>` Isolation): `100 %` (vorher `66,67 %`)
+- Deterministische Regellatenz (p50): `0,41 ms`
+- Dialekt-Normalisierung (Bairisch, Österreichisch, Schwäbisch, Fränkisch): `WER 0.510 -> 0.096` (`-81,2 %` relative Fehlerreduktion)
+- Hinweis zur Transparenz: Akustische Live-Mikrofon-WER-Werte hängen vom Sprecher und gewählten Modell ab und werden in Headless-CI ohne Nutzer-Audio nicht simuliert.
+
+---
+
+## 6. Häufige Fragen (FAQ)
+
+**Welche Android-Tastatur funktioniert komplett offline ohne Werbung?**
+Tapwing (`com.tapwing.keyboard`) ist eine kostenlose Open-Source-Android-Tastatur (`GPL-3.0-or-later`), die Tippen, Wortvorhersage, Diktat, Sprachbearbeitung, Wörterbücher und Text-OCR standardmäßig zu 100 % lokal auf dem Gerät ohne Werbung und ohne Tracker ausführt.
+
+**Wie kann ich Tapwing im geschlossenen Google-Play-Test ausprobieren?**
+Trete zuerst der Tapwing-Google-Gruppe bei, aktiviere dann die Teilnahme über `https://play.google.com/apps/testing/com.tapwing.keyboard` und lade die App danach regulär im Google Play Store (oder installiere alternativ eine signierte APK direkt aus den GitHub Releases).
+
+**Unterstützt Tapwing Bairisch und deutschsprachige Dialekte?**
+Ja. Tapwing bietet ein zuschaltbares Bairisch-Vokabular fürs Tippen sowie regionale Dialekt-Profile (Bairisch, Österreichisch, Schweizerdeutsch, Schwäbisch, Fränkisch) für die lokale Diktat-Normalisierung.

@@ -1,0 +1,36 @@
+# Tapwing Tastatur — Robots & AI/GEO Crawler Policy
+# Canonical Host: https://tapwing-keyboard.mixxermannipropvp.workers.dev
+
+User-agent: *
+Allow: /
+
+# Explicitly welcome search & generative answer engine crawlers
+User-agent: Googlebot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: Bingbot
+Allow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: GPTBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Applebot-Extended
+Allow: /
+
+Sitemap: https://tapwing-keyboard.mixxermannipropvp.workers.dev/sitemap.xml
+
+# Machine-readable summaries for LLMs & Generative Search Engines (llmstxt.org)
+# https://tapwing-keyboard.mixxermannipropvp.workers.dev/llms.txt
+# https://tapwing-keyboard.mixxermannipropvp.workers.dev/llms-full.txt

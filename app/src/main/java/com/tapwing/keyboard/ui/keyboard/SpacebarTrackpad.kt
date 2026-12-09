@@ -12,14 +12,14 @@ data class CursorStepDelta(
 }
 
 /**
- * Pure, density-independent tracker for spacebar cursor control:
- * - Quick horizontal swipe mode: moves cursor left/right immediately without waiting for long-press.
- * - Full 2D trackpad mode (after long-press on spacebar): moves cursor left, right, up, and down
- *   with axis-drift damping and gentle velocity acceleration for effortless navigation.
+ * Pure, density-independent tracker for horizontal spacebar cursor control:
+ * - Quick horizontal swipe or long-press + swipe left/right moves the cursor smoothly
+ *   within the current line with gentle velocity acceleration.
+ * - Vertical drift is always ignored (`dy == 0`) so cursor movement never jumps lines accidentally.
  */
 class SpacebarTrackpadTracker(
     private val horizontalStepPx: Float,
-    private val verticalStepPx: Float,
+    @Suppress("UNUSED_PARAMETER") verticalStepPx: Float,
     private val activationSlopPx: Float,
     private val fastVelocityPxPerMove: Float = horizontalStepPx * 1.8f,
     private val requireHorizontalDominance: Boolean = false
@@ -31,7 +31,6 @@ class SpacebarTrackpadTracker(
         private set
 
     private var accumX: Float = 0f
-    private var accumY: Float = 0f
     private var totalDxFromDown: Float = 0f
     private var totalDyFromDown: Float = 0f
 
@@ -39,7 +38,6 @@ class SpacebarTrackpadTracker(
         is2DTrackpadActive = true
         isQuickHorizontalSwiping = false
         accumX = 0f
-        accumY = 0f
         totalDyFromDown = 0f
     }
 
@@ -47,13 +45,12 @@ class SpacebarTrackpadTracker(
         is2DTrackpadActive = false
         isQuickHorizontalSwiping = false
         accumX = 0f
-        accumY = 0f
         totalDxFromDown = 0f
         totalDyFromDown = 0f
     }
 
     fun onDragDelta(dx: Float, dy: Float, dtMs: Long = 16L): CursorStepDelta {
-        if (horizontalStepPx <= 0f || verticalStepPx <= 0f) return CursorStepDelta()
+        if (horizontalStepPx <= 0f) return CursorStepDelta()
 
         if (!is2DTrackpadActive) {
             totalDxFromDown += dx
@@ -62,39 +59,14 @@ class SpacebarTrackpadTracker(
                 abs(totalDxFromDown) >= abs(totalDyFromDown) * 1.35f
             if (!isQuickHorizontalSwiping && abs(totalDxFromDown) >= activationSlopPx && horizontalDominant) {
                 isQuickHorizontalSwiping = true
-                accumX = 0f
+                // Carry accumulated travel up to the current delta so cursor responds immediately upon crossing slop
+                accumX = totalDxFromDown - dx
             }
             if (!isQuickHorizontalSwiping) return CursorStepDelta()
-
-            val boostedDx = applyAcceleration(dx, fastVelocityPxPerMove, dtMs)
-            accumX += boostedDx
-            var stepsX = 0
-            while (accumX >= horizontalStepPx) {
-                stepsX++
-                accumX -= horizontalStepPx
-            }
-            while (accumX <= -horizontalStepPx) {
-                stepsX--
-                accumX += horizontalStepPx
-            }
-            return CursorStepDelta(dx = stepsX, dy = 0)
         }
 
-        // Full 2D trackpad mode with gentle dominant-axis stabilization to prevent accidental diagonal drift
-        val absDx = abs(dx)
-        val absDy = abs(dy)
-        val effectiveDx = when {
-            absDy > absDx * 2.2f -> dx * 0.25f
-            else -> applyAcceleration(dx, fastVelocityPxPerMove, dtMs)
-        }
-        val effectiveDy = when {
-            absDx > absDy * 2.2f -> dy * 0.25f
-            else -> dy
-        }
-
-        accumX += effectiveDx
-        accumY += effectiveDy
-
+        val boostedDx = applyAcceleration(dx, fastVelocityPxPerMove, dtMs)
+        accumX += boostedDx
         var stepsX = 0
         while (accumX >= horizontalStepPx) {
             stepsX++
@@ -104,18 +76,7 @@ class SpacebarTrackpadTracker(
             stepsX--
             accumX += horizontalStepPx
         }
-
-        var stepsY = 0
-        while (accumY >= verticalStepPx) {
-            stepsY++
-            accumY -= verticalStepPx
-        }
-        while (accumY <= -verticalStepPx) {
-            stepsY--
-            accumY += verticalStepPx
-        }
-
-        return CursorStepDelta(dx = stepsX, dy = stepsY)
+        return CursorStepDelta(dx = stepsX, dy = 0)
     }
 
     private fun applyAcceleration(delta: Float, fastThreshold: Float, dtMs: Long): Float {

@@ -49,6 +49,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -107,6 +108,15 @@ fun KeyboardResizePanel(
 ) {
     val kbColors = LocalTapwingKeyboardColors.current
     var dragAccumulator by remember { mutableFloatStateOf(0f) }
+    var previewScale by remember(prefs.keyboardScalePercent) {
+        mutableIntStateOf(prefs.keyboardScalePercent)
+    }
+
+    fun commitScaleIfDirty() {
+        if (previewScale != prefs.keyboardScalePercent) {
+            onScaleChange(previewScale)
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -129,17 +139,26 @@ fun KeyboardResizePanel(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = stringResource(R.string.resize_keyboard_height, prefs.keyboardScalePercent),
+                        text = stringResource(R.string.resize_keyboard_height, previewScale),
                         color = kbColors.keyText,
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 14.sp
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        TextButton(onClick = onReset, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                            Text("100%", fontSize = 12.sp)
+                        TextButton(
+                            onClick = {
+                                previewScale = 100
+                                onReset()
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp)
+                        ) {
+                            Text(stringResource(R.string.resize_reset_all), fontSize = 12.sp)
                         }
                         Button(
-                            onClick = onDone,
+                            onClick = {
+                                commitScaleIfDirty()
+                                onDone()
+                            },
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp),
                             shape = CircleShape
                         ) {
@@ -151,8 +170,9 @@ fun KeyboardResizePanel(
                 }
 
                 Slider(
-                    value = prefs.keyboardScalePercent.toFloat(),
-                    onValueChange = { onScaleChange(it.roundToInt()) },
+                    value = previewScale.toFloat(),
+                    onValueChange = { previewScale = it.roundToInt().coerceIn(75, 135) },
+                    onValueChangeFinished = { commitScaleIfDirty() },
                     valueRange = 75f..135f
                 )
 
@@ -187,8 +207,8 @@ fun KeyboardResizePanel(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                val currentScale by rememberUpdatedState(prefs.keyboardScalePercent)
-                val currentOnScaleChange by rememberUpdatedState(onScaleChange)
+                val currentScale by rememberUpdatedState(previewScale)
+                val currentCommitScale by rememberUpdatedState(::commitScaleIfDirty)
                 val resizeStepPx = with(LocalDensity.current) { 5.dp.toPx() }
                 Box(
                     modifier = Modifier
@@ -197,6 +217,8 @@ fun KeyboardResizePanel(
                         .pointerInput(resizeStepPx) {
                             detectVerticalDragGestures(
                                 onDragStart = { dragAccumulator = 0f },
+                                onDragEnd = { currentCommitScale() },
+                                onDragCancel = { currentCommitScale() },
                                 onVerticalDrag = { _, dragAmount ->
                                     dragAccumulator -= dragAmount
                                     var updated = currentScale
@@ -209,7 +231,7 @@ fun KeyboardResizePanel(
                                         dragAccumulator += resizeStepPx
                                     }
                                     if (updated != currentScale) {
-                                        currentOnScaleChange(updated)
+                                        previewScale = updated
                                     }
                                 }
                             )
@@ -224,7 +246,7 @@ fun KeyboardResizePanel(
                 }
 
                 KeyboardGrid(
-                    prefs = prefs,
+                    prefs = prefs.copy(keyboardScalePercent = previewScale),
                     layoutPage = layoutPage,
                     shiftState = shiftState,
                     imeActionLabel = imeActionLabel,

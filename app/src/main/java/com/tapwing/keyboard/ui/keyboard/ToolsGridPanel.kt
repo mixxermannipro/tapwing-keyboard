@@ -3,11 +3,12 @@
 package com.tapwing.keyboard.ui.keyboard
 
 import android.view.HapticFeedbackConstants
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -24,11 +26,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AutoAwesome
@@ -37,8 +37,8 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DocumentScanner
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EmojiEmotions
-import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Height
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Mic
@@ -47,12 +47,8 @@ import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Smartphone
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -67,6 +63,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -78,12 +80,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tapwing.keyboard.R
-import com.tapwing.keyboard.data.KeyboardLocales
 import com.tapwing.keyboard.data.OneHandedMode
 import com.tapwing.keyboard.data.QuickBarAction
 import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.settings.springPressScale
 import com.tapwing.keyboard.ui.theme.LocalTapwingKeyboardColors
+import com.tapwing.keyboard.ui.theme.TapwingMotion
 
 private data class ToolTileSpec(
     val label: String,
@@ -92,11 +94,18 @@ private data class ToolTileSpec(
     val onClick: () -> Unit
 )
 
+/**
+ * Material 3 Expressive 2-column stadium-pill Tools Hub:
+ * - Top bar: Close (`X`), currently pinned quick-bar icons evenly spaced, Mic button.
+ * - Body: 2-column horizontal stadium-pill tiles with leading icon, title, and trailing chevron.
+ * - Footer: Circular edit button aligned to the end to open quick-bar customization.
+ */
 @Composable
 fun ToolsHubPanel(
     prefs: TapwingPrefs,
     onClose: () -> Unit,
     onOpenCustomizeBar: () -> Unit,
+    onQuickAction: (QuickBarAction) -> Unit = {},
     onOpenWritingTools: () -> Unit,
     onOpenClipboard: () -> Unit,
     onOpenSnippets: () -> Unit = {},
@@ -113,6 +122,7 @@ fun ToolsHubPanel(
     onSwitchLanguage: () -> Unit
 ) {
     val kbColors = LocalTapwingKeyboardColors.current
+    val view = LocalView.current
 
     val oneHandedLabel = when (prefs.oneHandedMode) {
         OneHandedMode.OFF -> stringResource(R.string.qb_short_one_hand)
@@ -121,19 +131,19 @@ fun ToolsHubPanel(
     }
 
     val items = listOf(
-        ToolTileSpec(stringResource(R.string.qb_short_writing), Icons.Rounded.AutoAwesome, onClick = onOpenWritingTools),
+        ToolTileSpec(stringResource(R.string.qb_short_settings), Icons.Rounded.Settings, onClick = onOpenSettings),
         ToolTileSpec(stringResource(R.string.qb_short_clipboard), Icons.Rounded.ContentPaste, onClick = onOpenClipboard),
-        ToolTileSpec(stringResource(R.string.qb_short_snippets), Icons.Rounded.Description, onClick = onOpenSnippets),
-        ToolTileSpec(stringResource(R.string.qb_short_resize), Icons.Rounded.Height, onClick = onOpenResize),
+        ToolTileSpec(stringResource(R.string.qb_short_writing), Icons.Rounded.AutoAwesome, onClick = onOpenWritingTools),
         ToolTileSpec(stringResource(R.string.qb_short_text_edit), Icons.Rounded.OpenWith, onClick = onOpenTextEdit),
-        ToolTileSpec(stringResource(R.string.qb_short_scan_ocr), Icons.Rounded.DocumentScanner, onClick = onOpenScanText),
-        ToolTileSpec(stringResource(R.string.tools_short_voice), Icons.Rounded.Mic, onClick = onStartVoice),
-        ToolTileSpec("Emoji", Icons.Rounded.EmojiEmotions, onClick = onOpenEmoji),
+        ToolTileSpec(stringResource(R.string.qb_short_resize), Icons.Rounded.Height, onClick = onOpenResize),
         ToolTileSpec(oneHandedLabel, Icons.Rounded.PhoneAndroid, active = prefs.oneHandedMode != OneHandedMode.OFF, onClick = onCycleOneHanded),
+        ToolTileSpec(stringResource(R.string.qb_short_snippets), Icons.Rounded.Description, onClick = onOpenSnippets),
+        ToolTileSpec(stringResource(R.string.qb_short_scan_ocr), Icons.Rounded.DocumentScanner, onClick = onOpenScanText),
         ToolTileSpec(stringResource(R.string.qb_short_incognito), Icons.Rounded.VisibilityOff, active = prefs.incognitoMode, onClick = onToggleIncognito),
         ToolTileSpec(stringResource(R.string.qb_short_search), Icons.Rounded.Search, onClick = onOpenQuickSearch),
+        ToolTileSpec(stringResource(R.string.tools_short_voice), Icons.Rounded.Mic, onClick = onStartVoice),
+        ToolTileSpec("Emoji", Icons.Rounded.EmojiEmotions, onClick = onOpenEmoji),
         ToolTileSpec(stringResource(R.string.qb_short_glass), Icons.Rounded.Smartphone, active = prefs.appleModeEnabled, onClick = onToggleAppleMode),
-        ToolTileSpec(stringResource(R.string.qb_short_settings), Icons.Rounded.Settings, onClick = onOpenSettings),
         ToolTileSpec(stringResource(R.string.tools_short_lang, prefs.activeLocale.uppercase()), Icons.Rounded.Language, onClick = onSwitchLanguage)
     )
 
@@ -141,88 +151,195 @@ fun ToolsHubPanel(
         modifier = Modifier
             .fillMaxWidth()
             .fillMaxHeight()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
+        // Top toolbar matching main suggestion strip rhythm: X | pinned icons | Mic
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(44.dp)
+                .padding(horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = onClose, modifier = Modifier.size(34.dp)) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back), tint = kbColors.keyText)
-            }
-            Text(
-                text = stringResource(R.string.tools_title),
-                color = kbColors.keyText,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.weight(1f)
-            )
-            Surface(
-                shape = CircleShape,
-                color = kbColors.cardAltSurface,
-                modifier = Modifier.clickable(onClick = onOpenCustomizeBar)
+            val closeInteraction = remember { MutableInteractionSource() }
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .springPressScale(closeInteraction, pressedScale = 0.90f)
+                    .clip(CircleShape)
+                    .clickable(
+                        interactionSource = closeInteraction,
+                        indication = ripple(bounded = true)
+                    ) {
+                        if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        onClose()
+                    },
+                contentAlignment = Alignment.Center
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(Icons.Rounded.Tune, contentDescription = null, tint = kbColors.keyText, modifier = Modifier.size(15.dp))
-                    Text(
-                        text = stringResource(R.string.tools_edit_bar),
-                        color = kbColors.keyText,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = stringResource(R.string.cd_back),
+                    tint = kbColors.modifierText,
+                    modifier = Modifier.size(21.dp)
+                )
+            }
+
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                prefs.quickBarActions.take(5).forEach { action ->
+                    val highlighted = action.isHighlighted(prefs)
+                    val interaction = remember { MutableInteractionSource() }
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .springPressScale(interaction, pressedScale = 0.90f)
+                            .clip(CircleShape)
+                            .background(
+                                if (highlighted) kbColors.actionSurface.copy(alpha = 0.24f) else Color.Transparent
+                            )
+                            .clickable(
+                                interactionSource = interaction,
+                                indication = ripple(bounded = true)
+                            ) {
+                                if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                onQuickAction(action)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = action.icon(),
+                            contentDescription = action.title(),
+                            tint = if (highlighted) kbColors.actionSurface else kbColors.modifierText,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
             }
+
+            val micInteraction = remember { MutableInteractionSource() }
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .springPressScale(micInteraction, pressedScale = 0.90f)
+                    .clip(CircleShape)
+                    .clickable(
+                        interactionSource = micInteraction,
+                        indication = ripple(bounded = true)
+                    ) {
+                        if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        onStartVoice()
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Mic,
+                    contentDescription = stringResource(R.string.cd_voice_mic),
+                    tint = kbColors.modifierText,
+                    modifier = Modifier.size(21.dp)
+                )
+            }
         }
-        Spacer(Modifier.height(6.dp))
+
+        // 2-column stadium-pill grid
         LazyVerticalGrid(
-            columns = GridCells.Fixed(4),
+            columns = GridCells.Fixed(2),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
         ) {
             items(items) { tile ->
                 val interactionSource = remember { MutableInteractionSource() }
+                val tileBg by animateColorAsState(
+                    targetValue = if (tile.active) kbColors.actionSurface.copy(alpha = 0.24f) else kbColors.keySurface,
+                    animationSpec = TapwingMotion.fastEffects(),
+                    label = "toolPillBg"
+                )
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = if (tile.active) kbColors.actionSurface.copy(alpha = 0.28f) else kbColors.cardSurface,
-                    border = if (tile.active) BorderStroke(1.dp, kbColors.actionSurface) else null,
+                    shape = RoundedCornerShape(percent = 50),
+                    color = tileBg,
+                    border = if (tile.active) BorderStroke(1.dp, kbColors.actionSurface.copy(alpha = 0.8f)) else null,
                     modifier = Modifier
-                        .springPressScale(interactionSource, pressedScale = 0.95f)
-                        .clip(RoundedCornerShape(18.dp))
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .springPressScale(interactionSource, pressedScale = 0.96f)
+                        .clip(RoundedCornerShape(percent = 50))
                         .clickable(
                             interactionSource = interactionSource,
-                            indication = ripple(),
-                            onClick = tile.onClick
-                        )
-                ) {
-                    Column(
-                        modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(kbColors.cardAltSurface),
-                            contentAlignment = Alignment.Center
+                            indication = ripple()
                         ) {
-                            Icon(tile.icon, contentDescription = null, tint = kbColors.keyText, modifier = Modifier.size(18.dp))
+                            if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            tile.onClick()
                         }
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = tile.icon,
+                            contentDescription = null,
+                            tint = if (tile.active) kbColors.actionSurface else kbColors.keyText,
+                            modifier = Modifier.size(20.dp)
+                        )
                         Text(
                             text = tile.label,
                             color = kbColors.keyText,
-                            fontSize = 11.sp,
+                            fontSize = 13.5.sp,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = kbColors.keyHintText,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
+                }
+            }
+        }
+
+        // Bottom edit trigger aligned to the end
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.End,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val editInteraction = remember { MutableInteractionSource() }
+            Surface(
+                shape = CircleShape,
+                color = kbColors.modifierSurface,
+                modifier = Modifier
+                    .size(36.dp)
+                    .springPressScale(editInteraction, pressedScale = 0.92f)
+                    .clip(CircleShape)
+                    .clickable(
+                        interactionSource = editInteraction,
+                        indication = ripple()
+                    ) {
+                        if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        onOpenCustomizeBar()
+                    }
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Edit,
+                        contentDescription = stringResource(R.string.tools_edit_bar),
+                        tint = kbColors.modifierText,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
         }
@@ -230,7 +347,10 @@ fun ToolsHubPanel(
 }
 
 /**
- * In-keyboard editor for picking and reordering shortcuts shown on the top suggestion strip.
+ * Material 3 Expressive Quick-Bar customizer:
+ * - Top bar: Primary circular checkmark (`✓`) button, dashed oval drop slots for pinned actions, Mic icon.
+ * - Centered helper caption + compact reorder/reset controls when a slot is selected.
+ * - Rounded outlined tray housing a 2-column stadium-pill grid of all available actions.
  */
 @Composable
 fun QuickBarCustomizePanel(
@@ -246,167 +366,127 @@ fun QuickBarCustomizePanel(
 
     val actions = prefs.quickBarActions
     val currentActions by rememberUpdatedState(actions)
-    var selectedAction by remember { mutableStateOf(actions.firstOrNull()) }
+    var selectedAction by remember { mutableStateOf<QuickBarAction?>(null) }
 
     LaunchedEffect(actions) {
-        if (selectedAction == null || selectedAction !in actions) {
+        if (selectedAction != null && selectedAction !in actions) {
             selectedAction = actions.firstOrNull()
         }
     }
+
+    val activeSelected = selectedAction?.takeIf { it in actions }
+    val selectedIdx = activeSelected?.let { actions.indexOf(it) } ?: -1
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .fillMaxHeight()
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+            .padding(horizontal = 8.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            IconButton(onClick = onDone, modifier = Modifier.size(34.dp)) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back), tint = kbColors.keyText)
-            }
-            Text(
-                text = stringResource(R.string.tools_customize_bar_title),
-                color = kbColors.keyText,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 15.sp,
-                modifier = Modifier.weight(1f)
-            )
-            TextButton(
-                onClick = onResetQuickBar,
-                contentPadding = PaddingValues(horizontal = 8.dp)
-            ) {
-                Text("Reset", fontSize = 12.sp)
-            }
-            Button(
-                onClick = onDone,
-                shape = CircleShape,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 2.dp)
-            ) {
-                Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(15.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.btn_done), fontSize = 12.sp)
-            }
-        }
-
-        Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = kbColors.cardSurface,
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(kbColors.modifierSurface.copy(alpha = 0.5f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Rounded.GridView, contentDescription = null, tint = kbColors.keyHintText, modifier = Modifier.size(15.dp))
-                }
-
-                if (actions.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(34.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = stringResource(R.string.tools_tap_to_pin),
-                            color = kbColors.keyHintText,
-                            fontSize = 12.sp
-                        )
-                    }
-                } else {
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .horizontalScroll(rememberScrollState()),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        actions.forEach { action ->
-                            val isSelected = action == selectedAction
-                            Surface(
-                                shape = CircleShape,
-                                color = if (isSelected) kbColors.actionSurface.copy(alpha = 0.34f) else kbColors.cardAltSurface,
-                                border = if (isSelected) BorderStroke(1.5.dp, kbColors.actionSurface) else null,
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clickable { selectedAction = action }
-                                    .pointerInput(action, swapStepPx) {
-                                        var dragAccum = 0f
-                                        detectHorizontalDragGestures(
-                                            onDragStart = {
-                                                dragAccum = 0f
-                                                selectedAction = action
-                                            },
-                                            onHorizontalDrag = { _, dragAmount ->
-                                                dragAccum += dragAmount
-                                                val list = currentActions
-                                                val curIdx = list.indexOf(action)
-                                                if (curIdx >= 0) {
-                                                    if (dragAccum >= swapStepPx && curIdx < list.lastIndex) {
-                                                        onUpdateQuickBar(QuickBarAction.move(list, curIdx, curIdx + 1))
-                                                        dragAccum -= swapStepPx
-                                                        if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                                    } else if (dragAccum <= -swapStepPx && curIdx > 0) {
-                                                        onUpdateQuickBar(QuickBarAction.move(list, curIdx, curIdx - 1))
-                                                        dragAccum += swapStepPx
-                                                        if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                                    }
-                                                }
-                                            }
-                                        )
-                                    }
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Icon(
-                                        imageVector = action.icon(),
-                                        contentDescription = action.title(),
-                                        tint = kbColors.keyText,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(CircleShape)
-                        .background(kbColors.modifierSurface.copy(alpha = 0.5f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(Icons.Rounded.Mic, contentDescription = null, tint = kbColors.keyHintText, modifier = Modifier.size(15.dp))
-                }
-            }
-        }
-
-        val activeSelected = selectedAction?.takeIf { it in actions }
-        val selectedIdx = activeSelected?.let { actions.indexOf(it) } ?: -1
+        // Top bar: primary checkmark button | dashed oval slots | muted mic
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(34.dp),
+                .height(44.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            val doneInteraction = remember { MutableInteractionSource() }
+            Surface(
+                shape = CircleShape,
+                color = kbColors.actionSurface,
+                modifier = Modifier
+                    .size(38.dp)
+                    .springPressScale(doneInteraction, pressedScale = 0.90f)
+                    .clip(CircleShape)
+                    .clickable(
+                        interactionSource = doneInteraction,
+                        indication = ripple()
+                    ) {
+                        if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        onDone()
+                    }
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = stringResource(R.string.btn_done),
+                        tint = kbColors.actionText,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+
+            // 5 dashed oval drop slots across the strip
+            val slotCount = QuickBarAction.MAX_PINNED_ACTIONS.coerceAtLeast(4).coerceAtMost(5)
+            Row(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                for (slotIdx in 0 until slotCount) {
+                    val slotAction = actions.getOrNull(slotIdx)
+                    val isSelected = slotAction != null && slotAction == activeSelected
+                    DashedSlotPill(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(34.dp),
+                        borderColor = if (isSelected) kbColors.actionSurface else kbColors.keyHintText.copy(alpha = 0.45f),
+                        fillColor = when {
+                            isSelected -> kbColors.actionSurface.copy(alpha = 0.26f)
+                            slotAction != null -> kbColors.cardSurface
+                            else -> Color.Transparent
+                        },
+                        action = slotAction,
+                        iconTint = if (isSelected) kbColors.actionSurface else kbColors.keyText,
+                        onTap = {
+                            if (slotAction != null) {
+                                selectedAction = if (isSelected) null else slotAction
+                                if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                            }
+                        },
+                        onDragStep = { deltaDir ->
+                            if (slotAction != null) {
+                                val list = currentActions
+                                val curIdx = list.indexOf(slotAction)
+                                val nextIdx = curIdx + deltaDir
+                                if (curIdx >= 0 && nextIdx in list.indices) {
+                                    onUpdateQuickBar(QuickBarAction.move(list, curIdx, nextIdx))
+                                    if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                }
+                            }
+                        },
+                        swapStepPx = swapStepPx
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier.size(34.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Mic,
+                    contentDescription = null,
+                    tint = kbColors.keyHintText.copy(alpha = 0.55f),
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+
+        // Helper caption or compact reorder toolbar for the selected slot
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(28.dp)
+                .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             if (activeSelected != null && selectedIdx >= 0) {
                 Text(
-                    text = "${selectedIdx + 1}. ${activeSelected.shortLabel(prefs)} (${actions.size}/${QuickBarAction.MAX_PINNED_ACTIONS})",
+                    text = "${selectedIdx + 1}. ${activeSelected.shortLabel(prefs)}",
                     color = kbColors.keyText,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
@@ -416,9 +496,10 @@ fun QuickBarCustomizePanel(
                 )
                 Surface(
                     shape = CircleShape,
-                    color = kbColors.cardSurface,
+                    color = kbColors.keySurface,
                     modifier = Modifier
-                        .size(30.dp)
+                        .size(26.dp)
+                        .clip(CircleShape)
                         .clickable(enabled = selectedIdx > 0) {
                             onUpdateQuickBar(QuickBarAction.move(actions, selectedIdx, selectedIdx - 1))
                             if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -429,15 +510,16 @@ fun QuickBarCustomizePanel(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowLeft,
                             contentDescription = stringResource(R.string.cd_move_left),
                             tint = if (selectedIdx > 0) kbColors.keyText else kbColors.keyHintText.copy(alpha = 0.35f),
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
                 Surface(
                     shape = CircleShape,
-                    color = kbColors.cardSurface,
+                    color = kbColors.keySurface,
                     modifier = Modifier
-                        .size(30.dp)
+                        .size(26.dp)
+                        .clip(CircleShape)
                         .clickable(enabled = selectedIdx < actions.lastIndex) {
                             onUpdateQuickBar(QuickBarAction.move(actions, selectedIdx, selectedIdx + 1))
                             if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -448,18 +530,19 @@ fun QuickBarCustomizePanel(
                             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                             contentDescription = stringResource(R.string.cd_move_right),
                             tint = if (selectedIdx < actions.lastIndex) kbColors.keyText else kbColors.keyHintText.copy(alpha = 0.35f),
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
                 }
                 Surface(
                     shape = CircleShape,
-                    color = kbColors.cardAltSurface,
+                    color = kbColors.modifierSurface,
                     modifier = Modifier
-                        .size(30.dp)
+                        .size(26.dp)
+                        .clip(CircleShape)
                         .clickable {
                             val next = QuickBarAction.remove(actions, activeSelected)
-                            selectedAction = next.getOrNull(selectedIdx.coerceAtMost(next.lastIndex.coerceAtLeast(0)))
+                            selectedAction = null
                             onUpdateQuickBar(next)
                         }
                 ) {
@@ -467,89 +550,190 @@ fun QuickBarCustomizePanel(
                         Icon(
                             imageVector = Icons.Rounded.Close,
                             contentDescription = stringResource(R.string.cd_remove),
-                            tint = kbColors.keyText,
-                            modifier = Modifier.size(16.dp)
+                            tint = kbColors.modifierText,
+                            modifier = Modifier.size(15.dp)
                         )
                     }
                 }
             } else {
                 Text(
-                    text = stringResource(R.string.tools_reorder_hint, actions.size, QuickBarAction.MAX_PINNED_ACTIONS),
+                    text = stringResource(R.string.tools_hold_drag_customize),
                     color = kbColors.keyHintText,
                     fontSize = 12.sp,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+                TextButton(
+                    onClick = onResetQuickBar,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                    modifier = Modifier.height(26.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.basics_reset),
+                        fontSize = 11.5.sp,
+                        color = kbColors.actionSurface
+                    )
+                }
             }
         }
 
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(4),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        // Rounded outlined tray with 2-column stadium-pill actions
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = Color.Transparent,
+            border = BorderStroke(1.dp, kbColors.keyHintText.copy(alpha = 0.28f)),
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
         ) {
-            items(QuickBarAction.entries) { action ->
-                val pinnedIdx = actions.indexOf(action)
-                val isPinned = pinnedIdx >= 0
-                val isSelected = action == activeSelected
-                val canAddMore = isPinned || actions.size < QuickBarAction.MAX_PINNED_ACTIONS
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = when {
-                        isSelected -> kbColors.actionSurface.copy(alpha = 0.32f)
-                        isPinned -> kbColors.cardAltSurface
-                        else -> kbColors.cardSurface
-                    },
-                    border = if (isPinned) BorderStroke(1.dp, kbColors.actionSurface.copy(alpha = 0.7f)) else null,
-                    modifier = Modifier.clickable(enabled = canAddMore) {
-                        if (isPinned) {
-                            selectedAction = action
-                        } else {
-                            onUpdateQuickBar(QuickBarAction.add(actions, action))
-                            selectedAction = action
-                        }
-                    }
-                ) {
-                    Box(
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                contentPadding = PaddingValues(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(QuickBarAction.entries) { action ->
+                    val pinnedIdx = actions.indexOf(action)
+                    val isPinned = pinnedIdx >= 0
+                    val isSelected = action == activeSelected
+                    val canAddMore = isPinned || actions.size < QuickBarAction.MAX_PINNED_ACTIONS
+                    val interaction = remember { MutableInteractionSource() }
+                    val pillBg by animateColorAsState(
+                        targetValue = when {
+                            isSelected -> kbColors.actionSurface.copy(alpha = 0.28f)
+                            isPinned -> kbColors.modifierSurface
+                            else -> kbColors.keySurface
+                        },
+                        animationSpec = TapwingMotion.fastEffects(),
+                        label = "customPillBg"
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(percent = 50),
+                        color = pillBg,
+                        border = if (isPinned) BorderStroke(1.dp, kbColors.actionSurface.copy(alpha = 0.65f)) else null,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 8.dp, horizontal = 4.dp)
+                            .height(44.dp)
+                            .springPressScale(interaction, pressedScale = 0.96f)
+                            .clip(RoundedCornerShape(percent = 50))
+                            .clickable(
+                                enabled = canAddMore,
+                                interactionSource = interaction,
+                                indication = ripple()
+                            ) {
+                                if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                if (isPinned) {
+                                    if (isSelected) {
+                                        onUpdateQuickBar(QuickBarAction.remove(actions, action))
+                                        selectedAction = null
+                                    } else {
+                                        selectedAction = action
+                                    }
+                                } else {
+                                    onUpdateQuickBar(QuickBarAction.add(actions, action))
+                                    selectedAction = action
+                                }
+                            }
                     ) {
-                        Text(
-                            text = if (isPinned) "#${pinnedIdx + 1}" else "+",
-                            color = if (isPinned) kbColors.keyText else kbColors.keyHintText,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
+                        Row(
                             modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(end = 3.dp)
-                        )
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                                .fillMaxSize()
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
                                 imageVector = action.icon(),
                                 contentDescription = null,
-                                tint = kbColors.keyText,
+                                tint = if (isPinned) kbColors.actionSurface else kbColors.keyText,
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
                                 text = action.shortLabel(prefs),
-                                color = kbColors.keyText,
-                                fontSize = 10.sp,
+                                color = if (canAddMore) kbColors.keyText else kbColors.keyHintText.copy(alpha = 0.5f),
+                                fontSize = 12.5.sp,
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                textAlign = TextAlign.Center
+                                modifier = Modifier.weight(1f)
                             )
+                            if (isPinned) {
+                                Text(
+                                    text = "${pinnedIdx + 1}",
+                                    color = kbColors.actionSurface,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun DashedSlotPill(
+    modifier: Modifier,
+    borderColor: Color,
+    fillColor: Color,
+    action: QuickBarAction?,
+    iconTint: Color,
+    onTap: () -> Unit,
+    onDragStep: (Int) -> Unit,
+    swapStepPx: Float
+) {
+    val currentOnDragStep by rememberUpdatedState(onDragStep)
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(percent = 50))
+            .background(fillColor)
+            .clickable(enabled = action != null, onClick = onTap)
+            .pointerInput(action, swapStepPx) {
+                if (action == null) return@pointerInput
+                var dragAccum = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { dragAccum = 0f },
+                    onHorizontalDrag = { _, dragAmount ->
+                        dragAccum += dragAmount
+                        if (dragAccum >= swapStepPx) {
+                            currentOnDragStep(1)
+                            dragAccum -= swapStepPx
+                        } else if (dragAccum <= -swapStepPx) {
+                            currentOnDragStep(-1)
+                            dragAccum += swapStepPx
+                        }
+                    }
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val strokePx = 1.25.dp.toPx()
+            val inset = strokePx / 2f
+            val corner = size.height / 2f
+            drawRoundRect(
+                color = borderColor,
+                topLeft = Offset(inset, inset),
+                size = Size(size.width - strokePx, size.height - strokePx),
+                cornerRadius = CornerRadius(corner, corner),
+                style = Stroke(
+                    width = strokePx,
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+                )
+            )
+        }
+        if (action != null) {
+            Icon(
+                imageVector = action.icon(),
+                contentDescription = action.title(),
+                tint = iconTint,
+                modifier = Modifier.size(18.dp)
+            )
         }
     }
 }

@@ -3,7 +3,11 @@
 package com.tapwing.keyboard.ai
 
 import com.tapwing.keyboard.data.AiProviderType
+import com.tapwing.keyboard.data.DialectProfile
 import com.tapwing.keyboard.data.KeyboardLocales
+import com.tapwing.keyboard.data.VoiceDictationMode
+import com.tapwing.keyboard.voice.DictationFieldCategory
+import com.tapwing.keyboard.voice.PromptInjectionGuard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -55,7 +59,10 @@ object CloudAiClient {
         useSystemLanguageForCleanup: Boolean = true,
         customVocabulary: Set<String> = emptySet(),
         autoBulletLists: Boolean = true,
-        consent: CloudConsent? = null
+        consent: CloudConsent? = null,
+        dialectProfile: DialectProfile = DialectProfile.STANDARD,
+        voiceMode: VoiceDictationMode = VoiceDictationMode.NATURAL_CLEANUP,
+        fieldCategory: DictationFieldCategory = DictationFieldCategory.GENERAL
     ): CloudAiResult = withContext(Dispatchers.IO) {
         if (provider == AiProviderType.LOCAL_RULES ||
             provider == AiProviderType.GEMINI_NANO ||
@@ -81,7 +88,10 @@ object CloudAiClient {
             customCleanupPrompt = customCleanupPrompt,
             useSystemLanguageForCleanup = useSystemLanguageForCleanup,
             customVocabulary = customVocabulary,
-            autoBulletLists = autoBulletLists
+            autoBulletLists = autoBulletLists,
+            dialectProfile = dialectProfile,
+            voiceMode = voiceMode,
+            fieldCategory = fieldCategory
         )
         val fastMode = action == WritingAction.VOICE_CLEANUP
         return@withContext when (provider) {
@@ -128,7 +138,10 @@ object CloudAiClient {
         customCleanupPrompt: String = "",
         useSystemLanguageForCleanup: Boolean = true,
         customVocabulary: Set<String> = emptySet(),
-        autoBulletLists: Boolean = true
+        autoBulletLists: Boolean = true,
+        dialectProfile: DialectProfile = DialectProfile.STANDARD,
+        voiceMode: VoiceDictationMode = VoiceDictationMode.NATURAL_CLEANUP,
+        fieldCategory: DictationFieldCategory = DictationFieldCategory.GENERAL
     ): CloudPromptParts {
         val sanitizedUserText = CleanupPromptBuilder.sanitizeUserInput(text)
         if (action == WritingAction.VOICE_CLEANUP) {
@@ -137,9 +150,12 @@ object CloudAiClient {
                 useSystemLanguage = useSystemLanguageForCleanup,
                 activeKeyboardLocale = locale,
                 customVocabulary = customVocabulary,
-                autoBulletLists = autoBulletLists
+                autoBulletLists = autoBulletLists,
+                dialectProfile = dialectProfile,
+                mode = voiceMode,
+                fieldCategory = fieldCategory
             )
-            return CloudPromptParts(sys, "Transcript:\n$sanitizedUserText")
+            return CloudPromptParts(sys, PromptInjectionGuard.wrapUserSpeech(sanitizedUserText))
         }
         val sys = CleanupPromptBuilder.buildWritingActionSystemPrompt(
             action = action,
@@ -156,7 +172,10 @@ object CloudAiClient {
         customCleanupPrompt: String = "",
         useSystemLanguageForCleanup: Boolean = true,
         customVocabulary: Set<String> = emptySet(),
-        autoBulletLists: Boolean = true
+        autoBulletLists: Boolean = true,
+        dialectProfile: DialectProfile = DialectProfile.STANDARD,
+        voiceMode: VoiceDictationMode = VoiceDictationMode.NATURAL_CLEANUP,
+        fieldCategory: DictationFieldCategory = DictationFieldCategory.GENERAL
     ): String {
         val parts = buildPromptParts(
             text = text,
@@ -165,7 +184,10 @@ object CloudAiClient {
             customCleanupPrompt = customCleanupPrompt,
             useSystemLanguageForCleanup = useSystemLanguageForCleanup,
             customVocabulary = customVocabulary,
-            autoBulletLists = autoBulletLists
+            autoBulletLists = autoBulletLists,
+            dialectProfile = dialectProfile,
+            voiceMode = voiceMode,
+            fieldCategory = fieldCategory
         )
         return "${parts.systemPrompt}\n\n${parts.userPrompt}"
     }
@@ -350,7 +372,7 @@ object CloudAiClient {
 
     private fun callGroq(apiKey: String, model: String, parts: CloudPromptParts, fastMode: Boolean): CloudAiResult {
         val cleanModel = model.trim().ifEmpty { DEFAULT_GROQ_MODEL }
-        return callOpenAiCompatible(
+        val (primaryStatus, primaryResult) = callOpenAiCompatibleWithStatus(
             apiKey = apiKey,
             model = cleanModel,
             endpoint = GROQ_ENDPOINT,
@@ -358,6 +380,19 @@ object CloudAiClient {
             fastMode = fastMode,
             label = "Groq ($cleanModel)"
         )
+        if (primaryResult is CloudAiResult.Success) return primaryResult
+        if (shouldFallbackGroqModel(cleanModel, primaryStatus)) {
+            val (_, fallbackResult) = callOpenAiCompatibleWithStatus(
+                apiKey = apiKey,
+                model = GROQ_FALLBACK_TEXT_MODEL,
+                endpoint = GROQ_ENDPOINT,
+                parts = parts,
+                fastMode = fastMode,
+                label = "Groq ($GROQ_FALLBACK_TEXT_MODEL)"
+            )
+            if (fallbackResult is CloudAiResult.Success) return fallbackResult
+        }
+        return primaryResult
     }
 
     private fun callOpenRouter(apiKey: String, model: String, parts: CloudPromptParts, fastMode: Boolean): CloudAiResult {
@@ -418,10 +453,29 @@ object CloudAiClient {
         fastMode: Boolean,
         label: String,
         extraHeaders: Map<String, String> = emptyMap()
-    ): CloudAiResult {
-        val body = buildOpenAiPayload(model, parts, fastMode).toString()
+    ): CloudAiResult = callOpenAiCompatibleWithStatus(
+        apiKey = apiKey,
+        model = model,
+        endpoint = endpoint,
+        parts = parts,
+        fastMode = fastMode,
+        label = label,
+        extraHeaders = extraHeaders
+    ).second
 
-        return executeWithTransientRetry {
+    private fun callOpenAiCompatibleWithStatus(
+        apiKey: String,
+        model: String,
+        endpoint: String,
+        parts: CloudPromptParts,
+        fastMode: Boolean,
+        label: String,
+        extraHeaders: Map<String, String> = emptyMap()
+    ): Pair<Int, CloudAiResult> {
+        val body = buildOpenAiPayload(model, parts, fastMode).toString()
+        var lastStatus = 0
+
+        val result = executeWithTransientRetry {
             var conn: HttpURLConnection? = null
             try {
                 conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
@@ -436,6 +490,7 @@ object CloudAiClient {
                 }
                 OutputStreamWriter(conn.outputStream, StandardCharsets.UTF_8).use { it.write(body) }
                 val code = conn.responseCode
+                lastStatus = code
                 val raw = readStreamSafely(if (code in 200..299) conn.inputStream else conn.errorStream)
                 if (code !in 200..299) {
                     return@executeWithTransientRetry code to CloudAiResult.Failure("API HTTP $code")
@@ -451,18 +506,25 @@ object CloudAiClient {
                 }
             } catch (ex: Exception) {
                 val status = if (ex is java.io.IOException) -1 else 0
+                lastStatus = status
                 status to CloudAiResult.Failure(ex.localizedMessage ?: "Network error")
             } finally {
                 conn?.disconnect()
             }
         }
+        return lastStatus to result
     }
 
     private const val GEMINI_FALLBACK_TEXT_MODEL = "gemini-3.5-flash-lite"
+    private const val GROQ_FALLBACK_TEXT_MODEL = "llama-3.1-8b-instant"
     private const val RETRY_DELAY_MS = 350L
     private const val MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 
     internal fun shouldFallbackGeminiModel(model: String, statusCode: Int): Boolean =
         !model.equals(GEMINI_FALLBACK_TEXT_MODEL, ignoreCase = true) &&
+            statusCode in setOf(404, 429, 503)
+
+    internal fun shouldFallbackGroqModel(model: String, statusCode: Int): Boolean =
+        !model.equals(GROQ_FALLBACK_TEXT_MODEL, ignoreCase = true) &&
             statusCode in setOf(404, 429, 503)
 }

@@ -112,15 +112,7 @@ object SwipeGestureDecoder {
             if (seenLower.add(lower)) candidatesPool += word
         }
 
-        dictionaryStore?.allKnownVocabularyWords()?.forEach { word ->
-            if (word.length >= 2) {
-                val f = baseSwipeChar(word[0].lowercaseChar(), centerByChar)
-                val l = baseSwipeChar(word[word.length - 1].lowercaseChar(), centerByChar)
-                if (candidateRank(startCandidates, f) >= 0 && candidateRank(endCandidates, l) >= 0) {
-                    addIfMatches(word)
-                }
-            }
-        }
+        dictionaryStore?.swipeCandidatesForBuckets(bucketKeys)?.forEach(::addIfMatches)
         for (key in bucketKeys) {
             primaryIndex.swipeBuckets[key]?.forEach(::addIfMatches)
             offlinePack?.swipeBuckets?.get(key)?.forEach(::addIfMatches)

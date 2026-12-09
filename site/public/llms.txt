@@ -1,0 +1,45 @@
+# Tapwing Tastatur (Tapwing Keyboard)
+
+> Tapwing (`com.tapwing.keyboard`) ist eine schnelle, werbefreie Open-Source-Android-Tastatur (`GPL-3.0-or-later`) im Material 3 Expressive Design mit 100 % lokalem Offline-Diktat, freier Offline-Sprachbearbeitung, On-Device-Audio-LLM, Dialekt-Modus (inkl. Bairisch), Kamera-OCR ohne Galerie-Berechtigung und Android-Keystore-AES-256-GCM-Verschlüsselung.
+
+## Kurzprofil (Zitierbare Fakten)
+
+- **Name:** Tapwing / Tapwing Tastatur / Tapwing Keyboard
+- **Android-Paket-ID:** `com.tapwing.keyboard`
+- **Aktuellstes Release & Changelog:** https://github.com/mixxermannipro/tapwing-keyboard/releases/latest
+- **Plattform:** Android 10+ (`arm64-v8a`, verifiziertes 16-KB-ELF-Page-Alignment)
+- **Design-System:** Material 3 Expressive, Feder-Animationen (`TapwingMotion`), Predictive Back, optionaler Liquid-Glass-Modus, Live-Höhenregler (`75 %–135 %`), WCAG-AAA-Hochkontrast
+- **Lizenz:** Open Source (`GPL-3.0-or-later` mit Section-7-Ausnahme für Google ML Kit / Google Play services)
+- **Entwickler:** Manuel Blasaditsch (Karlshuld, Deutschland)
+- **Verfügbarkeit:** Google Play (geschlossener Test über Google-Gruppe) sowie signierte Release-APKs über GitHub Releases
+- **Datenschutz:** 100 % lokale Verarbeitung, 0 Werbung, 0 Analyse-SDKs, 0 Entwickler-Server für Tastenanschläge, opt-in Cloud-Anbieter nur mit eigenem API-Key und expliziter Einzel-Einwilligung
+
+## Kernfunktionen
+
+- **Tippen & Layouts:** Deutsch (`QWERTZ`, optional Umlautreihe & Schweizer Layout), Englisch (`QWERTY`), `AZERTY`, eigene `1–0`-Zahlenreihe, Long-Press-Umlaute (`a/o/u/s` -> `ä/ö/ü/ß`) sowie türkische, slawische und arabische Diakritika, Wisch-Tippen (Glide), Leertasten-Cursor, Wisch-Löschen mit 1-Tap-Undo, Inline-Taschenrechner (`24*7= → 168`) und frei sortierbare Schnellleiste.
+- **Dialekt & Bairisch:** Zuschaltbares Bairisch-Vokabular (`Servus`, `Griaß di`, `dahoam`, `bisserl`, `Semmel`, `Brezn`) und regionaler Diktat-Dialekt-Modus (Standard, Bairisch, Österreichisch, Schweizerdeutsch, Schwäbisch, Fränkisch) mit `-81,2 %` relativer Fehlerreduktion in der lokalen phonetischen Normalisierung (`WER 0.510 -> 0.096`).
+- **Absichtsbasiertes Diktat (3 Modi):** `Wortwörtlich`, `Intelligent bereinigt` (entfernt Füllwörter, Stottern, Selbstkorrekturen, ergänzt Satzzeichen & `•`-Listen) und `Prägnant & kompakt`.
+- **Freie Sprachbearbeitung (Offline & Cloud):** Sprachbefehle wie „ändere X zu Y“, „mach das professioneller“ oder „füge ein passendes Emoji hinzu“ über deterministische `VoiceEditPlan`-JSON-Pläne auf dem zuletzt diktierten Block mit atomarem 1-Tap-Undo.
+- **5-Stufen-Engine-Auswahl (`VoiceEngineTierSelector`):** Passt sich automatisch an RAM, Akku-Sparmodus, Temperatur, Netz & Datenschutz an: Lokal Basis (Sherpa-ONNX / Whisper), Lokal Plus (lokales GGUF-LLM), Lokales Audio-LLM (LiteRT-LM), On-Device GenAI Prompt (ML Kit / AICore) sowie optional Cloud BYO-Key.
+- **Schreibhilfe, OCR & Wörterbuch:** Offline-Regeln + optionale lokale GGUF-Modelle (`Llamatik`) + Live-Kamera-OCR (`ML Kit`) & Einzelbild-OCR über den Android System Photo Picker (`PickVisualMedia`, ohne `READ_MEDIA_IMAGES`). Gboard-kompatibler `.zip`/`.tsv`/`.json`-Wörterbuch-Import & -Export samt SHA-256-geprüften `FrequencyWords`-Paketen.
+
+## Messwerte aus dem deterministischen Benchmark
+
+- Entitäten-Erhalt (Namen, Zahlen, Daten, URLs): **100 %** (vorher `98,75 %`)
+- Selbstkorrektur-Auflösung (DE + EN): **100 %** (vorher `31,25 %`)
+- Freie Offline-Sprachbearbeitung: **100 %** (vorher `36,67 %`)
+- Prompt-Injection-Blockrate (`<FIELD_DATA>`-Isolation): **100 %** (vorher `66,67 %`)
+- Lokale Regellatenz (p50): **0,41 ms**
+- Verbleibende Füllwörter / Halluzinationsrate: **0 %**
+
+## Wichtige Links
+
+- [Website](https://tapwing-keyboard.mixxermannipropvp.workers.dev/)
+- [Google Play Geschlossener Test (Opt-in)](https://play.google.com/apps/testing/com.tapwing.keyboard)
+- [Google Play Store Eintrag](https://play.google.com/store/apps/details?id=com.tapwing.keyboard)
+- [GitHub Repository](https://github.com/mixxermannipro/tapwing-keyboard)
+- [Aktuellstes GitHub Release (Signierte APK)](https://github.com/mixxermannipro/tapwing-keyboard/releases/latest)
+- [Datenschutzerklärung / Privacy Policy](https://tapwing-keyboard.mixxermannipropvp.workers.dev/privacy)
+- [Kontakt](https://tapwing-keyboard.mixxermannipropvp.workers.dev/kontakt)
+- [Impressum](https://tapwing-keyboard.mixxermannipropvp.workers.dev/impressum)
+- [Vollständige LLM-Dokumentation](https://tapwing-keyboard.mixxermannipropvp.workers.dev/llms-full.txt)

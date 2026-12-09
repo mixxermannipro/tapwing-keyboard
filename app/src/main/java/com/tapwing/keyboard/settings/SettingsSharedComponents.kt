@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -564,22 +565,31 @@ internal fun MinimalNavRow(
     value: String,
     onClick: () -> Unit
 ) {
+    val scheme = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressBg by animateColorAsState(
+        targetValue = if (pressed) scheme.surfaceContainerHigh else Color.Transparent,
+        animationSpec = TapwingMotion.fastEffects(),
+        label = "navRowPressBg"
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .springPressScale(interaction, pressedScale = 0.985f)
+            .heightIn(min = 60.dp)
+            .background(pressBg)
+            .springPressScale(interaction, pressedScale = 0.986f)
             .clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple(), onClick = onClick)
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         AppleIconBadge(icon = icon, tintColor = badgeColor)
         Text(
             text = title,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Normal,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Medium,
+            color = scheme.onSurface,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
@@ -587,18 +597,18 @@ internal fun MinimalNavRow(
         if (value.isNotEmpty()) {
             Text(
                 text = value,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 14.sp,
+                style = MaterialTheme.typography.bodyMedium,
+                color = scheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 100.dp)
+                modifier = Modifier.widthIn(max = 110.dp)
             )
         }
         Icon(
             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-            modifier = Modifier.size(19.dp)
+            tint = scheme.onSurfaceVariant.copy(alpha = 0.65f),
+            modifier = Modifier.size(20.dp)
         )
     }
 }
@@ -608,52 +618,71 @@ internal fun MinimalToggleRow(
     checked: Boolean,
     icon: ImageVector? = null,
     badgeColor: Color = Color(0xFF007AFF),
+    enabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val scheme = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val pressBg by animateColorAsState(
+        targetValue = if (pressed && enabled) scheme.surfaceContainerHigh else Color.Transparent,
+        animationSpec = TapwingMotion.fastEffects(),
+        label = "toggleRowPressBg"
+    )
+    val contentAlpha = if (enabled) 1f else 0.42f
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
-            .springPressScale(interaction, pressedScale = 0.988f)
+            .heightIn(min = 58.dp)
+            .background(pressBg)
+            .then(if (enabled) Modifier.springPressScale(interaction, pressedScale = 0.988f) else Modifier)
             .toggleable(
                 value = checked,
+                enabled = enabled,
                 interactionSource = interaction,
                 indication = androidx.compose.material3.ripple(),
                 role = Role.Switch,
                 onValueChange = onCheckedChange
             )
-            .padding(horizontal = if (icon != null) 14.dp else 16.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         if (icon != null) {
-            AppleIconBadge(icon = icon, tintColor = badgeColor)
+            AppleIconBadge(icon = icon, tintColor = badgeColor.copy(alpha = contentAlpha))
         }
         Text(
             text = title,
-            fontSize = 15.sp,
+            style = MaterialTheme.typography.bodyLarge,
             fontWeight = FontWeight.Normal,
+            color = scheme.onSurface.copy(alpha = contentAlpha),
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f)
         )
-        AppleSwitch(checked = checked, pressed = pressed)
+        AppleSwitch(checked = checked, pressed = pressed && enabled)
     }
 }
 @Composable
 internal fun SettingsDisclosure(title: String, expanded: Boolean, onToggle: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
     val rotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         animationSpec = TapwingMotion.fastSpatial(),
         label = "disclosureChevron"
     )
     val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressBg by animateColorAsState(
+        targetValue = if (pressed) scheme.surfaceContainerHigh else Color.Transparent,
+        animationSpec = TapwingMotion.fastEffects(),
+        label = "disclosurePressBg"
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 52.dp)
+            .heightIn(min = 58.dp)
+            .background(pressBg)
             .springPressScale(interaction, pressedScale = 0.988f)
             .clickable(
                 interactionSource = interaction,
@@ -662,15 +691,21 @@ internal fun SettingsDisclosure(title: String, expanded: Boolean, onToggle: () -
                 role = Role.Button,
                 onClick = onToggle
             )
-            .padding(horizontal = 16.dp),
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(title, modifier = Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        Text(
+            text = title,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Medium,
+            color = scheme.onSurface
+        )
         Icon(
             Icons.Rounded.ExpandMore,
             contentDescription = null,
             modifier = Modifier.graphicsLayer { rotationZ = rotation },
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
+            tint = scheme.onSurfaceVariant
         )
     }
 }
@@ -688,7 +723,14 @@ internal fun <T> MinimalDropdownRow(
     onSelect: (T) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val scheme = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressBg by animateColorAsState(
+        targetValue = if (pressed) scheme.surfaceContainerHigh else Color.Transparent,
+        animationSpec = TapwingMotion.fastEffects(),
+        label = "dropdownPressBg"
+    )
     val selectedOption = options.firstOrNull { it.value == selectedValue }
     val selectedLabel = selectedOption?.label ?: ""
     val displaySubtitle = subtitle ?: selectedOption?.subtitle
@@ -697,7 +739,8 @@ internal fun <T> MinimalDropdownRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 52.dp)
+                .heightIn(min = 58.dp)
+                .background(pressBg)
                 .springPressScale(interaction, pressedScale = 0.988f)
                 .semantics(mergeDescendants = true) {
                     role = Role.DropdownList
@@ -708,9 +751,9 @@ internal fun <T> MinimalDropdownRow(
                     indication = androidx.compose.material3.ripple(),
                     onClick = { expanded = true }
                 )
-                .padding(horizontal = 16.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Column(
                 modifier = Modifier.weight(1f),
@@ -718,35 +761,36 @@ internal fun <T> MinimalDropdownRow(
             ) {
                 Text(
                     text = title,
-                    fontSize = 15.sp,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = scheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 if (!displaySubtitle.isNullOrBlank()) {
                     Text(
                         text = displaySubtitle,
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.bodySmall,
                         lineHeight = 16.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = scheme.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
             }
             Surface(
-                shape = RoundedCornerShape(10.dp),
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.11f)
+                shape = CircleShape,
+                color = scheme.primaryContainer.copy(alpha = 0.72f)
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
                         text = selectedLabel,
-                        fontSize = 13.sp,
+                        style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = scheme.onPrimaryContainer,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.widthIn(max = 155.dp)
@@ -754,7 +798,7 @@ internal fun <T> MinimalDropdownRow(
                     Icon(
                         imageVector = Icons.Rounded.UnfoldMore,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = scheme.onPrimaryContainer,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -764,7 +808,7 @@ internal fun <T> MinimalDropdownRow(
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false },
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(20.dp),
             modifier = Modifier.widthIn(min = 220.dp, max = 330.dp)
         ) {
             options.forEach { option ->
@@ -774,17 +818,16 @@ internal fun <T> MinimalDropdownRow(
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 text = option.label,
-                                fontSize = 14.sp,
+                                style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (isSelected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurface
+                                color = if (isSelected) scheme.primary else scheme.onSurface
                             )
                             if (!option.subtitle.isNullOrBlank()) {
                                 Text(
                                     text = option.subtitle,
-                                    fontSize = 11.5.sp,
+                                    style = MaterialTheme.typography.bodySmall,
                                     lineHeight = 15.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = scheme.onSurfaceVariant
                                 )
                             }
                         }
@@ -794,7 +837,7 @@ internal fun <T> MinimalDropdownRow(
                             Icon(
                                 imageVector = Icons.Rounded.Check,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = scheme.primary,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -815,12 +858,21 @@ internal fun MinimalValueRow(title: String, value: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(46.dp)
-            .padding(horizontal = 16.dp),
+            .heightIn(min = 54.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(title, fontSize = 15.sp, modifier = Modifier.weight(1f))
-        Text(value, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 @Composable
@@ -829,11 +881,19 @@ internal fun MinimalActionRow(
     textColor: Color,
     onClick: () -> Unit
 ) {
+    val scheme = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val pressBg by animateColorAsState(
+        targetValue = if (pressed) scheme.surfaceContainerHigh else Color.Transparent,
+        animationSpec = TapwingMotion.fastEffects(),
+        label = "actionRowPressBg"
+    )
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .height(48.dp)
+            .heightIn(min = 54.dp)
+            .background(pressBg)
             .springPressScale(interaction, pressedScale = 0.986f)
             .clickable(interactionSource = interaction, indication = androidx.compose.material3.ripple(), onClick = onClick)
             .padding(horizontal = 16.dp),
@@ -842,8 +902,9 @@ internal fun MinimalActionRow(
         Text(
             text = title,
             color = textColor,
+            style = MaterialTheme.typography.labelLarge,
             fontSize = 15.sp,
-            fontWeight = FontWeight.Medium,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )

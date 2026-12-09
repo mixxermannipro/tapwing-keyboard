@@ -2,10 +2,7 @@
 
 package com.tapwing.keyboard.settings
 
-import android.content.Intent
-import android.net.Uri
 import android.os.Build
-import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -32,7 +29,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
@@ -42,12 +41,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,16 +69,22 @@ import com.tapwing.keyboard.data.PersonalProfile
 import com.tapwing.keyboard.data.SmartFieldType
 import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.dictionary.AdaptiveDictionaryStore
+import com.tapwing.keyboard.ime.AutofillEnvironmentState
+import com.tapwing.keyboard.ime.AutofillProviderInspector
+import com.tapwing.keyboard.ime.InlineAutofillCoordinator
+import com.tapwing.keyboard.ime.InlineAutofillStatus
 import com.tapwing.keyboard.ui.keyboard.title
 
 @Composable
 internal fun AutofillSettingsScreen(
     prefs: TapwingPrefs,
     hasAutofillProvider: Boolean,
+    autofillEnv: AutofillEnvironmentState = AutofillProviderInspector.inspect(LocalContext.current),
     dictionaryStore: AdaptiveDictionaryStore,
     onUpdatePrefs: ((TapwingPrefs) -> TapwingPrefs) -> Unit
 ) {
     val context = LocalContext.current
+    val runtimeDiag by InlineAutofillCoordinator.diagnostics.collectAsState()
     val profile = prefs.personalProfile
     var firstName by remember(profile.firstName) { mutableStateOf(profile.firstName) }
     var lastName by remember(profile.lastName) { mutableStateOf(profile.lastName) }
@@ -103,6 +113,59 @@ internal fun AutofillSettingsScreen(
                 snippetUserEmail = updated.primaryEmail
             )
         }
+    }
+
+    val latestProfileFields by rememberUpdatedState(
+        Triple(
+            Triple(firstName, lastName, birthDate),
+            Triple(street, postalCode, city),
+            Triple(country, company, website)
+        )
+    )
+    val latestPersistedProfile by rememberUpdatedState(profile)
+    val latestOnUpdatePrefs by rememberUpdatedState(onUpdatePrefs)
+
+    fun flushDraftProfileFieldsIfDirty() {
+        val (identity, addr, org) = latestProfileFields
+        val persisted = latestPersistedProfile
+        if (identity.first != persisted.firstName ||
+            identity.second != persisted.lastName ||
+            identity.third != persisted.birthDate ||
+            addr.first != persisted.street ||
+            addr.second != persisted.postalCode ||
+            addr.third != persisted.city ||
+            org.first != persisted.country ||
+            org.second != persisted.company ||
+            org.third != persisted.website
+        ) {
+            latestOnUpdatePrefs { current ->
+                val updated = current.personalProfile.copy(
+                    firstName = identity.first,
+                    lastName = identity.second,
+                    birthDate = identity.third,
+                    street = addr.first,
+                    postalCode = addr.second,
+                    city = addr.third,
+                    country = org.first,
+                    company = org.second,
+                    website = org.third
+                )
+                current.copy(
+                    personalProfile = updated,
+                    snippetUserName = updated.fullName,
+                    snippetUserEmail = updated.primaryEmail
+                )
+            }
+        }
+    }
+
+    LaunchedEffect(firstName, lastName, birthDate, street, postalCode, city, country, company, website) {
+        delay(400L)
+        flushDraftProfileFieldsIfDirty()
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { flushDraftProfileFieldsIfDirty() }
     }
 
     if (showAutoLearnOptInDialog) {
@@ -223,10 +286,7 @@ internal fun AutofillSettingsScreen(
                                 )
                                 AppleInlineField(
                                     value = firstName,
-                                    onValueChange = { v ->
-                                        firstName = v
-                                        saveProfile { it.copy(firstName = v) }
-                                    },
+                                    onValueChange = { firstName = it },
                                     placeholder = stringResource(R.string.profile_first_name_hint)
                                 )
                             }
@@ -238,10 +298,7 @@ internal fun AutofillSettingsScreen(
                                 )
                                 AppleInlineField(
                                     value = lastName,
-                                    onValueChange = { v ->
-                                        lastName = v
-                                        saveProfile { it.copy(lastName = v) }
-                                    },
+                                    onValueChange = { lastName = it },
                                     placeholder = stringResource(R.string.profile_last_name_hint)
                                 )
                             }
@@ -275,10 +332,7 @@ internal fun AutofillSettingsScreen(
                             }
                             AppleInlineField(
                                 value = birthDate,
-                                onValueChange = { v ->
-                                    birthDate = v
-                                    saveProfile { it.copy(birthDate = v) }
-                                },
+                                onValueChange = { birthDate = it },
                                 placeholder = stringResource(R.string.profile_birthdate_hint)
                             )
                         }
@@ -442,7 +496,7 @@ internal fun AutofillSettingsScreen(
                             Text(stringResource(R.string.profile_street), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             AppleInlineField(
                                 value = street,
-                                onValueChange = { v -> street = v; saveProfile { it.copy(street = v) } },
+                                onValueChange = { street = it },
                                 placeholder = stringResource(R.string.profile_street_hint)
                             )
                         }
@@ -451,7 +505,7 @@ internal fun AutofillSettingsScreen(
                                 Text(stringResource(R.string.profile_postal), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 AppleInlineField(
                                     value = postalCode,
-                                    onValueChange = { v -> postalCode = v; saveProfile { it.copy(postalCode = v) } },
+                                    onValueChange = { postalCode = it },
                                     placeholder = "10115"
                                 )
                             }
@@ -459,7 +513,7 @@ internal fun AutofillSettingsScreen(
                                 Text(stringResource(R.string.profile_city), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 AppleInlineField(
                                     value = city,
-                                    onValueChange = { v -> city = v; saveProfile { it.copy(city = v) } },
+                                    onValueChange = { city = it },
                                     placeholder = "Berlin"
                                 )
                             }
@@ -469,7 +523,7 @@ internal fun AutofillSettingsScreen(
                                 Text(stringResource(R.string.profile_country), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 AppleInlineField(
                                     value = country,
-                                    onValueChange = { v -> country = v; saveProfile { it.copy(country = v) } },
+                                    onValueChange = { country = it },
                                     placeholder = stringResource(R.string.profile_country_hint)
                                 )
                             }
@@ -477,7 +531,7 @@ internal fun AutofillSettingsScreen(
                                 Text(stringResource(R.string.profile_company), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 AppleInlineField(
                                     value = company,
-                                    onValueChange = { v -> company = v; saveProfile { it.copy(company = v) } },
+                                    onValueChange = { company = it },
                                     placeholder = stringResource(R.string.profile_optional)
                                 )
                             }
@@ -486,7 +540,7 @@ internal fun AutofillSettingsScreen(
                             Text(stringResource(R.string.profile_website), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             AppleInlineField(
                                 value = website,
-                                onValueChange = { v -> website = v; saveProfile { it.copy(website = v) } },
+                                onValueChange = { website = it },
                                 placeholder = "https://..."
                             )
                         }
@@ -588,10 +642,14 @@ internal fun AutofillSettingsScreen(
 
         // 5. Android Password Manager & Inline Autofill
         item {
+            val activeProvider = autofillEnv.activeProvider
+            val sectionTitle = when {
+                activeProvider != null -> stringResource(R.string.autofill_active_provider_fmt, activeProvider.displayName)
+                hasAutofillProvider -> stringResource(R.string.autofill_active)
+                else -> stringResource(R.string.autofill_inactive)
+            }
             Column {
-                AppleSectionHeader(stringResource(
-                    if (hasAutofillProvider) R.string.autofill_active else R.string.autofill_inactive
-                ))
+                AppleSectionHeader(sectionTitle)
                 AppleGroupedSurface {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                         MinimalToggleRow(stringResource(R.string.autofill_inline_toggle), prefs.inlineAutofillEnabled) { enabled ->
@@ -599,14 +657,75 @@ internal fun AutofillSettingsScreen(
                         }
                         AppleHairlineDivider(startIndent = 16.dp)
                     }
-                    MinimalActionRow(stringResource(R.string.autofill_android_settings), MaterialTheme.colorScheme.primary) {
-                        val settingsIntents = listOf(
-                            Intent("android.settings.CREDENTIAL_PROVIDER"),
-                            Intent(Settings.ACTION_REQUEST_SET_AUTOFILL_SERVICE, Uri.parse("package:${context.packageName}")),
-                            Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS),
-                            Intent(Settings.ACTION_SETTINGS)
+
+                    // Live Diagnostic Checklist (zero PII)
+                    val osOk = autofillEnv.inlineSupportedByOs
+                    val providerOk = autofillEnv.hasActiveProvider
+                    val imeInlineOk = osOk && prefs.inlineAutofillEnabled
+                    val runtimeText = when (runtimeDiag.status) {
+                        InlineAutofillStatus.DISPLAYING -> stringResource(
+                            R.string.autofill_diag_runtime_showing,
+                            runtimeDiag.lastInflatedCount,
+                            runtimeDiag.lastPinnedCount
                         )
-                        settingsIntents.any { runCatching { context.startActivity(it) }.isSuccess }
+                        InlineAutofillStatus.REQUESTED -> stringResource(R.string.autofill_diag_runtime_requested)
+                        InlineAutofillStatus.EMPTY_RESPONSE -> stringResource(R.string.autofill_diag_runtime_empty)
+                        InlineAutofillStatus.INFLATE_FAILED -> stringResource(R.string.autofill_diag_runtime_failed)
+                        InlineAutofillStatus.DISABLED -> stringResource(R.string.autofill_diag_runtime_disabled)
+                        InlineAutofillStatus.UNSUPPORTED -> stringResource(R.string.autofill_requires_android_11)
+                        InlineAutofillStatus.IDLE -> stringResource(R.string.autofill_diag_runtime_idle)
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.autofill_diag_title),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        AutofillDiagnosticRow(
+                            ok = osOk,
+                            label = stringResource(R.string.autofill_diag_os_support),
+                            detail = if (osOk) stringResource(R.string.autofill_diag_ok) else stringResource(R.string.autofill_requires_android_11)
+                        )
+                        AutofillDiagnosticRow(
+                            ok = providerOk,
+                            label = stringResource(R.string.autofill_diag_system_provider),
+                            detail = activeProvider?.displayName
+                                ?: if (providerOk) stringResource(R.string.autofill_diag_ok)
+                                else stringResource(R.string.autofill_diag_none_selected)
+                        )
+                        AutofillDiagnosticRow(
+                            ok = imeInlineOk,
+                            label = stringResource(R.string.autofill_diag_ime_channel),
+                            detail = runtimeText
+                        )
+                        if (autofillEnv.installedProviders.isNotEmpty()) {
+                            Text(
+                                text = stringResource(
+                                    R.string.autofill_diag_detected_apps,
+                                    autofillEnv.installedProviders.joinToString(", ") { it.displayName }
+                                ),
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    AppleHairlineDivider(startIndent = 16.dp)
+                    MinimalActionRow(stringResource(R.string.autofill_android_settings), MaterialTheme.colorScheme.primary) {
+                        AutofillProviderInspector.openSystemAutofillSettings(context, autofillEnv.installedProviders)
+                    }
+                    if (autofillEnv.bitwardenInstalled) {
+                        AppleHairlineDivider(startIndent = 16.dp)
+                        MinimalActionRow(stringResource(R.string.autofill_open_bitwarden), MaterialTheme.colorScheme.primary) {
+                            AutofillProviderInspector.launchInstalledBitwarden(context)
+                        }
                     }
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalActionRow(stringResource(R.string.autofill_bitwarden_help), MaterialTheme.colorScheme.primary) {
@@ -617,6 +736,37 @@ internal fun AutofillSettingsScreen(
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) R.string.autofill_help else R.string.autofill_requires_android_11
                 ))
             }
+        }
+    }
+}
+
+@Composable
+private fun AutofillDiagnosticRow(
+    ok: Boolean,
+    label: String,
+    detail: String
+) {
+    val tint = if (ok) Color(0xFF2E7D32) else MaterialTheme.colorScheme.error
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(
+            imageVector = if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(16.dp)
+        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(text = label, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(
+                text = detail,
+                fontSize = 11.5.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

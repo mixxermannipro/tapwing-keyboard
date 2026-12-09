@@ -111,6 +111,11 @@ class StabilityPerformanceAndA11yTest {
         assertTrue("Expected footer clearance >= 92dp, got $threeButtonTotal", threeButtonTotal >= 92f)
         val gestureTotal = com.tapwing.keyboard.ui.keyboard.computeKeyboardFooterTotalHeightDp(navBarBottomDp = 24f)
         assertTrue("Expected gesture clearance >= 68dp, got $gestureTotal", gestureTotal >= 68f)
+        val hiddenFooterTotal = com.tapwing.keyboard.ui.keyboard.computeKeyboardFooterTotalHeightDp(
+            navBarBottomDp = 24f,
+            showBottomNavBar = false
+        )
+        assertTrue("Expected hidden footer clearance == 24dp, got $hiddenFooterTotal", hiddenFooterTotal == 24f)
 
         val lightPrefs = TapwingPrefs(darkMode = com.tapwing.keyboard.data.DarkModePreference.LIGHT)
         assertFalse(com.tapwing.keyboard.ime.isDarkThemeForNavBar(lightPrefs, systemNightMode = true))
@@ -124,5 +129,16 @@ class StabilityPerformanceAndA11yTest {
             appleModeEnabled = false
         )
         assertTrue(com.tapwing.keyboard.ime.isDarkThemeForNavBar(amoledSystemPrefs, systemNightMode = false))
+
+        val amoledGlassSystemPrefs = amoledSystemPrefs.copy(appleModeEnabled = true)
+        assertTrue(com.tapwing.keyboard.ime.isDarkThemeForNavBar(amoledGlassSystemPrefs, systemNightMode = false))
+
+        val backupPrefs = TapwingPrefs(showBottomNavBar = false, keyboardScalePercent = 135, longPressDelayMs = 150)
+        val restored = com.tapwing.keyboard.data.SettingsBackupCodec.importFromJson(
+            com.tapwing.keyboard.data.SettingsBackupCodec.exportToJson(backupPrefs)
+        )
+        assertFalse(restored.showBottomNavBar)
+        assertTrue(restored.keyboardScalePercent == 135)
+        assertTrue(restored.longPressDelayMs == 150)
     }
 }

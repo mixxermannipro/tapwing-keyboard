@@ -15,10 +15,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -74,7 +80,7 @@ internal fun AboutSettingsScreen(
             Column {
                 AppleSectionHeader("Details")
                 AppleGroupedSurface {
-                    MinimalValueRow(stringResource(R.string.about_package), "com.tapwing.keyboard")
+                    MinimalValueRow(stringResource(R.string.about_package), BuildConfig.APPLICATION_ID)
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalValueRow(stringResource(R.string.about_processing), stringResource(R.string.about_on_device))
                     AppleHairlineDivider(startIndent = 16.dp)
@@ -220,6 +226,31 @@ internal fun TypingStatsScreen(
     stats: TypingStats,
     onReset: () -> Unit
 ) {
+    var showResetDialog by remember { mutableStateOf(false) }
+
+    if (showResetDialog) {
+        AlertDialog(
+            onDismissRequest = { showResetDialog = false },
+            title = { Text(stringResource(R.string.stats_reset_dialog_title)) },
+            text = { Text(stringResource(R.string.stats_reset_dialog_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showResetDialog = false
+                        onReset()
+                    }
+                ) {
+                    Text(stringResource(R.string.stats_reset), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetDialog = false }) {
+                    Text(stringResource(R.string.btn_cancel))
+                }
+            }
+        )
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
@@ -279,7 +310,7 @@ internal fun TypingStatsScreen(
                 MinimalActionRow(
                     title = stringResource(R.string.stats_reset),
                     textColor = MaterialTheme.colorScheme.error,
-                    onClick = onReset
+                    onClick = { showResetDialog = true }
                 )
             }
         }

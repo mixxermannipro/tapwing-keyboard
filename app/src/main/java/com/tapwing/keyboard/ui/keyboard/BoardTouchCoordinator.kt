@@ -57,12 +57,15 @@ sealed interface BoardTouchAction {
 data class ShiftTapResult(
     val nextState: ShiftState,
     val activatedByAutoCap: Boolean,
-    val lastManualTapUptimeMs: Long
+    val lastManualTapUptimeMs: Long,
+    val lastAutoCapDismissUptimeMs: Long = 0L
 )
 
 /**
  * Pure Shift double-tap state machine:
- * - Single tap during auto-cap (`ONCE` with `activatedByAutoCap = true`) turns Shift `OFF`.
+ * - Single tap during auto-cap (`ONCE` with `activatedByAutoCap = true`) turns Shift `OFF`
+ *   and stamps [ShiftTapResult.lastAutoCapDismissUptimeMs] so a quick second tap within
+ *   [doubleTapTimeoutMs] promotes straight to `CAPS_LOCK` in 2 taps (Gboard behavior).
  * - Manual double-tap within [doubleTapTimeoutMs] (default 350ms) promotes `ONCE -> CAPS_LOCK`.
  * - Single tap on `ONCE` after the timeout turns Shift `OFF`.
  */
@@ -71,13 +74,28 @@ fun resolveShiftTap(
     activatedByAutoCap: Boolean,
     lastManualTapUptimeMs: Long,
     nowUptimeMs: Long,
-    doubleTapTimeoutMs: Long = 350L
+    doubleTapTimeoutMs: Long = 350L,
+    lastAutoCapDismissUptimeMs: Long = 0L
 ): ShiftTapResult = when (currentState) {
-    ShiftState.OFF -> ShiftTapResult(
-        nextState = ShiftState.ONCE,
-        activatedByAutoCap = false,
-        lastManualTapUptimeMs = nowUptimeMs
-    )
+    ShiftState.OFF -> {
+        val promoteFromAutoCapDoubleTap = lastAutoCapDismissUptimeMs > 0L &&
+            (nowUptimeMs - lastAutoCapDismissUptimeMs) in 0L..doubleTapTimeoutMs
+        if (promoteFromAutoCapDoubleTap) {
+            ShiftTapResult(
+                nextState = ShiftState.CAPS_LOCK,
+                activatedByAutoCap = false,
+                lastManualTapUptimeMs = 0L,
+                lastAutoCapDismissUptimeMs = 0L
+            )
+        } else {
+            ShiftTapResult(
+                nextState = ShiftState.ONCE,
+                activatedByAutoCap = false,
+                lastManualTapUptimeMs = nowUptimeMs,
+                lastAutoCapDismissUptimeMs = 0L
+            )
+        }
+    }
     ShiftState.ONCE -> {
         val isDoubleTap = !activatedByAutoCap &&
             lastManualTapUptimeMs > 0L &&
@@ -86,20 +104,23 @@ fun resolveShiftTap(
             ShiftTapResult(
                 nextState = ShiftState.CAPS_LOCK,
                 activatedByAutoCap = false,
-                lastManualTapUptimeMs = 0L
+                lastManualTapUptimeMs = 0L,
+                lastAutoCapDismissUptimeMs = 0L
             )
         } else {
             ShiftTapResult(
                 nextState = ShiftState.OFF,
                 activatedByAutoCap = false,
-                lastManualTapUptimeMs = 0L
+                lastManualTapUptimeMs = 0L,
+                lastAutoCapDismissUptimeMs = if (activatedByAutoCap) nowUptimeMs else 0L
             )
         }
     }
     ShiftState.CAPS_LOCK -> ShiftTapResult(
         nextState = ShiftState.OFF,
         activatedByAutoCap = false,
-        lastManualTapUptimeMs = 0L
+        lastManualTapUptimeMs = 0L,
+        lastAutoCapDismissUptimeMs = 0L
     )
 }
 
@@ -148,6 +169,9 @@ class BoardTouchCoordinator(
     fun isShiftChordHeld(): Boolean =
         activePointers.values.any { it.isModifierHold && it.key.type == KeyActionType.SHIFT }
 
+    fun isSymbolsChordHeld(): Boolean =
+        activePointers.values.any { it.isModifierHold && it.key.type == KeyActionType.SYMBOLS_TOGGLE }
+
     fun activePointerCount(): Int = activePointers.size
 
     fun hitTest(x: Float, y: Float): KeyHitbox? {
@@ -157,16 +181,64 @@ class BoardTouchCoordinator(
         return null
     }
 
+    /**
+     * Dynamic LM-guided hitbox resolution: when a tap lands near the border of a letter key
+     * (outer 22% zone), a statistically much more probable adjacent letter key gets a subtle,
+     * strictly bounded effective-radius boost (max 18% of key width). Disabled when
+     * [nextCharWeights] is empty (e.g. password/private fields or non-letter layouts).
+     */
+    fun hitTestBiased(
+        x: Float,
+        y: Float,
+        nextCharWeights: Map<Char, Float>
+    ): KeyHitbox? {
+        val direct = hitTest(x, y)
+        if (nextCharWeights.isEmpty() || direct == null) return direct
+        if (direct.key.type != KeyActionType.CHAR || direct.key.label.length != 1) return direct
+        val directChar = direct.key.label[0].lowercaseChar()
+        if (!directChar.isLetter()) return direct
+
+        // Only consider biasing near the outer rim of the directly hit key; center taps always win.
+        val normDx = kotlin.math.abs(x - direct.centerX) / (direct.width * 0.5f)
+        val normDy = kotlin.math.abs(y - direct.centerY) / (direct.height * 0.5f)
+        if (normDx < 0.56f && normDy < 0.60f) return direct
+
+        val directWeight = (nextCharWeights[directChar] ?: 0f).coerceIn(0f, 1f)
+        var bestBox = direct
+        var bestScore = hypot(x - direct.centerX, y - direct.centerY) - directWeight * direct.width * 0.18f
+
+        val maxSearchDist = direct.width * 0.85f
+        for (box in hitboxes.values) {
+            if (box.keyId == direct.keyId) continue
+            if (box.key.type != KeyActionType.CHAR || box.key.label.length != 1) continue
+            val candidateChar = box.key.label[0].lowercaseChar()
+            val weight = (nextCharWeights[candidateChar] ?: 0f).coerceIn(0f, 1f)
+            if (weight <= directWeight + 0.25f) continue
+            val edgeDist = box.distanceToPoint(x, y)
+            if (edgeDist > direct.width * 0.18f) continue
+            val centerDist = hypot(x - box.centerX, y - box.centerY)
+            if (centerDist > maxSearchDist) continue
+            val biasedScore = centerDist - weight * box.width * 0.18f
+            if (biasedScore < bestScore) {
+                bestScore = biasedScore
+                bestBox = box
+            }
+        }
+        return bestBox
+    }
+
     /** Commits any earlier held non-modifier keys in press order before an external key (e.g. Space/Backspace). */
     fun flushPendingRollover(): List<BoardTouchAction> {
         val actions = mutableListOf<BoardTouchAction>()
         val shiftHeld = isShiftChordHeld()
+        val symbolsHeld = isSymbolsChordHeld()
         for (other in activePointers.values) {
             if (!other.isModifierHold && !other.alreadyCommitted && !other.isSwiping &&
                 !other.isAltPopup && !other.cancelledByDrift
             ) {
                 other.alreadyCommitted = true
                 if (shiftHeld) markModifierChordUsed(KeyActionType.SHIFT)
+                if (symbolsHeld) markModifierChordUsed(KeyActionType.SYMBOLS_TOGGLE)
                 actions += BoardTouchAction.CommitKey(
                     key = other.key,
                     forceShifted = shiftHeld && other.key.type == KeyActionType.CHAR
@@ -289,7 +361,9 @@ class BoardTouchCoordinator(
         }
 
         val shiftHeld = isShiftChordHeld()
+        val symbolsHeld = isSymbolsChordHeld()
         if (shiftHeld) markModifierChordUsed(KeyActionType.SHIFT)
+        if (symbolsHeld) markModifierChordUsed(KeyActionType.SYMBOLS_TOGGLE)
         actions += BoardTouchAction.CommitKey(
             key = touch.key,
             forceShifted = shiftHeld && touch.key.type == KeyActionType.CHAR

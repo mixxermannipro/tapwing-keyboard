@@ -8,6 +8,7 @@ import android.graphics.drawable.Icon
 import android.os.Build
 import android.os.Bundle
 import android.os.LocaleList
+import android.os.SystemClock
 import android.util.Size
 import android.util.TypedValue
 import android.view.View
@@ -21,27 +22,112 @@ import androidx.autofill.inline.common.ImageViewStyle
 import androidx.autofill.inline.common.TextViewStyle
 import androidx.autofill.inline.common.ViewStyle
 import androidx.autofill.inline.v1.InlineSuggestionUi
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.tapwing.keyboard.R
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.util.Locale
 
-private const val MAX_INLINE_SUGGESTIONS = 6
+internal const val MAX_INLINE_SUGGESTIONS = 8
+internal const val RESTART_RESPONSE_GRACE_MS = 1_800L
+
+enum class InlineAutofillStatus {
+    IDLE,
+    REQUESTED,
+    DISPLAYING,
+    EMPTY_RESPONSE,
+    INFLATE_FAILED,
+    DISABLED,
+    UNSUPPORTED
+}
 
 /**
- * Coordinates Android 11+ Inline Autofill suggestion requests, styling, and view inflation.
+ * Zero-PII runtime diagnostics for the Android 11+ Inline Autofill channel.
+ * Holds only counts, timestamps, and status codes — never any credential text.
  */
-class InlineAutofillCoordinator {
+@Immutable
+data class InlineAutofillDiagnostics(
+    val lastRequestTimeMs: Long = 0L,
+    val lastResponseTimeMs: Long = 0L,
+    val lastReceivedCount: Int = 0,
+    val lastPinnedCount: Int = 0,
+    val lastInflatedCount: Int = 0,
+    val lastFailedCount: Int = 0,
+    val status: InlineAutofillStatus = InlineAutofillStatus.IDLE
+)
 
-    var inlineAutofillViews by mutableStateOf<List<View>>(emptyList())
+@Immutable
+data class InlineAutofillStripState(
+    val pinnedViews: List<View> = emptyList(),
+    val scrollableViews: List<View> = emptyList(),
+    val generation: Long = 0L
+) {
+    val isEmpty: Boolean get() = pinnedViews.isEmpty() && scrollableViews.isEmpty()
+    val allViews: List<View> get() = pinnedViews + scrollableViews
+}
+
+internal data class InlineSpecDimensions(
+    val minWidthPx: Int,
+    val minHeightPx: Int,
+    val maxWidthPx: Int,
+    val maxHeightPx: Int,
+    val tooltipMinWidthPx: Int,
+    val tooltipMinHeightPx: Int,
+    val tooltipMaxWidthPx: Int,
+    val tooltipMaxHeightPx: Int
+)
+
+/**
+ * Coordinates Android 11+ Inline Autofill suggestion requests, font-scale-safe specs,
+ * pinned vs. scrollable chip separation, lifecycle race protection, and zero-PII diagnostics.
+ */
+class InlineAutofillCoordinator(
+    private val elapsedRealtimeMs: () -> Long = { SystemClock.elapsedRealtime() },
+    private val wallClockMs: () -> Long = { System.currentTimeMillis() }
+) {
+
+    var stripState by mutableStateOf(InlineAutofillStripState())
         private set
 
-    private var inlineRequestGeneration = 0
+    val inlineAutofillViews: List<View>
+        get() = stripState.allViews
+
+    private var inlineRequestGeneration: Long = 0L
+    private var lastResponseElapsedMs: Long = -1L
+    private var lastResponseEditorKey: String? = null
 
     fun clear() {
         inlineRequestGeneration++
-        inlineAutofillViews = emptyList()
+        lastResponseElapsedMs = -1L
+        lastResponseEditorKey = null
+        if (!stripState.isEmpty) {
+            stripState = InlineAutofillStripState(generation = inlineRequestGeneration)
+        }
+    }
+
+    /**
+     * Clears autofill chips on editor changes, while protecting freshly arrived responses
+     * when the same editor restarts (e.g. Chrome WebViews or returning from Bitwarden biometric unlock).
+     */
+    fun clearForEditorChange(editorKey: String?, restarting: Boolean) {
+        val now = elapsedRealtimeMs()
+        if (shouldPreserveResponseOnRestart(
+                hasActiveViews = !stripState.isEmpty,
+                restarting = restarting,
+                previousEditorKey = lastResponseEditorKey,
+                newEditorKey = editorKey,
+                lastResponseElapsedMs = lastResponseElapsedMs,
+                nowElapsedMs = now
+            )
+        ) {
+            return
+        }
+        clear()
     }
 
     // ViewStyle.BaseBuilder carries a library restriction annotation in androidx.autofill 1.3.0
@@ -52,24 +138,45 @@ class InlineAutofillCoordinator {
         context: Context,
         enabled: Boolean,
         isDark: Boolean,
-        @Suppress("UNUSED_PARAMETER") uiExtras: Bundle
+        uiExtras: Bundle,
+        isAmoled: Boolean = false,
+        isHighContrast: Boolean = false,
+        activeLocale: String? = null
     ): InlineSuggestionsRequest? {
-        if (!enabled || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            updateDiagnostics { it.copy(status = InlineAutofillStatus.UNSUPPORTED) }
+            return null
+        }
+        if (!enabled) {
+            updateDiagnostics { it.copy(status = InlineAutofillStatus.DISABLED) }
             return null
         }
         val res = context.resources
         val density = res.displayMetrics.density
-        val minW = (36f * density).toInt()
-        val minH = (36f * density).toInt()
-        val maxW = (res.configuration.screenWidthDp - 88).coerceIn(96, 280).let { (it * density).toInt() }
-        val maxH = (40f * density).toInt()
+        val fontScale = res.configuration.fontScale
+        val dims = computeSpecDimensions(
+            screenWidthDp = res.configuration.screenWidthDp,
+            density = density,
+            fontScale = fontScale
+        )
 
         val chipDrawable = if (isDark) R.drawable.bg_autofill_chip_dark else R.drawable.bg_autofill_chip_light
-        val titleColor = if (isDark) 0xFFF1F3F4.toInt() else 0xFF1F1F1F.toInt()
-        val subtitleColor = if (isDark) 0xFF9AA0A6.toInt() else 0xFF5F6368.toInt()
-        val padH = (12f * density).toInt()
+        val titleColor = when {
+            isHighContrast && isDark -> 0xFFFFFFFF.toInt()
+            isHighContrast -> 0xFF000000.toInt()
+            isDark -> 0xFFF3F4F6.toInt()
+            else -> 0xFF1A1C1E.toInt()
+        }
+        val subtitleColor = when {
+            isHighContrast && isDark -> 0xFFE5E7EB.toInt()
+            isHighContrast -> 0xFF1F2937.toInt()
+            isAmoled && isDark -> 0xFFB0B7C3.toInt()
+            isDark -> 0xFFA6ADB8.toInt()
+            else -> 0xFF5A6068.toInt()
+        }
+        val padH = (11f * density).toInt()
         val padV = (4f * density).toInt()
-        val marginH = (3f * density).toInt()
+        val marginH = (2f * density).toInt()
         val marginV = (2f * density).toInt()
 
         val style = InlineSuggestionUi.newStyleBuilder()
@@ -125,17 +232,38 @@ class InlineAutofillCoordinator {
             .addStyle(style)
             .build()
 
-        val chipSpec = InlinePresentationSpec.Builder(Size(minW, minH), Size(maxW, maxH))
+        val chipSpec = InlinePresentationSpec.Builder(
+            Size(dims.minWidthPx, dims.minHeightPx),
+            Size(dims.maxWidthPx, dims.maxHeightPx)
+        )
             .setStyle(stylesBundle)
             .build()
+
+        val tooltipSpec = InlinePresentationSpec.Builder(
+            Size(dims.tooltipMinWidthPx, dims.tooltipMinHeightPx),
+            Size(dims.tooltipMaxWidthPx, dims.tooltipMaxHeightPx)
+        )
+            .setStyle(stylesBundle)
+            .build()
+
+        val localeList = buildSupportedLocales(activeLocale)
+        updateDiagnostics {
+            it.copy(
+                lastRequestTimeMs = wallClockMs(),
+                status = InlineAutofillStatus.REQUESTED
+            )
+        }
+
         return InlineSuggestionsRequest.Builder(listOf(chipSpec))
             .setMaxSuggestionCount(MAX_INLINE_SUGGESTIONS)
-            .setSupportedLocales(LocaleList.getDefault())
+            .setSupportedLocales(localeList)
+            .setExtras(Bundle(uiExtras))
             .apply {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    setInlineTooltipPresentationSpec(chipSpec)
+                    setInlineTooltipPresentationSpec(tooltipSpec)
                 }
-            }.build()
+            }
+            .build()
     }
 
     @RequiresApi(Build.VERSION_CODES.R)
@@ -143,32 +271,225 @@ class InlineAutofillCoordinator {
         context: Context,
         response: InlineSuggestionsResponse,
         isEnabled: () -> Boolean,
-        hasConnection: Boolean
+        editorKey: String? = null
     ): Boolean {
-        clear()
-        if (!isEnabled() || !hasConnection) return false
-        val suggestions = response.inlineSuggestions
-            .sortedByDescending { it.info.isPinned }
-            .take(MAX_INLINE_SUGGESTIONS)
-        if (suggestions.isEmpty()) return false
+        val nextGen = ++inlineRequestGeneration
+        val nowWall = wallClockMs()
 
-        val generation = inlineRequestGeneration
+        if (!isEnabled()) {
+            lastResponseElapsedMs = -1L
+            lastResponseEditorKey = null
+            stripState = InlineAutofillStripState(generation = nextGen)
+            updateDiagnostics {
+                it.copy(
+                    lastResponseTimeMs = nowWall,
+                    lastReceivedCount = response.inlineSuggestions.size,
+                    lastPinnedCount = 0,
+                    lastInflatedCount = 0,
+                    lastFailedCount = 0,
+                    status = InlineAutofillStatus.DISABLED
+                )
+            }
+            return false
+        }
+
+        val suggestions = response.inlineSuggestions.take(MAX_INLINE_SUGGESTIONS)
+        if (suggestions.isEmpty()) {
+            lastResponseElapsedMs = -1L
+            lastResponseEditorKey = null
+            stripState = InlineAutofillStripState(generation = nextGen)
+            updateDiagnostics {
+                it.copy(
+                    lastResponseTimeMs = nowWall,
+                    lastReceivedCount = 0,
+                    lastPinnedCount = 0,
+                    lastInflatedCount = 0,
+                    lastFailedCount = 0,
+                    status = InlineAutofillStatus.EMPTY_RESPONSE
+                )
+            }
+            // Per Android IME Inline Autofill contract, return true so empty responses
+            // cleanly clear stale chips without spawning a stale fallback dropdown.
+            return true
+        }
+
+        val pinnedFlags = BooleanArray(suggestions.size) { idx -> suggestions[idx].info.isPinned }
+        val pinnedCount = pinnedFlags.count { it }
         val executor = ContextCompat.getMainExecutor(context)
         val rendered = arrayOfNulls<View>(suggestions.size)
         var requested = 0
+        var completed = 0
+        var failed = 0
+
+        fun publishState() {
+            if (nextGen != inlineRequestGeneration || !isEnabled()) return
+            val pinned = ArrayList<View>(pinnedCount)
+            val regular = ArrayList<View>(suggestions.size - pinnedCount)
+            for (i in rendered.indices) {
+                val v = rendered[i] ?: continue
+                if (pinnedFlags[i]) pinned.add(v) else regular.add(v)
+            }
+            val inflatedTotal = pinned.size + regular.size
+            if (inflatedTotal > 0) {
+                lastResponseElapsedMs = elapsedRealtimeMs()
+                lastResponseEditorKey = editorKey
+            }
+            stripState = InlineAutofillStripState(
+                pinnedViews = pinned,
+                scrollableViews = regular,
+                generation = nextGen
+            )
+            val status = when {
+                inflatedTotal > 0 -> InlineAutofillStatus.DISPLAYING
+                completed >= requested -> InlineAutofillStatus.INFLATE_FAILED
+                else -> InlineAutofillStatus.REQUESTED
+            }
+            updateDiagnostics {
+                it.copy(
+                    lastResponseTimeMs = nowWall,
+                    lastReceivedCount = suggestions.size,
+                    lastPinnedCount = pinnedCount,
+                    lastInflatedCount = inflatedTotal,
+                    lastFailedCount = failed,
+                    status = status
+                )
+            }
+        }
+
         suggestions.forEachIndexed { index, suggestion ->
             val wrap = ViewGroup.LayoutParams.WRAP_CONTENT
-            // InlineContentView's default surface order is required for provider touch events.
-            val request = runCatching {
+            val inflateCall = runCatching {
                 suggestion.inflate(context, Size(wrap, wrap), executor) { view ->
-                    if (generation == inlineRequestGeneration && isEnabled() && view != null) {
+                    completed++
+                    if (view != null) {
                         rendered[index] = view
-                        inlineAutofillViews = rendered.filterNotNull()
+                    } else {
+                        failed++
                     }
+                    publishState()
                 }
             }
-            if (request.isSuccess) requested++
+            if (inflateCall.isSuccess) {
+                requested++
+            } else {
+                failed++
+            }
         }
-        return requested > 0
+
+        if (requested == 0) {
+            stripState = InlineAutofillStripState(generation = nextGen)
+            updateDiagnostics {
+                it.copy(
+                    lastResponseTimeMs = nowWall,
+                    lastReceivedCount = suggestions.size,
+                    lastPinnedCount = pinnedCount,
+                    lastInflatedCount = 0,
+                    lastFailedCount = failed,
+                    status = InlineAutofillStatus.INFLATE_FAILED
+                )
+            }
+            // Return false so the password manager (e.g. Bitwarden) can fall back to popup mode.
+            return false
+        }
+
+        lastResponseElapsedMs = elapsedRealtimeMs()
+        lastResponseEditorKey = editorKey
+        updateDiagnostics {
+            it.copy(
+                lastResponseTimeMs = nowWall,
+                lastReceivedCount = suggestions.size,
+                lastPinnedCount = pinnedCount,
+                lastFailedCount = failed
+            )
+        }
+        return true
+    }
+
+    private fun buildSupportedLocales(activeLocale: String?): LocaleList {
+        val defaultList = LocaleList.getDefault()
+        if (activeLocale.isNullOrBlank()) return defaultList
+        val primary = Locale.forLanguageTag(activeLocale.replace('_', '-'))
+        val ordered = LinkedHashSet<Locale>()
+        if (primary.language.isNotBlank()) ordered.add(primary)
+        for (i in 0 until defaultList.size()) {
+            ordered.add(defaultList[i])
+        }
+        return LocaleList(*ordered.toTypedArray())
+    }
+
+    companion object {
+        private val _diagnostics = MutableStateFlow(InlineAutofillDiagnostics())
+        val diagnostics: StateFlow<InlineAutofillDiagnostics> = _diagnostics.asStateFlow()
+
+        internal fun updateDiagnostics(transform: (InlineAutofillDiagnostics) -> InlineAutofillDiagnostics) {
+            _diagnostics.value = transform(_diagnostics.value)
+        }
+
+        internal fun resetDiagnosticsForTesting() {
+            _diagnostics.value = InlineAutofillDiagnostics()
+        }
+
+        /**
+         * Pure JVM-testable calculation of font-scale-aware inline chip and tooltip dimensions.
+         */
+        internal fun computeSpecDimensions(
+            screenWidthDp: Int,
+            density: Float,
+            fontScale: Float
+        ): InlineSpecDimensions {
+            val safeDensity = density.coerceAtLeast(1f)
+            val safeFontScale = fontScale.coerceIn(1f, 1.4f)
+            val safeScreenDp = screenWidthDp.coerceAtLeast(300)
+
+            val minW = (32f * safeDensity).toInt()
+            val minH = (28f * safeDensity).toInt()
+            val maxW = ((safeScreenDp - 92).coerceIn(120, 320) * safeDensity).toInt()
+            val maxH = ((42f * safeFontScale).coerceAtMost(54f) * safeDensity).toInt()
+
+            val tooltipMinW = (120f * safeDensity).toInt()
+            val tooltipMinH = (36f * safeDensity).toInt()
+            val tooltipMaxW = ((safeScreenDp - 32).coerceIn(180, 420) * safeDensity).toInt()
+            val tooltipMaxH = ((88f * safeFontScale).coerceAtMost(120f) * safeDensity).toInt()
+
+            return InlineSpecDimensions(
+                minWidthPx = minW,
+                minHeightPx = minH,
+                maxWidthPx = maxW,
+                maxHeightPx = maxH,
+                tooltipMinWidthPx = tooltipMinW,
+                tooltipMinHeightPx = tooltipMinH,
+                tooltipMaxWidthPx = tooltipMaxW,
+                tooltipMaxHeightPx = tooltipMaxH
+            )
+        }
+
+        /**
+         * Matches the SuggestionStrip height to the font-scale-expanded autofill spec so tall
+         * chips are never clipped vertically on devices with large accessibility text sizes.
+         */
+        internal fun computeStripHeightDp(fontScale: Float): Float {
+            val safeFontScale = fontScale.coerceIn(1f, 1.4f)
+            return (44f * safeFontScale).coerceIn(44f, 56f)
+        }
+
+        /**
+         * Pure JVM-testable guard preventing transient focus restarts (e.g. WebViews or returning
+         * from Bitwarden biometric unlock) from wiping freshly delivered inline autofill chips.
+         */
+        internal fun shouldPreserveResponseOnRestart(
+            hasActiveViews: Boolean,
+            restarting: Boolean,
+            previousEditorKey: String?,
+            newEditorKey: String?,
+            lastResponseElapsedMs: Long,
+            nowElapsedMs: Long,
+            graceMs: Long = RESTART_RESPONSE_GRACE_MS
+        ): Boolean {
+            if (!hasActiveViews || lastResponseElapsedMs < 0L) return false
+            val elapsed = nowElapsedMs - lastResponseElapsedMs
+            if (elapsed !in 0L..graceMs) return false
+            if (restarting) return true
+            return !previousEditorKey.isNullOrBlank() && previousEditorKey == newEditorKey
+        }
     }
 }

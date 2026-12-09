@@ -68,13 +68,17 @@ internal class VoiceSessionCoordinator(
     private val onPerformUndo: () -> Boolean,
     private val onPerformEnter: (TextTarget) -> Unit,
     private val onRefreshContext: () -> Unit,
+    private val onSavePendingVoiceDraft: (String?) -> Unit = {},
     onTranscriptReady: (String, Boolean) -> Unit
 ) {
+    private var streamingComposingActive: Boolean = false
+
     val voiceController: TapwingVoiceController = TapwingVoiceController(
         context = context,
         modelManager = modelManager,
         onTranscriptReady = onTranscriptReady,
-        onNeedAudioPermission = { PermissionBridgeActivity.requestRecordAudio(context) }
+        onNeedAudioPermission = { PermissionBridgeActivity.requestRecordAudio(context) },
+        onPartialTextChanged = { partial -> updateLiveComposingText(partial) }
     )
 
     var lastVoiceInsertedWords: Set<String> = emptySet()
@@ -84,10 +88,41 @@ internal class VoiceSessionCoordinator(
         private set
 
     private var voicePrefs: TapwingPrefs? = null
+    private var voiceTierChain: List<ResolvedVoiceTier> = listOf(ResolvedVoiceTier.LOCAL_BASIC)
     private var voiceEditJob: Job? = null
     private var voiceEditGeneration = 0
     @Volatile
     private var cachedNanoPromptAvailable: Boolean = false
+
+    private fun updateLiveComposingText(partial: String) {
+        val ic = connectionProvider() ?: run {
+            streamingComposingActive = false
+            return
+        }
+        val snapshot = editorSnapshotProvider()
+        val prefs = prefsProvider()
+        if (partial.isEmpty()) {
+            clearLiveComposingText()
+            return
+        }
+        if (!inputViewActiveProvider() || snapshot.privateEditor || prefs.incognitoMode || !snapshot.interactiveTypingAllowed) {
+            return
+        }
+        runCatching {
+            ic.setComposingText(partial, 1)
+            streamingComposingActive = true
+        }
+    }
+
+    private fun clearLiveComposingText() {
+        if (!streamingComposingActive) return
+        streamingComposingActive = false
+        val ic = connectionProvider() ?: return
+        runCatching {
+            ic.setComposingText("", 1)
+            ic.finishComposingText()
+        }
+    }
 
     fun clearLastInsertedWords() {
         lastVoiceInsertedWords = emptySet()
@@ -139,11 +174,24 @@ internal class VoiceSessionCoordinator(
                 voiceStrictLanguageLock = if (next) false else it.voiceStrictLanguageLock
             )
         }
-        if (voiceController.state.value.isListening) {
-            cancel()
-            scope.launch {
-                delay(90L)
-                if (inputViewActiveProvider()) startVoice()
+        val currentState = voiceController.state.value
+        if (currentState.isListening) {
+            val existingPartial = currentState.partialText.trim()
+            if (existingPartial.isNotEmpty()) {
+                // Commit already spoken text cleanly instead of discarding it on language toggle.
+                voiceController.finishAndCommit()
+                scope.launch {
+                    delay(260L)
+                    if (inputViewActiveProvider() && !voiceController.state.value.isListening && !voiceController.state.value.isProcessing) {
+                        startVoice()
+                    }
+                }
+            } else {
+                cancel()
+                scope.launch {
+                    delay(90L)
+                    if (inputViewActiveProvider()) startVoice()
+                }
             }
         }
     }
@@ -352,6 +400,7 @@ internal class VoiceSessionCoordinator(
             caps = caps,
             preferCloudWhenAuto = VoiceEngineTierSelector.shouldUseCloudAuto(prefs.voiceEngine)
         )
+        voiceTierChain = tierChain
         val selectedAudioLlm = if (tierChain.firstOrNull() == ResolvedVoiceTier.LOCAL_AUDIO_LLM &&
             !prefs.voiceEngine.usesCloudAudio
         ) {
@@ -408,6 +457,7 @@ internal class VoiceSessionCoordinator(
     }
 
     fun cancel(keepRotationResume: Boolean = false) {
+        clearLiveComposingText()
         voiceEditGeneration++
         voiceEditJob?.cancel()
         voiceEditJob = null
@@ -419,15 +469,40 @@ internal class VoiceSessionCoordinator(
     fun handleTranscript(raw: String, alreadyFormatted: Boolean) {
         val prefs = voicePrefs ?: return
         onCloudBadgeChange(null)
-        if (!inputViewActiveProvider()) return
+        clearLiveComposingText()
+        val snapshot = editorSnapshotProvider()
+        val fieldCategory = DictationContextPolicy.classifyField(snapshot)
+        if (!inputViewActiveProvider()) {
+            // Preserve dictated speech as a recoverable draft chip if keyboard closed mid-transcription.
+            if (!snapshot.privateEditor && !prefs.incognitoMode && raw.isNotBlank()) {
+                val recovered = if (alreadyFormatted || prefs.voiceMode == VoiceDictationMode.VERBATIM) {
+                    raw.trim()
+                } else {
+                    NaturalVoiceCleaner.cleanForMode(
+                        rawTranscript = raw,
+                        locale = prefs.activeLocale,
+                        mode = prefs.voiceMode,
+                        fieldCategory = fieldCategory,
+                        removeFillers = prefs.voiceRemoveFillers,
+                        autoPunctuate = prefs.voiceAutoPunctuate,
+                        dictionaryStore = dictionaryStoreProvider(),
+                        multilingual = prefs.voiceMultilingualCodeSwitching,
+                        autoBulletLists = prefs.voiceAutoBulletLists,
+                        dialectProfile = prefs.dialectProfile
+                    )
+                }
+                if (recovered.isNotBlank()) {
+                    onSavePendingVoiceDraft(recovered)
+                }
+            }
+            return
+        }
         val de = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
         if (prefs.voiceMode == VoiceDictationMode.VERBATIM) {
             insertVoiceText(raw.trim(), prefs)
             return
         }
         val dictionaryStore = dictionaryStoreProvider()
-        val snapshot = editorSnapshotProvider()
-        val fieldCategory = DictationContextPolicy.classifyField(snapshot)
         val effectivePunctuate = prefs.voiceAutoPunctuate && !fieldCategory.suppressAutoFormatting
         val effectiveBullets = prefs.voiceAutoBulletLists && !fieldCategory.suppressAutoFormatting
         val parsed = NaturalVoiceCleaner.parseCommandOrClean(
@@ -442,11 +517,17 @@ internal class VoiceSessionCoordinator(
         )
         val generation = voiceEditGeneration
         val appPkg = if (prefs.perAppLearningEnabled) snapshot.packageName else null
-        val processingPrefs = prefs.copy(
+        val sanitizedPrefs = prefs.copy(
             aiProvider = WritingToolsCoordinator.sanitizeProviderForPrivacy(prefs.aiProvider, prefs, snapshot.privateEditor),
             aiFallbackProvider = WritingToolsCoordinator.sanitizeProviderForPrivacy(prefs.aiFallbackProvider, prefs, snapshot.privateEditor),
             cleanupProvider = WritingToolsCoordinator.sanitizeProviderForPrivacy(prefs.cleanupProvider, prefs, snapshot.privateEditor),
             cleanupFallbackProvider = WritingToolsCoordinator.sanitizeProviderForPrivacy(prefs.cleanupFallbackProvider, prefs, snapshot.privateEditor)
+        )
+        val hasInstalledLocalLlm = modelManager.bestInstalledLlmModel(prefs.selectedLlmModelId) != null
+        val processingPrefs = applyVoiceTierToCleanupPrefs(
+            prefs = sanitizedPrefs,
+            tierChain = voiceTierChain,
+            hasInstalledLocalLlm = hasInstalledLocalLlm
         )
 
         when (parsed) {
@@ -469,6 +550,12 @@ internal class VoiceSessionCoordinator(
             }
             VoiceCommandResult.SendAction -> {
                 val ic = connectionProvider() ?: return
+                val existing = ic.safeGetSurroundingSnapshot(beforeChars = 200, afterChars = 40)
+                val hasText = existing.before.isNotBlank() || existing.after.isNotBlank() || existing.selected.isNotBlank()
+                if (!hasText || fieldCategory.suppressAutoFormatting) {
+                    // Never accidentally submit an empty field or search/code box on a stray "senden"/"send".
+                    return
+                }
                 onPerformEnter(InputConnectionTextTarget(ic))
                 onRefreshContext()
             }
@@ -535,10 +622,10 @@ internal class VoiceSessionCoordinator(
                 val noAiCleanup = processingPrefs.cleanupProvider == AiProviderType.LOCAL_RULES &&
                     processingPrefs.cleanupFallbackProvider == AiProviderType.LOCAL_RULES
                 val needsConciseAi = prefs.voiceMode == VoiceDictationMode.CONCISE && !noAiCleanup
-                if (!prefs.voiceAiPolish ||
+                if (!processingPrefs.voiceAiPolish ||
                     noAiCleanup ||
                     (alreadyFormatted && prefs.voiceMode != VoiceDictationMode.CONCISE) ||
-                    (!needsConciseAi && WritingToolsEngine.shouldSkipCloudPolish(raw, fallback))
+                    (!needsConciseAi && WritingToolsEngine.shouldSkipCloudPolish(raw, fallback, prefs.dialectProfile, prefs.voiceMode))
                 ) {
                     insertVoiceText(fallback, prefs)
                     return
@@ -558,10 +645,15 @@ internal class VoiceSessionCoordinator(
                             rawTranscript = raw,
                             prefs = processingPrefs,
                             ruleCleaned = fallback,
-                            appPackage = appPkg
+                            appPackage = appPkg,
+                            fieldCategory = fieldCategory
                         )
-                        if (generation == voiceEditGeneration && inputViewActiveProvider()) {
-                            insertVoiceText(text.rewrittenText, prefs)
+                        if (generation == voiceEditGeneration) {
+                            if (inputViewActiveProvider()) {
+                                insertVoiceText(text.rewrittenText, prefs)
+                            } else if (!snapshot.privateEditor && !prefs.incognitoMode && text.rewrittenText.isNotBlank()) {
+                                onSavePendingVoiceDraft(text.rewrittenText)
+                            }
                         }
                     } finally {
                         if (generation == voiceEditGeneration) voiceController.finishExternalProcessing()
@@ -835,6 +927,61 @@ internal class VoiceSessionCoordinator(
                 }
             }
             return out
+        }
+
+        /**
+         * Aligns cleanup provider routing with the resolved [VoiceEngineTierSelector] tier chain:
+         * - LOCAL_BASIC forces pure rule-only cleanup (no LLM or cloud calls)
+         * - LOCAL_PLUS / GEMINI_NANO enables on-device AI cleanup when selected
+         * - Offline/unconsented cloud cleanup downgrades directly to local LLM or rules without network wait
+         */
+        internal fun applyVoiceTierToCleanupPrefs(
+            prefs: TapwingPrefs,
+            tierChain: List<ResolvedVoiceTier>,
+            hasInstalledLocalLlm: Boolean
+        ): TapwingPrefs {
+            if (prefs.voiceEngineTier == VoiceEngineTierPreference.LOCAL_BASIC) {
+                return prefs.copy(
+                    voiceAiPolish = false,
+                    cleanupProvider = AiProviderType.LOCAL_RULES,
+                    cleanupFallbackProvider = AiProviderType.LOCAL_RULES
+                )
+            }
+            val topTier = tierChain.firstOrNull() ?: ResolvedVoiceTier.LOCAL_BASIC
+            var resolved = prefs
+
+            if (resolved.cleanupProvider in WritingToolsEngine.CLOUD_PROVIDERS &&
+                ResolvedVoiceTier.CLOUD !in tierChain
+            ) {
+                val localFallback = if (hasInstalledLocalLlm && ResolvedVoiceTier.LOCAL_PLUS in tierChain) {
+                    AiProviderType.LOCAL_LLM
+                } else if (ResolvedVoiceTier.GEMINI_NANO in tierChain) {
+                    AiProviderType.GEMINI_NANO
+                } else {
+                    AiProviderType.LOCAL_RULES
+                }
+                resolved = resolved.copy(
+                    cleanupProvider = localFallback,
+                    cleanupFallbackProvider = AiProviderType.LOCAL_RULES
+                )
+            } else if (resolved.voiceAiPolish && resolved.cleanupProvider == AiProviderType.LOCAL_RULES) {
+                when (topTier) {
+                    ResolvedVoiceTier.LOCAL_PLUS -> if (hasInstalledLocalLlm) {
+                        resolved = resolved.copy(
+                            cleanupProvider = AiProviderType.LOCAL_LLM,
+                            cleanupFallbackProvider = AiProviderType.LOCAL_RULES
+                        )
+                    }
+                    ResolvedVoiceTier.GEMINI_NANO -> {
+                        resolved = resolved.copy(
+                            cleanupProvider = AiProviderType.GEMINI_NANO,
+                            cleanupFallbackProvider = if (hasInstalledLocalLlm) AiProviderType.LOCAL_LLM else AiProviderType.LOCAL_RULES
+                        )
+                    }
+                    else -> Unit
+                }
+            }
+            return resolved
         }
     }
 }
