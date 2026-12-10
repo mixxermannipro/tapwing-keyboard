@@ -6,6 +6,7 @@ import com.tapwing.keyboard.data.AiProviderType
 import com.tapwing.keyboard.data.DialectProfile
 import com.tapwing.keyboard.data.KeyboardLocales
 import com.tapwing.keyboard.data.VoiceDictationMode
+import com.tapwing.keyboard.stt.AppStyleProfiles
 import com.tapwing.keyboard.stt.CloudModelDirectory
 import com.tapwing.keyboard.stt.CloudRateLimitTracker
 import com.tapwing.keyboard.stt.RateLimitCooldownTracker
@@ -156,7 +157,8 @@ object CloudAiClient {
                 autoBulletLists = autoBulletLists,
                 dialectProfile = dialectProfile,
                 mode = voiceMode,
-                fieldCategory = fieldCategory
+                fieldCategory = fieldCategory,
+                styleProfile = AppStyleProfiles.fromCategory(fieldCategory.name)
             )
             return CloudPromptParts(sys, PromptInjectionGuard.wrapUserSpeech(sanitizedUserText))
         }

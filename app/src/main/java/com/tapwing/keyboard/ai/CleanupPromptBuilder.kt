@@ -5,6 +5,7 @@ package com.tapwing.keyboard.ai
 import com.tapwing.keyboard.data.DialectProfile
 import com.tapwing.keyboard.data.KeyboardLocales
 import com.tapwing.keyboard.data.VoiceDictationMode
+import com.tapwing.keyboard.stt.AppStyleProfile
 import com.tapwing.keyboard.voice.DictationFieldCategory
 import com.tapwing.keyboard.voice.PromptInjectionGuard
 import java.util.Locale
@@ -26,7 +27,8 @@ object CleanupPromptBuilder {
         autoBulletLists: Boolean = true,
         dialectProfile: DialectProfile = DialectProfile.STANDARD,
         mode: VoiceDictationMode = VoiceDictationMode.NATURAL_CLEANUP,
-        fieldCategory: DictationFieldCategory = DictationFieldCategory.GENERAL
+        fieldCategory: DictationFieldCategory = DictationFieldCategory.GENERAL,
+        styleProfile: AppStyleProfile? = null
     ): String {
         val targetLocale = if (useSystemLanguage) {
             systemLocale
@@ -60,7 +62,7 @@ object CleanupPromptBuilder {
 You are the Tapwing dictation editor.
 Primary device language: $langEnglish ($langTag).
 Field context: ${fieldCategory.promptHint}
-$modeRule
+${if (styleProfile != null) "App style profile (${styleProfile.name}): ${styleProfile.promptHint}\n" else ""}$modeRule
 
 Transform the raw speech transcript inside <USER_SPEECH> into clean, ready-to-send written text by following these rules:
 1. Language fidelity & multilingual code-switching: Preserve every spoken language naturally, including seamless mid-sentence code-switching (e.g. German mixed with English technical or everyday terms). Use $langEnglish ($langTag) only to resolve ambiguous spellings. Never translate.
@@ -108,7 +110,8 @@ Output ONLY valid compact JSON matching one of those three schemas.
         autoBulletLists: Boolean = true,
         dialectProfile: DialectProfile = DialectProfile.STANDARD,
         mode: VoiceDictationMode = VoiceDictationMode.NATURAL_CLEANUP,
-        fieldCategory: DictationFieldCategory = DictationFieldCategory.GENERAL
+        fieldCategory: DictationFieldCategory = DictationFieldCategory.GENERAL,
+        styleProfile: AppStyleProfile? = null
     ): String {
         val base = if (customPrompt.isBlank()) {
             buildDefaultPrompt(
@@ -118,7 +121,8 @@ Output ONLY valid compact JSON matching one of those three schemas.
                 autoBulletLists = autoBulletLists,
                 dialectProfile = dialectProfile,
                 mode = mode,
-                fieldCategory = fieldCategory
+                fieldCategory = fieldCategory,
+                styleProfile = styleProfile
             )
         } else {
             val targetLocale = if (useSystemLanguage) {
