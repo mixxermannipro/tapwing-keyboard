@@ -4,6 +4,10 @@ All notable changes to Tapwing are documented in this file.
 
 ## [Unreleased]
 
+### Website-Branding an das App-Symbol angepasst
+- **Neues Website-Farbschema aus den Symbolfarben**: Hellmodus mit warmen Creme-Flächen (`#F5F4EF`, abgeleitet von der hellen Symbol-Kachel) und Slate-Blau-Akzent (von der hellen Flügel-Farbe `#2D3645`); Dunkelmodus mit nahezu schwarzen Flächen (Kachel `#1D1E23`) und Creme-Akzent (Flügel `#ECEAE5`). Die Lavendel-Schemata der Website sind ersetzt; die Tastatur-Demo-Themen bleiben treue App-Vorbilder (inkl. Lavendel-Standard).
+- **Symbol folgt dem Farbmodus**: Website-Logo und Tab-Icon zeigen im Hellmodus die helle, im Dunkelmodus die dunkle Variante (neues Asset `site/public/assets/tapwing-icon-light.png`, umfärbt aus dem dunklen Website-Icon); `theme-color`-Metas aller Seiten und `site.webmanifest` an die neue Palette angepasst.
+
 ## [2.9.8] — `versionCode = 26` (2026-12-10)
 
 ### App-Symbol-Refresh (Dunkelmodus-Standard)

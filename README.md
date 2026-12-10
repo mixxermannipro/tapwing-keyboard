@@ -21,13 +21,11 @@
 > Tapwing `2.9.8` (`versionCode = 26`) unterstützt Android 10 bis Android 16+ (`arm64-v8a`) inklusive verifiziertem 16-KB-ELF-Alignment für Google Play.
 
 <!-- auto:latest-changes:start -->
-### Letzte Änderungen
+### Nächste Änderungen
 
-**2.9.8** · 2026-12-10 · [Vollständiges Changelog](CHANGELOG.md)
+**In Arbeit** · [Vollständiges Changelog](CHANGELOG.md)
 
-- App-Symbol-Refresh (Dunkelmodus-Standard)
-- STT-Pipeline-Modi & Rohtext-Wiederherstellung
-- STT-Kernpaket & zuverlässigeres Cloud-Cleanup
+- Website-Branding an das App-Symbol angepasst
 <!-- auto:latest-changes:end -->
 
 ## Screenshots

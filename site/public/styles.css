@@ -1,36 +1,36 @@
 /* ==========================================================================
    Tapwing Tastatur — Material 3 Expressive Design System
-   Faithfully derived from TapwingTheme.kt (Android 16 / Material 3 Expressive)
+   Site color scheme derived from the Tapwing app icon (tile + wing colors)
    ========================================================================== */
 
 :root {
   color-scheme: light dark;
 
-  /* Expressive Lavender Light Scheme (TapwingTheme.kt: LavenderLightScheme) */
-  --md-primary: #6750A4;
-  --md-primary-strong: #5E41A8;
+  /* Tapwing Icon Light Scheme (icon tile #F5F5F0, wing #2D3645) */
+  --md-primary: #44536B;
+  --md-primary-strong: #3E4D66;
   --md-on-primary: #FFFFFF;
-  --md-primary-container: #EADDFF;
-  --md-on-primary-container: #21005D;
-  --md-secondary: #625B71;
-  --md-secondary-container: #E8DEF8;
-  --md-on-secondary-container: #1D192B;
-  --md-tertiary: #7D5260;
-  --md-tertiary-container: #FFD8E4;
-  --md-on-tertiary-container: #31111D;
+  --md-primary-container: #DDE4EF;
+  --md-on-primary-container: #101E2E;
+  --md-secondary: #5B6270;
+  --md-secondary-container: #E0E4EC;
+  --md-on-secondary-container: #181C24;
+  --md-tertiary: #7A6A52;
+  --md-tertiary-container: #F0E3D2;
+  --md-on-tertiary-container: #2A2010;
 
-  --md-bg: #F3EDF7;
-  --md-surface: #FEF7FF;
+  --md-bg: #F5F4EF;
+  --md-surface: #FCFBF8;
   --md-surface-lowest: #FFFFFF;
-  --md-surface-low: #F7F2FA;
-  --md-surface-container: #F3EDF7;
-  --md-surface-high: #ECE6F0;
-  --md-surface-highest: #E6E0E9;
+  --md-surface-low: #F8F6F0;
+  --md-surface-container: #F5F4EF;
+  --md-surface-high: #ECEAE1;
+  --md-surface-highest: #E3E1D7;
 
-  --md-on-surface: #1D1B20;
-  --md-on-surface-variant: #49454F;
-  --md-outline: #79747E;
-  --md-outline-variant: rgba(29, 27, 32, 0.11);
+  --md-on-surface: #1D1E23;
+  --md-on-surface-variant: #45474E;
+  --md-outline: #767880;
+  --md-outline-variant: rgba(29, 30, 35, 0.11);
 
   /* Expressive Shape Scale */
   --r-xs: 6px;
@@ -50,9 +50,9 @@
   --font-body: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* Subtle single-level elevation */
-  --elev-1: 0 1px 2px rgba(29, 27, 32, 0.04), 0 8px 28px rgba(103, 80, 164, 0.07);
-  --elev-2: 0 2px 6px rgba(29, 27, 32, 0.06), 0 18px 46px rgba(103, 80, 164, 0.11);
+  /* Subtle single-level elevation (slate tint from icon wing #2D3645) */
+  --elev-1: 0 1px 2px rgba(29, 30, 35, 0.04), 0 8px 28px rgba(45, 54, 69, 0.07);
+  --elev-2: 0 2px 6px rgba(29, 30, 35, 0.06), 0 18px 46px rgba(45, 54, 69, 0.11);
 
   /* Interactive Keyboard Defaults (Expressive Lavender Light) */
   --kb-bg: #F3EDF9;
@@ -70,32 +70,32 @@
   --kb-key-shadow: 0 1px 0 rgba(29, 27, 32, 0.12);
 }
 
-/* Expressive Lavender Dark Scheme (TapwingTheme.kt: LavenderDarkScheme) */
+/* Tapwing Icon Dark Scheme (icon tile #1D1E23, wing #ECEAE5) */
 html[data-color-mode="dark"] {
-  --md-primary: #D0BCFF;
-  --md-primary-strong: #D0BCFF;
-  --md-on-primary: #381E72;
-  --md-primary-container: #4F378B;
-  --md-on-primary-container: #EADDFF;
-  --md-secondary: #CCC2DC;
-  --md-secondary-container: #4A4458;
-  --md-on-secondary-container: #E8DEF8;
-  --md-tertiary: #EFB8C8;
-  --md-tertiary-container: #633B48;
-  --md-on-tertiary-container: #FFD8E4;
+  --md-primary: #E9E6DB;
+  --md-primary-strong: #E9E6DB;
+  --md-on-primary: #1D1E23;
+  --md-primary-container: #3B3E48;
+  --md-on-primary-container: #ECEAE5;
+  --md-secondary: #D6D3CA;
+  --md-secondary-container: #4B4D45;
+  --md-on-secondary-container: #E5E2D9;
+  --md-tertiary: #B9C6DA;
+  --md-tertiary-container: #3D4A5C;
+  --md-on-tertiary-container: #D9E2EF;
 
-  --md-bg: #141218;
-  --md-surface: #141218;
-  --md-surface-lowest: #0F0D13;
-  --md-surface-low: #1D1B20;
-  --md-surface-container: #211F26;
-  --md-surface-high: #2B2930;
-  --md-surface-highest: #36343B;
+  --md-bg: #17181D;
+  --md-surface: #17181D;
+  --md-surface-lowest: #101116;
+  --md-surface-low: #1D1E23;
+  --md-surface-container: #222329;
+  --md-surface-high: #2A2B32;
+  --md-surface-highest: #34353C;
 
-  --md-on-surface: #E6E0E9;
-  --md-on-surface-variant: #CAC4D0;
-  --md-outline: #938F99;
-  --md-outline-variant: rgba(230, 224, 233, 0.12);
+  --md-on-surface: #ECEAE5;
+  --md-on-surface-variant: #C8C6BD;
+  --md-outline: #908E86;
+  --md-outline-variant: rgba(236, 234, 229, 0.12);
 
   --elev-1: 0 1px 2px rgba(0, 0, 0, 0.35), 0 10px 30px rgba(0, 0, 0, 0.35);
   --elev-2: 0 4px 12px rgba(0, 0, 0, 0.45), 0 22px 54px rgba(0, 0, 0, 0.5);
@@ -118,25 +118,25 @@ html[data-color-mode="dark"] {
 /* Zero-JS system dark mode fallback */
 @media (prefers-color-scheme: dark) {
   html:not([data-color-mode]) {
-    --md-primary: #D0BCFF;
-    --md-primary-strong: #D0BCFF;
-    --md-on-primary: #381E72;
-    --md-primary-container: #4F378B;
-    --md-on-primary-container: #EADDFF;
-    --md-secondary: #CCC2DC;
-    --md-secondary-container: #4A4458;
-    --md-on-secondary-container: #E8DEF8;
-    --md-bg: #141218;
-    --md-surface: #141218;
-    --md-surface-lowest: #0F0D13;
-    --md-surface-low: #1D1B20;
-    --md-surface-container: #211F26;
-    --md-surface-high: #2B2930;
-    --md-surface-highest: #36343B;
-    --md-on-surface: #E6E0E9;
-    --md-on-surface-variant: #CAC4D0;
-    --md-outline: #938F99;
-    --md-outline-variant: rgba(230, 224, 233, 0.12);
+    --md-primary: #E9E6DB;
+    --md-primary-strong: #E9E6DB;
+    --md-on-primary: #1D1E23;
+    --md-primary-container: #3B3E48;
+    --md-on-primary-container: #ECEAE5;
+    --md-secondary: #D6D3CA;
+    --md-secondary-container: #4B4D45;
+    --md-on-secondary-container: #E5E2D9;
+    --md-bg: #17181D;
+    --md-surface: #17181D;
+    --md-surface-lowest: #101116;
+    --md-surface-low: #1D1E23;
+    --md-surface-container: #222329;
+    --md-surface-high: #2A2B32;
+    --md-surface-highest: #34353C;
+    --md-on-surface: #ECEAE5;
+    --md-on-surface-variant: #C8C6BD;
+    --md-outline: #908E86;
+    --md-outline-variant: rgba(236, 234, 229, 0.12);
   }
 }
 
@@ -426,6 +426,30 @@ html[data-color-mode="dark"] .ambient-arc {
   border-radius: 9px;
   object-fit: cover;
   flex-shrink: 0;
+}
+
+/* Brand icon follows the active color mode: light tile icon in light mode,
+   dark tile icon in dark mode (matches html[data-color-mode] handling). */
+.brand-icon-dark {
+  display: none;
+}
+
+html[data-color-mode="dark"] .brand-icon-light {
+  display: none;
+}
+
+html[data-color-mode="dark"] .brand-icon-dark {
+  display: block;
+}
+
+@media (prefers-color-scheme: dark) {
+  html:not([data-color-mode]) .brand-icon-light {
+    display: none;
+  }
+
+  html:not([data-color-mode]) .brand-icon-dark {
+    display: block;
+  }
 }
 
 .primary-nav {
@@ -1249,7 +1273,7 @@ html[data-color-mode="dark"] .dictation-panel {
 }
 
 html[data-color-mode="dark"] .voice-cmd-btn {
-  background: rgba(20, 18, 24, 0.35);
+  background: rgba(23, 24, 29, 0.35);
 }
 
 .voice-cmd-btn:hover,
@@ -1350,7 +1374,7 @@ html[data-color-mode="dark"] .bento-card {
 .bento-art-scrim {
   position: absolute;
   inset: 0;
-  background: linear-gradient(180deg, rgba(29, 27, 32, 0.05) 35%, rgba(20, 18, 24, 0.84) 100%);
+  background: linear-gradient(180deg, rgba(29, 30, 35, 0.05) 35%, rgba(23, 24, 29, 0.84) 100%);
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
@@ -1439,8 +1463,8 @@ html[data-color-mode="dark"] .phone-stage {
   width: 286px;
   border-radius: 36px;
   padding: 10px;
-  background: #1D1B20;
-  box-shadow: 0 24px 52px rgba(29, 27, 32, 0.24);
+  background: #1D1E23;
+  box-shadow: 0 24px 52px rgba(29, 30, 35, 0.24);
   transition: transform 300ms var(--spring-spatial);
 }
 
@@ -1448,7 +1472,7 @@ html[data-color-mode="dark"] .phone-stage {
   border-radius: 27px;
   overflow: hidden;
   aspect-ratio: 9 / 19.2;
-  background: #141218;
+  background: #17181D;
 }
 
 .phone-screen img {
@@ -1800,7 +1824,7 @@ html[data-color-mode="dark"] .step-card {
 }
 
 html[data-color-mode="dark"] .opensource-bar {
-  background: rgba(20, 18, 24, 0.52);
+  background: rgba(23, 24, 29, 0.52);
 }
 
 .opensource-copy strong {

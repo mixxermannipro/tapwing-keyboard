@@ -4,8 +4,8 @@
   "description": "Schnelle, datenschutzfreundliche Open-Source-Android-Tastatur im Material 3 Expressive Design mit Offline-Diktat, Sprachbearbeitung und OCR.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#F3EDF7",
-  "theme_color": "#6750A4",
+  "background_color": "#F5F4EF",
+  "theme_color": "#44536B",
   "lang": "de",
   "icons": [
     {
