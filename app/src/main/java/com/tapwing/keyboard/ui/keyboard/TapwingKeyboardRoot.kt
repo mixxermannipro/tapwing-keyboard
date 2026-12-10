@@ -134,10 +134,14 @@ fun TapwingKeyboardRoot(
     onResetQuickBar: () -> Unit,
     onCloseSubPanel: () -> Unit,
     onOpenWritingTools: () -> Unit,
+    onOpenTranslate: () -> Unit = {},
+    onTranslateText: suspend (String, String) -> WritingToolsOutput = { _, _ -> WritingToolsOutput("", "On-Device") },
+    onCommitTranslatedText: (String) -> Unit = {},
     onWritingOnboardingContinue: () -> Unit,
     onRunWritingAction: (WritingAction) -> Unit,
     onApplyWritingResult: (String) -> Unit,
     onOpenClipboard: () -> Unit,
+    onToggleClipboardEnabled: ((Boolean) -> Unit)? = null,
     onOpenSnippets: () -> Unit = {},
     onInsertSnippet: (TextSnippet, String) -> Unit = { _, _ -> },
     onPasteClip: (ClipboardClip) -> Unit,
@@ -258,7 +262,8 @@ fun TapwingKeyboardRoot(
                         mode == KeyboardPanelMode.RESIZE ||
                         mode == KeyboardPanelMode.QUICK_SEARCH ||
                         mode == KeyboardPanelMode.CLIPBOARD ||
-                        mode == KeyboardPanelMode.EMOJI
+                        mode == KeyboardPanelMode.EMOJI ||
+                        mode == KeyboardPanelMode.TRANSLATE
                     ) Modifier else Modifier.fillMaxWidth().height(panelHeight)
                     Box(modifier = lockedModifier) {
                         when (mode) {
@@ -295,6 +300,7 @@ fun TapwingKeyboardRoot(
                                     onOpenCustomizeBar = onOpenCustomizeBar,
                                     onQuickAction = onQuickAction,
                                     onOpenWritingTools = onOpenWritingTools,
+                                    onOpenTranslate = onOpenTranslate,
                                     onOpenClipboard = onOpenClipboard,
                                     onOpenSnippets = onOpenSnippets,
                                     onOpenResize = onOpenResize,
@@ -307,7 +313,8 @@ fun TapwingKeyboardRoot(
                                     onOpenQuickSearch = onOpenQuickSearch,
                                     onToggleAppleMode = onToggleAppleMode,
                                     onOpenSettings = onOpenSettings,
-                                    onSwitchLanguage = onSwitchLanguage
+                                    onSwitchLanguage = onSwitchLanguage,
+                                    onEditorUndo = onEditorUndo
                                 )
                             }
                             KeyboardPanelMode.CUSTOMIZE_BAR -> {
@@ -337,6 +344,7 @@ fun TapwingKeyboardRoot(
                                     onDeleteClipWithUndo = onDeleteClipWithUndo,
                                     onClearUnpinnedWithUndo = onClearUnpinnedWithUndo,
                                     onRestoreClips = onRestoreClips,
+                                    onToggleClipboardEnabled = onToggleClipboardEnabled,
                                     onSwitchLanguage = onSwitchLanguage
                                 )
                             }
@@ -390,6 +398,15 @@ fun TapwingKeyboardRoot(
                                     onBack = onCloseSubPanel,
                                     onInsertSearchLink = onInsertSearchLink,
                                     onOpenSearch = onOpenSearch,
+                                    onSwitchLanguage = onSwitchLanguage
+                                )
+                            }
+                            KeyboardPanelMode.TRANSLATE -> {
+                                TranslatePanel(
+                                    prefs = prefs,
+                                    onBack = onCloseSubPanel,
+                                    onTranslateText = onTranslateText,
+                                    onCommitTranslatedText = onCommitTranslatedText,
                                     onSwitchLanguage = onSwitchLanguage
                                 )
                             }

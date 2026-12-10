@@ -777,4 +777,38 @@
     <string name="voice_draft_dismiss_cd">Dicteeconcept negeren</string>
     <string name="clipboard_paste_plain">Plakken zonder opmaak</string>
     <string name="clipboard_multi_paste">Open houden</string>
+    <string name="voice_consumer_processing_header">Spraakverwerking</string>
+    <string name="voice_proc_auto_title">Automatisch</string>
+    <string name="voice_proc_auto_desc">Snel lokaal dicteren met optionele cloudverfijning na toestemming</string>
+    <string name="voice_proc_offline_title">Alleen offline</string>
+    <string name="voice_proc_offline_desc">Audio en tekst blijven volledig op je apparaat zonder clouduploads</string>
+    <string name="voice_proc_best_title">Beste kwaliteit</string>
+    <string name="voice_proc_best_desc">Lokale live-voorvertoning gevolgd door een cloud-eindronde met lokale terugval</string>
+    <string name="voice_consumer_processing_footer">Privévelden en de incognitomodus blijven altijd offline.</string>
+    <string name="voice_consumer_style_header">Schrijfstijl</string>
+    <string name="voice_consumer_lang_dict_header">Talen en woordenboek</string>
+    <string name="voice_two_pass_flag_toggle">Adaptief tweefasen-dicteren (Bèta)</string>
+    <string name="voice_two_pass_flag_desc">Snelle lokale streaming-voorvertoning gevolgd door een atomaire eindronde. Altijd direct uit te schakelen.</string>
+    <string name="voice_dialect_text_only_note">Dialectprofielen passen alleen tekst- en woordenlijstnormalisatie toe en wijzigen het akoestische spraakmodel niet.</string>
+
+    <!-- Material 3 Expressive Emoji, Tools Hub, Translate & Clipboard UI -->
+    <string name="ai_fallback_offline">Vertalen niet beschikbaar in privémodus</string>
+    <string name="clipboard_disabled_notice">Klembordgeschiedenis is uitgeschakeld.</string>
+    <string name="clipboard_tip_copy">Gekopieerde tekst en afbeeldingen verschijnen hier automatisch.</string>
+    <string name="clipboard_tip_pin">Zet belangrijke items vast om ze te bewaren.</string>
+    <string name="clipboard_tip_privacy">Wachtwoorden en betaalgegevens worden nooit opgeslagen.</string>
+    <string name="clipboard_toggle_cd">Klembordgeschiedenis schakelen</string>
+    <string name="emoji_no_results">Geen overeenkomende emoji\'s</string>
+    <string name="emoji_recent_empty">Je hebt nog geen emoji\'s gebruikt</string>
+    <string name="emoji_search_button">Zoeken</string>
+    <string name="emoji_search_title">Emoji zoeken</string>
+    <string name="emoji_tab_combos">Combo\'s</string>
+    <string name="emoji_tab_kaomoji">Kaomoji</string>
+    <string name="emoji_tab_symbols">Symbolen</string>
+    <string name="qb_desc_translate">Tekst direct tijdens het typen vertalen</string>
+    <string name="qb_short_translate">Vertalen</string>
+    <string name="qb_title_translate">Vertalen</string>
+    <string name="translate_detect_language">Taal herkennen</string>
+    <string name="translate_input_placeholder">Typ hier om te vertalen</string>
+    <string name="translate_swap_languages">Talen omwisselen</string>
 </resources>

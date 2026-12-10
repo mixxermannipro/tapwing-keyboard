@@ -19,7 +19,8 @@ enum class QuickBarAction {
     APPLE_MODE,
     LANGUAGE,
     UNDO,
-    SNIPPETS;
+    SNIPPETS,
+    TRANSLATE;
 
     companion object {
         val DEFAULT_ACTIONS: List<QuickBarAction> = listOf(

@@ -787,4 +787,38 @@
     <string name="voice_draft_dismiss_cd">Diktat-Entwurf verwerfen</string>
     <string name="clipboard_paste_plain">Unformatiert einfügen</string>
     <string name="clipboard_multi_paste">Offen lassen</string>
+    <string name="voice_consumer_processing_header">Sprachverarbeitung</string>
+    <string name="voice_proc_auto_title">Automatisch</string>
+    <string name="voice_proc_auto_desc">Schnelles lokales Diktat mit optionaler Cloud-Nachbearbeitung bei Zustimmung</string>
+    <string name="voice_proc_offline_title">Nur offline</string>
+    <string name="voice_proc_offline_desc">Audio und Text bleiben vollständig auf dem Gerät ohne Cloud-Übertragung</string>
+    <string name="voice_proc_best_title">Beste Qualität</string>
+    <string name="voice_proc_best_desc">Lokale Live-Vorschau und finaler Cloud-Durchlauf mit Zustimmung sowie lokalem Fallback</string>
+    <string name="voice_consumer_processing_footer">Private Felder und der Inkognito-Modus bleiben immer offline.</string>
+    <string name="voice_consumer_style_header">Schreibweise</string>
+    <string name="voice_consumer_lang_dict_header">Sprachen &amp; Wörterbuch</string>
+    <string name="voice_two_pass_flag_toggle">Adaptives Zwei-Pass-Diktat (Beta)</string>
+    <string name="voice_two_pass_flag_desc">Schnelle lokale Streaming-Vorschau mit atomarem Qualitätsdurchlauf. Zum sofortigen Zurückrollen jederzeit deaktivierbar.</string>
+    <string name="voice_dialect_text_only_note">Dialektprofile wirken nur als Text- und Vokabular-Normalisierung und ändern nicht das akustische Spracherkennungsmodell.</string>
+
+    <!-- Material 3 Expressive Emoji, Tools Hub, Translate & Clipboard UI -->
+    <string name="ai_fallback_offline">Übersetzung im privaten Modus nicht verfügbar</string>
+    <string name="clipboard_disabled_notice">Der Verlauf der Zwischenablage ist ausgeschaltet.</string>
+    <string name="clipboard_tip_copy">Kopierte Texte und Bilder erscheinen hier automatisch.</string>
+    <string name="clipboard_tip_pin">Hefte wichtige Einträge an, damit sie dauerhaft bleiben.</string>
+    <string name="clipboard_tip_privacy">Passwörter und Zahlungsdaten werden nie gespeichert.</string>
+    <string name="clipboard_toggle_cd">Zwischenablage umschalten</string>
+    <string name="emoji_no_results">Keine passenden Emojis</string>
+    <string name="emoji_recent_empty">Du hast noch keine Emojis verwendet</string>
+    <string name="emoji_search_button">Suchen</string>
+    <string name="emoji_search_title">Emoji suchen</string>
+    <string name="emoji_tab_combos">Kombos</string>
+    <string name="emoji_tab_kaomoji">Kaomoji</string>
+    <string name="emoji_tab_symbols">Symbole</string>
+    <string name="qb_desc_translate">Texte direkt beim Tippen übersetzen</string>
+    <string name="qb_short_translate">Übersetzen</string>
+    <string name="qb_title_translate">Übersetzen</string>
+    <string name="translate_detect_language">Sprache erkennen</string>
+    <string name="translate_input_placeholder">Zum Übersetzen hier tippen</string>
+    <string name="translate_swap_languages">Sprachen tauschen</string>
 </resources>

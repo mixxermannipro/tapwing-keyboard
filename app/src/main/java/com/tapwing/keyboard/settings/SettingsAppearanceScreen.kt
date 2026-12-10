@@ -40,7 +40,7 @@ internal fun AppearanceScreen(
         Triple(
             ThemeMode.SLATE,
             stringResource(R.string.theme_slate),
-            Triple(Color(0xFF121419), Color(0xFF282C35), Color(0xFFA8C7FA))
+            Triple(Color(0xFF16161E), Color(0xFF282A34), Color(0xFFB0BEE6))
         ),
         Triple(
             ThemeMode.DYNAMIC,

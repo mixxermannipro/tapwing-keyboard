@@ -26,11 +26,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -47,6 +50,7 @@ import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Smartphone
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -58,8 +62,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -94,11 +100,16 @@ private data class ToolTileSpec(
     val onClick: () -> Unit
 )
 
+internal fun <T> partitionToolsIntoPages(items: List<T>, pageSize: Int = 8): List<List<T>> {
+    if (items.isEmpty() || pageSize <= 0) return emptyList()
+    return items.chunked(pageSize)
+}
+
 /**
- * Material 3 Expressive 2-column stadium-pill Tools Hub:
- * - Top bar: Close (`X`), currently pinned quick-bar icons evenly spaced, Mic button.
- * - Body: 2-column horizontal stadium-pill tiles with leading icon, title, and trailing chevron.
- * - Footer: Circular edit button aligned to the end to open quick-bar customization.
+ * Material 3 Expressive Horizontally Paged 2-column stadium-pill Tools Hub:
+ * - Top bar: Circular tonal Close (`✕`), pinned quick-bar icons evenly spaced, Mic button.
+ * - Body: HorizontalPager with 2 pages of 2×4 stadium-pill tiles (#1F212B, leading icon + label + `>`).
+ * - Footer: Centered page indicator dots (`● ○`) + end-aligned outlined capsule Edit (`✎`) pill.
  */
 @Composable
 fun ToolsHubPanel(
@@ -107,6 +118,7 @@ fun ToolsHubPanel(
     onOpenCustomizeBar: () -> Unit,
     onQuickAction: (QuickBarAction) -> Unit = {},
     onOpenWritingTools: () -> Unit,
+    onOpenTranslate: () -> Unit = {},
     onOpenClipboard: () -> Unit,
     onOpenSnippets: () -> Unit = {},
     onOpenResize: () -> Unit,
@@ -119,10 +131,12 @@ fun ToolsHubPanel(
     onOpenQuickSearch: () -> Unit,
     onToggleAppleMode: () -> Unit,
     onOpenSettings: () -> Unit,
-    onSwitchLanguage: () -> Unit
+    onSwitchLanguage: () -> Unit,
+    onEditorUndo: () -> Unit = {}
 ) {
     val kbColors = LocalTapwingKeyboardColors.current
     val view = LocalView.current
+    val scope = rememberCoroutineScope()
 
     val oneHandedLabel = when (prefs.oneHandedMode) {
         OneHandedMode.OFF -> stringResource(R.string.qb_short_one_hand)
@@ -131,39 +145,47 @@ fun ToolsHubPanel(
     }
 
     val items = listOf(
+        // Page 1 (8 primary tools matching M3 Expressive Tools Hub)
+        ToolTileSpec(stringResource(R.string.qb_short_translate), Icons.Rounded.Translate, onClick = onOpenTranslate),
         ToolTileSpec(stringResource(R.string.qb_short_settings), Icons.Rounded.Settings, onClick = onOpenSettings),
-        ToolTileSpec(stringResource(R.string.qb_short_clipboard), Icons.Rounded.ContentPaste, onClick = onOpenClipboard),
-        ToolTileSpec(stringResource(R.string.qb_short_writing), Icons.Rounded.AutoAwesome, onClick = onOpenWritingTools),
-        ToolTileSpec(stringResource(R.string.qb_short_text_edit), Icons.Rounded.OpenWith, onClick = onOpenTextEdit),
-        ToolTileSpec(stringResource(R.string.qb_short_resize), Icons.Rounded.Height, onClick = onOpenResize),
         ToolTileSpec(oneHandedLabel, Icons.Rounded.PhoneAndroid, active = prefs.oneHandedMode != OneHandedMode.OFF, onClick = onCycleOneHanded),
+        ToolTileSpec(stringResource(R.string.qb_short_text_edit), Icons.Rounded.OpenWith, onClick = onOpenTextEdit),
+        ToolTileSpec(stringResource(R.string.qb_short_writing), Icons.Rounded.AutoAwesome, onClick = onOpenWritingTools),
+        ToolTileSpec(stringResource(R.string.qb_short_clipboard), Icons.Rounded.ContentPaste, onClick = onOpenClipboard),
+        ToolTileSpec(stringResource(R.string.qb_short_resize), Icons.Rounded.Height, onClick = onOpenResize),
+        ToolTileSpec(stringResource(R.string.qb_short_incognito), Icons.Rounded.VisibilityOff, active = prefs.incognitoMode, onClick = onToggleIncognito),
+        // Page 2 (extended Tapwing power tools)
         ToolTileSpec(stringResource(R.string.qb_short_snippets), Icons.Rounded.Description, onClick = onOpenSnippets),
         ToolTileSpec(stringResource(R.string.qb_short_scan_ocr), Icons.Rounded.DocumentScanner, onClick = onOpenScanText),
-        ToolTileSpec(stringResource(R.string.qb_short_incognito), Icons.Rounded.VisibilityOff, active = prefs.incognitoMode, onClick = onToggleIncognito),
         ToolTileSpec(stringResource(R.string.qb_short_search), Icons.Rounded.Search, onClick = onOpenQuickSearch),
         ToolTileSpec(stringResource(R.string.tools_short_voice), Icons.Rounded.Mic, onClick = onStartVoice),
         ToolTileSpec("Emoji", Icons.Rounded.EmojiEmotions, onClick = onOpenEmoji),
         ToolTileSpec(stringResource(R.string.qb_short_glass), Icons.Rounded.Smartphone, active = prefs.appleModeEnabled, onClick = onToggleAppleMode),
-        ToolTileSpec(stringResource(R.string.tools_short_lang, prefs.activeLocale.uppercase()), Icons.Rounded.Language, onClick = onSwitchLanguage)
+        ToolTileSpec(stringResource(R.string.tools_short_lang, prefs.activeLocale.uppercase()), Icons.Rounded.Language, onClick = onSwitchLanguage),
+        ToolTileSpec(stringResource(R.string.btn_undo), Icons.AutoMirrored.Rounded.Undo, onClick = onEditorUndo)
     )
+    val pages = remember(items) { partitionToolsIntoPages(items, pageSize = 8) }
+    val pagerState = rememberPagerState(pageCount = { pages.size.coerceAtLeast(1) })
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .fillMaxHeight()
     ) {
-        // Top toolbar matching main suggestion strip rhythm: X | pinned icons | Mic
+        // Top toolbar: Circular tonal Close (✕) | pinned quick-bar icons | Mic
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(44.dp)
-                .padding(horizontal = 4.dp),
+                .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             val closeInteraction = remember { MutableInteractionSource() }
-            Box(
+            Surface(
+                shape = CircleShape,
+                color = kbColors.modifierSurface,
                 modifier = Modifier
-                    .size(38.dp)
+                    .size(34.dp)
                     .springPressScale(closeInteraction, pressedScale = 0.90f)
                     .clip(CircleShape)
                     .clickable(
@@ -172,15 +194,16 @@ fun ToolsHubPanel(
                     ) {
                         if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                         onClose()
-                    },
-                contentAlignment = Alignment.Center
+                    }
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Close,
-                    contentDescription = stringResource(R.string.cd_back),
-                    tint = kbColors.modifierText,
-                    modifier = Modifier.size(21.dp)
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.cd_back),
+                        tint = kbColors.modifierText,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
             }
 
             Row(
@@ -242,89 +265,121 @@ fun ToolsHubPanel(
             }
         }
 
-        // 2-column stadium-pill grid
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        // Horizontally paged 2-column × 4-row stadium-pill grid
+        HorizontalPager(
+            state = pagerState,
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-        ) {
-            items(items) { tile ->
-                val interactionSource = remember { MutableInteractionSource() }
-                val tileBg by animateColorAsState(
-                    targetValue = if (tile.active) kbColors.actionSurface.copy(alpha = 0.24f) else kbColors.keySurface,
-                    animationSpec = TapwingMotion.fastEffects(),
-                    label = "toolPillBg"
-                )
-                Surface(
-                    shape = RoundedCornerShape(percent = 50),
-                    color = tileBg,
-                    border = if (tile.active) BorderStroke(1.dp, kbColors.actionSurface.copy(alpha = 0.8f)) else null,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .springPressScale(interactionSource, pressedScale = 0.96f)
-                        .clip(RoundedCornerShape(percent = 50))
-                        .clickable(
-                            interactionSource = interactionSource,
-                            indication = ripple()
-                        ) {
-                            if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                            tile.onClick()
-                        }
-                ) {
-                    Row(
+        ) { pageIndex ->
+            val pageTiles = pages.getOrElse(pageIndex) { emptyList() }
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(pageTiles) { tile ->
+                    val interactionSource = remember { MutableInteractionSource() }
+                    val tileBg by animateColorAsState(
+                        targetValue = if (tile.active) kbColors.actionSurface.copy(alpha = 0.24f) else kbColors.toolsTileSurface,
+                        animationSpec = TapwingMotion.fastEffects(),
+                        label = "toolPillBg"
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(percent = 50),
+                        color = tileBg,
+                        border = if (tile.active) BorderStroke(1.dp, kbColors.actionSurface.copy(alpha = 0.8f)) else null,
                         modifier = Modifier
-                            .fillMaxSize()
-                            .padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .springPressScale(interactionSource, pressedScale = 0.96f)
+                            .clip(RoundedCornerShape(percent = 50))
+                            .clickable(
+                                interactionSource = interactionSource,
+                                indication = ripple()
+                            ) {
+                                if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                tile.onClick()
+                            }
                     ) {
-                        Icon(
-                            imageVector = tile.icon,
-                            contentDescription = null,
-                            tint = if (tile.active) kbColors.actionSurface else kbColors.keyText,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Text(
-                            text = tile.label,
-                            color = kbColors.keyText,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = kbColors.keyHintText,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = tile.icon,
+                                contentDescription = null,
+                                tint = if (tile.active) kbColors.actionSurface else kbColors.keyText,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = tile.label,
+                                color = kbColors.keyText,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = kbColors.keyHintText,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
             }
         }
 
-        // Bottom edit trigger aligned to the end
-        Row(
+        // Footer: Centered page dots (● ○) + end-aligned outlined capsule Edit pill (✎)
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically
+                .height(44.dp)
+                .padding(horizontal = 14.dp, vertical = 4.dp)
         ) {
+            if (pages.size > 1) {
+                Row(
+                    modifier = Modifier.align(Alignment.Center),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    pages.indices.forEach { idx ->
+                        val isCurrent = pagerState.currentPage == idx
+                        Box(
+                            modifier = Modifier
+                                .size(if (isCurrent) 8.dp else 6.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (isCurrent) kbColors.actionSurface else kbColors.keyHintText.copy(alpha = 0.42f)
+                                )
+                                .clickable {
+                                    if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    scope.launch { pagerState.animateScrollToPage(idx) }
+                                }
+                        )
+                    }
+                }
+            }
+
             val editInteraction = remember { MutableInteractionSource() }
             Surface(
-                shape = CircleShape,
-                color = kbColors.modifierSurface,
+                shape = RoundedCornerShape(percent = 50),
+                color = Color.Transparent,
+                border = BorderStroke(1.dp, kbColors.keyHintText.copy(alpha = 0.45f)),
                 modifier = Modifier
-                    .size(36.dp)
+                    .align(Alignment.CenterEnd)
+                    .width(52.dp)
+                    .height(34.dp)
                     .springPressScale(editInteraction, pressedScale = 0.92f)
-                    .clip(CircleShape)
+                    .clip(RoundedCornerShape(percent = 50))
                     .clickable(
                         interactionSource = editInteraction,
                         indication = ripple()
@@ -337,7 +392,7 @@ fun ToolsHubPanel(
                     Icon(
                         imageVector = Icons.Rounded.Edit,
                         contentDescription = stringResource(R.string.tools_edit_bar),
-                        tint = kbColors.modifierText,
+                        tint = kbColors.keyText,
                         modifier = Modifier.size(18.dp)
                     )
                 }

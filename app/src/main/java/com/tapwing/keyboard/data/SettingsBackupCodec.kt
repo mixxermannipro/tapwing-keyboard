@@ -62,6 +62,7 @@ object SettingsBackupCodec {
             put("dialectProfile", prefs.dialectProfile.name)
             put("bavarianTypingEnabled", prefs.bavarianTypingEnabled)
             put("voiceMode", prefs.voiceMode.name)
+            put("voiceProcessingMode", prefs.voiceProcessingMode.name)
             put("voiceEngineTier", prefs.voiceEngineTier.name)
             put("voiceCloudSendContext", prefs.voiceCloudSendContext)
             put("selectedAudioLlmModelId", prefs.selectedAudioLlmModelId)
@@ -144,6 +145,13 @@ object SettingsBackupCodec {
             dialectProfile = parseEnum(obj.optString("dialectProfile"), base.dialectProfile),
             bavarianTypingEnabled = obj.optBoolean("bavarianTypingEnabled", base.bavarianTypingEnabled),
             voiceMode = if (obj.has("voiceMode")) TapwingPreferencesRepository.parseVoiceDictationMode(obj.optString("voiceMode")) else base.voiceMode,
+            voiceProcessingMode = TapwingPreferencesRepository.migrateVoiceProcessingMode(
+                explicitRaw = if (obj.has("voiceProcessingMode")) obj.optString("voiceProcessingMode") else null,
+                voiceEngine = parseEnum(obj.optString("voiceEngine"), base.voiceEngine),
+                voiceEngineTier = parseEnum(obj.optString("voiceEngineTier"), base.voiceEngineTier),
+                cleanupProvider = base.cleanupProvider,
+                voiceAiPolish = base.voiceAiPolish
+            ),
             voiceEngineTier = parseEnum(obj.optString("voiceEngineTier"), base.voiceEngineTier),
             voiceCloudSendContext = obj.optBoolean("voiceCloudSendContext", base.voiceCloudSendContext),
             selectedAudioLlmModelId = obj.optString("selectedAudioLlmModelId", base.selectedAudioLlmModelId).ifBlank { base.selectedAudioLlmModelId },

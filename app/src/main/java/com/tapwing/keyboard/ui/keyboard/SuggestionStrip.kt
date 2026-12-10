@@ -90,11 +90,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -863,12 +865,37 @@ private fun VoiceMicStripButton(
             },
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            imageVector = Icons.Rounded.Mic,
-            contentDescription = contentDescription,
-            tint = kbColors.modifierText,
-            modifier = Modifier.size(21.dp)
-        )
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = Icons.Rounded.Mic,
+                contentDescription = contentDescription,
+                tint = kbColors.modifierText,
+                modifier = Modifier.size(21.dp)
+            )
+            // Subtle 4-point sparkle accent beside the mic icon (M3 Expressive voice indicator)
+            Canvas(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .size(9.dp)
+            ) {
+                val cx = size.width * 0.62f
+                val cy = size.height * 0.36f
+                val r = size.minDimension * 0.44f
+                val inner = r * 0.32f
+                val star = Path().apply {
+                    moveTo(cx, cy - r)
+                    lineTo(cx + inner, cy - inner)
+                    lineTo(cx + r, cy)
+                    lineTo(cx + inner, cy + inner)
+                    lineTo(cx, cy + r)
+                    lineTo(cx - inner, cy + inner)
+                    lineTo(cx - r, cy)
+                    lineTo(cx - inner, cy - inner)
+                    close()
+                }
+                drawPath(path = star, color = kbColors.modifierText.copy(alpha = 0.85f))
+            }
+        }
     }
 }
 
@@ -943,11 +970,13 @@ private fun SuggestionCells(
                 Box(
                     modifier = Modifier
                         .width(1.dp)
-                        .height(20.dp)
-                        .background(kbColors.keyHintText.copy(alpha = 0.25f))
+                        .height(18.dp)
+                        .background(kbColors.keyHintText.copy(alpha = 0.22f))
                 )
             }
-            val isEmphasized = chip.isSmartFill || chip.isCorrection || chip.isGrammarFix || chip.isShortcut || chip.isMath
+            val isSpecialPill = chip.isSmartFill || chip.isShortcut || chip.isMath
+            val isStrongCandidate = chip.isCorrection || chip.isGrammarFix || isSpecialPill ||
+                (suggestions.size >= 3 && index == 1)
             val label = when {
                 chip.isShortcut -> "⚡ ${chip.text}"
                 chip.isMath -> "🧮 ${chip.text}"
@@ -959,11 +988,11 @@ private fun SuggestionCells(
                     .weight(1f)
                     .fillMaxHeight()
                     .padding(horizontal = 2.dp)
-                    .clip(RoundedCornerShape(if (isEmphasized) 16.dp else 12.dp))
+                    .clip(RoundedCornerShape(if (isSpecialPill) 18.dp else 12.dp))
                     .background(
                         when {
-                            chip.isSmartFill -> kbColors.actionSurface.copy(alpha = 0.28f)
-                            isEmphasized -> kbColors.actionSurface.copy(alpha = 0.22f)
+                            chip.isSmartFill -> kbColors.actionSurface.copy(alpha = 0.26f)
+                            isSpecialPill -> kbColors.stripChipSurface
                             else -> Color.Transparent
                         }
                     )
@@ -997,9 +1026,9 @@ private fun SuggestionCells(
                     }
                     Text(
                         text = label,
-                        color = kbColors.stripChipText,
+                        color = if (isStrongCandidate) kbColors.keyText else kbColors.stripChipText.copy(alpha = 0.88f),
                         fontSize = if (chip.isSmartFill && label.length > 18) 13.5.sp else 15.sp,
-                        fontWeight = if (isEmphasized) FontWeight.SemiBold else FontWeight.Normal,
+                        fontWeight = if (isStrongCandidate) FontWeight.SemiBold else FontWeight.Normal,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1247,6 +1276,32 @@ private fun VoiceToolbarRow(
             )
         }
 
+        if (prefs.voiceMinimizeButton) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .springPressScale(minInteraction, pressedScale = 0.92f)
+                    .clip(CircleShape)
+                    .background(kbColors.keySurface)
+                    .clickable(interactionSource = minInteraction, indication = ripple()) {
+                        view.tapHaptic(prefs.hapticFeedback)
+                        onToggleMinimize()
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = if (voiceState.isMinimized) {
+                        Icons.Rounded.KeyboardArrowUp
+                    } else {
+                        Icons.Rounded.KeyboardArrowDown
+                    },
+                    contentDescription = stringResource(R.string.cd_voice_minimize),
+                    tint = kbColors.keyText,
+                    modifier = Modifier.size(19.dp)
+                )
+            }
+        }
+
         RamblerWaveform(
             rmsDb = if (voiceState.isPaused) 0f else voiceState.rmsDb,
             isListening = voiceState.isListening && !voiceState.isPaused,
@@ -1373,35 +1428,37 @@ private fun VoiceToolbarRow(
             }
         }
 
-        if (prefs.voiceMinimizeButton) {
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .springPressScale(minInteraction, pressedScale = 0.92f)
-                    .clip(CircleShape)
-                    .background(kbColors.modifierSurface)
-                    .clickable(interactionSource = minInteraction, indication = ripple()) {
-                        view.tapHaptic(prefs.hapticFeedback)
-                        onToggleMinimize()
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = if (voiceState.isMinimized) {
-                        Icons.Rounded.KeyboardArrowUp
-                    } else {
-                        Icons.Rounded.KeyboardArrowDown
-                    },
-                    contentDescription = stringResource(R.string.cd_voice_minimize),
-                    tint = kbColors.modifierText,
-                    modifier = Modifier.size(19.dp)
-                )
-            }
-        }
-
+        // Luminous glowing active voice pill (matching M3 Expressive glowing mic/finish pill)
+        val glowPulse = ((doneBreathState?.value ?: 1.0f) - 1.0f) / 0.045f
+        val rmsBoost = if (voiceState.isListening && !voiceState.isPaused) {
+            (voiceState.rmsDb / 14f).coerceIn(0f, 0.45f)
+        } else 0f
+        val auraAlpha = if (voiceState.isListening && !voiceState.isPaused) {
+            (0.32f + 0.16f * glowPulse + rmsBoost * 0.25f).coerceIn(0.20f, 0.65f)
+        } else 0f
+        val auraColor = kbColors.actionSurface
         Box(
             modifier = Modifier
-                .size(width = 44.dp, height = 36.dp)
+                .drawBehind {
+                    if (auraAlpha > 0.01f) {
+                        val center = Offset(size.width * 0.5f, size.height * 0.5f)
+                        val radius = size.width * (0.78f + 0.12f * glowPulse + rmsBoost * 0.14f)
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    auraColor.copy(alpha = auraAlpha),
+                                    auraColor.copy(alpha = auraAlpha * 0.42f),
+                                    Color.Transparent
+                                ),
+                                center = center,
+                                radius = radius
+                            ),
+                            radius = radius,
+                            center = center
+                        )
+                    }
+                }
+                .size(width = 48.dp, height = 34.dp)
                 .graphicsLayer {
                     val scale = doneBreathState?.value ?: 1.0f
                     scaleX = scale
@@ -1417,10 +1474,14 @@ private fun VoiceToolbarRow(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Rounded.Check,
+                imageVector = if (voiceState.isListening && !voiceState.isPaused) {
+                    Icons.Rounded.Mic
+                } else {
+                    Icons.Rounded.Check
+                },
                 contentDescription = stringResource(R.string.cd_voice_done),
                 tint = kbColors.actionText,
-                modifier = Modifier.size(21.dp)
+                modifier = Modifier.size(20.dp)
             )
         }
     }

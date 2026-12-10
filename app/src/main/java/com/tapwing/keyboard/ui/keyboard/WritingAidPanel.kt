@@ -2,8 +2,12 @@
 
 package com.tapwing.keyboard.ui.keyboard
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,6 +19,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -25,7 +30,6 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +41,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
@@ -135,37 +141,45 @@ fun WritingToolsPanel(
         }
 
         Surface(
-            shape = RoundedCornerShape(22.dp),
-            color = kbColors.cardSurface,
+            shape = RoundedCornerShape(24.dp),
+            color = kbColors.keySurface,
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
         ) {
             if (sourceText.isBlank()) {
                 Column(
-                    modifier = Modifier.padding(18.dp),
+                    modifier = Modifier.padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AutoFixHigh,
-                        contentDescription = null,
-                        tint = kbColors.keyText,
-                        modifier = Modifier.size(28.dp)
-                    )
-                    Spacer(Modifier.height(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .background(kbColors.modifierSurface),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoFixHigh,
+                            contentDescription = null,
+                            tint = kbColors.actionSurface,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                    Spacer(Modifier.height(10.dp))
                     Text(
                         text = stringResource(R.string.writing_tools_empty_title),
                         color = kbColors.keyText,
                         fontWeight = FontWeight.SemiBold,
-                        fontSize = 15.sp,
+                        fontSize = 15.5.sp,
                         textAlign = TextAlign.Center
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
                         text = stringResource(R.string.writing_tools_empty_desc),
                         color = kbColors.keyHintText,
-                        fontSize = 12.sp,
+                        fontSize = 12.5.sp,
                         textAlign = TextAlign.Center
                     )
                 }
@@ -253,14 +267,32 @@ fun WritingToolsPanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             actions.forEach { (action, label) ->
-                FilterChip(
-                    selected = selectedAction == action,
-                    onClick = { onRunAction(action) },
-                    label = { Text(label, fontSize = 12.sp) }
-                )
+                val isSelected = selectedAction == action
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = if (isSelected) kbColors.actionSurface else kbColors.modifierSurface,
+                    border = if (isSelected) BorderStroke(1.dp, kbColors.actionSurface) else null,
+                    modifier = Modifier
+                        .height(36.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .clickable(role = Role.Button) { onRunAction(action) }
+                ) {
+                    Box(
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (isSelected) kbColors.actionText else kbColors.modifierText,
+                            fontSize = 12.5.sp,
+                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    }
+                }
             }
         }
     }

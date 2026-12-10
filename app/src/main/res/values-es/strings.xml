@@ -777,4 +777,38 @@
     <string name="voice_draft_dismiss_cd">Descartar borrador de dictado</string>
     <string name="clipboard_paste_plain">Pegar sin formato</string>
     <string name="clipboard_multi_paste">Mantener abierto</string>
+    <string name="voice_consumer_processing_header">Procesamiento de voz</string>
+    <string name="voice_proc_auto_title">Automático</string>
+    <string name="voice_proc_auto_desc">Dictado local rápido con refinamiento opcional en la nube con consentimiento</string>
+    <string name="voice_proc_offline_title">Solo sin conexión</string>
+    <string name="voice_proc_offline_desc">El audio y el texto permanecen completamente en el dispositivo sin subidas</string>
+    <string name="voice_proc_best_title">Máxima calidad</string>
+    <string name="voice_proc_best_desc">Vista previa local en vivo seguida de una pasada final en la nube con respaldo local</string>
+    <string name="voice_consumer_processing_footer">Los campos privados y el modo incógnito siempre permanecen sin conexión.</string>
+    <string name="voice_consumer_style_header">Estilo de escritura</string>
+    <string name="voice_consumer_lang_dict_header">Idiomas y diccionario</string>
+    <string name="voice_two_pass_flag_toggle">Dictado adaptativo de dos pasadas (Beta)</string>
+    <string name="voice_two_pass_flag_desc">Vista previa local rápida seguida de una pasada final atómica. Desactívalo cuando quieras para revertir.</string>
+    <string name="voice_dialect_text_only_note">Los perfiles de dialecto solo aplican normalización de texto y vocabulario; no cambian el modelo acústico.</string>
+
+    <!-- Material 3 Expressive Emoji, Tools Hub, Translate & Clipboard UI -->
+    <string name="ai_fallback_offline">Traducción no disponible en modo privado</string>
+    <string name="clipboard_disabled_notice">El historial del portapapeles está desactivado.</string>
+    <string name="clipboard_tip_copy">El texto y las imágenes que copies aparecerán aquí automáticamente.</string>
+    <string name="clipboard_tip_pin">Fija elementos importantes para conservarlos.</string>
+    <string name="clipboard_tip_privacy">Las contraseñas y datos de pago nunca se guardan.</string>
+    <string name="clipboard_toggle_cd">Activar o desactivar el portapapeles</string>
+    <string name="emoji_no_results">No se encontraron emojis</string>
+    <string name="emoji_recent_empty">Aún no has usado ningún emoji</string>
+    <string name="emoji_search_button">Buscar</string>
+    <string name="emoji_search_title">Buscar emojis</string>
+    <string name="emoji_tab_combos">Combos</string>
+    <string name="emoji_tab_kaomoji">Kaomoji</string>
+    <string name="emoji_tab_symbols">Símbolos</string>
+    <string name="qb_desc_translate">Traducir texto directamente al escribir</string>
+    <string name="qb_short_translate">Traducir</string>
+    <string name="qb_title_translate">Traducir</string>
+    <string name="translate_detect_language">Detectar idioma</string>
+    <string name="translate_input_placeholder">Escribe aquí para traducir</string>
+    <string name="translate_swap_languages">Intercambiar idiomas</string>
 </resources>

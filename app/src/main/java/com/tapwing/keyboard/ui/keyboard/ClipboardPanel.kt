@@ -37,12 +37,14 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Checklist
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
@@ -54,6 +56,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -66,11 +70,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
@@ -123,6 +130,7 @@ fun ClipboardPanel(
     onDeleteClipWithUndo: ((ClipboardClip) -> ClipboardClip?)? = null,
     onClearUnpinnedWithUndo: (() -> List<ClipboardClip>)? = null,
     onRestoreClips: (List<ClipboardClip>) -> Unit = {},
+    onToggleClipboardEnabled: ((Boolean) -> Unit)? = null,
     onSwitchLanguage: () -> Unit = {}
 ) {
     val kbColors = LocalTapwingKeyboardColors.current
@@ -481,6 +489,26 @@ fun ClipboardPanel(
                         Text(stringResource(R.string.clipboard_clear), fontSize = 11.5.sp)
                     }
                 }
+                if (onToggleClipboardEnabled != null) {
+                    val toggleCd = stringResource(R.string.clipboard_toggle_cd)
+                    Switch(
+                        checked = prefs.clipboardEnabled,
+                        onCheckedChange = { enabled ->
+                            if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            onToggleClipboardEnabled(enabled)
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = kbColors.actionText,
+                            checkedTrackColor = kbColors.actionSurface,
+                            uncheckedThumbColor = kbColors.keyHintText,
+                            uncheckedTrackColor = kbColors.cardSurface,
+                            uncheckedBorderColor = kbColors.keyBorder
+                        ),
+                        modifier = Modifier
+                            .scale(0.76f)
+                            .semantics { contentDescription = toggleCd }
+                    )
+                }
             }
         }
 
@@ -619,22 +647,75 @@ fun ClipboardPanel(
         }
 
         if (filteredClips.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = if (searchQuery.isNotBlank()) {
-                        stringResource(R.string.clipboard_no_search_results)
-                    } else {
-                        stringResource(R.string.clipboard_empty)
-                    },
-                    color = kbColors.keyHintText,
-                    fontSize = 13.sp,
-                    textAlign = TextAlign.Center
+            if (searchQuery.isNotBlank()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = stringResource(R.string.clipboard_no_search_results),
+                        color = kbColors.keyHintText,
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            } else if (!prefs.clipboardEnabled) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(horizontal = 18.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = stringResource(R.string.clipboard_disabled_notice),
+                        color = kbColors.keyHintText,
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            } else {
+                val tips = listOf(
+                    Icons.Rounded.ContentCopy to stringResource(R.string.clipboard_tip_copy),
+                    Icons.Rounded.PushPin to stringResource(R.string.clipboard_tip_pin),
+                    Icons.Rounded.Lock to stringResource(R.string.clipboard_tip_privacy)
                 )
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(2),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(top = 4.dp)
+                ) {
+                    items(tips) { (icon, text) ->
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = kbColors.cardSurface
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = null,
+                                    tint = kbColors.actionSurface,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = text,
+                                    color = kbColors.keyText,
+                                    fontSize = 12.5.sp,
+                                    lineHeight = 17.sp
+                                )
+                            }
+                        }
+                    }
+                }
             }
         } else {
             val nowMs = remember(clips) { System.currentTimeMillis() }

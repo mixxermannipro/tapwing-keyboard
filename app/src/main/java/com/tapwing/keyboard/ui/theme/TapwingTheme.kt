@@ -50,30 +50,38 @@ data class TapwingKeyboardColors(
     val stripChipSurface: Color,
     val stripChipText: Color,
     val cardSurface: Color,
-    val cardAltSurface: Color
+    val cardAltSurface: Color,
+    val enterKeySurface: Color = modifierSurface,
+    val enterKeyText: Color = modifierText,
+    val emojiPanelBackground: Color = boardBackground,
+    val toolsTileSurface: Color = cardSurface
 )
 
 val LocalTapwingKeyboardColors = staticCompositionLocalOf {
     TapwingKeyboardColors(
         isDark = true,
         appleLiquidGlass = false,
-        boardBackground = Color(0xFF121419),
-        boardGradientBottom = Color(0xFF121419),
-        keySurface = Color(0xFF282C35),
-        keyPressed = Color(0xFF3E4454),
-        keyText = Color(0xFFF1F3F6),
-        keyHintText = Color(0xFF9AA1AF),
-        keyBorder = Color(0x14FFFFFF),
-        keyGlassHighlight = Color(0x28FFFFFF),
-        modifierSurface = Color(0xFF33394A),
-        modifierText = Color(0xFFE5EAF4),
-        spacebarSurface = Color(0xFF282C35),
-        actionSurface = Color(0xFFA8C7FA),
-        actionText = Color(0xFF102446),
-        stripChipSurface = Color(0xFF232730),
-        stripChipText = Color(0xFFF1F3F6),
-        cardSurface = Color(0xFF1B1E25),
-        cardAltSurface = Color(0xFF2B303C)
+        boardBackground = Color(0xFF16161E),
+        boardGradientBottom = Color(0xFF16161E),
+        keySurface = Color(0xFF282A34),
+        keyPressed = Color(0xFF424658),
+        keyText = Color(0xFFE3E5F0),
+        keyHintText = Color(0xFF989EB4),
+        keyBorder = Color(0x10FFFFFF),
+        keyGlassHighlight = Color(0x20FFFFFF),
+        modifierSurface = Color(0xFF343A4C),
+        modifierText = Color(0xFFD0D6EC),
+        spacebarSurface = Color(0xFF282A34),
+        actionSurface = Color(0xFFB0BEE6),
+        actionText = Color(0xFF1B233B),
+        stripChipSurface = Color(0xFF282A34),
+        stripChipText = Color(0xFFE3E5F0),
+        cardSurface = Color(0xFF22252F),
+        cardAltSurface = Color(0xFF2D3140),
+        enterKeySurface = Color(0xFF343A4C),
+        enterKeyText = Color(0xFFD6DCF0),
+        emojiPanelBackground = Color(0xFF111217),
+        toolsTileSurface = Color(0xFF1F212B)
     )
 }
 
@@ -210,31 +218,31 @@ private val SlateLightScheme = lightColorScheme(
 )
 
 private val SlateDarkScheme = darkColorScheme(
-    primary = Color(0xFFA9C0EE),
-    onPrimary = Color(0xFF162747),
-    primaryContainer = Color(0xFF38445C),
-    onPrimaryContainer = Color(0xFFE5ECFA),
-    secondary = Color(0xFFBEC6D8),
-    onSecondary = Color(0xFF283141),
-    secondaryContainer = Color(0xFF2B303C),
-    onSecondaryContainer = Color(0xFFDDE3F2),
+    primary = Color(0xFFB0BEE6),
+    onPrimary = Color(0xFF1B233B),
+    primaryContainer = Color(0xFF343A4C),
+    onPrimaryContainer = Color(0xFFE3E5F0),
+    secondary = Color(0xFFBCC4DC),
+    onSecondary = Color(0xFF272E42),
+    secondaryContainer = Color(0xFF282A34),
+    onSecondaryContainer = Color(0xFFD6DCF0),
     tertiary = Color(0xFFD3BCEE),
     onTertiary = Color(0xFF392654),
     tertiaryContainer = Color(0xFF503B6C),
     onTertiaryContainer = Color(0xFFEDDCFF),
-    background = Color(0xFF121316),
-    onBackground = Color(0xFFF0F2F6),
-    surface = Color(0xFF121316),
-    onSurface = Color(0xFFF0F2F6),
-    surfaceVariant = Color(0xFF272B34),
-    onSurfaceVariant = Color(0xFFA6AEBD),
-    surfaceContainerLowest = Color(0xFF0D0E10),
-    surfaceContainerLow = Color(0xFF1B1D23),
-    surfaceContainer = Color(0xFF21242B),
-    surfaceContainerHigh = Color(0xFF2B2F38),
-    surfaceContainerHighest = Color(0xFF363B45),
-    outline = Color(0xFF8D94A4),
-    outlineVariant = Color(0xFF424753)
+    background = Color(0xFF16161E),
+    onBackground = Color(0xFFE3E5F0),
+    surface = Color(0xFF16161E),
+    onSurface = Color(0xFFE3E5F0),
+    surfaceVariant = Color(0xFF282A34),
+    onSurfaceVariant = Color(0xFF989EB4),
+    surfaceContainerLowest = Color(0xFF111217),
+    surfaceContainerLow = Color(0xFF1C1D26),
+    surfaceContainer = Color(0xFF22252F),
+    surfaceContainerHigh = Color(0xFF282A34),
+    surfaceContainerHighest = Color(0xFF343A4C),
+    outline = Color(0xFF8B92A8),
+    outlineVariant = Color(0xFF3E4354)
 )
 
 private val AppleLightScheme = lightColorScheme(
@@ -580,7 +588,11 @@ private fun applyHighContrast(base: TapwingKeyboardColors): TapwingKeyboardColor
             stripChipSurface = Color(0xFF202020),
             stripChipText = Color(0xFFFFFFFF),
             cardSurface = Color(0xFF121212),
-            cardAltSurface = Color(0xFF222222)
+            cardAltSurface = Color(0xFF222222),
+            enterKeySurface = Color(0xFF4DA3FF),
+            enterKeyText = Color(0xFF000000),
+            emojiPanelBackground = Color(0xFF000000),
+            toolsTileSurface = Color(0xFF161616)
         )
     } else {
         base.copy(
@@ -600,7 +612,11 @@ private fun applyHighContrast(base: TapwingKeyboardColors): TapwingKeyboardColor
             stripChipSurface = Color(0xFFFFFFFF),
             stripChipText = Color(0xFF000000),
             cardSurface = Color(0xFFFFFFFF),
-            cardAltSurface = Color(0xFFE0E0E0)
+            cardAltSurface = Color(0xFFE0E0E0),
+            enterKeySurface = Color(0xFF004BB5),
+            enterKeyText = Color(0xFFFFFFFF),
+            emojiPanelBackground = Color(0xFFE6E6E6),
+            toolsTileSurface = Color(0xFFFFFFFF)
         )
     }
 }
@@ -632,7 +648,11 @@ private fun buildKeyboardColors(
                 stripChipSurface = Color(0xA6292E3C),
                 stripChipText = Color(0xFFF0F4FC),
                 cardSurface = Color(0xD61F232E),
-                cardAltSurface = Color(0xBA2A3040)
+                cardAltSurface = Color(0xBA2A3040),
+                enterKeySurface = Color(0xCC0A84FF),
+                enterKeyText = Color(0xFFFFFFFF),
+                emojiPanelBackground = Color(0xEB10121A),
+                toolsTileSurface = Color(0xC0242936)
             )
         } else {
             TapwingKeyboardColors(
@@ -654,7 +674,11 @@ private fun buildKeyboardColors(
                 stripChipSurface = Color(0xC7F3F6FB),
                 stripChipText = Color(0xFF151924),
                 cardSurface = Color(0xE8FFFFFF),
-                cardAltSurface = Color(0xCCDDE4F0)
+                cardAltSurface = Color(0xCCDDE4F0),
+                enterKeySurface = Color(0xE6007AFF),
+                enterKeyText = Color(0xFFFFFFFF),
+                emojiPanelBackground = Color(0xE8DFE5F0),
+                toolsTileSurface = Color(0xE8FFFFFF)
             )
         }
     }
@@ -663,23 +687,27 @@ private fun buildKeyboardColors(
         themeMode == ThemeMode.SLATE && useDark -> TapwingKeyboardColors(
             isDark = true,
             appleLiquidGlass = false,
-            boardBackground = Color(0xFF121419),
-            boardGradientBottom = Color(0xFF121419),
-            keySurface = Color(0xFF282C35),
-            keyPressed = Color(0xFF3E4454),
-            keyText = Color(0xFFF1F3F6),
-            keyHintText = Color(0xFF9AA1AF),
+            boardBackground = Color(0xFF16161E),
+            boardGradientBottom = Color(0xFF16161E),
+            keySurface = Color(0xFF282A34),
+            keyPressed = Color(0xFF424658),
+            keyText = Color(0xFFE3E5F0),
+            keyHintText = Color(0xFF989EB4),
             keyBorder = Color(0x10FFFFFF),
             keyGlassHighlight = Color(0x20FFFFFF),
-            modifierSurface = Color(0xFF33394A),
-            modifierText = Color(0xFFE5EAF4),
-            spacebarSurface = Color(0xFF282C35),
-            actionSurface = Color(0xFFA8C7FA),
-            actionText = Color(0xFF102446),
-            stripChipSurface = Color(0xFF282C35),
-            stripChipText = Color(0xFFF1F3F6),
-            cardSurface = Color(0xFF1B1E25),
-            cardAltSurface = Color(0xFF2B303C)
+            modifierSurface = Color(0xFF343A4C),
+            modifierText = Color(0xFFD0D6EC),
+            spacebarSurface = Color(0xFF282A34),
+            actionSurface = Color(0xFFB0BEE6),
+            actionText = Color(0xFF1B233B),
+            stripChipSurface = Color(0xFF282A34),
+            stripChipText = Color(0xFFE3E5F0),
+            cardSurface = Color(0xFF22252F),
+            cardAltSurface = Color(0xFF2D3140),
+            enterKeySurface = Color(0xFF343A4C),
+            enterKeyText = Color(0xFFD6DCF0),
+            emojiPanelBackground = Color(0xFF111217),
+            toolsTileSurface = Color(0xFF1F212B)
         )
         themeMode == ThemeMode.SLATE -> TapwingKeyboardColors(
             isDark = false,
@@ -695,12 +723,16 @@ private fun buildKeyboardColors(
             modifierSurface = Color(0xFFD8E0EE),
             modifierText = Color(0xFF1A2233),
             spacebarSurface = Color(0xFFFFFFFF),
-            actionSurface = Color(0xFFD3E3FD),
-            actionText = Color(0xFF062E6F),
+            actionSurface = Color(0xFF3B5998),
+            actionText = Color(0xFFFFFFFF),
             stripChipSurface = Color(0xFFE2E7F0),
             stripChipText = Color(0xFF191C22),
             cardSurface = Color(0xFFFFFFFF),
-            cardAltSurface = Color(0xFFE5EAF2)
+            cardAltSurface = Color(0xFFE5EAF2),
+            enterKeySurface = Color(0xFFD3E3FD),
+            enterKeyText = Color(0xFF062E6F),
+            emojiPanelBackground = Color(0xFFE8ECF4),
+            toolsTileSurface = Color(0xFFFFFFFF)
         )
         themeMode == ThemeMode.AMOLED_DARK -> TapwingKeyboardColors(
             isDark = true,
@@ -716,12 +748,16 @@ private fun buildKeyboardColors(
             modifierSurface = Color(0xFF24222D),
             modifierText = Color(0xFFE7E0F4),
             spacebarSurface = Color(0xFF1C1C23),
-            actionSurface = Color(0xFF6750A4),
-            actionText = Color(0xFFFFFFFF),
+            actionSurface = Color(0xFFD0BCFF),
+            actionText = Color(0xFF26125A),
             stripChipSurface = Color(0xFF211F29),
             stripChipText = Color(0xFFEDE7F8),
             cardSurface = Color(0xFF111116),
-            cardAltSurface = Color(0xFF1B1923)
+            cardAltSurface = Color(0xFF1B1923),
+            enterKeySurface = Color(0xFF2E293C),
+            enterKeyText = Color(0xFFEDE7F8),
+            emojiPanelBackground = Color(0xFF000000),
+            toolsTileSurface = Color(0xFF15151B)
         )
         themeMode == ThemeMode.COBALT && useDark -> TapwingKeyboardColors(
             isDark = true,
@@ -742,7 +778,11 @@ private fun buildKeyboardColors(
             stripChipSurface = Color(0xFF1D2634),
             stripChipText = Color(0xFFE8F0FE),
             cardSurface = Color(0xFF171D26),
-            cardAltSurface = Color(0xFF202A38)
+            cardAltSurface = Color(0xFF202A38),
+            enterKeySurface = Color(0xFF27344A),
+            enterKeyText = Color(0xFFD6E2F5),
+            emojiPanelBackground = Color(0xFF0D1016),
+            toolsTileSurface = Color(0xFF1A202B)
         )
         themeMode == ThemeMode.COBALT -> TapwingKeyboardColors(
             isDark = false,
@@ -763,7 +803,11 @@ private fun buildKeyboardColors(
             stripChipSurface = Color(0xFFE1EBFC),
             stripChipText = Color(0xFF0F2C59),
             cardSurface = Color(0xFFFFFFFF),
-            cardAltSurface = Color(0xFFE6EFFB)
+            cardAltSurface = Color(0xFFE6EFFB),
+            enterKeySurface = Color(0xFFD3E3FD),
+            enterKeyText = Color(0xFF062E6F),
+            emojiPanelBackground = Color(0xFFE7EDF7),
+            toolsTileSurface = Color(0xFFFFFFFF)
         )
         themeMode == ThemeMode.EXPRESSIVE_LAVENDER && !useDark -> TapwingKeyboardColors(
             isDark = false,
@@ -784,7 +828,11 @@ private fun buildKeyboardColors(
             stripChipSurface = Color(0xFFE8DFF6),
             stripChipText = Color(0xFF231937),
             cardSurface = Color(0xFFFFFFFF),
-            cardAltSurface = Color(0xFFECE4F7)
+            cardAltSurface = Color(0xFFECE4F7),
+            enterKeySurface = Color(0xFFE3DAF0),
+            enterKeyText = Color(0xFF261C38),
+            emojiPanelBackground = Color(0xFFEDE6F5),
+            toolsTileSurface = Color(0xFFFFFFFF)
         )
         themeMode == ThemeMode.EXPRESSIVE_LAVENDER && useDark -> TapwingKeyboardColors(
             isDark = true,
@@ -797,15 +845,19 @@ private fun buildKeyboardColors(
             keyHintText = Color(0xFFABA3B8),
             keyBorder = Color(0x18FFFFFF),
             keyGlassHighlight = Color(0x28FFFFFF),
-            modifierSurface = Color(0xFF211C2A),
+            modifierSurface = Color(0xFF362E44),
             modifierText = Color(0xFFE5DCF4),
-            spacebarSurface = Color(0xFF2D2738),
+            spacebarSurface = Color(0xFF292433),
             actionSurface = Color(0xFFD0BCFF),
             actionText = Color(0xFF381E72),
             stripChipSurface = Color(0xFF272133),
             stripChipText = Color(0xFFEDE5FA),
             cardSurface = Color(0xFF1F1B26),
-            cardAltSurface = Color(0xFF2A2336)
+            cardAltSurface = Color(0xFF2A2336),
+            enterKeySurface = Color(0xFF362E44),
+            enterKeyText = Color(0xFFE5DCF4),
+            emojiPanelBackground = Color(0xFF121017),
+            toolsTileSurface = Color(0xFF211C2A)
         )
         else -> TapwingKeyboardColors(
             isDark = useDark,
@@ -826,7 +878,11 @@ private fun buildKeyboardColors(
             stripChipSurface = if (useDark) scheme.surfaceContainerHigh else scheme.surfaceContainerLow,
             stripChipText = scheme.onSurface,
             cardSurface = if (useDark) scheme.surfaceContainerLow else scheme.surfaceContainerLowest,
-            cardAltSurface = if (useDark) scheme.surfaceContainerHigh else scheme.surfaceContainerLow
+            cardAltSurface = if (useDark) scheme.surfaceContainerHigh else scheme.surfaceContainerLow,
+            enterKeySurface = scheme.secondaryContainer,
+            enterKeyText = scheme.onSecondaryContainer,
+            emojiPanelBackground = if (useDark) scheme.surface else scheme.surfaceContainerHigh,
+            toolsTileSurface = if (useDark) scheme.surfaceContainer else scheme.surfaceContainerLowest
         )
     }
 }

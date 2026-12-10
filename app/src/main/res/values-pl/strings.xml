@@ -777,4 +777,38 @@
     <string name="voice_draft_dismiss_cd">Odrzuć szkic dyktowania</string>
     <string name="clipboard_paste_plain">Wklej bez formatowania</string>
     <string name="clipboard_multi_paste">Pozostaw otwarte</string>
+    <string name="voice_consumer_processing_header">Przetwarzanie mowy</string>
+    <string name="voice_proc_auto_title">Automatycznie</string>
+    <string name="voice_proc_auto_desc">Szybkie dyktowanie lokalne z opcjonalnym dopracowaniem w chmurze po wyrażeniu zgody</string>
+    <string name="voice_proc_offline_title">Tylko offline</string>
+    <string name="voice_proc_offline_desc">Dźwięk i tekst pozostają wyłącznie na urządzeniu bez wysyłania do chmury</string>
+    <string name="voice_proc_best_title">Najlepsza jakość</string>
+    <string name="voice_proc_best_desc">Lokalny podgląd na żywo oraz końcowy przebieg w chmurze z lokalnym zapasem</string>
+    <string name="voice_consumer_processing_footer">Pola prywatne i tryb incognito zawsze pozostają offline.</string>
+    <string name="voice_consumer_style_header">Styl pisania</string>
+    <string name="voice_consumer_lang_dict_header">Języki i słownik</string>
+    <string name="voice_two_pass_flag_toggle">Adaptacyjne dyktowanie dwuetapowe (Beta)</string>
+    <string name="voice_two_pass_flag_desc">Szybki lokalny podgląd strumieniowy z atomowym przebiegiem końcowym. Można wyłączyć w każdej chwili.</string>
+    <string name="voice_dialect_text_only_note">Profile dialektów normalizują wyłącznie tekst i słownictwo; nie zmieniają modelu akustycznego.</string>
+
+    <!-- Material 3 Expressive Emoji, Tools Hub, Translate & Clipboard UI -->
+    <string name="ai_fallback_offline">Tłumaczenie niedostępne w trybie prywatnym</string>
+    <string name="clipboard_disabled_notice">Historia schowka jest wyłączona.</string>
+    <string name="clipboard_tip_copy">Skopiowany tekst i obrazy pojawią się tutaj automatycznie.</string>
+    <string name="clipboard_tip_pin">Przypnij ważne elementy, aby pozostały zapisane.</string>
+    <string name="clipboard_tip_privacy">Hasła i dane płatnicze nigdy nie są zapisywane.</string>
+    <string name="clipboard_toggle_cd">Przełącz historię schowka</string>
+    <string name="emoji_no_results">Brak pasujących emoji</string>
+    <string name="emoji_recent_empty">Nie użyto jeszcze żadnych emoji</string>
+    <string name="emoji_search_button">Szukaj</string>
+    <string name="emoji_search_title">Szukaj emoji</string>
+    <string name="emoji_tab_combos">Kombinacje</string>
+    <string name="emoji_tab_kaomoji">Kaomoji</string>
+    <string name="emoji_tab_symbols">Symbole</string>
+    <string name="qb_desc_translate">Tłumacz tekst na bieżąco podczas pisania</string>
+    <string name="qb_short_translate">Tłumacz</string>
+    <string name="qb_title_translate">Tłumacz</string>
+    <string name="translate_detect_language">Wykryj język</string>
+    <string name="translate_input_placeholder">Wpisz tutaj, aby przetłumaczyć</string>
+    <string name="translate_swap_languages">Zamień języki</string>
 </resources>

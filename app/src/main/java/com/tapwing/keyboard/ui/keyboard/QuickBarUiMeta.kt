@@ -16,6 +16,7 @@ import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Smartphone
+import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -40,6 +41,7 @@ fun QuickBarAction.icon(): ImageVector = when (this) {
     QuickBarAction.LANGUAGE -> Icons.Rounded.Language
     QuickBarAction.UNDO -> Icons.AutoMirrored.Rounded.Undo
     QuickBarAction.SNIPPETS -> Icons.Rounded.Description
+    QuickBarAction.TRANSLATE -> Icons.Rounded.Translate
 }
 
 @Composable
@@ -62,6 +64,7 @@ fun QuickBarAction.shortLabel(prefs: TapwingPrefs): String = when (this) {
     QuickBarAction.LANGUAGE -> stringResource(R.string.qb_short_language)
     QuickBarAction.UNDO -> stringResource(R.string.btn_undo)
     QuickBarAction.SNIPPETS -> stringResource(R.string.qb_short_snippets)
+    QuickBarAction.TRANSLATE -> stringResource(R.string.qb_short_translate)
 }
 
 @Composable
@@ -80,6 +83,7 @@ fun QuickBarAction.title(): String = when (this) {
     QuickBarAction.LANGUAGE -> stringResource(R.string.qb_title_language)
     QuickBarAction.UNDO -> stringResource(R.string.qb_title_undo)
     QuickBarAction.SNIPPETS -> stringResource(R.string.qb_title_snippets)
+    QuickBarAction.TRANSLATE -> stringResource(R.string.qb_title_translate)
 }
 
 @Composable
@@ -98,10 +102,10 @@ fun QuickBarAction.description(): String = when (this) {
     QuickBarAction.LANGUAGE -> stringResource(R.string.qb_desc_language)
     QuickBarAction.UNDO -> stringResource(R.string.qb_desc_undo)
     QuickBarAction.SNIPPETS -> stringResource(R.string.qb_desc_snippets)
+    QuickBarAction.TRANSLATE -> stringResource(R.string.qb_desc_translate)
 }
 
 fun QuickBarAction.isHighlighted(prefs: TapwingPrefs): Boolean = when (this) {
-    QuickBarAction.WRITING_TOOLS -> true
     QuickBarAction.ONE_HANDED -> prefs.oneHandedMode != OneHandedMode.OFF
     QuickBarAction.INCOGNITO -> prefs.incognitoMode
     QuickBarAction.APPLE_MODE -> prefs.appleModeEnabled

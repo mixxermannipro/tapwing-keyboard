@@ -10,6 +10,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
@@ -38,14 +39,13 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
-import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material.icons.automirrored.rounded.KeyboardReturn
 import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.rounded.ArrowUpward
+import androidx.compose.material.icons.outlined.SentimentSatisfied
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -274,6 +274,13 @@ fun KeyboardGrid(
                     .padding(horizontal = 2.5.dp, vertical = 1.dp)
             ) {
                 rows.forEachIndexed { rowIndex, row ->
+                    val isNumberRow = rowIndex == 0 && prefs.showNumberRow && effectiveLayoutPage == KeyboardLayoutPage.LETTERS
+                    val thisRowHeight = computeRowHeightForIndexDp(
+                        rowHeightDp = rowHeight.value,
+                        rowIndex = rowIndex,
+                        showNumberRow = prefs.showNumberRow,
+                        layoutPage = effectiveLayoutPage
+                    ).dp
                     val isIndentedAlphaRow = !isSplitActive && !isNumpadPage && row.size == 9 && row.first().type == KeyActionType.CHAR
                     val renderRowKeys = remember(row, isSplitActive) {
                         if (isSplitActive) splitKeyboardRow(row) else listOf(row)
@@ -362,7 +369,7 @@ fun KeyboardGrid(
                                     ExpressiveKeyCap(
                                         modifier = Modifier
                                             .weight(effectiveKeyWeight)
-                                            .height(rowHeight + rowGap),
+                                            .height(thisRowHeight + rowGap),
                                         innerPaddingHorizontal = 2.5.dp,
                                         innerPaddingVertical = if (prefs.roundedExpressiveKeys) 3.dp else halfRowGap,
                                         extraStartPadding = if (isLeftIndentedEdge) 16.dp else 0.dp,
@@ -383,6 +390,7 @@ fun KeyboardGrid(
                                         backspaceSwipeStartPx = backspaceSwipeStartPx,
                                         backspaceSwipeWordPx = backspaceSwipeWordPx,
                                         isNumpadKey = isNumpadPage,
+                                        isNumberRowKey = isNumberRow,
                                         reduceAnimations = reduceAnimations,
                                         onCenterMeasured = { cx, cy ->
                                             if (isLetterCharKey) {
@@ -709,18 +717,12 @@ enum class KeyActionLabel {
     GO
 }
 
-private val CAPSULE_KEY_SHAPE = RoundedCornerShape(percent = 50)
-private val RECT_KEY_SHAPE = RoundedCornerShape(5.dp)
-private val NUMPAD_KEY_SHAPE = RoundedCornerShape(18.dp)
-
 private val MODIFIER_KEY_TYPES = setOf(
     KeyActionType.SHIFT,
     KeyActionType.BACKSPACE,
     KeyActionType.SYMBOLS_TOGGLE,
     KeyActionType.SYMBOLS_EXT_TOGGLE,
-    KeyActionType.NUMPAD_TOGGLE,
     KeyActionType.COMMA,
-    KeyActionType.EMOJI_PANEL,
     KeyActionType.PERIOD
 )
 
@@ -853,18 +855,18 @@ private fun KeyPreviewOverlay(
                     exit = fadeOut(tween(55))
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(percent = 50),
-                        color = kbColors.cardAltSurface,
+                        shape = RoundedCornerShape(22.dp),
+                        color = if (kbColors.isDark && !kbColors.appleLiquidGlass) Color(0xFF3E455C) else kbColors.cardAltSurface,
                         shadowElevation = 10.dp
                     ) {
                         Box(
-                            modifier = Modifier.width(46.dp).height(54.dp),
+                            modifier = Modifier.width(48.dp).height(56.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = preview.char,
-                                color = kbColors.keyText,
-                                fontSize = 26.sp,
+                                color = if (kbColors.isDark && !kbColors.appleLiquidGlass) Color(0xFFF2F4FC) else kbColors.keyText,
+                                fontSize = 27.sp,
                                 fontWeight = FontWeight.Normal
                             )
                         }
@@ -946,6 +948,7 @@ private fun ExpressiveKeyCap(
     backspaceSwipeStartPx: Float,
     backspaceSwipeWordPx: Float,
     isNumpadKey: Boolean = false,
+    isNumberRowKey: Boolean = false,
     reduceAnimations: Boolean = false,
     onCenterMeasured: (Float, Float) -> Unit,
     onPressStateChanged: (Boolean, Float, Float) -> Unit,
@@ -1001,13 +1004,13 @@ private fun ExpressiveKeyCap(
     val currentNextCharWeightsProvider by rememberUpdatedState(nextCharWeightsProvider)
 
     val pressScale by animateFloatAsState(
-        targetValue = if (pressed) (if (kbColors.appleLiquidGlass) 0.945f else 0.965f) else 1f,
+        targetValue = if (pressed) (if (kbColors.appleLiquidGlass) 0.945f else 0.96f) else 1f,
         animationSpec = if (reduceAnimations) {
             snap()
         } else {
             spring(
-                dampingRatio = 0.68f,
-                stiffness = Spring.StiffnessHigh
+                dampingRatio = 0.72f,
+                stiffness = 950f
             )
         },
         label = "keyPressScale"
@@ -1016,15 +1019,31 @@ private fun ExpressiveKeyCap(
     val isActionKey = key.type == KeyActionType.ENTER
     val isModifierKey = key.type in MODIFIER_KEY_TYPES
 
-    val cornerShape: Shape = when {
-        isNumpadKey -> NUMPAD_KEY_SHAPE
-        kbColors.appleLiquidGlass || prefs.roundedExpressiveKeys -> CAPSULE_KEY_SHAPE
-        else -> RECT_KEY_SHAPE
-    }
+    val targetCornerRadiusDp = computeKeyCornerRadiusDp(
+        pressed = pressed,
+        isNumpadKey = isNumpadKey,
+        roundedExpressiveKeys = prefs.roundedExpressiveKeys,
+        appleLiquidGlass = kbColors.appleLiquidGlass
+    ).dp
+    val animatedCornerRadius by animateDpAsState(
+        targetValue = targetCornerRadiusDp,
+        animationSpec = if (reduceAnimations) {
+            snap()
+        } else {
+            spring(
+                dampingRatio = 0.72f,
+                stiffness = 950f
+            )
+        },
+        label = "keyMorphRadius"
+    )
+    val cornerShape: Shape = RoundedCornerShape(animatedCornerRadius)
 
     val bgTarget = when {
-        isActionKey -> kbColors.actionSurface
-        key.type == KeyActionType.SHIFT && shiftState != ShiftState.OFF -> kbColors.actionSurface.copy(alpha = 0.85f)
+        pressed && isActionKey -> kbColors.keyPressed
+        isActionKey -> kbColors.enterKeySurface
+        key.type == KeyActionType.SHIFT && shiftState == ShiftState.CAPS_LOCK -> kbColors.actionSurface
+        key.type == KeyActionType.SHIFT && shiftState == ShiftState.ONCE -> if (kbColors.isDark) Color(0xFF3E465E) else kbColors.actionSurface.copy(alpha = 0.25f)
         pressed -> kbColors.keyPressed
         key.type == KeyActionType.SPACE -> kbColors.spacebarSurface
         isModifierKey -> kbColors.modifierSurface
@@ -1045,8 +1064,9 @@ private fun ExpressiveKeyCap(
     )
 
     val fgColor = when {
-        isActionKey -> kbColors.actionText
-        key.type == KeyActionType.SHIFT && shiftState != ShiftState.OFF -> kbColors.actionText
+        isActionKey -> kbColors.enterKeyText
+        key.type == KeyActionType.SHIFT && shiftState == ShiftState.CAPS_LOCK -> kbColors.actionText
+        key.type == KeyActionType.SHIFT && shiftState == ShiftState.ONCE -> if (kbColors.isDark) Color(0xFFF0F3FC) else kbColors.actionSurface
         isModifierKey -> kbColors.modifierText
         else -> kbColors.keyText
     }
@@ -1423,21 +1443,15 @@ private fun ExpressiveKeyCap(
         }
     }
 
-    val keyCornerRadiusDp = when {
-        isNumpadKey -> 12.dp
-        kbColors.appleLiquidGlass || prefs.roundedExpressiveKeys -> 14.dp
-        else -> 7.dp
-    }
-    val shadowMod = if (kbColors.appleLiquidGlass || (!isModifierKey && !isActionKey)) {
+    val shadowMod = if (kbColors.appleLiquidGlass || (!kbColors.isDark && !isModifierKey && !isActionKey)) {
         val bevelAlpha = when {
             kbColors.appleLiquidGlass && pressed -> 0.14f
             kbColors.appleLiquidGlass -> 0.24f
-            kbColors.isDark -> 0.22f
-            else -> 0.16f
+            else -> 0.14f
         }
         val bevelOffsetDp = if (kbColors.appleLiquidGlass && !pressed) 1.5.dp else 1.dp
         Modifier.drawBehind {
-            val radiusPx = keyCornerRadiusDp.toPx()
+            val radiusPx = animatedCornerRadius.toPx()
             val yOffsetPx = bevelOffsetDp.toPx()
             drawRoundRect(
                 color = Color.Black.copy(alpha = bevelAlpha),
@@ -1536,38 +1550,22 @@ private fun ExpressiveKeyCap(
                 }
 
                 when (key.type) {
-                    KeyActionType.SHIFT -> Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ArrowUpward,
-                            contentDescription = null,
-                            tint = fgColor,
-                            modifier = Modifier.size(iconSize)
-                        )
-                        if (shiftState == ShiftState.CAPS_LOCK) {
-                            Spacer(Modifier.height(1.5.dp))
-                            Box(
-                                modifier = Modifier
-                                    .width(10.dp)
-                                    .height(2.dp)
-                                    .clip(RoundedCornerShape(1.dp))
-                                    .background(fgColor)
-                            )
-                        }
-                    }
+                    KeyActionType.SHIFT -> ShiftArrowGlyph(
+                        shiftState = shiftState,
+                        tint = fgColor,
+                        size = if (largeLabels) 22.dp else 19.dp
+                    )
                     KeyActionType.BACKSPACE -> Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.Backspace,
+                        imageVector = Icons.AutoMirrored.Outlined.Backspace,
                         contentDescription = null,
                         tint = fgColor,
                         modifier = Modifier.size(iconSize)
                     )
                     KeyActionType.EMOJI_PANEL -> Icon(
-                        imageVector = Icons.Rounded.EmojiEmotions,
+                        imageVector = Icons.Outlined.SentimentSatisfied,
                         contentDescription = null,
                         tint = fgColor,
-                        modifier = Modifier.size(iconSize)
+                        modifier = Modifier.size(if (largeLabels) 23.dp else 21.dp)
                     )
                     KeyActionType.ENTER -> {
                         val icon = when (imeActionLabel) {
@@ -1628,6 +1626,8 @@ private fun ExpressiveKeyCap(
                         fontSize = when {
                             isNumpadKey && largeLabels -> 27.sp
                             isNumpadKey -> 24.sp
+                            isNumberRowKey && largeLabels -> 20.sp
+                            isNumberRowKey -> 18.sp
                             largeLabels -> 24.sp
                             else -> 21.5.sp
                         },
@@ -1639,6 +1639,85 @@ private fun ExpressiveKeyCap(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ShiftArrowGlyph(
+    shiftState: ShiftState,
+    tint: Color,
+    size: androidx.compose.ui.unit.Dp
+) {
+    val filled = shiftState != ShiftState.OFF
+    val capsLock = shiftState == ShiftState.CAPS_LOCK
+    Canvas(modifier = Modifier.size(size)) {
+        val w = this.size.width
+        val h = this.size.height
+        val arrowBottom = if (capsLock) h * 0.72f else h * 0.84f
+        val arrowTop = if (capsLock) h * 0.08f else h * 0.14f
+        val wingY = arrowTop + (arrowBottom - arrowTop) * 0.54f
+        val stemHalf = w * 0.19f
+        val cx = w * 0.5f
+
+        val path = Path().apply {
+            moveTo(cx, arrowTop)
+            lineTo(w * 0.88f, wingY)
+            lineTo(cx + stemHalf, wingY)
+            lineTo(cx + stemHalf, arrowBottom)
+            lineTo(cx - stemHalf, arrowBottom)
+            lineTo(cx - stemHalf, wingY)
+            lineTo(w * 0.12f, wingY)
+            close()
+        }
+        if (filled) {
+            drawPath(path = path, color = tint)
+        } else {
+            drawPath(
+                path = path,
+                color = tint,
+                style = Stroke(
+                    width = 1.85.dp.toPx(),
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round
+                )
+            )
+        }
+        if (capsLock) {
+            val barY = h * 0.90f
+            drawLine(
+                color = tint,
+                start = Offset(w * 0.24f, barY),
+                end = Offset(w * 0.76f, barY),
+                strokeWidth = 2.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+        }
+    }
+}
+
+internal fun computeKeyCornerRadiusDp(
+    pressed: Boolean,
+    isNumpadKey: Boolean,
+    roundedExpressiveKeys: Boolean,
+    appleLiquidGlass: Boolean
+): Float = when {
+    isNumpadKey -> if (pressed) 10f else 18f
+    appleLiquidGlass -> if (pressed) 12f else 22f
+    roundedExpressiveKeys -> if (pressed) 10f else 24f
+    else -> if (pressed) 3.5f else 6f
+}
+
+internal fun computeRowHeightForIndexDp(
+    rowHeightDp: Float,
+    rowIndex: Int,
+    showNumberRow: Boolean,
+    layoutPage: KeyboardLayoutPage
+): Float {
+    val isNumberRow = rowIndex == 0 && showNumberRow && layoutPage == KeyboardLayoutPage.LETTERS
+    return if (isNumberRow) {
+        (rowHeightDp * 0.82f).coerceAtLeast(32f)
+    } else {
+        rowHeightDp
     }
 }
 

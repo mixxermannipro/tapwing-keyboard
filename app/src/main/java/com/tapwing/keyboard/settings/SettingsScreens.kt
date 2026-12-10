@@ -121,7 +121,9 @@ import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.data.ThemeMode
 import com.tapwing.keyboard.data.TypingStats
 import com.tapwing.keyboard.data.TypingStatsStore
+import com.tapwing.keyboard.data.VoiceDictationMode
 import com.tapwing.keyboard.data.VoiceEngineMode
+import com.tapwing.keyboard.data.VoiceProcessingMode
 import com.tapwing.keyboard.dictionary.AdaptiveDictionaryStore
 import com.tapwing.keyboard.dictionary.OfflineDictionaryPackManager
 import com.tapwing.keyboard.ui.keyboard.icon
@@ -388,9 +390,13 @@ fun TapwingSettingsApp(
                                         onUpdatePrefs = onUpdatePrefs
                                     )
                                     SettingsRoute.VOICE -> VoiceSettingsScreen(
-                                        prefs, modelManager, secureKeyStorage,
+                                        prefs = prefs,
+                                        modelManager = modelManager,
+                                        secureKeyStorage = secureKeyStorage,
                                         onOpenWritingTools = { navigateTo(SettingsRoute.WRITING_TOOLS) },
                                         onOpenApiKeys = { navigateTo(SettingsRoute.API_KEYS) },
+                                        onOpenLanguages = { navigateTo(SettingsRoute.LANGUAGES) },
+                                        onOpenDictionary = { navigateTo(SettingsRoute.DICTIONARY) },
                                         onUpdatePrefs = onUpdatePrefs
                                     )
                                     SettingsRoute.WRITING_TOOLS -> WritingToolsSettingsScreen(
@@ -544,7 +550,7 @@ private fun SettingsRoute.iconTint(): Color {
     }
 }
 private fun themePreviewAccent(mode: ThemeMode, fallback: Color): Color = when (mode) {
-    ThemeMode.SLATE -> Color(0xFFA8C7FA)
+    ThemeMode.SLATE -> Color(0xFFB0BEE6)
     ThemeMode.EXPRESSIVE_LAVENDER -> Color(0xFF6750A4)
     ThemeMode.DYNAMIC -> fallback
     ThemeMode.COBALT -> Color(0xFF1A73E8)
@@ -592,15 +598,17 @@ private fun SettingsRoute.liveSummary(
         stringResource(if (prefs.glideTypingEnabled) R.string.summary_glide_on else R.string.summary_glide_off)
     }
     SettingsRoute.VOICE -> {
-        val modelShort = LocalModelCatalog.findById(prefs.selectedWhisperModelId)?.shortEngineLabel ?: "Sherpa"
-        when (prefs.voiceEngine) {
-            VoiceEngineMode.AUTO_LOCAL_FIRST -> stringResource(R.string.summary_voice_auto_fmt, modelShort)
-            VoiceEngineMode.LOCAL_WHISPER -> stringResource(R.string.summary_voice_local_fmt, modelShort)
-            VoiceEngineMode.ON_DEVICE_SPEECH -> "Android On-Device"
-            VoiceEngineMode.CLOUD -> stringResource(R.string.summary_voice_cloud)
-            VoiceEngineMode.GEMINI_LIVE -> "Gemini Live"
-            VoiceEngineMode.SYSTEM_SPEECH -> stringResource(R.string.summary_voice_system)
+        val processingLabel = when (prefs.voiceProcessingMode) {
+            VoiceProcessingMode.AUTOMATIC -> stringResource(R.string.voice_proc_auto_title)
+            VoiceProcessingMode.OFFLINE_ONLY -> stringResource(R.string.voice_proc_offline_title)
+            VoiceProcessingMode.BEST_QUALITY -> stringResource(R.string.voice_proc_best_title)
         }
+        val styleLabel = when (prefs.voiceMode) {
+            VoiceDictationMode.NATURAL_CLEANUP -> stringResource(R.string.voice_mode_natural_title)
+            VoiceDictationMode.VERBATIM -> stringResource(R.string.voice_mode_verbatim_title)
+            VoiceDictationMode.CONCISE -> stringResource(R.string.voice_mode_concise_title)
+        }
+        "$processingLabel · $styleLabel"
     }
     SettingsRoute.DICTIONARY -> {
         stringResource(if (prefs.learningEnabled) R.string.summary_dict_adaptive else R.string.summary_dict_personal)

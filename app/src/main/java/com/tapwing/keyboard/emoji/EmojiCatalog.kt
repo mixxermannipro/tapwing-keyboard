@@ -2,6 +2,9 @@
 
 package com.tapwing.keyboard.emoji
 
+import java.io.BufferedReader
+import java.io.InputStreamReader
+
 data class EmojiCategory(
     val id: String,
     val icon: String,
@@ -12,655 +15,37 @@ data class EmojiCategory(
 
 object EmojiCatalog {
 
-    val categories: List<EmojiCategory> = listOf(
-        EmojiCategory(
-            id = "smileys",
-            icon = "😀",
-            titleDe = "Smileys & Gefühle",
-            titleEn = "Smileys & Emotions",
-            emojis = listOf(
-                "😀" to "lachen smile happy grinsen",
-                "😃" to "froh smile freude",
-                "😄" to "lachen happy freude",
-                "😁" to "grinsen grin strahlen",
-                "😆" to "lachen xd lol",
-                "😅" to "schwitzen nervous laugh phew",
-                "😂" to "lachen tränen funny lol haha",
-                "🤣" to "rofl lachen funny haha",
-                "🥹" to "gerührt tränen danke touched",
-                "😊" to "lächeln blush warm lieb",
-                "😇" to "engel innocent heilig",
-                "🙂" to "lächeln ok freundlich",
-                "🙃" to "ironie sarkasmus upside",
-                "😉" to "zwinkern wink",
-                "😌" to "entspannt relieved ruhig",
-                "😍" to "liebe herzaugen love",
-                "🥰" to "verliebt liebe love herzen",
-                "😘" to "kuss kiss love schmatz",
-                "😗" to "kuss kiss",
-                "😙" to "kuss smile kiss",
-                "😚" to "kuss lieb kiss",
-                "😋" to "lecker yummy schmackhaft",
-                "😛" to "zunge frech tongue",
-                "😜" to "zwinkern zunge verrückt playful",
-                "🤪" to "verrückt crazy goofy",
-                "😝" to "frech zunge",
-                "🤑" to "geld reich money rich",
-                "🤗" to "umarmen hug knuddeln",
-                "🤭" to "ups kichern oops",
-                "🫢" to "erstaunt oh hand mund",
-                "🫣" to "spicken schüchtern peek",
-                "🤫" to "psst leise geheim quiet",
-                "🤔" to "denken hmm überlegen think",
-                "🫡" to "salut ok respekt salute",
-                "🤐" to "schweigen mund reißverschluss",
-                "🤨" to "skeptisch zweifel eyebrow",
-                "😐" to "neutral egal pokerface",
-                "😑" to "genervt ausdruckslos",
-                "😶" to "sprachlos stumm",
-                "🫥" to "unsichtbar verschwinden",
-                "😏" to "grinsen cool smirk",
-                "😒" to "unbeeindruckt genervt",
-                "🙄" to "augenrollen eyeroll",
-                "😬" to "oops uff peinlich",
-                "😮‍💨" to "seufzen erleichtert phew",
-                "🤥" to "lüge pinocchio",
-                "🫨" to "geschüttelt schock shake",
-                "😔" to "traurig nachdenklich sad",
-                "😪" to "müde schläfrig sleepy",
-                "🤤" to "sabbern lecker drool",
-                "😴" to "schlafen müde sleep zzz",
-                "😷" to "krank maske sick",
-                "🤒" to "fieber krank thermometer",
-                "🤕" to "verletzt kopfverband",
-                "🤢" to "übel ekel sick",
-                "🤮" to "kotzen übel",
-                "🤧" to "niesen schnupfen erkältet",
-                "🥵" to "heiß schwitzen hot",
-                "🥶" to "kalt frieren cold",
-                "🥴" to "schwindelig betrunken woozy",
-                "😵" to "ko schwindelig",
-                "😵‍💫" to "verwirrt spirale dizzy",
-                "🤯" to "wow mindblown explosion",
-                "🤠" to "cowboy hut yeehaw",
-                "🥳" to "party feiern geburtstag celebrate",
-                "🥸" to "verkleidung brille schnurrbart",
-                "😎" to "cool sonnenbrille relaxed",
-                "🤓" to "nerd streber brille",
-                "🧐" to "monokel prüfen genau",
-                "😕" to "verwirrt unsicher",
-                "🫤" to "skeptisch naja meh",
-                "😟" to "besorgt sorgen",
-                "🙁" to "traurig enttäuscht",
-                "☹️" to "traurig unglücklich",
-                "😮" to "überrascht oh wow",
-                "😯" to "erstaunt still",
-                "😲" to "baff erstaunt",
-                "😳" to "rot werden verlegen blush",
-                "🥺" to "bitte please welpenblick puppy",
-                "🙂‍↔️" to "kopfschütteln nein shake head no",
-                "🙂‍↕️" to "nicken ja nod yes",
-                "🫩" to "müde augenringe erschöpft tired bags",
-                "😦" to "erschrocken",
-                "😧" to "angst schock",
-                "😨" to "angst fürchten",
-                "😰" to "angst schwitzen nervös",
-                "😥" to "erleichtert traurig",
-                "😢" to "traurig weinen träne sad",
-                "😭" to "weinen heulen cry",
-                "😱" to "schock angst omg shock",
-                "😖" to "frustriert",
-                "😣" to "anstrengend durchhalten",
-                "😞" to "enttäuscht",
-                "😓" to "gestresst schweiß",
-                "😩" to "erschöpft jammern",
-                "😫" to "müde genervt",
-                "🥱" to "gähnen müde yawn",
-                "😤" to "genervt schnauben frustrated",
-                "😡" to "wütend sauer angry",
-                "😠" to "böse ärgerlich mad",
-                "🤬" to "fluchen wütend schimpfen",
-                "😈" to "teufel frech devil",
-                "👿" to "teufel böse",
-                "💀" to "totenkopf skull lol dead",
-                "☠️" to "pirat gefahr tot",
-                "💩" to "kacke mist poop",
-                "🤡" to "clown lustig",
-                "👹" to "monster oni",
-                "👻" to "geist boo halloween",
-                "👽" to "alien außerirdischer ufo",
-                "🤖" to "roboter ki bot ai",
-                "😺" to "katze lachen",
-                "😸" to "katze grinsen",
-                "😹" to "katze lachen tränen",
-                "😻" to "katze liebe",
-                "🙈" to "affe augen zu nix sehen",
-                "🙉" to "affe ohren zu",
-                "🙊" to "affe mund zu"
-            )
-        ),
-        EmojiCategory(
-            id = "people",
-            icon = "👋",
-            titleDe = "Menschen & Gesten",
-            titleEn = "People & Gestures",
-            emojis = listOf(
-                "👋" to "hallo tschüss winken wave hi bye",
-                "🤚" to "stopp hand",
-                "🖐️" to "fünf hand high five",
-                "✋" to "stopp hand",
-                "🖖" to "vulkanier spock gruß",
-                "🫱" to "hand rechts geben",
-                "🫲" to "hand links",
-                "👌" to "perfekt ok super",
-                "🤌" to "italienisch was genau chef",
-                "🤏" to "bisschen klein wenig",
-                "✌️" to "peace sieg frieden victory",
-                "🤞" to "daumen drücken glück luck",
-                "🫰" to "schnipsen herz geld",
-                "🤟" to "liebe rock i love you",
-                "🤘" to "rock metal teufel",
-                "🤙" to "shaka anrufen call me",
-                "👈" to "links zeigen",
-                "👉" to "rechts zeigen",
-                "👆" to "oben zeigen",
-                "👇" to "unten zeigen",
-                "☝️" to "eins achtung idee",
-                "👍" to "daumen hoch ok gut top like thumbs up",
-                "👎" to "daumen runter schlecht dislike thumbs down",
-                "✊" to "faust kraft solidarität",
-                "👊" to "faust bro fistbump",
-                "🤛" to "faust links",
-                "🤜" to "faust rechts",
-                "👏" to "applaus klatschen clap bravo",
-                "🙌" to "hurra yay feiern hände hoch",
-                "🫶" to "herz hände liebe love heart",
-                "👐" to "offene hände",
-                "🤲" to "bitten hände",
-                "🤝" to "handshake deal abgemacht vertrag",
-                "🙏" to "danke bitte pray thanks namaste",
-                "✍️" to "schreiben notiz write",
-                "💅" to "nägel egal sassy",
-                "🤳" to "selfie foto",
-                "💪" to "stark kraft muskel gym power",
-                "🦾" to "roboter arm technik",
-                "🦵" to "bein sport",
-                "🦶" to "fuß",
-                "👂" to "ohr hören",
-                "👃" to "nase riechen",
-                "🧠" to "gehirn idee schlau smart brain",
-                "🫀" to "herz anatomie",
-                "👀" to "schauen augen look watch",
-                "👁️" to "auge sehen",
-                "🗣️" to "sprechen reden voice",
-                "👤" to "person profil user",
-                "👥" to "personen gruppe team",
-                "🫂" to "umarmung trost hug",
-                "👶" to "baby kind",
-                "🧒" to "kind",
-                "👦" to "junge",
-                "👧" to "mädchen",
-                "🧑" to "person mensch",
-                "👨" to "mann",
-                "👩" to "frau",
-                "🧔" to "bart mann",
-                "👵" to "oma großmutter",
-                "👴" to "opa großvater",
-                "👩‍💻" to "entwicklerin programmieren arbeit",
-                "👨‍💻" to "entwickler programmieren arbeit",
-                "🧑‍💻" to "tech entwickler arbeit code",
-                "👩‍⚕️" to "ärztin medizin",
-                "👨‍⚕️" to "arzt medizin",
-                "👩‍🏫" to "lehrerin schule",
-                "👨‍🍳" to "koch kochen",
-                "👩‍🚀" to "astronautin weltraum",
-                "🧑‍🎨" to "kunst malen kreativ",
-                "🦸" to "superheld hero",
-                "🧙" to "zauberer magie",
-                "🏃" to "laufen joggen sport run",
-                "🏃‍♀️" to "laufen frau sport",
-                "🚴" to "radfahren fahrrad",
-                "🧘" to "yoga meditation ruhe",
-                "💃" to "tanzen party frau",
-                "🕺" to "tanzen party mann",
-                "🤦" to "facepalm oh nein",
-                "🤷" to "keine ahnung schulterzucken shrug",
-                "🙋" to "ich frage melden",
-                "🙇" to "verbeugen danke sorry",
-                "👨‍👩‍👧‍👦" to "familie eltern kinder"
-            )
-        ),
-        EmojiCategory(
-            id = "animals",
-            icon = "🌿",
-            titleDe = "Tiere & Natur",
-            titleEn = "Animals & Nature",
-            emojis = listOf(
-                "🐶" to "hund welpe dog",
-                "🐱" to "katze mieze cat",
-                "🐭" to "maus",
-                "🐹" to "hamster",
-                "🐰" to "hase kaninchen",
-                "🦊" to "fuchs schlau fox",
-                "🐻" to "bär",
-                "🐼" to "panda",
-                "🐻‍❄️" to "eisbär",
-                "🐨" to "koala",
-                "🐯" to "tiger",
-                "🦁" to "löwe stark",
-                "🐮" to "kuh",
-                "🐷" to "schwein glück",
-                "🐸" to "frosch",
-                "🐵" to "affe",
-                "🐔" to "huhn",
-                "🐧" to "pinguin",
-                "🐦" to "vogel",
-                "🦅" to "adler",
-                "🦉" to "eule weise nacht",
-                "🦇" to "fledermaus",
-                "🐺" to "wolf",
-                "🐴" to "pferd",
-                "🦄" to "einhorn magie unicorn",
-                "🐝" to "biene fleißig bee",
-                "🦋" to "schmetterling natur",
-                "🐛" to "raupe bug",
-                "🐞" to "marienkäfer glück",
-                "🐢" to "schildkröte langsam",
-                "🐍" to "schlange",
-                "🦎" to "eidechse",
-                "🐙" to "oktopus krake",
-                "🐬" to "delfin meer",
-                "🐳" to "wal meer",
-                "🦈" to "hai",
-                "🦕" to "dino dinosaurier",
-                "🦖" to "trex dino",
-                "🐉" to "drache",
-                "🌸" to "kirschblüte blume frühling",
-                "💐" to "blumenstrauß danke",
-                "🌹" to "rose liebe blume",
-                "🌻" to "sonnenblume sommer",
-                "🌷" to "tulpe frühling",
-                "🌱" to "pflanze keimling wachstum",
-                "🌿" to "blatt natur kräuter",
-                "🍀" to "kleeblatt glück",
-                "🍁" to "ahornblatt herbst",
-                "🍂" to "laub herbst",
-                "🌲" to "tanne wald baum",
-                "🌳" to "baum natur wald",
-                "🌴" to "palme urlaub strand",
-                "🌵" to "kaktus wüste",
-                "☀️" to "sonne wetter warm sun",
-                "🌤️" to "sonne wolke wetter",
-                "⛅" to "bewölkt wetter",
-                "🌧️" to "regen wetter rain",
-                "⛈️" to "gewitter sturm blitz",
-                "❄️" to "schnee winter kalt snow",
-                "☃️" to "schneemann winter",
-                "🌈" to "regenbogen bunt rainbow",
-                "🌙" to "mond nacht schlafen",
-                "⭐" to "stern star",
-                "🌟" to "glitzer stern",
-                "🔥" to "feuer heiß krass lit fire",
-                "💧" to "wasser tropfen",
-                "🌊" to "welle meer ozean"
-            )
-        ),
-        EmojiCategory(
-            id = "food",
-            icon = "🍕",
-            titleDe = "Essen & Trinken",
-            titleEn = "Food & Drink",
-            emojis = listOf(
-                "☕" to "kaffee espresso coffee pause",
-                "🍵" to "tee grüntee matcha",
-                "🧋" to "bubble tea",
-                "🥤" to "getränk limo",
-                "🧃" to "saft",
-                "🍺" to "bier prost feierabend beer",
-                "🍻" to "anstoßen bier prost cheers",
-                "🥂" to "sekt champagner anstoßen cheers",
-                "🍷" to "wein rotwein",
-                "🍸" to "cocktail martini",
-                "🍹" to "cocktail urlaub",
-                "🥃" to "whisky drink",
-                "🍾" to "sekt flasche feiern",
-                "🥐" to "croissant frühstück",
-                "🥖" to "baguette brot",
-                "🥨" to "brezel bayern",
-                "🥯" to "bagel",
-                "🥞" to "pfannkuchen pancakes",
-                "🧇" to "waffel",
-                "🧀" to "käse",
-                "🍳" to "spiegelei frühstück",
-                "🥓" to "speck frühstück",
-                "🍔" to "burger fastfood essen",
-                "🍟" to "pommes frites",
-                "🍕" to "pizza italien essen",
-                "🌭" to "hotdog",
-                "🥪" to "sandwich toast",
-                "🌮" to "taco mexikanisch",
-                "🌯" to "burrito wrap",
-                "🥗" to "salat gesund bowl",
-                "🍝" to "pasta spaghetti nudeln",
-                "🍜" to "ramen suppe nudeln",
-                "🍲" to "eintopf suppe",
-                "🍛" to "curry reis",
-                "🍣" to "sushi japanisch",
-                "🍱" to "bento lunch",
-                "🥟" to "teigtasche gyoza",
-                "🥩" to "steak fleisch grillen",
-                "🍗" to "hähnchen",
-                "🍦" to "eis softeis sommer",
-                "🍨" to "eisbecher dessert",
-                "🍩" to "donut süß",
-                "🍪" to "keks cookie",
-                "🎂" to "geburtstag torte kuchen birthday",
-                "🍰" to "kuchen stück torte cake",
-                "🧁" to "cupcake muffin",
-                "🍫" to "schokolade süß",
-                "🍬" to "bonbon süßigkeit",
-                "🍯" to "honig",
-                "🍎" to "apfel obst gesund",
-                "🍐" to "birne",
-                "🍊" to "orange mandarine",
-                "🍋" to "zitrone sauer",
-                "🍌" to "banane",
-                "🍉" to "wassermelone sommer",
-                "🍇" to "trauben wein",
-                "🍓" to "erdbeere beere",
-                "🫐" to "blaubeere heidelbeere",
-                "🍒" to "kirschen",
-                "🍑" to "pfirsich",
-                "🥭" to "mango",
-                "🍍" to "ananas",
-                "🥑" to "avocado gesund",
-                "🍅" to "tomate",
-                "🥕" to "karotte möhre",
-                "🌽" to "mais",
-                "🌶️" to "chili scharf"
-            )
-        ),
-        EmojiCategory(
-            id = "travel",
-            icon = "✈️",
-            titleDe = "Reisen & Orte",
-            titleEn = "Travel & Places",
-            emojis = listOf(
-                "🚗" to "auto fahren car",
-                "🚕" to "taxi",
-                "🚙" to "suv auto",
-                "🚌" to "bus öpnv",
-                "🚑" to "krankenwagen notfall",
-                "🚒" to "feuerwehr",
-                "🚓" to "polizei",
-                "🚲" to "fahrrad rad bike",
-                "🛴" to "roller scooter",
-                "🏍️" to "motorrad",
-                "🚂" to "lokomotive zug",
-                "🚆" to "zug bahn train",
-                "🚇" to "u-bahn metro",
-                "✈️" to "flugzeug reise urlaub flight travel",
-                "🛫" to "abflug reise travel",
-                "🛬" to "landung ankunft travel",
-                "🚀" to "rakete start launch rocket",
-                "🛸" to "ufo",
-                "⛵" to "segelboot meer travel",
-                "🚢" to "schiff kreuzfahrt travel",
-                "⛽" to "tankstelle benzin",
-                "🚦" to "ampel verkehr",
-                "🗺️" to "karte weltreise travel",
-                "🧭" to "kompass richtung travel",
-                "🏔️" to "berg wandern alpen",
-                "⛰️" to "berg natur",
-                "🏖️" to "strand urlaub meer beach travel",
-                "🏝️" to "insel urlaub travel",
-                "🏕️" to "camping zelt",
-                "🏠" to "haus zuhause home",
-                "🏡" to "haus garten",
-                "🏢" to "büro arbeit gebäude office",
-                "🏥" to "krankenhaus arzt",
-                "🏫" to "schule uni",
-                "🏨" to "hotel übernachtung",
-                "🏪" to "laden supermarkt",
-                "🏰" to "schloss burg",
-                "🗼" to "turm paris",
-                "🗽" to "new york freiheitsstatue",
-                "🌍" to "erde welt global",
-                "🌎" to "erde amerika",
-                "🌏" to "erde asien"
-            )
-        ),
-        EmojiCategory(
-            id = "activities",
-            icon = "⚽",
-            titleDe = "Aktivitäten & Sport",
-            titleEn = "Activities & Sports",
-            emojis = listOf(
-                "⚽" to "fußball sport soccer",
-                "🏀" to "basketball sport",
-                "🏈" to "football",
-                "⚾" to "baseball",
-                "🎾" to "tennis",
-                "🏐" to "volleyball",
-                "🏓" to "tischtennis pingpong",
-                "🏸" to "badminton",
-                "🥊" to "boxen kampf",
-                "⛳" to "golf",
-                "⛷️" to "ski winter",
-                "🏂" to "snowboard winter",
-                "🏊" to "schwimmen pool",
-                "🏋️" to "fitness krafttraining gym",
-                "🏆" to "pokal gewinner sieg trophy",
-                "🥇" to "gold medaille erster",
-                "🥈" to "silber medaille",
-                "🥉" to "bronze medaille",
-                "🏅" to "medaille erfolg",
-                "🎯" to "ziel treffer fokus target",
-                "🎮" to "gaming zocken spiel controller",
-                "🕹️" to "arcade spiel",
-                "🎲" to "würfel spiel zufall",
-                "🧩" to "puzzle lösung",
-                "♟️" to "schach strategie",
-                "🎭" to "theater kunst schauspiel",
-                "🎨" to "kunst malen farben",
-                "🎬" to "film kino video",
-                "🎤" to "singen mikrofon karaoke",
-                "🎧" to "kopfhörer musik podcast",
-                "🎵" to "musik note song",
-                "🎶" to "musik melodie",
-                "🎸" to "gitarre rock",
-                "🎹" to "klavier musik",
-                "🥁" to "schlagzeug",
-                "🎉" to "konfetti party feiern yay",
-                "🎊" to "party feiern",
-                "🎈" to "luftballon geburtstag",
-                "🎁" to "geschenk überraschung gift",
-                "🎄" to "weihnachtsbaum weihnachten",
-                "🎆" to "feuerwerk silvester"
-            )
-        ),
-        EmojiCategory(
-            id = "objects",
-            icon = "💻",
-            titleDe = "Objekte & Tech",
-            titleEn = "Objects & Tech",
-            emojis = listOf(
-                "💻" to "laptop computer arbeit code macbook",
-                "🖥️" to "monitor desktop pc",
-                "📱" to "handy smartphone phone",
-                "⌨️" to "tastatur keyboard tippen",
-                "🖱️" to "maus computer",
-                "🖨️" to "drucker",
-                "💾" to "speichern diskette",
-                "💿" to "cd dvd",
-                "📷" to "kamera foto scan ocr",
-                "📸" to "kamera blitz foto",
-                "📹" to "videokamera",
-                "🎥" to "film kamera",
-                "🎙️" to "mikrofon diktat sprache voice",
-                "🔊" to "lautsprecher ton audio",
-                "🔇" to "stumm leise mute",
-                "🔔" to "glocke benachrichtigung alarm",
-                "🔕" to "stumm nicht stören",
-                "📞" to "telefon anruf call",
-                "☎️" to "telefon",
-                "📺" to "fernseher tv",
-                "🔋" to "akku batterie",
-                "🔌" to "stecker strom laden",
-                "💡" to "idee lampe licht idea",
-                "🔦" to "taschenlampe",
-                "🕯️" to "kerze",
-                "📚" to "bücher lernen wissen",
-                "📖" to "buch lesen",
-                "📝" to "notiz schreiben text note",
-                "✏️" to "bleistift schreiben",
-                "🖊️" to "kugelschreiber stift",
-                "📋" to "klemmbrett clipboard zwischenablage",
-                "📌" to "pin anheften merken",
-                "📍" to "ort standort pin",
-                "📎" to "büroklammer anhang",
-                "✂️" to "schere ausschneiden",
-                "📁" to "ordner datei",
-                "📂" to "ordner offen",
-                "📅" to "kalender termin datum date",
-                "📆" to "kalender",
-                "⏰" to "wecker uhr zeit alarm",
-                "⏱️" to "stoppuhr schnell",
-                "⏳" to "sanduhr warten",
-                "🔒" to "schloss sicher privat passwort lock",
-                "🔓" to "offen entsperrt",
-                "🔑" to "schlüssel passwort key api",
-                "🛡️" to "schutz sicherheit datenschutz",
-                "🔧" to "werkzeug schraubenschlüssel fix",
-                "🔨" to "hammer bauen",
-                "⚙️" to "einstellungen zahnrad settings",
-                "🧪" to "test experiment labor",
-                "🧬" to "dna wissenschaft",
-                "🔭" to "teleskop",
-                "🔬" to "mikroskop",
-                "💊" to "medizin tablette",
-                "🩹" to "pflaster",
-                "💶" to "euro geld rechnung money",
-                "💵" to "dollar geld money",
-                "💳" to "kreditkarte bezahlen",
-                "📦" to "paket lieferung",
-                "✉️" to "brief email nachricht mail",
-                "📩" to "posteingang nachricht",
-                "🗑️" to "mülleimer löschen"
-            )
-        ),
-        EmojiCategory(
-            id = "symbols",
-            icon = "❤️",
-            titleDe = "Symbole & Herzen",
-            titleEn = "Symbols & Hearts",
-            emojis = listOf(
-                "❤️" to "herz liebe rot love red heart coeur corazon cuore",
-                "🧡" to "herz orange heart",
-                "💛" to "herz gelb heart yellow",
-                "💚" to "herz grün heart green",
-                "💙" to "herz blau heart blue",
-                "🩵" to "herz hellblau heart light blue",
-                "💜" to "herz lila violet heart purple",
-                "🩷" to "herz pink rosa heart",
-                "🤍" to "herz weiß heart white",
-                "🤎" to "herz braun heart brown",
-                "🖤" to "herz schwarz heart black",
-                "💔" to "gebrochenes herz traurig broken heart",
-                "❤️‍🔥" to "herz feuer leidenschaft heart fire",
-                "💕" to "zwei herzen liebe hearts love",
-                "💞" to "herzen liebe hearts love",
-                "💓" to "herzschlag heartbeat",
-                "💖" to "funkel herz sparkling heart",
-                "💘" to "amor herz cupid heart",
-                "✨" to "funken magie ki sparkle ai",
-                "💫" to "stern schnuppe",
-                "💥" to "boom knall",
-                "💯" to "100 perfekt prozent",
-                "✅" to "haken erledigt ok done check",
-                "☑️" to "abgehakt",
-                "✔️" to "haken ja",
-                "❌" to "fehler kreuz nein wrong cancel",
-                "❎" to "nein kreuz",
-                "⚠️" to "warnung achtung gefahr",
-                "🚫" to "verboten nein stopp",
-                "⛔" to "einfahrt verboten stopp",
-                "ℹ️" to "info hinweis",
-                "❓" to "frage fragezeichen question",
-                "❔" to "frage weiß",
-                "❗" to "ausrufezeichen wichtig",
-                "‼️" to "sehr wichtig",
-                "⁉️" to "was echt",
-                "➕" to "plus addieren",
-                "➖" to "minus",
-                "✖️" to "mal kreuz",
-                "➗" to "geteilt",
-                "➡️" to "pfeil rechts weiter",
-                "⬅️" to "pfeil links zurück",
-                "⬆️" to "pfeil hoch",
-                "⬇️" to "pfeil runter",
-                "↗️" to "pfeil rechts hoch",
-                "🔄" to "aktualisieren reload sync",
-                "🔁" to "wiederholen loop",
-                "▶️" to "play start",
-                "⏸️" to "pause",
-                "⏹️" to "stopp",
-                "🔴" to "rot punkt aufnahme",
-                "🟠" to "orange punkt",
-                "🟡" to "gelb punkt",
-                "🟢" to "grün punkt online ok",
-                "🔵" to "blau punkt",
-                "🟣" to "lila punkt",
-                "⚪" to "weiß punkt",
-                "⚫" to "schwarz punkt",
-                "♾️" to "unendlich infinity",
-                "©️" to "copyright",
-                "®️" to "registered",
-                "™️" to "trademark"
-            )
-        ),
-        EmojiCategory(
-            id = "flags",
-            icon = "🏳️",
-            titleDe = "Flaggen",
-            titleEn = "Flags",
-            emojis = listOf(
-                "🇩🇪" to "deutschland germany de",
-                "🇦🇹" to "österreich austria at",
-                "🇨🇭" to "schweiz switzerland ch",
-                "🇺🇸" to "usa amerika englisch us",
-                "🇬🇧" to "großbritannien uk england",
-                "🇫🇷" to "frankreich france fr",
-                "🇪🇸" to "spanien spain es",
-                "🇮🇹" to "italien italy it",
-                "🇵🇹" to "portugal pt",
-                "🇳🇱" to "niederlande holland nl",
-                "🇧🇪" to "belgien be",
-                "🇱🇺" to "luxemburg lu",
-                "🇵🇱" to "polen poland pl",
-                "🇹🇷" to "türkei turkey tr",
-                "🇬🇷" to "griechenland greece",
-                "🇸🇪" to "schweden sweden",
-                "🇳🇴" to "norwegen norway",
-                "🇩🇰" to "dänemark denmark",
-                "🇫🇮" to "finnland finland",
-                "🇮🇪" to "irland ireland",
-                "🇨🇦" to "kanada canada",
-                "🇦🇺" to "australien australia",
-                "🇯🇵" to "japan jp",
-                "🇰🇷" to "südkorea korea",
-                "🇨🇳" to "china",
-                "🇮🇳" to "indien india",
-                "🇧🇷" to "brasilien brazil",
-                "🇲🇽" to "mexiko mexico",
-                "🇺🇦" to "ukraine ua",
-                "🇪🇺" to "europa eu",
-                "🏳️‍🌈" to "regenbogen pride bunt",
-                "🏁" to "ziel rennen flagge",
-                "🚩" to "rote flagge warnung red flag"
-            )
-        )
+    private data class CategoryMeta(
+        val id: String,
+        val icon: String,
+        val titleDe: String,
+        val titleEn: String
     )
+
+    private val CATEGORY_META = listOf(
+        CategoryMeta("smileys", "😀", "Smileys & Gefühle", "Smileys & Emotions"),
+        CategoryMeta("people", "👋", "Personen & Gesten", "People & Gestures"),
+        CategoryMeta("animals", "🐻", "Tiere & Natur", "Animals & Nature"),
+        CategoryMeta("food", "🍔", "Essen & Trinken", "Food & Drink"),
+        CategoryMeta("travel", "🚗", "Reisen & Orte", "Travel & Places"),
+        CategoryMeta("activities", "⚽", "Aktivitäten & Sport", "Activities & Sports"),
+        CategoryMeta("objects", "💡", "Objekte & Tech", "Objects & Tech"),
+        CategoryMeta("symbols", "❤️", "Symbole & Herzen", "Symbols & Hearts"),
+        CategoryMeta("flags", "🏳️", "Flaggen", "Flags")
+    )
+
+    private data class LoadedCatalog(
+        val categories: List<EmojiCategory>,
+        val skinToneBases: Set<String>
+    )
+
+    private val loaded: LoadedCatalog by lazy { loadCatalogFromResource() }
+
+    val categories: List<EmojiCategory>
+        get() = loaded.categories
+
+    val totalEmojiCount: Int
+        get() = loaded.categories.sumOf { it.emojis.size }
 
     val quickSearchTagsDe: List<Pair<String, String>> = listOf(
         "❤️" to "liebe",
@@ -670,6 +55,7 @@ object EmojiCatalog {
         "🔥" to "feuer",
         "🙏" to "danke",
         "☕" to "kaffee",
+        "🎄" to "weihnachten",
         "✈️" to "reise"
     )
 
@@ -681,8 +67,65 @@ object EmojiCatalog {
         "🔥" to "fire",
         "🙏" to "thanks",
         "☕" to "coffee",
+        "🎄" to "christmas",
         "✈️" to "travel"
     )
+
+    private fun loadCatalogFromResource(): LoadedCatalog {
+        val grouped = LinkedHashMap<String, MutableList<Pair<String, String>>>(CATEGORY_META.size)
+        CATEGORY_META.forEach { grouped[it.id] = ArrayList(256) }
+        val skinBases = HashSet<String>(192)
+        val seen = HashSet<String>(2048)
+
+        val stream = EmojiCatalog::class.java.getResourceAsStream("/emoji_catalog_v16.tsv")
+            ?: EmojiCatalog::class.java.classLoader?.getResourceAsStream("emoji_catalog_v16.tsv")
+
+        if (stream != null) {
+            BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { reader ->
+                var line = reader.readLine()
+                while (line != null) {
+                    if (line.isNotEmpty()) {
+                        val t1 = line.indexOf('\t')
+                        val t2 = if (t1 >= 0) line.indexOf('\t', t1 + 1) else -1
+                        val t3 = if (t2 >= 0) line.indexOf('\t', t2 + 1) else -1
+                        if (t1 > 0 && t2 > t1 && t3 > t2) {
+                            val catId = line.substring(0, t1)
+                            val emoji = line.substring(t1 + 1, t2)
+                            val isSkinBase = line.substring(t2 + 1, t3) == "1"
+                            val keywords = line.substring(t3 + 1)
+                            val bucket = grouped[catId]
+                            if (bucket != null && seen.add(emoji)) {
+                                bucket.add(emoji to keywords)
+                                if (isSkinBase) {
+                                    skinBases.add(emoji)
+                                }
+                            }
+                        }
+                    }
+                    line = reader.readLine()
+                }
+            }
+        }
+
+        // Minimal safety fallback if resource stream is ever absent
+        if (seen.isEmpty()) {
+            grouped["smileys"]?.addAll(FALLBACK_SMILEYS)
+            grouped["people"]?.addAll(FALLBACK_PEOPLE)
+            grouped["symbols"]?.addAll(FALLBACK_SYMBOLS)
+            skinBases.addAll(FALLBACK_SKIN_TONE_BASES)
+        }
+
+        val cats = CATEGORY_META.map { meta ->
+            EmojiCategory(
+                id = meta.id,
+                icon = meta.icon,
+                titleDe = meta.titleDe,
+                titleEn = meta.titleEn,
+                emojis = grouped[meta.id].orEmpty()
+            )
+        }
+        return LoadedCatalog(cats, skinBases)
+    }
 
     private fun foldDiacritics(raw: String): String = raw.lowercase()
         .replace('ä', 'a')
@@ -693,9 +136,9 @@ object EmojiCatalog {
     fun search(query: String): List<String> {
         val q = foldDiacritics(query.trim())
         if (q.isEmpty()) return categories.flatMap { cat -> cat.emojis.map { it.first } }
-        val exact = mutableListOf<String>()
-        val prefix = mutableListOf<String>()
-        val contains = mutableListOf<String>()
+        val exact = ArrayList<String>(32)
+        val prefix = ArrayList<String>(64)
+        val contains = ArrayList<String>(64)
         for (cat in categories) {
             for ((emoji, keywords) in cat.emojis) {
                 if (emoji == q) {
@@ -722,18 +165,32 @@ object EmojiCatalog {
         "\uD83C\uDFFF"  // dark
     )
 
-    private val SKIN_TONE_BASES: Set<String> = setOf(
-        "👋", "🤚", "🖐️", "✋", "🖖", "🫱", "🫲", "👌", "🤌", "🤏", "✌️", "🤞",
-        "🫰", "🤟", "🤘", "🤙", "👈", "👉", "👆", "👇", "☝️", "👍", "👎", "✊",
-        "👊", "🤛", "🤜", "👏", "🙌", "🫶", "👐", "🤲", "🙏", "✍️", "💅", "🤳",
-        "💪", "🦵", "🦶", "👂", "👃", "👶", "🧒", "👦", "👧", "🧑", "👨", "👩",
-        "🧔", "👵", "👴", "🦸", "🧙", "🏃", "🚴", "🧘", "💃", "🕺", "🤦", "🤷",
-        "🙋", "🙇"
-    )
-
     fun skinToneVariantsFor(emoji: String): List<String> {
-        if (emoji !in SKIN_TONE_BASES) return emptyList()
+        val bases = loaded.skinToneBases
+        if (emoji !in bases && emoji.removeSuffix("\uFE0F") !in bases) return emptyList()
         val baseWithoutVs16 = emoji.removeSuffix("\uFE0F")
         return listOf(emoji) + SKIN_TONE_MODIFIERS.map { mod -> baseWithoutVs16 + mod }
     }
+
+    private val FALLBACK_SMILEYS = listOf(
+        "😀" to "lachen smile happy grinsen",
+        "😂" to "lachen tränen funny lol haha",
+        "😍" to "liebe herzaugen love",
+        "🎉" to "party feiern"
+    )
+
+    private val FALLBACK_PEOPLE = listOf(
+        "👋" to "hallo winken wave",
+        "👍" to "daumen hoch ok gut like",
+        "🙏" to "danke bitte thanks"
+    )
+
+    private val FALLBACK_SYMBOLS = listOf(
+        "❤️" to "herz liebe rot love heart",
+        "🔥" to "feuer heiß fire",
+        "☕" to "kaffee coffee",
+        "✈️" to "flugzeug reise travel"
+    )
+
+    private val FALLBACK_SKIN_TONE_BASES = setOf("👋", "👍", "🙏")
 }
