@@ -37,7 +37,8 @@ enum class KeyboardPanelMode {
     RESIZE,
     TEXT_EDIT,
     QUICK_SEARCH,
-    SNIPPETS
+    SNIPPETS,
+    TRANSLATE
 }
 
 enum class KeyActionType {

@@ -26,6 +26,7 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.tapwing.keyboard.R
 import com.tapwing.keyboard.ai.WritingAction
 import com.tapwing.keyboard.ai.WritingToolsEngine
+import com.tapwing.keyboard.ai.WritingToolsOutput
 import com.tapwing.keyboard.clipboard.ClipboardCategory
 import com.tapwing.keyboard.clipboard.ClipboardClip
 import com.tapwing.keyboard.clipboard.RecentScreenshot
@@ -166,10 +167,18 @@ internal fun createKeyboardComposeView(
         )
 
         fun openClipboard() {
-            if (bridge.clipboardAllowed()) {
-                bridge.syncClipboard(updateStrip = false)
+            val isPrivate = bridge.editorController.snapshot.privateEditor || bridge.prefs.incognitoMode
+            if (!isPrivate) {
+                if (bridge.clipboardAllowed()) {
+                    bridge.syncClipboard(updateStrip = false)
+                }
                 bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.CLIPBOARD) }
             }
+        }
+
+        fun openTranslate() {
+            if (!bridge.editorController.snapshot.languageToolsAllowed) return
+            bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.TRANSLATE) }
         }
 
         fun openSnippets() {
@@ -386,6 +395,7 @@ internal fun createKeyboardComposeView(
                             )
                         }
                         QuickBarAction.SNIPPETS -> openSnippets()
+                        QuickBarAction.TRANSLATE -> openTranslate()
                     }
                 }
             },
@@ -395,6 +405,50 @@ internal fun createKeyboardComposeView(
                 bridge.updateUiState { it.copy(textEditSelectionActive = false, panelMode = KeyboardPanelMode.KEYS) }
             },
             onOpenWritingTools = ::openWritingTools,
+            onOpenTranslate = ::openTranslate,
+            onTranslateText = { sourceText, targetLocale ->
+                val snapshot = bridge.editorController.snapshot
+                if (snapshot.privateEditor || !snapshot.languageToolsAllowed) {
+                    WritingToolsOutput(
+                        rewrittenText = "",
+                        badge = "On-Device",
+                        fallbackNote = bridge.context.getString(R.string.ai_fallback_offline)
+                    )
+                } else {
+                    val safePrimary = WritingToolsCoordinator.sanitizeProviderForPrivacy(
+                        bridge.prefs.aiProvider,
+                        bridge.prefs,
+                        snapshot.privateEditor
+                    )
+                    val safeFallback = WritingToolsCoordinator.sanitizeProviderForPrivacy(
+                        bridge.prefs.aiFallbackProvider,
+                        bridge.prefs,
+                        snapshot.privateEditor
+                    )
+                    val translatePrefs = bridge.prefs.copy(
+                        activeLocale = targetLocale,
+                        aiProvider = safePrimary,
+                        aiFallbackProvider = safeFallback
+                    )
+                    val appPkg = if (bridge.prefs.perAppLearningEnabled) snapshot.packageName else null
+                    bridge.writingToolsEngine.runAction(
+                        sourceText = sourceText,
+                        action = WritingAction.TRANSLATE,
+                        prefs = translatePrefs,
+                        appPackage = appPkg
+                    )
+                }
+            },
+            onCommitTranslatedText = { translated ->
+                if (translated.isNotBlank()) {
+                    bridge.textCoordinator.commitTextWithUndo(
+                        bridge.textInputHost,
+                        bridge.currentTarget(),
+                        translated
+                    )
+                }
+                bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.KEYS) }
+            },
             onWritingOnboardingContinue = {
                 bridge.updatePref { it.copy(aiOnboardingSeen = true) }
                 bridge.writingCoordinator.openWritingToolsScreen(
@@ -436,6 +490,12 @@ internal fun createKeyboardComposeView(
                 )
             },
             onOpenClipboard = ::openClipboard,
+            onToggleClipboardEnabled = { enabled ->
+                bridge.updatePref { it.copy(clipboardEnabled = enabled) }
+                if (enabled) {
+                    bridge.syncClipboard(updateStrip = false)
+                }
+            },
             onOpenSnippets = ::openSnippets,
             onInsertSnippet = { _: TextSnippet, resolvedText: String ->
                 if (bridge.editorController.snapshot.languageToolsAllowed &&
