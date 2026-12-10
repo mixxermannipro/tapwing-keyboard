@@ -791,4 +791,38 @@
     <string name="voice_draft_dismiss_cd">Dismiss dictation draft</string>
     <string name="clipboard_paste_plain">Paste as plain text</string>
     <string name="clipboard_multi_paste">Stay open</string>
+    <string name="voice_consumer_processing_header">Voice processing</string>
+    <string name="voice_proc_auto_title">Automatic</string>
+    <string name="voice_proc_auto_desc">Fast on-device dictation with optional consented cloud refinement when helpful</string>
+    <string name="voice_proc_offline_title">Offline only</string>
+    <string name="voice_proc_offline_desc">Audio and text stay completely on your device without cloud uploads</string>
+    <string name="voice_proc_best_title">Best quality</string>
+    <string name="voice_proc_best_desc">Local live preview followed by consented cloud final pass, with local fallback</string>
+    <string name="voice_consumer_processing_footer">Private fields and incognito mode always stay offline.</string>
+    <string name="voice_consumer_style_header">Writing style</string>
+    <string name="voice_consumer_lang_dict_header">Languages &amp; dictionary</string>
+    <string name="voice_two_pass_flag_toggle">Adaptive two-pass dictation (Beta)</string>
+    <string name="voice_two_pass_flag_desc">Fast local streaming preview followed by an atomic final pass. Turn off anytime to roll back immediately.</string>
+    <string name="voice_dialect_text_only_note">Dialect profiles only apply text and vocabulary normalization; they do not change the acoustic speech model.</string>
+
+    <!-- Material 3 Expressive Emoji, Tools Hub, Translate & Clipboard UI -->
+    <string name="ai_fallback_offline">Translation unavailable in private mode</string>
+    <string name="clipboard_disabled_notice">Clipboard history is turned off.</string>
+    <string name="clipboard_tip_copy">Text and images you copy appear here automatically.</string>
+    <string name="clipboard_tip_pin">Pin important clips so they stay saved.</string>
+    <string name="clipboard_tip_privacy">Passwords and payment details are never saved.</string>
+    <string name="clipboard_toggle_cd">Toggle clipboard history</string>
+    <string name="emoji_no_results">No matching emojis</string>
+    <string name="emoji_recent_empty">You haven\'t used any emojis yet</string>
+    <string name="emoji_search_button">Search</string>
+    <string name="emoji_search_title">Search emoji</string>
+    <string name="emoji_tab_combos">Combos</string>
+    <string name="emoji_tab_kaomoji">Kaomoji</string>
+    <string name="emoji_tab_symbols">Symbols</string>
+    <string name="qb_desc_translate">Translate text inline while typing</string>
+    <string name="qb_short_translate">Translate</string>
+    <string name="qb_title_translate">Translate</string>
+    <string name="translate_detect_language">Detect language</string>
+    <string name="translate_input_placeholder">Type here to translate</string>
+    <string name="translate_swap_languages">Swap languages</string>
 </resources>

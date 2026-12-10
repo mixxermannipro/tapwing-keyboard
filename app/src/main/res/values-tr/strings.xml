@@ -777,4 +777,38 @@
     <string name="voice_draft_dismiss_cd">Dikte taslağını kapat</string>
     <string name="clipboard_paste_plain">Biçimsiz yapıştır</string>
     <string name="clipboard_multi_paste">Açık bırak</string>
+    <string name="voice_consumer_processing_header">Ses işleme</string>
+    <string name="voice_proc_auto_title">Otomatik</string>
+    <string name="voice_proc_auto_desc">Hızlı yerel dikte ve onay verildiğinde isteğe bağlı bulut iyileştirmesi</string>
+    <string name="voice_proc_offline_title">Yalnızca çevrimdışı</string>
+    <string name="voice_proc_offline_desc">Ses ve metin buluta yüklenmeden tamamen cihazınızda kalır</string>
+    <string name="voice_proc_best_title">En iyi kalite</string>
+    <string name="voice_proc_best_desc">Yerel canlı önizleme ardından yerel yedekli onaylı bulut son geçişi</string>
+    <string name="voice_consumer_processing_footer">Gizli alanlar ve gizli mod her zaman çevrimdışı kalır.</string>
+    <string name="voice_consumer_style_header">Yazım stili</string>
+    <string name="voice_consumer_lang_dict_header">Diller ve sözlük</string>
+    <string name="voice_two_pass_flag_toggle">Uyarlanabilir iki aşamalı dikte (Beta)</string>
+    <string name="voice_two_pass_flag_desc">Hızlı yerel akış önizlemesi ve atomik son geçiş. Anında geri almak için istediğiniz zaman kapatın.</string>
+    <string name="voice_dialect_text_only_note">Lehçe profilleri yalnızca metin ve sözlük normalleştirmesi uygular; akustik konuşma modelini değiştirmez.</string>
+
+    <!-- Material 3 Expressive Emoji, Tools Hub, Translate & Clipboard UI -->
+    <string name="ai_fallback_offline">Gizli modda çeviri kullanılamıyor</string>
+    <string name="clipboard_disabled_notice">Pano geçmişi kapalı.</string>
+    <string name="clipboard_tip_copy">Kopyaladığınız metin ve görseller burada otomatik görünür.</string>
+    <string name="clipboard_tip_pin">Önemli öğeleri sabitleyerek saklayın.</string>
+    <string name="clipboard_tip_privacy">Parolalar ve ödeme bilgileri asla kaydedilmez.</string>
+    <string name="clipboard_toggle_cd">Pano geçmişini aç veya kapat</string>
+    <string name="emoji_no_results">Eşleşen emoji yok</string>
+    <string name="emoji_recent_empty">Henüz hiç emoji kullanmadınız</string>
+    <string name="emoji_search_button">Ara</string>
+    <string name="emoji_search_title">Emoji ara</string>
+    <string name="emoji_tab_combos">Kombinasyonlar</string>
+    <string name="emoji_tab_kaomoji">Kaomoji</string>
+    <string name="emoji_tab_symbols">Semboller</string>
+    <string name="qb_desc_translate">Yazarken metni anında çevirin</string>
+    <string name="qb_short_translate">Çeviri</string>
+    <string name="qb_title_translate">Çeviri</string>
+    <string name="translate_detect_language">Dili algıla</string>
+    <string name="translate_input_placeholder">Çevirmek için buraya yazın</string>
+    <string name="translate_swap_languages">Dilleri değiştir</string>
 </resources>

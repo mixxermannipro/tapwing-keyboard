@@ -777,4 +777,38 @@
     <string name="voice_draft_dismiss_cd">Ignora bozza dettatura</string>
     <string name="clipboard_paste_plain">Incolla senza formattazione</string>
     <string name="clipboard_multi_paste">Mantieni aperto</string>
+    <string name="voice_consumer_processing_header">Elaborazione vocale</string>
+    <string name="voice_proc_auto_title">Automatico</string>
+    <string name="voice_proc_auto_desc">Dettatura locale veloce con rifinitura cloud facoltativa previo consenso</string>
+    <string name="voice_proc_offline_title">Solo offline</string>
+    <string name="voice_proc_offline_desc">Audio e testo restano completamente sul dispositivo senza invii cloud</string>
+    <string name="voice_proc_best_title">Qualità migliore</string>
+    <string name="voice_proc_best_desc">Anteprima locale in tempo reale seguita da passaggio finale cloud con fallback locale</string>
+    <string name="voice_consumer_processing_footer">I campi privati e la modalità incognito restano sempre offline.</string>
+    <string name="voice_consumer_style_header">Stile di scrittura</string>
+    <string name="voice_consumer_lang_dict_header">Lingue e dizionario</string>
+    <string name="voice_two_pass_flag_toggle">Dettatura adattiva a due passaggi (Beta)</string>
+    <string name="voice_two_pass_flag_desc">Anteprima locale rapida seguita da passaggio finale atomico. Disattiva in qualsiasi momento per ripristinare.</string>
+    <string name="voice_dialect_text_only_note">I profili dialettali applicano solo normalizzazione di testo e vocabolario, senza cambiare il modello acustico.</string>
+
+    <!-- Material 3 Expressive Emoji, Tools Hub, Translate & Clipboard UI -->
+    <string name="ai_fallback_offline">Traduzione non disponibile in modalità privata</string>
+    <string name="clipboard_disabled_notice">La cronologia degli appunti è disattivata.</string>
+    <string name="clipboard_tip_copy">Il testo e le immagini copiati compaiono qui automaticamente.</string>
+    <string name="clipboard_tip_pin">Fissa gli elementi importanti per conservarli.</string>
+    <string name="clipboard_tip_privacy">Password e dati di pagamento non vengono mai salvati.</string>
+    <string name="clipboard_toggle_cd">Attiva o disattiva gli appunti</string>
+    <string name="emoji_no_results">Nessuna emoji corrispondente</string>
+    <string name="emoji_recent_empty">Non hai ancora usato nessuna emoji</string>
+    <string name="emoji_search_button">Cerca</string>
+    <string name="emoji_search_title">Cerca emoji</string>
+    <string name="emoji_tab_combos">Combo</string>
+    <string name="emoji_tab_kaomoji">Kaomoji</string>
+    <string name="emoji_tab_symbols">Simboli</string>
+    <string name="qb_desc_translate">Traduci il testo direttamente mentre scrivi</string>
+    <string name="qb_short_translate">Traduci</string>
+    <string name="qb_title_translate">Traduci</string>
+    <string name="translate_detect_language">Rileva lingua</string>
+    <string name="translate_input_placeholder">Scrivi qui per tradurre</string>
+    <string name="translate_swap_languages">Scambia lingue</string>
 </resources>

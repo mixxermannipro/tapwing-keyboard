@@ -777,4 +777,38 @@
     <string name="voice_draft_dismiss_cd">Descartar rascunho de ditado</string>
     <string name="clipboard_paste_plain">Colar sem formatação</string>
     <string name="clipboard_multi_paste">Manter aberto</string>
+    <string name="voice_consumer_processing_header">Processamento de voz</string>
+    <string name="voice_proc_auto_title">Automático</string>
+    <string name="voice_proc_auto_desc">Ditado local rápido com refinamento opcional na nuvem mediante consentimento</string>
+    <string name="voice_proc_offline_title">Somente offline</string>
+    <string name="voice_proc_offline_desc">Áudio e texto permanecem totalmente no dispositivo sem envios à nuvem</string>
+    <string name="voice_proc_best_title">Melhor qualidade</string>
+    <string name="voice_proc_best_desc">Prévia local ao vivo seguida de passagem final na nuvem com alternativa local</string>
+    <string name="voice_consumer_processing_footer">Campos privados e o modo anônimo permanecem sempre offline.</string>
+    <string name="voice_consumer_style_header">Estilo de escrita</string>
+    <string name="voice_consumer_lang_dict_header">Idiomas e dicionário</string>
+    <string name="voice_two_pass_flag_toggle">Ditado adaptativo em duas etapas (Beta)</string>
+    <string name="voice_two_pass_flag_desc">Prévia local rápida seguida de passagem final atômica. Desative a qualquer momento para reverter.</string>
+    <string name="voice_dialect_text_only_note">Os perfis de dialeto aplicam apenas normalização de texto e vocabulário e não alteram o modelo acústico.</string>
+
+    <!-- Material 3 Expressive Emoji, Tools Hub, Translate & Clipboard UI -->
+    <string name="ai_fallback_offline">Tradução indisponível no modo privado</string>
+    <string name="clipboard_disabled_notice">O histórico da área de transferência está desativado.</string>
+    <string name="clipboard_tip_copy">Texto e imagens copiados aparecem aqui automaticamente.</string>
+    <string name="clipboard_tip_pin">Fixe itens importantes para mantê-los salvos.</string>
+    <string name="clipboard_tip_privacy">Senhas e dados de pagamento nunca são salvos.</string>
+    <string name="clipboard_toggle_cd">Alternar área de transferência</string>
+    <string name="emoji_no_results">Nenhum emoji encontrado</string>
+    <string name="emoji_recent_empty">Você ainda não usou nenhum emoji</string>
+    <string name="emoji_search_button">Pesquisar</string>
+    <string name="emoji_search_title">Pesquisar emoji</string>
+    <string name="emoji_tab_combos">Combos</string>
+    <string name="emoji_tab_kaomoji">Kaomoji</string>
+    <string name="emoji_tab_symbols">Símbolos</string>
+    <string name="qb_desc_translate">Traduzir texto diretamente ao digitar</string>
+    <string name="qb_short_translate">Traduzir</string>
+    <string name="qb_title_translate">Traduzir</string>
+    <string name="translate_detect_language">Detectar idioma</string>
+    <string name="translate_input_placeholder">Digite aqui para traduzir</string>
+    <string name="translate_swap_languages">Inverter idiomas</string>
 </resources>
