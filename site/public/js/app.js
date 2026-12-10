@@ -188,6 +188,14 @@ function updateHeaderThemeToggleLabels(mode, lang = document.documentElement.lan
   });
 }
 
+function applyFaviconMode(mode) {
+  // Keep the browser tab icon in sync with the active color mode:
+  // light tile icon in light mode, dark tile icon in dark mode.
+  document.querySelectorAll('link[data-favicon]').forEach((link) => {
+    link.media = link.dataset.favicon === mode ? 'all' : 'not all';
+  });
+}
+
 function applyColorMode(mode) {
   const safe = mode === 'dark' ? 'dark' : 'light';
   document.documentElement.setAttribute('data-color-mode', safe);
@@ -196,6 +204,7 @@ function applyColorMode(mode) {
   } catch {
     // ignore
   }
+  applyFaviconMode(safe);
   document.querySelectorAll('[data-set-color-mode]').forEach((btn) => {
     btn.setAttribute('aria-pressed', String(btn.dataset.setColorMode === safe));
   });
