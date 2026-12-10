@@ -2,6 +2,7 @@
 
 package com.tapwing.keyboard.stt
 
+import com.tapwing.keyboard.ai.ConnectionPreWarmer
 import com.tapwing.keyboard.data.AiProviderType
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
