@@ -161,11 +161,14 @@ class LauncherIconTest {
         val bgColor = extractFirstFillColor(bgFile)
         val fgColor = extractFirstFillColor(fgFile)
 
-        // Neutral gray check (R == G == B) and dark luminance target (~#2A2A2A)
+        // Near-neutral dark tile check (channels within 8 of each other) and dark
+        // luminance target (~#1D1E23, the dark-mode design background of the new icon)
         val (r, g, b) = parseRgb(bgColor)
-        assertEquals(r, g)
-        assertEquals(g, b)
-        assertTrue("Background should be dark neutral gray (#20..#35), was $bgColor", r in 0x20..0x35)
+        assertTrue(
+            "Background channels should be near-neutral (max-min <= 8), was $bgColor",
+            maxOf(r, g, b) - minOf(r, g, b) <= 8
+        )
+        assertTrue("Background should be dark neutral (#14..#28), was $bgColor", r in 0x14..0x28)
 
         val ratio = contrastRatio(bgColor, fgColor)
         assertTrue("Expected keycap vs tile contrast >= 4.5:1, got $ratio", ratio >= 4.5)

@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="screenshots/tapwing-icon.png" width="96" alt="Tapwing app icon with a stylized wing on a key" />
+<img src="screenshots/tapwing-icon.png" width="96" alt="Tapwing app icon: a wing formed by staggered keyboard keycaps with an enter-arrow key" />
 
 # Tapwing
 

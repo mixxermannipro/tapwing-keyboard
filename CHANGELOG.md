@@ -4,6 +4,11 @@ All notable changes to Tapwing are documented in this file.
 
 ## [Unreleased]
 
+### App-Symbol-Refresh (Dunkelmodus-Standard)
+- **Neues App-Symbol**: Das Launcher-Symbol zeigt jetzt eine Flügel-Form aus getreppten Tastenkappen mit Enter-Pfeiltaste. Der Dunkelmodus-Entwurf (nahezu schwarze Kachel `#1D1E23`, creme-weiße Flügel-Fläche) ist der Standard für App-Icon, Website-Logo und Store-Symbol; der Hellmodus-Entwurf dient als helle Light-Variante in den Previews.
+- **Adaptive Ebenen aktualisiert**: `ic_launcher_background.xml`, `ic_launcher_foreground.xml` (Even-Odd-Aussparungen für Kappen-Abstände und Enter-Pfeil) und `ic_launcher_monochrome.xml` für Themed Icons neu gesetzt; alle Vorschauen (`docs/icon-previews/`), das 512×512-Store-Symbol und das Website-Icon (`site/public/assets/tapwing-icon.png`) erneuert.
+- **Tests & Doku**: `LauncherIconTest` an die neue Kachel angepasst (Sicherheitszone und Kontrast bleiben Pflicht), `docs/icon.md` und README-Beschreibungen aktualisiert.
+
 ### STT-Pipeline-Modi & Rohtext-Wiederherstellung
 - **Vier wählbare Diktat-Pipelines**: Neuer Modus-Wähler in *Einstellungen → Diktat* mit **Turbo** (schnell & kostenlos), **Direkt-Audio** (ein Aufruf via Gemini-Live), **Nur lokal** (offline, ohne Cloud-Upload) und **Eigener Anbieter** (BYOK mit eigener `/audio/transcriptions`-URL). Alle Labels neutral gehalten (Markenregeln).
 - **Rohtext-Chip**: Nach jedem Diktat zeigt die Vorschlagsleiste einen Chip „Rohtext", der den eingefügten Block per 1 Tap gegen das unbereinigte Rohtranskript zurücktauscht — nur solange der Block unverändert ist und selbst wieder rückgängig machbar.

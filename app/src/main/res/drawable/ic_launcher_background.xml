@@ -4,8 +4,12 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Neutral dark-gray adaptive tile matching dark-mode system/app tiles (#2A2A2A) -->
+    <!--
+        Dark-mode adaptive tile (default icon): near-black neutral dark matching the
+        dark-mode design source (#1D1E23). Flat fill, no gradient, so the launcher
+        mask shows a calm tile next to system apps in dark mode.
+    -->
     <path
-        android:fillColor="#FF2A2A2A"
+        android:fillColor="#FF1D1E23"
         android:pathData="M0,0h108v108h-108z" />
 </vector>
