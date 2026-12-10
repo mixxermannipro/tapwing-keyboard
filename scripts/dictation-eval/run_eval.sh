@@ -10,6 +10,7 @@ fi
 
 OUT_FILE="${1:-scripts/dictation-eval/latest_eval.json}"
 ENFORCE="${2:-false}"
+AUDIO_MANIFEST="${3:-}"
 
 TAPWING_EVAL_OUT="$ROOT_DIR/$OUT_FILE" TAPWING_EVAL_ENFORCE="$ENFORCE" \
 ./gradlew :app:testDebugUnitTest \
@@ -19,3 +20,9 @@ TAPWING_EVAL_OUT="$ROOT_DIR/$OUT_FILE" TAPWING_EVAL_ENFORCE="$ENFORCE" \
 
 echo "Saved evaluation report to $OUT_FILE:"
 cat "$OUT_FILE"
+
+if [ -n "$AUDIO_MANIFEST" ]; then
+    python3 scripts/dictation-eval/eval_audio_pipeline.py --manifest "$AUDIO_MANIFEST"
+else
+    python3 scripts/dictation-eval/eval_audio_pipeline.py --dry-run-fixtures
+fi

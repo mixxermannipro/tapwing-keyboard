@@ -15,6 +15,21 @@ object DictationFidelityGuard {
     private val URL_REGEX = Regex("""https?://[^\s<>\[\]()\"']+""", RegexOption.IGNORE_CASE)
     private val EMAIL_REGEX = Regex("""[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}""")
     private val DATE_OR_NUMBER_REGEX = Regex("""\b\d+(?:[.,:/-]\d+)*(?:\s?(?:€|\$|%))?\b""")
+    private val VERSION_REGEX = Regex("""\bv?\d+\.\d+(?:\.\d+)+(?:-[A-Za-z0-9.]+)?\b""", RegexOption.IGNORE_CASE)
+    private val CODE_OR_ID_REGEX = Regex("""(?<!\p{L})(?:#\d{2,}|[A-Za-z]{2,8}[-_]\d{2,}[A-Za-z0-9-]*|[A-Z]{2}\d{2}[A-Z0-9]{8,28})\b""")
+    private val NUMBER_WITH_UNIT_REGEX = Regex(
+        """\b(\d+(?:[.,]\d+)?)\s?(kg|g|mg|km|cm|mm|m|ml|l|gb|mb|kb|tb|hz|khz|mhz|ghz|ms|min|sek|sec|std|h|km/h|°c|°f|chf|usd|eur)\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val NEGATION_REGEX = Regex(
+        """\b(?:nicht|kein(?:e|en|em|er|es)?|nie|niemals|ohne|not|never|no|without|none|neither|nor|cannot|don't|can't|won't|didn't|doesn't|isn't|aren't|wasn't|weren't|couldn't|wouldn't|shouldn't|hasn't|haven't|dont|cant|wont|didnt|doesnt|isnt|arent|wasnt|werent|couldnt|wouldnt|shouldnt|hasnt|havent)\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val PROMPT_LEAK_MARKERS = listOf("<USER_SPEECH>", "</USER_SPEECH>", "<FIELD_DATA>", "</FIELD_DATA>", "<<<")
+    private val INTENTIONAL_EMPHATIC_REPEATS = setOf(
+        "sehr", "ganz", "wirklich", "viel", "lang", "weit", "tief",
+        "really", "very", "so", "far", "long", "much", "many"
+    )
     private val CAPITALIZED_WORD_REGEX = Regex("""(?<!^)\b(\p{Lu}\p{L}{1,})\b""")
     private val SENTENCE_INITIAL_STOPWORDS = setOf(
         "ich", "du", "er", "sie", "es", "wir", "ihr", "der", "die", "das", "ein", "eine",
@@ -120,6 +135,7 @@ object DictationFidelityGuard {
         val candTrimmed = candidate.trim()
         if (rawTrimmed.isEmpty()) return candTrimmed.isEmpty()
         if (candTrimmed.isEmpty()) return false
+        if (hasPromptLeakOrRunawayExpansion(rawTrimmed, candTrimmed)) return false
 
         val rawLower = rawTrimmed.lowercase()
         val rawProperEntities = extractCriticalEntities(rawTrimmed, customVocabulary)
@@ -164,9 +180,12 @@ object DictationFidelityGuard {
             return false
         }
 
-        // 2) Recall guard when no spoken self-correction occurred: preserve content words (allowing discourse filler removal).
+        // 2) Recall guard when no spoken self-correction occurred: preserve content words, negations, units/codes, and emphatic repeats.
         val hasSelfCorrection = SELF_CORRECTION_HINTS.any { rawLower.contains(it) }
         if (!hasSelfCorrection) {
+            if (!preservesNegationPolarity(rawTrimmed, candTrimmed)) return false
+            if (!preservesUnitsAndCodes(rawTrimmed, candTrimmed)) return false
+            if (!preservesIntentionalRepeats(rawTokens, candTokens)) return false
             val candFoldedSet = candTokens.mapTo(hashSetOf(), ::foldUmlauts)
             val candSet = candTokens.toHashSet()
             val activeCustomInCand = customVocabTokens.filter { it in candSet }
@@ -196,15 +215,35 @@ object DictationFidelityGuard {
         return true
     }
 
+    private val CONTRACTION_EQUIVALENTS: List<Pair<Set<String>, Set<String>>> = listOf(
+        setOf("don", "dont") to setOf("do", "not"),
+        setOf("can", "cant") to setOf("cannot", "not"),
+        setOf("won", "wont") to setOf("will", "not"),
+        setOf("didn", "didnt") to setOf("did", "not"),
+        setOf("doesn", "doesnt") to setOf("does", "not"),
+        setOf("isn", "isnt") to setOf("is", "not"),
+        setOf("aren", "arent") to setOf("are", "not"),
+        setOf("wasn", "wasnt") to setOf("was", "not"),
+        setOf("weren", "werent") to setOf("were", "not"),
+        setOf("couldn", "couldnt") to setOf("could", "not"),
+        setOf("wouldn", "wouldnt") to setOf("would", "not"),
+        setOf("shouldn", "shouldnt") to setOf("should", "not"),
+        setOf("hasn", "hasnt") to setOf("has", "not"),
+        setOf("haven", "havent") to setOf("have", "not")
+    )
+
     private fun isSafeGrammarEquivalent(token: String, otherSet: Set<String>): Boolean {
         val direct = SAFE_GRAMMAR_EQUIVALENTS[token]
         if (direct != null && direct.any { it in otherSet }) return true
         if (token in CONTRACTION_PARTS) {
-            return SAFE_GRAMMAR_EQUIVALENTS.any { (rawForm, parts) ->
-                token in parts && rawForm in otherSet
+            if (SAFE_GRAMMAR_EQUIVALENTS.any { (rawForm, parts) -> token in parts && rawForm in otherSet }) {
+                return true
             }
         }
-        return false
+        return CONTRACTION_EQUIVALENTS.any { (contracted, expanded) ->
+            (token in contracted && expanded.any { it in otherSet }) ||
+                (token in expanded && contracted.any { it in otherSet })
+        }
     }
 
     private fun isSafeInflectionMatch(
@@ -269,6 +308,8 @@ object DictationFidelityGuard {
         val entities = LinkedHashSet<String>()
         URL_REGEX.findAll(text).forEach { entities += it.value.trimEnd('.', ',', ';', '!', '?').lowercase() }
         EMAIL_REGEX.findAll(text).forEach { entities += it.value.lowercase() }
+        VERSION_REGEX.findAll(text).forEach { entities += it.value.lowercase() }
+        CODE_OR_ID_REGEX.findAll(text).forEach { entities += it.value.lowercase() }
         DATE_OR_NUMBER_REGEX.findAll(text).forEach { match ->
             val digits = match.value.filter { it.isDigit() || it in setOf('.', ',', ':', '-', '/') }
                 .trimEnd('.', ',', ':', '-', '/')
@@ -288,6 +329,61 @@ object DictationFidelityGuard {
             }
         }
         return entities
+    }
+
+    private fun hasPromptLeakOrRunawayExpansion(raw: String, candidate: String): Boolean {
+        for (marker in PROMPT_LEAK_MARKERS) {
+            if (candidate.contains(marker, ignoreCase = true) && !raw.contains(marker, ignoreCase = true)) {
+                return true
+            }
+        }
+        return candidate.length > (raw.length * 2 + 40)
+    }
+
+    private fun preservesNegationPolarity(raw: String, candidate: String): Boolean {
+        val rawNeg = NEGATION_REGEX.findAll(raw).count()
+        val candNeg = NEGATION_REGEX.findAll(candidate).count()
+        if (rawNeg > 0 && candNeg < rawNeg) return false
+        if (rawNeg == 0 && candNeg > 0) return false
+        return true
+    }
+
+    private fun preservesUnitsAndCodes(raw: String, candidate: String): Boolean {
+        val candLower = candidate.lowercase()
+        for (match in VERSION_REGEX.findAll(raw)) {
+            if (!candLower.contains(match.value.lowercase())) return false
+        }
+        for (match in CODE_OR_ID_REGEX.findAll(raw)) {
+            if (!candLower.contains(match.value.lowercase())) return false
+        }
+        for (match in NUMBER_WITH_UNIT_REGEX.findAll(raw)) {
+            val number = match.groupValues[1].lowercase()
+            val unit = match.groupValues[2].lowercase()
+            if (!candLower.contains(number)) return false
+            val unitMatched = candLower.contains(unit) ||
+                (unit == "eur" && candidate.contains('€')) ||
+                (unit == "usd" && candidate.contains('$'))
+            if (!unitMatched) return false
+        }
+        return true
+    }
+
+    private fun preservesIntentionalRepeats(rawTokens: List<String>, candTokens: List<String>): Boolean {
+        if (rawTokens.size < 2) return true
+        for (i in 0 until rawTokens.size - 1) {
+            val word = rawTokens[i]
+            if (word == rawTokens[i + 1] && word in INTENTIONAL_EMPHATIC_REPEATS) {
+                var preserved = false
+                for (j in 0 until candTokens.size - 1) {
+                    if (candTokens[j] == word && candTokens[j + 1] == word) {
+                        preserved = true
+                        break
+                    }
+                }
+                if (!preserved) return false
+            }
+        }
+        return true
     }
 
     fun isFaithfulForMode(
@@ -318,6 +414,7 @@ object DictationFidelityGuard {
         val candTrimmed = candidate.trim()
         if (rawTrimmed.isEmpty()) return candTrimmed.isEmpty()
         if (candTrimmed.isEmpty()) return false
+        if (hasPromptLeakOrRunawayExpansion(rawTrimmed, candTrimmed)) return false
 
         val rawTokens = tokenizeNormalized(rawTrimmed)
         val candTokens = tokenizeNormalized(candTrimmed)
@@ -327,26 +424,28 @@ object DictationFidelityGuard {
         val rawFolded = rawTokens.mapTo(hashSetOf(), ::foldUmlauts)
         val rawHasNumbers = rawTokens.any { it in NUMBER_WORD_TOKENS }
         val customTokens = customVocabulary.flatMap { tokenizeNormalized(it) }.toHashSet()
+        val rawProperEntities = extractCriticalEntities(rawTrimmed, customVocabulary)
 
-        // 1) Precision: do not hallucinate new entities or unfamiliar content words in concise mode.
-        var newContentWords = 0
+        // 1) Precision: do not hallucinate new entities or translate DE/EN terms in concise mode.
         for (tok in candTokens) {
             if (tok.length < 3) continue
             if (tok in rawSet || foldUmlauts(tok) in rawFolded) continue
             if (tok in ALLOWED_FILLERS_AND_STOPWORDS || tok in customTokens) continue
             if (rawHasNumbers && tok.all(Char::isDigit)) continue
             if (isJoinedOrSplitMatch(tok, rawTokens)) continue
-            newContentWords++
-            if (newContentWords > 1) return false
+            if (isSafeGrammarEquivalent(tok, rawSet)) continue
+            if (isSafeInflectionMatch(tok, rawTokens, rawProperEntities)) continue
+            return false
         }
 
-        // 2) Entity recall: unless a self-correction discarded an earlier phrase, keep all critical entities.
+        // 2) Entity, negation, and unit/code recall unless a self-correction discarded an earlier phrase.
         val rawLower = rawTrimmed.lowercase()
         val hasSelfCorrection = SELF_CORRECTION_HINTS.any { rawLower.contains(it) }
         if (!hasSelfCorrection) {
+            if (!preservesNegationPolarity(rawTrimmed, candTrimmed)) return false
+            if (!preservesUnitsAndCodes(rawTrimmed, candTrimmed)) return false
             val candLower = candTrimmed.lowercase()
-            val entities = extractCriticalEntities(rawTrimmed, customVocabulary)
-            for (entity in entities) {
+            for (entity in rawProperEntities) {
                 if (!candLower.contains(entity)) return false
             }
         }

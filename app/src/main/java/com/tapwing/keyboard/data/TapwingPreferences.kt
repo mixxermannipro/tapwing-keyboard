@@ -62,6 +62,17 @@ enum class VoiceDictationMode {
     CONCISE
 }
 
+/**
+ * Simplified consumer-facing processing mode for voice dictation.
+ * Legacy technical keys ([VoiceEngineMode], [VoiceEngineTierPreference], [AiProviderType])
+ * remain intact for backward compatibility and instant rollback.
+ */
+enum class VoiceProcessingMode {
+    AUTOMATIC,
+    OFFLINE_ONLY,
+    BEST_QUALITY
+}
+
 enum class VoiceEngineTierPreference {
     AUTO,
     LOCAL_BASIC,
@@ -176,6 +187,8 @@ data class TapwingPrefs(
     val quickSearchAppPackage: String = "",
 
     val voiceMode: VoiceDictationMode = VoiceDictationMode.NATURAL_CLEANUP,
+    val voiceProcessingMode: VoiceProcessingMode = VoiceProcessingMode.AUTOMATIC,
+    val voiceTwoPassPipelineEnabled: Boolean = com.tapwing.keyboard.voice.VoicePipelineFeatureFlags.DEFAULT_TWO_PASS_PIPELINE_ENABLED,
     val voiceEngine: VoiceEngineMode = VoiceEngineMode.AUTO_LOCAL_FIRST,
     val voiceEngineTier: VoiceEngineTierPreference = VoiceEngineTierPreference.AUTO,
     val selectedWhisperModelId: String = "sherpa-fastconformer-de-pc-int8",
@@ -311,6 +324,8 @@ class TapwingPreferencesRepository private constructor(
         val QUICK_BAR_ACTIONS = stringPreferencesKey("quick_bar_actions")
 
         val VOICE_MODE = stringPreferencesKey("voice_mode")
+        val VOICE_PROCESSING_MODE = stringPreferencesKey("voice_processing_mode")
+        val VOICE_TWO_PASS_PIPELINE_ENABLED = booleanPreferencesKey("voice_two_pass_pipeline_enabled")
         val VOICE_ENGINE = stringPreferencesKey("voice_engine")
         val VOICE_ENGINE_TIER = stringPreferencesKey("voice_engine_tier")
         val SELECTED_WHISPER_MODEL_ID = stringPreferencesKey("selected_whisper_model_id")
@@ -538,6 +553,16 @@ class TapwingPreferencesRepository private constructor(
             quickSearchAppPackage = p[Keys.QUICK_SEARCH_APP].orEmpty(),
 
             voiceMode = parseVoiceDictationMode(p[Keys.VOICE_MODE]),
+            voiceProcessingMode = migrateVoiceProcessingMode(
+                explicitRaw = p[Keys.VOICE_PROCESSING_MODE],
+                voiceEngine = parseEnum(p[Keys.VOICE_ENGINE], VoiceEngineMode.AUTO_LOCAL_FIRST),
+                voiceEngineTier = parseEnum(p[Keys.VOICE_ENGINE_TIER], VoiceEngineTierPreference.AUTO),
+                cleanupProvider = p[Keys.CLEANUP_PROVIDER]?.let { parseEnum(it, AiProviderType.LOCAL_RULES) }
+                    ?: parseEnum(p[Keys.AI_PROVIDER], AiProviderType.LOCAL_RULES),
+                voiceAiPolish = p[Keys.VOICE_AI_POLISH] ?: true
+            ),
+            voiceTwoPassPipelineEnabled = p[Keys.VOICE_TWO_PASS_PIPELINE_ENABLED]
+                ?: com.tapwing.keyboard.voice.VoicePipelineFeatureFlags.DEFAULT_TWO_PASS_PIPELINE_ENABLED,
             voiceEngine = parseEnum(p[Keys.VOICE_ENGINE], VoiceEngineMode.AUTO_LOCAL_FIRST),
             voiceEngineTier = parseEnum(p[Keys.VOICE_ENGINE_TIER], VoiceEngineTierPreference.AUTO),
             selectedWhisperModelId = p[Keys.SELECTED_WHISPER_MODEL_ID] ?: "sherpa-fastconformer-de-pc-int8",
@@ -702,6 +727,8 @@ class TapwingPreferencesRepository private constructor(
         mutable[Keys.SHOW_CLIPBOARD_ICON] = QuickBarAction.CLIPBOARD in next.quickBarActions
         mutable[Keys.SHOW_SCAN_TEXT_ICON] = QuickBarAction.SCAN_TEXT in next.quickBarActions
         mutable[Keys.VOICE_MODE] = next.voiceMode.name
+        mutable[Keys.VOICE_PROCESSING_MODE] = next.voiceProcessingMode.name
+        mutable[Keys.VOICE_TWO_PASS_PIPELINE_ENABLED] = next.voiceTwoPassPipelineEnabled
         mutable[Keys.VOICE_ENGINE] = next.voiceEngine.name
         mutable[Keys.VOICE_ENGINE_TIER] = next.voiceEngineTier.name
         mutable[Keys.SELECTED_WHISPER_MODEL_ID] = next.selectedWhisperModelId
@@ -776,6 +803,67 @@ class TapwingPreferencesRepository private constructor(
             "CONCISE" -> VoiceDictationMode.CONCISE
             "NATURAL_CLEANUP" -> VoiceDictationMode.NATURAL_CLEANUP
             else -> parseEnum(raw, VoiceDictationMode.NATURAL_CLEANUP)
+        }
+
+        internal fun migrateVoiceProcessingMode(
+            explicitRaw: String?,
+            voiceEngine: VoiceEngineMode,
+            voiceEngineTier: VoiceEngineTierPreference,
+            cleanupProvider: AiProviderType,
+            voiceAiPolish: Boolean
+        ): VoiceProcessingMode {
+            if (!explicitRaw.isNullOrBlank()) {
+                return parseEnum(explicitRaw.trim().uppercase(), VoiceProcessingMode.AUTOMATIC)
+            }
+            if (voiceEngine == VoiceEngineMode.CLOUD ||
+                voiceEngine == VoiceEngineMode.GEMINI_LIVE ||
+                voiceEngineTier == VoiceEngineTierPreference.CLOUD
+            ) {
+                return VoiceProcessingMode.BEST_QUALITY
+            }
+            val usesCloudCleanup = voiceAiPolish && cleanupProvider in setOf(
+                AiProviderType.GROQ_API,
+                AiProviderType.GEMINI_API,
+                AiProviderType.OPENROUTER_API,
+                AiProviderType.XAI_API,
+                AiProviderType.OPENAI_COMPATIBLE
+            )
+            if (!usesCloudCleanup && (
+                    voiceEngine == VoiceEngineMode.LOCAL_WHISPER ||
+                        voiceEngine == VoiceEngineMode.ON_DEVICE_SPEECH ||
+                        voiceEngineTier == VoiceEngineTierPreference.LOCAL_BASIC ||
+                        voiceEngineTier == VoiceEngineTierPreference.LOCAL_PLUS ||
+                        voiceEngineTier == VoiceEngineTierPreference.LOCAL_AUDIO_LLM
+                    )
+            ) {
+                return VoiceProcessingMode.OFFLINE_ONLY
+            }
+            return VoiceProcessingMode.AUTOMATIC
+        }
+
+        fun applyConsumerProcessingMode(
+            prefs: TapwingPrefs,
+            mode: VoiceProcessingMode
+        ): TapwingPrefs = when (mode) {
+            VoiceProcessingMode.AUTOMATIC -> prefs.copy(
+                voiceProcessingMode = VoiceProcessingMode.AUTOMATIC,
+                voiceEngine = VoiceEngineMode.AUTO_LOCAL_FIRST,
+                voiceEngineTier = VoiceEngineTierPreference.AUTO
+            )
+            VoiceProcessingMode.OFFLINE_ONLY -> prefs.copy(
+                voiceProcessingMode = VoiceProcessingMode.OFFLINE_ONLY,
+                voiceEngine = VoiceEngineMode.LOCAL_WHISPER,
+                voiceEngineTier = if (prefs.voiceEngineTier == VoiceEngineTierPreference.CLOUD) {
+                    VoiceEngineTierPreference.AUTO
+                } else {
+                    prefs.voiceEngineTier
+                }
+            )
+            VoiceProcessingMode.BEST_QUALITY -> prefs.copy(
+                voiceProcessingMode = VoiceProcessingMode.BEST_QUALITY,
+                voiceEngine = VoiceEngineMode.CLOUD,
+                voiceEngineTier = VoiceEngineTierPreference.CLOUD
+            )
         }
 
         internal fun parseThemeMode(raw: String?): ThemeMode = when (raw?.trim()) {

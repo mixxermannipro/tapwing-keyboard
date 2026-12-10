@@ -5,6 +5,7 @@ package com.tapwing.keyboard.voice
 import android.annotation.SuppressLint
 import android.content.Context
 import android.media.AudioAttributes
+import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioFormat
@@ -34,11 +35,28 @@ import kotlin.math.abs
 import kotlin.math.log10
 import kotlin.math.sqrt
 
+enum class WavStopReason {
+    USER_STOP,
+    MAX_DURATION_REACHED,
+    AUDIO_FOCUS_LOST,
+    DEVICE_DISCONNECTED,
+    RECORD_ERROR
+}
+
 data class WavRecordingResult(
     val file: File,
     val durationMs: Long,
-    val peakSampleAbs: Int
-)
+    val peakSampleAbs: Int,
+    val stopReason: WavStopReason = WavStopReason.USER_STOP,
+    val totalPcmBytes: Long = 0L,
+    val isTooShort: Boolean = durationMs < MIN_VALID_SPEECH_MS,
+    val isSilent: Boolean = peakSampleAbs < MIN_SPEECH_PEAK_ABS
+) {
+    companion object {
+        const val MIN_VALID_SPEECH_MS: Long = 220L
+        const val MIN_SPEECH_PEAK_ABS: Int = 120
+    }
+}
 
 /**
  * High-quality 16 kHz Mono 16-bit PCM WAV audio recorder using Android's VOICE_RECOGNITION
@@ -55,6 +73,7 @@ class WavAudioRecorder(
     private class Capture(val file: File) {
         @Volatile var stop = false
         @Volatile var paused = false
+        @Volatile var stopReason: WavStopReason = WavStopReason.USER_STOP
         lateinit var job: Job
         var result: WavRecordingResult? = null
     }
@@ -83,7 +102,10 @@ class WavAudioRecorder(
         onSpeechChunk: ((File) -> Unit)? = null,
         skipFinalTrim: Boolean = false,
         chunkSoftMaxSeconds: Int = 16,
-        chunkHardMaxSeconds: Int = 24
+        chunkHardMaxSeconds: Int = 24,
+        maxDurationSeconds: Int = DEFAULT_MAX_DURATION_SECONDS,
+        maxPcmBytes: Long = maxDurationSeconds.toLong() * PCM_BYTES_PER_SECOND,
+        onAutoStop: ((WavStopReason) -> Unit)? = null
     ): Boolean {
         if (current != null) return false
         val capture = Capture(outputFile)
@@ -95,7 +117,8 @@ class WavAudioRecorder(
                         capture.result = record(
                             capture, onReady, onRmsDb, onElapsedSeconds,
                             onPcm, canScheduleChunk, onSpeechChunk, skipFinalTrim,
-                            chunkSoftMaxSeconds, chunkHardMaxSeconds
+                            chunkSoftMaxSeconds, chunkHardMaxSeconds,
+                            maxDurationSeconds, maxPcmBytes, onAutoStop
                         )
                     }
                 }
@@ -124,9 +147,12 @@ class WavAudioRecorder(
         onSpeechChunk: ((File) -> Unit)?,
         skipFinalTrim: Boolean,
         chunkSoftMaxSeconds: Int,
-        chunkHardMaxSeconds: Int
+        chunkHardMaxSeconds: Int,
+        maxDurationSeconds: Int,
+        maxPcmBytes: Long,
+        onAutoStop: ((WavStopReason) -> Unit)?
     ): WavRecordingResult {
-        val audioSession = acquireAudioRoutingAndFocus()
+        val audioSession = acquireAudioRoutingAndFocus(capture, onAutoStop)
         val minBuffer = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL_CONFIG, AUDIO_FORMAT)
         check(minBuffer > 0)
         val preferCommunication = audioSession.usedBluetoothSco || audioSession.usedCommunicationDevice
@@ -156,10 +182,10 @@ class WavAudioRecorder(
         val pcmChannel = onPcm?.let {
             Channel<ByteArray>(capacity = 320, onBufferOverflow = BufferOverflow.DROP_OLDEST)
         }
-        val pcmWorker = if (pcmChannel != null) {
+        val pcmWorker = if (pcmChannel != null && onPcm != null) {
             scope.launch(Dispatchers.IO) {
                 for (frame in pcmChannel) {
-                    runCatching { onPcm?.invoke(frame, frame.size) }
+                    runCatching { onPcm.invoke(frame, frame.size) }
                 }
             }
         } else null
@@ -167,12 +193,12 @@ class WavAudioRecorder(
         val chunkChannel = onSpeechChunk?.let {
             Channel<LongRange>(capacity = 16)
         }
-        val chunkWorker = if (chunkChannel != null) {
+        val chunkWorker = if (chunkChannel != null && onSpeechChunk != null) {
             scope.launch(Dispatchers.IO) {
                 for (range in chunkChannel) {
                     runCatching {
                         val part = copySpeechChunkFromFile(capture.file, range)
-                        onSpeechChunk?.invoke(part)
+                        onSpeechChunk.invoke(part)
                     }.onFailure { err ->
                         Log.w(TAG, "Chunk dispatch failed", err)
                     }
@@ -236,6 +262,21 @@ class WavAudioRecorder(
                         if (firstActivity < 0) firstActivity = totalBytes
                         lastActivityEnd = totalBytes + byteCount
                     }
+                    val effectiveMaxBytes = minOf(
+                        maxPcmBytes.coerceAtLeast(PCM_BYTES_PER_SECOND * 5L),
+                        maxDurationSeconds.coerceAtLeast(5).toLong() * PCM_BYTES_PER_SECOND
+                    )
+                    if (totalBytes + byteCount >= effectiveMaxBytes) {
+                        val remaining = (effectiveMaxBytes - totalBytes).toInt().coerceIn(0, byteCount)
+                        if (remaining > 0) {
+                            wav.write(bytes, 0, remaining)
+                            totalBytes += remaining
+                        }
+                        capture.stopReason = WavStopReason.MAX_DURATION_REACHED
+                        capture.stop = true
+                        onAutoStop?.invoke(WavStopReason.MAX_DURATION_REACHED)
+                        break
+                    }
                     pcmChannel?.trySend(bytes.copyOf(byteCount))
                     wav.write(bytes, 0, byteCount)
                     totalBytes += byteCount
@@ -264,7 +305,16 @@ class WavAudioRecorder(
                     trimQuietEdges(wav, totalBytes, firstActivity, lastActivityEnd)
                 } else totalBytes
                 WavHeaderUtil.writeWavHeader(wav, usedBytes)
-                WavRecordingResult(capture.file, usedBytes * 1_000 / PCM_BYTES_PER_SECOND, peak)
+                val durationMs = usedBytes * 1_000 / PCM_BYTES_PER_SECOND
+                WavRecordingResult(
+                    file = capture.file,
+                    durationMs = durationMs,
+                    peakSampleAbs = peak,
+                    stopReason = capture.stopReason,
+                    totalPcmBytes = usedBytes,
+                    isTooShort = durationMs < WavRecordingResult.MIN_VALID_SPEECH_MS,
+                    isSilent = peak < WavRecordingResult.MIN_SPEECH_PEAK_ABS
+                )
             }
         } finally {
             pcmChannel?.close()
@@ -285,15 +335,28 @@ class WavAudioRecorder(
         val audioManager: AudioManager?,
         val focusRequest: AudioFocusRequest?,
         val usedCommunicationDevice: Boolean,
-        val usedBluetoothSco: Boolean
+        val usedBluetoothSco: Boolean,
+        val deviceCallback: AudioDeviceCallback? = null
     )
 
     @SuppressLint("MissingPermission")
-    private suspend fun acquireAudioRoutingAndFocus(): AudioSessionHandle {
+    private suspend fun acquireAudioRoutingAndFocus(
+        capture: Capture,
+        onAutoStop: ((WavStopReason) -> Unit)?
+    ): AudioSessionHandle {
         val am = runCatching {
             appContext?.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
         }.getOrNull() ?: return AudioSessionHandle(null, null, false, false)
 
+        val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
+            if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+                if (!capture.stop) {
+                    capture.stopReason = WavStopReason.AUDIO_FOCUS_LOST
+                    capture.stop = true
+                    onAutoStop?.invoke(WavStopReason.AUDIO_FOCUS_LOST)
+                }
+            }
+        }
         val focusReq = runCatching {
             val attrs = AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
@@ -301,6 +364,7 @@ class WavAudioRecorder(
                 .build()
             AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
                 .setAudioAttributes(attrs)
+                .setOnAudioFocusChangeListener(focusListener)
                 .setAcceptsDelayedFocusGain(false)
                 .setWillPauseWhenDucked(false)
                 .build()
@@ -309,6 +373,7 @@ class WavAudioRecorder(
 
         var usedCommDevice = false
         var usedSco = false
+        var activeBtDeviceId: Int? = null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             runCatching {
                 val btDevice = am.availableCommunicationDevices.firstOrNull { dev ->
@@ -318,7 +383,7 @@ class WavAudioRecorder(
                 if (btDevice != null) {
                     usedCommDevice = am.setCommunicationDevice(btDevice)
                     if (usedCommDevice) {
-                        // Allow Bluetooth SCO/BLE link to negotiate briefly so initial audio isn't dropped.
+                        activeBtDeviceId = btDevice.id
                         repeat(10) {
                             val current = runCatching { am.communicationDevice }.getOrNull()
                             if (current?.id == btDevice.id) return@repeat
@@ -349,11 +414,34 @@ class WavAudioRecorder(
             }
         }
 
-        return AudioSessionHandle(am, focusReq, usedCommDevice, usedSco)
+        val devCallback = if (usedCommDevice || usedSco) {
+            object : AudioDeviceCallback() {
+                override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
+                    val lostBt = removedDevices.any { dev ->
+                        (activeBtDeviceId != null && dev.id == activeBtDeviceId) ||
+                            dev.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                            dev.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+                    }
+                    if (lostBt && !capture.stop) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            runCatching { am.clearCommunicationDevice() }
+                        }
+                        capture.stopReason = WavStopReason.DEVICE_DISCONNECTED
+                        capture.stop = true
+                        onAutoStop?.invoke(WavStopReason.DEVICE_DISCONNECTED)
+                    }
+                }
+            }.also { cb -> runCatching { am.registerAudioDeviceCallback(cb, null) } }
+        } else null
+
+        return AudioSessionHandle(am, focusReq, usedCommDevice, usedSco, devCallback)
     }
 
     private fun releaseAudioRoutingAndFocus(handle: AudioSessionHandle) {
         val am = handle.audioManager ?: return
+        handle.deviceCallback?.let { cb ->
+            runCatching { am.unregisterAudioDeviceCallback(cb) }
+        }
         if (handle.usedCommunicationDevice && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             runCatching { am.clearCommunicationDevice() }
         }
@@ -479,6 +567,7 @@ class WavAudioRecorder(
     companion object {
         private const val TAG = "TapwingVoice"
         const val SAMPLE_RATE = 16_000
+        const val DEFAULT_MAX_DURATION_SECONDS = 360
         private const val PCM_BYTES_PER_SECOND = SAMPLE_RATE * 2L
         private const val EDGE_PADDING_BYTES = PCM_BYTES_PER_SECOND * 3 / 10
         private const val MAX_TRIM_BYTES = PCM_BYTES_PER_SECOND * 45L

@@ -2,6 +2,7 @@
 
 package com.tapwing.keyboard.voice
 
+import android.text.InputType
 import com.tapwing.keyboard.data.SmartFieldType
 import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.ime.EditorSessionSnapshot
@@ -78,6 +79,25 @@ internal object DictationContextPolicy {
         "net.sourceforge.opencamera"
     )
 
+    /**
+     * Returns true for any field where surrounding editor text and custom personal vocabulary
+     * MUST NOT be read or sent (passwords, PINs, OTP/numeric codes, phone numbers, URL bars,
+     * private editors, or non-interactive fields).
+     */
+    fun isSensitiveContextField(snapshot: EditorSessionSnapshot): Boolean {
+        if (snapshot.privateEditor || snapshot.isPasswordField || (!snapshot.interactiveTypingAllowed && !snapshot.languageToolsAllowed)) {
+            return true
+        }
+        if (snapshot.isUrlField || snapshot.smartFieldType == SmartFieldType.WEBSITE) {
+            return true
+        }
+        if (snapshot.smartFieldType == SmartFieldType.PHONE) {
+            return true
+        }
+        val inputClass = snapshot.inputType and InputType.TYPE_MASK_CLASS
+        return inputClass == InputType.TYPE_CLASS_NUMBER || inputClass == InputType.TYPE_CLASS_PHONE
+    }
+
     fun classifyField(snapshot: EditorSessionSnapshot): DictationFieldCategory {
         val pkg = snapshot.packageName.lowercase()
         return when {
@@ -105,7 +125,7 @@ internal object DictationContextPolicy {
         customVocabulary: Set<String>
     ): DictationContextBundle {
         val category = classifyField(snapshot)
-        if (snapshot.privateEditor || prefs.incognitoMode || !snapshot.languageToolsAllowed) {
+        if (isSensitiveContextField(snapshot) || prefs.incognitoMode || !snapshot.languageToolsAllowed) {
             return DictationContextBundle(
                 fieldCategory = category,
                 surroundingBeforeForLocal = "",
