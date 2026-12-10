@@ -25,6 +25,7 @@
 
 **In Arbeit** · [Vollständiges Changelog](CHANGELOG.md)
 
+- App-Symbol-Refresh (Dunkelmodus-Standard)
 - STT-Pipeline-Modi & Rohtext-Wiederherstellung
 - STT-Kernpaket & zuverlässigeres Cloud-Cleanup
 <!-- auto:latest-changes:end -->
