@@ -220,7 +220,8 @@ Cursor-Kontext im `prompt`), `CloudAiClient` (neue Defaults, `reasoning_effort`)
 Direkt-Handler), `TapwingVoiceController` (Zustandsautomat, Ringpuffer-Ablage),
 `WritingToolsEngine` (3,5-s-Cloud-Timeout + Snippet-Fast-Path),
 `CleanupPromptBuilder` (Stil-Profil-Hinweis), `SuggestionStrip` (Rohtext-Chip),
-`SettingsDictationScreen` (Modus-Wähler), `strings.xml`/`values-de` (neutrale Labels).
+`SettingsDictationScreen` (Modus-Wähler), `strings.xml` + alle Locale-Dateien
+(neutrale Labels; alle 9 Sprachen, da Lint `MissingTranslation` erzwingt).
 
 ## 5. Umbauplan (Aufgaben in Reihenfolge)
 

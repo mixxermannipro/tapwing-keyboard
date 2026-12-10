@@ -44,6 +44,7 @@
     <string name="btn_continue">Dalej</string>
     <string name="btn_apply">Zastosuj</string>
     <string name="btn_undo">Cofnij</string>
+    <string name="btn_raw_transcript">Tekst surowy</string>
     <string name="btn_rewriting">Przepisywanie…</string>
     <string name="action_proofread">Popraw</string>
     <string name="action_professional">Formalny</string>
@@ -697,6 +698,17 @@
     <string name="voice_mode_natural_desc">Usuwa wypełniacze, poprawki i dodaje interpunkcję oraz listy.</string>
     <string name="voice_mode_concise_title">Zwięzły</string>
     <string name="voice_mode_concise_desc">Delikatnie skraca wypowiedź, zachowując nazwy, liczby i fakty.</string>
+    <string name="stt_pipeline_header">Potok głosowy</string>
+    <string name="stt_mode_title">Tryb potoku</string>
+    <string name="stt_mode_turbo_title">Turbo (szybki, darmowy)</string>
+    <string name="stt_mode_turbo_desc">Szybka transkrypcja z darmowym czyszczeniem AI i automatycznym zapasem.</string>
+    <string name="stt_mode_direct_title">Bezpośrednie audio (jedno wywołanie)</string>
+    <string name="stt_mode_direct_desc">Wysyła audio bezpośrednio do modelu w jednym wywołaniu dla szybkiego przejścia.</string>
+    <string name="stt_mode_local_title">Tylko lokalnie (offline)</string>
+    <string name="stt_mode_local_desc">Wszystko zostaje na urządzeniu; wymaga pobranego lokalnego modelu mowy.</string>
+    <string name="stt_mode_custom_title">Własny dostawca (BYOK)</string>
+    <string name="stt_mode_custom_desc">Używa własnego klucza API i zgodnego z OpenAI punktu końcowego.</string>
+    <string name="stt_pipeline_footer">Dotyczy wszystkich dyktand. Bez klucza API tryby chmurowe używają darmowych poziomów.</string>
     <string name="voice_tier_title">Poziom przetwarzania</string>
     <string name="voice_tier_auto_title">Automatyczny (wg urządzenia)</string>
     <string name="voice_tier_auto_desc">Wybiera Audio-LLM, AI systemu, lokalne LLM lub szybkie STT wg RAM, baterii i sieci.</string>

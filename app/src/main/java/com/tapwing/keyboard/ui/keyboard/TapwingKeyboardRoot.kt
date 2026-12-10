@@ -183,6 +183,7 @@ fun TapwingKeyboardRoot(
     onToggleVoicePause: () -> Unit = {},
     onToggleVoiceMultilingual: () -> Unit = {},
     onQuickVoicePolish: (WritingAction) -> Unit = {},
+    onShowRawTranscript: () -> Unit = {},
     onDismissVoiceError: () -> Unit = {},
     onRetryVoice: () -> Unit = {},
     onHideKeyboard: () -> Unit
@@ -486,6 +487,7 @@ fun TapwingKeyboardRoot(
                                         onToggleVoicePause = onToggleVoicePause,
                                         onToggleVoiceMultilingual = onToggleVoiceMultilingual,
                                         onQuickVoicePolish = onQuickVoicePolish,
+                                        onShowRawTranscript = onShowRawTranscript,
                                         onDismissVoiceError = onDismissVoiceError,
                                         onRetryVoice = onRetryVoice,
                                         reduceAnimations = reduceAnimations

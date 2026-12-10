@@ -44,6 +44,7 @@
     <string name="btn_continue">Devam</string>
     <string name="btn_apply">Uygula</string>
     <string name="btn_undo">Geri al</string>
+    <string name="btn_raw_transcript">Ham metin</string>
     <string name="btn_rewriting">Yeniden yazılıyor…</string>
     <string name="action_proofread">Düzelt</string>
     <string name="action_professional">Profesyonel</string>
@@ -697,6 +698,17 @@
     <string name="voice_mode_natural_desc">Dolgu kelimeleri siler, düzeltmeleri çözer, noktalama ve listeler ekler.</string>
     <string name="voice_mode_concise_title">Özlü</string>
     <string name="voice_mode_concise_desc">İsimleri, sayıları ve gerçekleri koruyarak ifadeleri nazikçe kısaltır.</string>
+    <string name="stt_pipeline_header">Ses hattı</string>
+    <string name="stt_mode_title">Hat modu</string>
+    <string name="stt_mode_turbo_title">Turbo (hızlı, ücretsiz)</string>
+    <string name="stt_mode_turbo_desc">Hızlı transkripsiyon, ücretsiz yapay zeka temizliği ve otomatik yedekler.</string>
+    <string name="stt_mode_direct_title">Doğrudan ses (tek çağrı)</string>
+    <string name="stt_mode_direct_desc">Sesi tek çağrıda doğrudan modele gönderir; hızlı bir geçiş sağlar.</string>
+    <string name="stt_mode_local_title">Yalnızca yerel (çevrimdışı)</string>
+    <string name="stt_mode_local_desc">Her şey cihazda kalır; indirilmiş yerel bir ses modeli gerekir.</string>
+    <string name="stt_mode_custom_title">Özel sağlayıcı (BYOK)</string>
+    <string name="stt_mode_custom_desc">Kendi API anahtarınızı ve OpenAI uyumlu bir uç noktayı kullanır.</string>
+    <string name="stt_pipeline_footer">Tüm dikte için geçerlidir. API anahtarı olmadan bulut modları ücretsiz katmanları kullanır.</string>
     <string name="voice_tier_title">İşleme düzeyi</string>
     <string name="voice_tier_auto_title">Otomatik (cihaza göre)</string>
     <string name="voice_tier_auto_desc">RAM, pil ve ağa göre Audio-LLM, sistem AI, yerel LLM veya hızlı STT seçer.</string>

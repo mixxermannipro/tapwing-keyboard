@@ -187,6 +187,7 @@ fun SuggestionStrip(
     onToggleVoicePause: () -> Unit = {},
     onToggleVoiceMultilingual: () -> Unit = {},
     onQuickVoicePolish: (WritingAction) -> Unit = {},
+    onShowRawTranscript: () -> Unit = {},
     onDismissVoiceError: () -> Unit = {},
     onRetryVoice: () -> Unit = {},
     reduceAnimations: Boolean = false
@@ -676,6 +677,28 @@ fun SuggestionStrip(
                                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
                                             )
                                         }
+                                    }
+                                }
+                                if (proactiveUndo.reason == UndoReason.VOICE_INSERT &&
+                                    proactiveUndo.rawTranscript.isNotBlank() &&
+                                    proactiveUndo.rawTranscript != proactiveUndo.afterText
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(18.dp),
+                                        color = kbColors.stripChipSurface,
+                                        modifier = Modifier.clickable(role = Role.Button) {
+                                            view.tapHaptic(prefs.hapticFeedback)
+                                            onShowRawTranscript()
+                                        }
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.btn_raw_transcript),
+                                            color = kbColors.stripChipText,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                                        )
                                     }
                                 }
                             } else if (recentScreenshot != null && showShot) {

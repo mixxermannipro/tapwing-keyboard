@@ -696,6 +696,7 @@ internal fun createKeyboardComposeView(
             onToggleVoicePause = { bridge.voiceCoordinator.voiceController.togglePause() },
             onToggleVoiceMultilingual = bridge.voiceCoordinator::toggleMultilingual,
             onQuickVoicePolish = bridge.voiceCoordinator::runQuickVoicePolish,
+            onShowRawTranscript = bridge.voiceCoordinator::applyRawTranscriptSwap,
             onDismissVoiceError = { bridge.voiceCoordinator.voiceController.clearError() },
             onRetryVoice = bridge.voiceCoordinator::retryLastVoice,
             onHideKeyboard = bridge::hideKeyboard

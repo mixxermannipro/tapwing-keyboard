@@ -44,6 +44,7 @@
     <string name="btn_continue">Continuer</string>
     <string name="btn_apply">Appliquer</string>
     <string name="btn_undo">Annuler</string>
+    <string name="btn_raw_transcript">Texte brut</string>
     <string name="btn_rewriting">Réécriture…</string>
     <string name="action_proofread">Corriger</string>
     <string name="action_professional">Professionnel</string>
@@ -697,6 +698,17 @@
     <string name="voice_mode_natural_desc">Supprime les hésitations, corrige les retours arrière, ajoute ponctuation et listes.</string>
     <string name="voice_mode_concise_title">Concis</string>
     <string name="voice_mode_concise_desc">Resserre doucement les phrases tout en préservant noms, chiffres et faits.</string>
+    <string name="stt_pipeline_header">Chaîne vocale</string>
+    <string name="stt_mode_title">Mode de la chaîne</string>
+    <string name="stt_mode_turbo_title">Turbo (rapide, gratuit)</string>
+    <string name="stt_mode_turbo_desc">Transcription rapide avec nettoyage IA gratuit et solutions de repli automatiques.</string>
+    <string name="stt_mode_direct_title">Audio direct (un appel)</string>
+    <string name="stt_mode_direct_desc">Envoie l\'audio directement au modèle en un seul appel pour un traitement rapide.</string>
+    <string name="stt_mode_local_title">Local uniquement (hors ligne)</string>
+    <string name="stt_mode_local_desc">Tout reste sur l\'appareil ; nécessite un modèle vocal local téléchargé.</string>
+    <string name="stt_mode_custom_title">Fournisseur personnalisé (BYOK)</string>
+    <string name="stt_mode_custom_desc">Utilise votre propre clé API et un point de terminaison compatible OpenAI.</string>
+    <string name="stt_pipeline_footer">S\'applique à toute la dictée. Sans clé API, les modes cloud utilisent les niveaux gratuits.</string>
     <string name="voice_tier_title">Niveau de traitement</string>
     <string name="voice_tier_auto_title">Automatique (selon appareil)</string>
     <string name="voice_tier_auto_desc">Choisit Audio-LLM, IA système, LLM local ou STT rapide selon RAM, batterie et réseau.</string>

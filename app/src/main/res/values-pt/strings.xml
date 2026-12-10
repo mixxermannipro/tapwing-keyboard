@@ -44,6 +44,7 @@
     <string name="btn_continue">Continuar</string>
     <string name="btn_apply">Aplicar</string>
     <string name="btn_undo">Desfazer</string>
+    <string name="btn_raw_transcript">Texto bruto</string>
     <string name="btn_rewriting">A reescrever…</string>
     <string name="action_proofread">Corrigir</string>
     <string name="action_professional">Profissional</string>
@@ -697,6 +698,17 @@
     <string name="voice_mode_natural_desc">Remove muletas, resolve autocorreções e adiciona pontuação e listas.</string>
     <string name="voice_mode_concise_title">Conciso</string>
     <string name="voice_mode_concise_desc">Enxuga frases suavemente preservando nomes, números e fatos.</string>
+    <string name="stt_pipeline_header">Canal de voz</string>
+    <string name="stt_mode_title">Modo do canal</string>
+    <string name="stt_mode_turbo_title">Turbo (rápido, grátis)</string>
+    <string name="stt_mode_turbo_desc">Transcrição rápida com limpeza de IA gratuita e alternativas automáticas.</string>
+    <string name="stt_mode_direct_title">Áudio direto (uma chamada)</string>
+    <string name="stt_mode_direct_desc">Envia o áudio diretamente ao modelo em uma única chamada para uma passagem rápida.</string>
+    <string name="stt_mode_local_title">Somente local (offline)</string>
+    <string name="stt_mode_local_desc">Tudo permanece no dispositivo; requer um modelo de fala local baixado.</string>
+    <string name="stt_mode_custom_title">Provedor próprio (BYOK)</string>
+    <string name="stt_mode_custom_desc">Usa sua própria chave de API e um endpoint compatível com OpenAI.</string>
+    <string name="stt_pipeline_footer">Aplica-se a todo o ditado. Sem chave de API, os modos na nuvem usam níveis gratuitos.</string>
     <string name="voice_tier_title">Nível de processamento</string>
     <string name="voice_tier_auto_title">Automático (adaptável)</string>
     <string name="voice_tier_auto_desc">Escolhe Audio-LLM, IA do sistema, LLM local ou STT rápido por RAM, bateria e rede.</string>
