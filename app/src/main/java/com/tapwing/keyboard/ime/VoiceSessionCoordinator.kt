@@ -9,6 +9,7 @@ import com.tapwing.keyboard.ai.CloudProviderPolicy
 import com.tapwing.keyboard.ai.GeminiNanoClient
 import com.tapwing.keyboard.ai.LocalModelManager
 import com.tapwing.keyboard.ai.NanoAvailability
+import com.tapwing.keyboard.ai.ConnectionPreWarmer
 import com.tapwing.keyboard.ai.WritingAction
 import com.tapwing.keyboard.ai.WritingToolsEngine
 import com.tapwing.keyboard.data.AiProviderType
@@ -22,6 +23,11 @@ import com.tapwing.keyboard.data.VoiceEngineTierPreference
 import com.tapwing.keyboard.data.VoiceProcessingMode
 import com.tapwing.keyboard.dictionary.AdaptiveDictionaryStore
 import com.tapwing.keyboard.dictionary.BavarianVocabulary
+import com.tapwing.keyboard.stt.AppStyleProfiles
+import com.tapwing.keyboard.stt.SttAction
+import com.tapwing.keyboard.stt.SttAudioPreparer
+import com.tapwing.keyboard.stt.SttPipelineMode
+import com.tapwing.keyboard.stt.SttVocabularySelector
 import com.tapwing.keyboard.ui.keyboard.KeyboardPanelMode
 import com.tapwing.keyboard.undo.UndoReason
 import com.tapwing.keyboard.voice.AtomicVoiceCommitFormatter
@@ -47,6 +53,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.io.File
 
 private val VOICE_WORD_REGEX = Regex("""[\p{L}]{2,}""")
 
@@ -76,6 +83,7 @@ internal class VoiceSessionCoordinator(
     private val onPerformEnter: (TextTarget) -> Unit,
     private val onRefreshContext: () -> Unit,
     private val onSavePendingVoiceDraft: (String?) -> Unit = {},
+    private val onAttachRawTranscript: (String) -> Unit = {},
     onTranscriptReady: (String, Boolean) -> Unit
 ) {
     private var streamingComposingActive: Boolean = false
@@ -89,7 +97,8 @@ internal class VoiceSessionCoordinator(
         modelManager = modelManager,
         onTranscriptReady = onTranscriptReady,
         onNeedAudioPermission = { PermissionBridgeActivity.requestRecordAudio(context) },
-        onPartialTextChanged = { partial -> updateLiveComposingText(partial) }
+        onPartialTextChanged = { partial -> updateLiveComposingText(partial) },
+        onDirectAudioReady = { direct -> handleDirectAudio(direct) }
     )
 
     var lastVoiceInsertedWords: Set<String> = emptySet()
@@ -97,6 +106,8 @@ internal class VoiceSessionCoordinator(
 
     var lastDictatedBlockText: String = ""
         private set
+
+    private var lastRawTranscriptForUndo: String = ""
 
     private var voicePrefs: TapwingPrefs? = null
     private var voiceTierChain: List<ResolvedVoiceTier> = listOf(ResolvedVoiceTier.LOCAL_BASIC)
@@ -284,6 +295,7 @@ internal class VoiceSessionCoordinator(
         if (snapshot.privateEditor || !snapshot.interactiveTypingAllowed) return
         val prefs = prefsProvider()
         voicePrefs = prefs
+        val sttMode = prefs.sttPipelineMode
         val de = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
 
         val (multilingualTags, multilingualBadge) = resolveMultilingualLanguages(prefs)
@@ -300,8 +312,14 @@ internal class VoiceSessionCoordinator(
 
         val sessionPlan = VoicePipelinePolicy.createPlan(
             VoicePolicyInput(
-                twoPassFlagEnabled = prefs.voiceTwoPassPipelineEnabled,
-                processingMode = prefs.voiceProcessingMode,
+                // Direct-audio is single-pass by design (one hop, no preview pass).
+                twoPassFlagEnabled = prefs.voiceTwoPassPipelineEnabled &&
+                    sttMode != SttPipelineMode.RAMBLER_DIRECT_AUDIO,
+                processingMode = if (sttMode == SttPipelineMode.LOCAL_ONLY) {
+                    VoiceProcessingMode.OFFLINE_ONLY
+                } else {
+                    prefs.voiceProcessingMode
+                },
                 writingMode = prefs.voiceMode,
                 legacyEngineMode = prefs.voiceEngine,
                 activeLocale = prefs.activeLocale,
@@ -394,12 +412,22 @@ internal class VoiceSessionCoordinator(
             customVocabulary = contextBundle.customVocabulary,
             dialectProfile = prefs.dialectProfile
         )
-        val vocabHint = collectedVocab.take(30)
+        // Top-N relevant terms only (cursor-context hits first): bounds the
+        // Whisper prompt / LLM token budget per spec §2.5.
+        val selectedVocabTerms = SttVocabularySelector.selectRelevant(
+            terms = contextBundle.customVocabulary,
+            contextText = rawBeforeCursor
+        )
+        val vocabHint = selectedVocabTerms
             .joinToString(", ")
             .takeIf { it.isNotEmpty() }
         val conciseMode = prefs.voiceMode == VoiceDictationMode.CONCISE
 
-        fun buildCloudDictation(providerType: AiProviderType, modelId: String): CloudDictation? {
+        fun buildCloudDictation(
+            providerType: AiProviderType,
+            modelId: String,
+            directAudio: Boolean = false
+        ): CloudDictation? {
             val consent = CloudProviderPolicy.consentOrNull(prefs.consentedCloudProviders, providerType) ?: return null
             val speechProv = CloudSpeechProvider.from(providerType, prefs.aiCustomEndpoint) ?: return null
             val key = secureKeyStorage.readKey(providerType).ifBlank {
@@ -407,23 +435,53 @@ internal class VoiceSessionCoordinator(
             }
             if (key.isBlank()) return null
             val effectiveModel = modelId.trim().ifEmpty { AiModelCatalog.defaultAudioModelFor(providerType) }
+            val customAudioUrl = if (providerType == AiProviderType.OPENAI_COMPATIBLE) {
+                val endpoint = prefs.aiCustomEndpoint.trim().trimEnd('/')
+                when {
+                    endpoint.isEmpty() -> ""
+                    endpoint.endsWith("/chat/completions") ->
+                        endpoint.removeSuffix("/chat/completions") + "/audio/transcriptions"
+                    endpoint.endsWith("/audio/transcriptions") -> endpoint
+                    else -> "$endpoint/audio/transcriptions"
+                }
+            } else {
+                ""
+            }
+            val uploadWorkDir = File(context.cacheDir, "stt_upload")
             return CloudDictation(
                 provider = speechProv,
                 apiKey = key,
                 natural = natural,
                 removeFillers = prefs.voiceRemoveFillers,
                 autoPunctuate = prefs.voiceAutoPunctuate,
-                customVocabulary = contextBundle.customVocabulary,
+                customVocabulary = selectedVocabTerms.toSet(),
                 model = effectiveModel,
                 multilingualLanguages = if (isMultilingual) multilingualTags else emptyList(),
                 autoBulletLists = prefs.voiceAutoBulletLists,
                 consent = consent,
                 dialectProfile = prefs.dialectProfile,
-                concise = conciseMode
+                concise = conciseMode,
+                compressForUpload = sttMode != SttPipelineMode.LOCAL_ONLY,
+                audioPreparer = { input ->
+                    SttAudioPreparer.prepare(input, uploadWorkDir, compress = true)
+                },
+                directAudioEnabled = directAudio,
+                customAudioUrl = customAudioUrl,
+                cursorContextForCloud = contextBundle.surroundingBeforeForCloud,
+                styleProfile = AppStyleProfiles.fromCategory(contextBundle.fieldCategory.name)
             )
         }
 
-        val cloud = if (sessionPlan.twoPassEnabled) {
+        val cloud = if (sttMode == SttPipelineMode.LOCAL_ONLY) {
+            null
+        } else if (sttMode == SttPipelineMode.RAMBLER_DIRECT_AUDIO) {
+            val directModel = prefs.dictationModel.trim()
+                .takeIf { it.startsWith("gemini-", ignoreCase = true) }
+                ?: AiModelCatalog.defaultAudioModelFor(AiProviderType.GEMINI_API)
+            buildCloudDictation(AiProviderType.GEMINI_API, directModel, directAudio = true)
+        } else if (sttMode == SttPipelineMode.CUSTOM_BYOK) {
+            buildCloudDictation(AiProviderType.OPENAI_COMPATIBLE, prefs.dictationModel)
+        } else if (sessionPlan.twoPassEnabled) {
             val cloudProv = sessionPlan.preferredCloudAudioProvider
             val cloudModel = sessionPlan.preferredCloudAudioModel.orEmpty()
             if (sessionPlan.privacyPolicy.cloudAudioAllowed && cloudProv != null) {
@@ -434,12 +492,12 @@ internal class VoiceSessionCoordinator(
         } else null
 
         val geminiConsent = CloudProviderPolicy.consentOrNull(prefs.consentedCloudProviders, AiProviderType.GEMINI_API)
-        val allowLiveInit = if (sessionPlan.twoPassEnabled) {
+        val allowLiveInit = (if (sessionPlan.twoPassEnabled) {
             sessionPlan.previewEngine == com.tapwing.keyboard.voice.VoicePreviewEngine.GEMINI_LIVE_STREAM &&
                 sessionPlan.privacyPolicy.cloudAudioAllowed
         } else {
             prefs.voiceEngine == VoiceEngineMode.GEMINI_LIVE
-        }
+        }) && sttMode == SttPipelineMode.TURBO_FREE_CASCADE
         val geminiKey = if (allowLiveInit && geminiConsent != null) {
             secureKeyStorage.readKey(AiProviderType.GEMINI_API)
                 .ifBlank { secureKeyStorage.readDictationKey(CloudSpeechProvider.GEMINI.name) }
@@ -458,17 +516,20 @@ internal class VoiceSessionCoordinator(
                 customVocabulary = collectedVocab
             )
         } else null
-        val explicitFallbackCloud = if (sessionPlan.privacyPolicy.cloudAudioAllowed || !sessionPlan.twoPassEnabled) {
+        val explicitFallbackCloud = if (sttMode != SttPipelineMode.LOCAL_ONLY &&
+            (sessionPlan.privacyPolicy.cloudAudioAllowed || !sessionPlan.twoPassEnabled)
+        ) {
             buildCloudDictation(prefs.dictationFallbackProvider, prefs.dictationFallbackModel)
         } else null
         val fallbackCloud = explicitFallbackCloud ?: if (live != null && geminiKey != null && geminiConsent != null) {
+            val fallbackWorkDir = File(context.cacheDir, "stt_upload")
             CloudDictation(
                 provider = CloudSpeechProvider.GEMINI,
                 apiKey = geminiKey,
                 natural = natural,
                 removeFillers = prefs.voiceRemoveFillers,
                 autoPunctuate = prefs.voiceAutoPunctuate,
-                customVocabulary = contextBundle.customVocabulary,
+                customVocabulary = selectedVocabTerms.toSet(),
                 model = prefs.dictationModel.trim().takeIf {
                     prefs.dictationProvider == AiProviderType.GEMINI_API && it.isNotEmpty()
                 } ?: CloudDictation.GEMINI_MODEL,
@@ -476,9 +537,33 @@ internal class VoiceSessionCoordinator(
                 autoBulletLists = prefs.voiceAutoBulletLists,
                 consent = geminiConsent,
                 dialectProfile = prefs.dialectProfile,
-                concise = conciseMode
+                concise = conciseMode,
+                compressForUpload = true,
+                audioPreparer = { input ->
+                    SttAudioPreparer.prepare(input, fallbackWorkDir, compress = true)
+                },
+                cursorContextForCloud = contextBundle.surroundingBeforeForCloud,
+                styleProfile = AppStyleProfiles.fromCategory(contextBundle.fieldCategory.name)
             )
         } else null
+
+        // Warm the TLS connection to the primary cloud host now that the
+        // user actually started dictating (never on keyboard open).
+        when {
+            cloud != null -> ConnectionPreWarmer.warmForProvider(
+                provider = when (sttMode) {
+                    SttPipelineMode.RAMBLER_DIRECT_AUDIO -> AiProviderType.GEMINI_API
+                    SttPipelineMode.CUSTOM_BYOK -> AiProviderType.OPENAI_COMPATIBLE
+                    else -> prefs.dictationProvider
+                },
+                customEndpoint = prefs.aiCustomEndpoint
+            )
+            fallbackCloud != null -> ConnectionPreWarmer.warmForProvider(
+                provider = prefs.dictationFallbackProvider,
+                customEndpoint = prefs.aiCustomEndpoint
+            )
+            else -> Unit
+        }
 
         val caps = VoiceEngineTierSelector.queryCapabilities(
             context = context,
@@ -532,7 +617,9 @@ internal class VoiceSessionCoordinator(
             locale = prefs.activeLocale,
             strictLanguageLock = prefs.voiceStrictLanguageLock && !isMultilingual,
             engineMode = prefs.voiceEngine,
-            offlineOnly = prefs.incognitoMode || prefs.voiceProcessingMode == VoiceProcessingMode.OFFLINE_ONLY,
+            offlineOnly = prefs.incognitoMode ||
+                prefs.voiceProcessingMode == VoiceProcessingMode.OFFLINE_ONLY ||
+                sttMode == SttPipelineMode.LOCAL_ONLY,
             whisperModelId = prefs.selectedWhisperModelId,
             formatText = natural && prefs.voiceAutoPunctuate,
             cloud = cloud,
@@ -560,6 +647,7 @@ internal class VoiceSessionCoordinator(
     }
 
     fun cancel(keepRotationResume: Boolean = false) {
+        lastRawTranscriptForUndo = ""
         clearLiveComposingText()
         voiceEditGeneration++
         voiceEditJob?.cancel()
@@ -783,7 +871,7 @@ internal class VoiceSessionCoordinator(
                     (alreadyFormatted && prefs.voiceMode != VoiceDictationMode.CONCISE) ||
                     (!needsConciseAi && WritingToolsEngine.shouldSkipCloudPolish(raw, ruleCleaned, prefs.dialectProfile, prefs.voiceMode))
                 ) {
-                    insertVoiceText(ruleCleaned, prefs)
+                    insertVoiceText(ruleCleaned, prefs, rawTranscript = raw)
                     return
                 }
                 // Cleanup stage 3 & 4: optional local/cloud model -> Fidelity Guard -> single atomic commit
@@ -814,7 +902,7 @@ internal class VoiceSessionCoordinator(
                         )
                         if (generation == voiceEditGeneration) {
                             if (inputViewActiveProvider()) {
-                                insertVoiceText(safeFinal, prefs)
+                                insertVoiceText(safeFinal, prefs, rawTranscript = raw)
                             } else if ((plan?.privacyPolicy?.recoverableDraftAllowed ?: (!snapshot.privateEditor && !prefs.incognitoMode)) &&
                                 safeFinal.isNotBlank()
                             ) {
@@ -828,6 +916,78 @@ internal class VoiceSessionCoordinator(
                     }
                 }
             }
+        }
+    }
+
+    /**
+     * Entry point for the Gemini direct-audio 1-hop mode: the model already
+     * decided the action, so INSERT commits directly (no second cleanup
+     * pass), edits go through the existing deterministic replacement path.
+     */
+    fun handleDirectAudio(direct: com.tapwing.keyboard.stt.DirectTranscription) {
+        val prefs = voicePrefs ?: return
+        val sessionId = activeSessionId
+        if (sessionId > 0L && !voiceController.tryMarkSessionCommitted(sessionId)) {
+            return
+        }
+        onCloudBadgeChange(null)
+        val de = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
+        when (direct.action) {
+            SttAction.INSERT -> insertVoiceText(
+                direct.text.trim(), prefs, rawTranscript = direct.rawTranscript
+            )
+            SttAction.REPLACE_SELECTION -> {
+                val selected = connectionProvider()
+                    ?.safeGetSurroundingSnapshot(beforeChars = 0, afterChars = 0)?.selected
+                    .orEmpty()
+                val targetText = direct.target.trim().ifEmpty { selected }
+                if (targetText.isNotBlank()) {
+                    applyVoiceTextReplacement(targetText, direct.text, de)
+                } else {
+                    insertVoiceText(
+                        direct.text.trim(), prefs, rawTranscript = direct.rawTranscript
+                    )
+                }
+            }
+            SttAction.EDIT_BEFORE_CURSOR -> {
+                val targetText = direct.target.trim()
+                if (targetText.isNotBlank()) {
+                    applyVoiceTextReplacement(targetText, direct.text, de)
+                } else {
+                    voiceController.finishExternalProcessing(
+                        if (de) "Textstelle vor dem Cursor nicht gefunden."
+                        else "Target passage before the cursor not found."
+                    )
+                }
+            }
+        }
+    }
+
+    /**
+     * Post-commit raw swap: replaces the just-inserted cleaned block with
+     * its raw transcript — only while the block is still untouched
+     * ([com.tapwing.keyboard.stt.RawSwapPolicy]). The swap itself is undoable.
+     */
+    fun applyRawTranscriptSwap() {
+        val raw = lastRawTranscriptForUndo.trim()
+        if (raw.isEmpty() || lastDictatedBlockText.isBlank()) return
+        val connection = connectionProvider() ?: return
+        val target = resolveEditTarget(useLastBlockFirst = true) ?: return
+        if (!com.tapwing.keyboard.stt.RawSwapPolicy.shouldSwap(lastDictatedBlockText, target.text, raw)) {
+            return
+        }
+        val de = voicePrefs?.let { KeyboardLocales.baseLang(it.activeLocale) == "de" } ?: true
+        if (target.replace(connection, raw)) {
+            val previous = target.text
+            lastDictatedBlockText = raw
+            lastRawTranscriptForUndo = ""
+            onRecordEditorUndo(
+                previous,
+                raw,
+                UndoReason.VOICE_INSERT,
+                if (de) "Rohtranskript" else "Raw transcript"
+            )
+            onRefreshContext()
         }
     }
 
@@ -976,7 +1136,12 @@ internal class VoiceSessionCoordinator(
         }
     }
 
-    private fun insertVoiceText(text: String, prefs: TapwingPrefs, customUndoLabel: String? = null) {
+    private fun insertVoiceText(
+        text: String,
+        prefs: TapwingPrefs,
+        customUndoLabel: String? = null,
+        rawTranscript: String? = null
+    ) {
         if (text.isBlank()) {
             clearLiveComposingText()
             return
@@ -1017,6 +1182,13 @@ internal class VoiceSessionCoordinator(
             text
         }
         lastDictatedBlockText = committedText
+        val trimmedRaw = rawTranscript?.trim().orEmpty()
+        if (trimmedRaw.isNotEmpty() && trimmedRaw != committedText) {
+            lastRawTranscriptForUndo = trimmedRaw
+            onAttachRawTranscript(trimmedRaw)
+        } else {
+            lastRawTranscriptForUndo = ""
+        }
         voiceController.recordInsertionTiming()
         val snapshot = editorSnapshotProvider()
         statsStoreProvider().recordVoiceDictation(committedText.length, snapshot.privateEditor || prefs.incognitoMode)

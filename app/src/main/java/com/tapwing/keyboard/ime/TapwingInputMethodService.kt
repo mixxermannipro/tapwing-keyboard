@@ -309,6 +309,7 @@ class TapwingInputMethodService :
             onPerformEnter = { target -> textCoordinator.performEditorEnterAction(textInputHost, target) },
             onRefreshContext = { textCoordinator.refreshContextAndSuggestions(textInputHost, currentTarget()) },
             onSavePendingVoiceDraft = { draft -> uiState = uiState.copy(pendingVoiceDraft = draft) },
+            onAttachRawTranscript = { raw -> textCoordinator.attachRawTranscript(textInputHost, raw) },
             onTranscriptReady = { raw, formatted -> voiceCoordinator.handleTranscript(raw, formatted) }
         )
 

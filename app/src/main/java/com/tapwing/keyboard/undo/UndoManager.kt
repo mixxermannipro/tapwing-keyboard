@@ -25,7 +25,9 @@ data class UndoSnapshot(
     val label: String,
     val timestampMs: Long = System.currentTimeMillis(),
     val anchor: UndoAnchor? = null,
-    val originalCorrectionWord: String? = null
+    val originalCorrectionWord: String? = null,
+    /** Raw (uncleaned) transcript for VOICE_INSERT swaps; "" when unavailable. */
+    val rawTranscript: String = ""
 )
 
 class UndoManager(private val maxHistory: Int = 10) {
@@ -42,7 +44,8 @@ class UndoManager(private val maxHistory: Int = 10) {
         label: String,
         timestampMs: Long = System.currentTimeMillis(),
         anchor: UndoAnchor? = null,
-        originalCorrectionWord: String? = null
+        originalCorrectionWord: String? = null,
+        rawTranscript: String = ""
     ) {
         if (beforeText == afterText) return
         val snapshot = UndoSnapshot(
@@ -52,7 +55,8 @@ class UndoManager(private val maxHistory: Int = 10) {
             label = label,
             timestampMs = timestampMs,
             anchor = anchor,
-            originalCorrectionWord = originalCorrectionWord
+            originalCorrectionWord = originalCorrectionWord,
+            rawTranscript = rawTranscript
         )
         stack.addLast(snapshot)
         while (stack.size > maxHistory) {
@@ -64,6 +68,24 @@ class UndoManager(private val maxHistory: Int = 10) {
     }
 
     fun activeBanner(): UndoSnapshot? = activeBannerSnapshot
+
+    /**
+     * Attaches the raw transcript to the most recent snapshot (voice insert
+     * recorded synchronously during commit, raw known only afterwards).
+     * Returns true when a snapshot was updated (and the banner refreshed).
+     */
+    fun attachRawTranscript(rawTranscript: String): Boolean {
+        if (rawTranscript.isBlank()) return false
+        val top = stack.lastOrNull() ?: return false
+        if (top.rawTranscript == rawTranscript) return true
+        val updated = top.copy(rawTranscript = rawTranscript)
+        stack.removeLast()
+        stack.addLast(updated)
+        if (activeBannerSnapshot === top) {
+            activeBannerSnapshot = updated
+        }
+        return true
+    }
 
     fun canUndo(): Boolean = stack.isNotEmpty()
 

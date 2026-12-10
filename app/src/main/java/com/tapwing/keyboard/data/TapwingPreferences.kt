@@ -205,6 +205,8 @@ data class TapwingPrefs(
     val voiceRotationGraceMs: Long = 1500L,
     val voiceAiPolish: Boolean = true,
     val voiceOnboardingSeen: Boolean = false,
+    val sttPipelineMode: com.tapwing.keyboard.stt.SttPipelineMode =
+        com.tapwing.keyboard.stt.SttPipelineMode.TURBO_FREE_CASCADE,
     val dialectProfile: DialectProfile = DialectProfile.STANDARD,
     val bavarianTypingEnabled: Boolean = false,
 
@@ -342,6 +344,7 @@ class TapwingPreferencesRepository private constructor(
         val VOICE_ROTATION_GRACE_MS = longPreferencesKey("voice_rotation_grace_ms")
         val VOICE_AI_POLISH = booleanPreferencesKey("voice_ai_polish")
         val VOICE_ONBOARDING_SEEN = booleanPreferencesKey("voice_onboarding_seen")
+        val STT_PIPELINE_MODE = stringPreferencesKey("stt_pipeline_mode")
         val DIALECT_PROFILE = stringPreferencesKey("dialect_profile")
         val BAVARIAN_TYPING_ENABLED = booleanPreferencesKey("bavarian_typing_enabled")
 
@@ -579,6 +582,10 @@ class TapwingPreferencesRepository private constructor(
             voiceRotationGraceMs = (p[Keys.VOICE_ROTATION_GRACE_MS] ?: 1500L).coerceIn(500L, 4000L),
             voiceAiPolish = p[Keys.VOICE_AI_POLISH] ?: true,
             voiceOnboardingSeen = p[Keys.VOICE_ONBOARDING_SEEN] ?: false,
+            sttPipelineMode = parseEnum(
+                p[Keys.STT_PIPELINE_MODE],
+                com.tapwing.keyboard.stt.SttPipelineMode.TURBO_FREE_CASCADE
+            ),
             dialectProfile = parseEnum(p[Keys.DIALECT_PROFILE], DialectProfile.STANDARD),
             bavarianTypingEnabled = p[Keys.BAVARIAN_TYPING_ENABLED] ?: false,
 
@@ -745,6 +752,7 @@ class TapwingPreferencesRepository private constructor(
         mutable[Keys.VOICE_ROTATION_GRACE_MS] = next.voiceRotationGraceMs.coerceIn(500L, 4000L)
         mutable[Keys.VOICE_AI_POLISH] = next.voiceAiPolish
         mutable[Keys.VOICE_ONBOARDING_SEEN] = next.voiceOnboardingSeen
+        mutable[Keys.STT_PIPELINE_MODE] = next.sttPipelineMode.name
         mutable[Keys.DIALECT_PROFILE] = next.dialectProfile.name
         mutable[Keys.BAVARIAN_TYPING_ENABLED] = next.bavarianTypingEnabled
         mutable[Keys.AI_WRITING_TOOLS_ENABLED] = next.aiWritingToolsEnabled
