@@ -4,6 +4,15 @@ All notable changes to Tapwing are documented in this file.
 
 ## [Unreleased]
 
+### STT-Pipeline-Modi & Rohtext-Wiederherstellung
+- **Vier wählbare Diktat-Pipelines**: Neuer Modus-Wähler in *Einstellungen → Diktat* mit **Turbo** (schnell & kostenlos), **Direkt-Audio** (ein Aufruf via Gemini-Live), **Nur lokal** (offline, ohne Cloud-Upload) und **Eigener Anbieter** (BYOK mit eigener `/audio/transcriptions`-URL). Alle Labels neutral gehalten (Markenregeln).
+- **Rohtext-Chip**: Nach jedem Diktat zeigt die Vorschlagsleiste einen Chip „Rohtext", der den eingefügten Block per 1 Tap gegen das unbereinigte Rohtranskript zurücktauscht — nur solange der Block unverändert ist und selbst wieder rückgängig machbar.
+
+### STT-Kernpaket & zuverlässigeres Cloud-Cleanup
+- **Neues `stt`-Kernpaket**: Sitzungs-Zustandsautomat, Failover-Router mit 429/5xx-Cooldown, Cleanup-Guardrails (Think-Strip, Längen- & Präfix-Wächter, JSON-Rettung), Direkt-Audio-Protokoll, Snippet-Fast-Path, Stil-Profile, Vokabular-Auswahl, deterministischer Edit-Applier, VAD-Trim, Audio-Ringpuffer und komprimierter Audio-Encoder mit M4A→WAV-Fallback.
+- **Cloud-Cleanup mit Hard-Timeout**: Komprimierte Uploads und ein 3,5-Sekunden-Hard-Timeout mit rule-basiertem Fallback machen die Textbereinigung auch bei langsamem Netz zuverlässig; die Akku-Regeln bleiben erhalten (kein Modell-Warm-up beim Tastatur-Öffnen).
+- **Audit & Plan**: `docs/STT_AUDIT_AND_PLAN.md` hält Ist-Analyse, Umsetzung und die offenen Echtgeräte-Punkte (Mikrofon-Latenz, echte BYOK-Keys, M4A→WAV, Parakeet-v3-Download) fest.
+
 ## [2.9.7] — `versionCode = 25` (2026-12-09)
 
 ### Autofill, Clipboard, Diktat & Typing-Upgrades

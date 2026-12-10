@@ -19,9 +19,9 @@
 Tapwing `2.9.7` (`versionCode = 25`) supports Android 10+ (`arm64-v8a`) with verified 16 KB ELF page alignment, focusing on private on-device dictation, local AI writing tools, and strict data isolation.
 
 <!-- auto:latest-changes:start -->
-### Latest Changes
+### Upcoming Changes
 
-**2.9.7** · 2026-12-09 · [Full changelog](../CHANGELOG.md)
+**Work in progress** · [Full changelog](../CHANGELOG.md)
 <!-- auto:latest-changes:end -->
 
 ## What You Can Do

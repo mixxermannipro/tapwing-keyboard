@@ -21,12 +21,12 @@
 > Tapwing `2.9.7` (`versionCode = 25`) unterstützt Android 10 bis Android 16+ (`arm64-v8a`) inklusive verifiziertem 16-KB-ELF-Alignment für Google Play.
 
 <!-- auto:latest-changes:start -->
-### Letzte Änderungen
+### Nächste Änderungen
 
-**2.9.7** · 2026-12-09 · [Vollständiges Changelog](CHANGELOG.md)
+**In Arbeit** · [Vollständiges Changelog](CHANGELOG.md)
 
-- Autofill, Clipboard, Diktat & Typing-Upgrades
-- Automatisierung & Dokumentation
+- STT-Pipeline-Modi & Rohtext-Wiederherstellung
+- STT-Kernpaket & zuverlässigeres Cloud-Cleanup
 <!-- auto:latest-changes:end -->
 
 ## Screenshots
