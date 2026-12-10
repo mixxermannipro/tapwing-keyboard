@@ -4,6 +4,8 @@ All notable changes to Tapwing are documented in this file.
 
 ## [Unreleased]
 
+## [2.9.8] — `versionCode = 26` (2026-12-10)
+
 ### App-Symbol-Refresh (Dunkelmodus-Standard)
 - **Neues App-Symbol**: Das Launcher-Symbol zeigt jetzt eine Flügel-Form aus getreppten Tastenkappen mit Enter-Pfeiltaste. Der Dunkelmodus-Entwurf (nahezu schwarze Kachel `#1D1E23`, creme-weiße Flügel-Fläche) ist der Standard für App-Icon, Website-Logo und Store-Symbol; der Hellmodus-Entwurf dient als helle Light-Variante in den Previews.
 - **Adaptive Ebenen aktualisiert**: `ic_launcher_background.xml`, `ic_launcher_foreground.xml` (Even-Odd-Aussparungen für Kappen-Abstände und Enter-Pfeil) und `ic_launcher_monochrome.xml` für Themed Icons neu gesetzt; alle Vorschauen (`docs/icon-previews/`), das 512×512-Store-Symbol und das Website-Icon (`site/public/assets/tapwing-icon.png`) erneuert.

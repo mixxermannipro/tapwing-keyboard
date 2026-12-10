@@ -6,7 +6,7 @@
 
 **Fast, privacy-first Android keyboard with intent-based offline dictation, free-form voice editing, on-device Audio-LLM, and text OCR.**
 
-![Version 2.9.7](https://img.shields.io/badge/Version-2.9.7-6750A4?style=flat-square)
+![Version 2.9.8](https://img.shields.io/badge/Version-2.9.8-6750A4?style=flat-square)
 ![Android 10+](https://img.shields.io/badge/Android-10%2B-307D5D?style=flat-square&logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7451BD?style=flat-square&logo=kotlin&logoColor=white)
 ![License Open Source (GPL-3.0-or-later)](https://img.shields.io/badge/License-Open%20Source%20(GPL--3.0--or--later)-307D5D?style=flat-square)
@@ -16,12 +16,12 @@
 
 </div>
 
-Tapwing `2.9.7` (`versionCode = 25`) supports Android 10+ (`arm64-v8a`) with verified 16 KB ELF page alignment, focusing on private on-device dictation, local AI writing tools, and strict data isolation.
+Tapwing `2.9.8` (`versionCode = 26`) supports Android 10+ (`arm64-v8a`) with verified 16 KB ELF page alignment, focusing on private on-device dictation, local AI writing tools, and strict data isolation.
 
 <!-- auto:latest-changes:start -->
-### Upcoming Changes
+### Latest Changes
 
-**Work in progress** · [Full changelog](../CHANGELOG.md)
+**2.9.8** · 2026-12-10 · [Full changelog](../CHANGELOG.md)
 <!-- auto:latest-changes:end -->
 
 ## What You Can Do
