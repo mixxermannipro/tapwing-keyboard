@@ -78,24 +78,9 @@ object AiModelCatalog {
                 noteDe = "Free Tier · maximale Erkennungsgenauigkeit",
                 noteEn = "Free tier · maximum speech accuracy"
             ),
-            AiModelPreset(
-                id = "llama-3.1-8b-instant",
-                label = "Llama 3.1 8B Instant",
-                isFreeTier = true,
-                supportsAudio = false,
-                supportsText = true,
-                noteDe = "Free Tier · sofortige Bereinigung",
-                noteEn = "Free tier · instant cleanup"
-            ),
-            AiModelPreset(
-                id = "llama-3.3-70b-versatile",
-                label = "Llama 3.3 70B Versatile",
-                isFreeTier = true,
-                supportsAudio = false,
-                supportsText = true,
-                noteDe = "Free Tier · beste Textqualität auf Groq",
-                noteEn = "Free tier · best writing quality on Groq"
-            ),
+            // NOTE: llama-3.3-70b-versatile / llama-3.1-8b-instant left the Groq
+            // standard free plan (Dec 2026); they stay usable as custom IDs and
+            // stored values migrate to the free default (see KNOWN_DEPRECATED).
             AiModelPreset(
                 id = "openai/gpt-oss-120b",
                 label = "GPT-OSS 120B",
@@ -249,6 +234,8 @@ object AiModelCatalog {
         "grok-2-1212",
         "grok-4.1-fast",
         // Groq deprecated
+        "llama-3.3-70b-versatile",
+        "llama-3.1-8b-instant",
         "distil-whisper-large-v3-en",
         "llama3-70b-8192",
         "llama3-8b-8192",
@@ -276,7 +263,7 @@ object AiModelCatalog {
 
     fun defaultTextModelFor(provider: AiProviderType): String = when (provider) {
         AiProviderType.GEMINI_API -> "gemini-3.8-flash"
-        AiProviderType.GROQ_API -> "llama-3.3-70b-versatile"
+        AiProviderType.GROQ_API -> "openai/gpt-oss-20b"
         AiProviderType.OPENROUTER_API -> "openrouter/free"
         AiProviderType.XAI_API -> "grok-4.20"
         AiProviderType.OPENAI_COMPATIBLE -> "gpt-5.4-mini"
@@ -332,6 +319,7 @@ object AiModelCatalog {
         lowerModelId.endsWith(":free") -> AiProviderType.OPENROUTER_API
         lowerModelId.startsWith("distil-whisper") ||
             lowerModelId.startsWith("llama3-") ||
+            lowerModelId.startsWith("llama-3") ||
             lowerModelId.startsWith("qwen/") -> AiProviderType.GROQ_API
         else -> AiProviderType.OPENAI_COMPATIBLE
     }
@@ -373,9 +361,9 @@ object AiModelCatalog {
             "Free tier without credit card (gemini-3.8-flash, gemini-3.5-flash-lite, gemma-4)."
         }
         AiProviderType.GROQ_API -> if (de) {
-            "Großzügiger Free Account ohne Karte: Whisper Turbo + Llama 3.3 70B + GPT-OSS 120B."
+            "Großzügiger Free Account ohne Karte: Whisper Turbo + GPT-OSS 20B/120B."
         } else {
-            "Generous free tier without card: Whisper Turbo + Llama 3.3 70B + GPT-OSS 120B."
+            "Generous free tier without card: Whisper Turbo + GPT-OSS 20B/120B."
         }
         AiProviderType.OPENROUTER_API -> if (de) {
             "Viele :free-Modelle (OpenRouter Free Router, Gemma 4, Nemotron) kostenlos nutzbar."

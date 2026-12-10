@@ -99,6 +99,7 @@ import com.tapwing.keyboard.data.VoiceDictationMode
 import com.tapwing.keyboard.data.VoiceEngineMode
 import com.tapwing.keyboard.data.VoiceEngineTierPreference
 import com.tapwing.keyboard.data.VoiceProcessingMode
+import com.tapwing.keyboard.stt.SttPipelineMode
 import com.tapwing.keyboard.ui.keyboard.title
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -528,6 +529,43 @@ internal fun VoiceSettingsScreen(
                     }
                 }
                 AppleSectionFooter(stringResource(R.string.voice_cleanup_footer))
+            }
+        }
+
+        item {
+            Column {
+                AppleSectionHeader(stringResource(R.string.stt_pipeline_header))
+                AppleGroupedSurface {
+                    val sttModeOptions = listOf(
+                        DropdownOption(
+                            value = SttPipelineMode.TURBO_FREE_CASCADE,
+                            label = stringResource(R.string.stt_mode_turbo_title),
+                            subtitle = stringResource(R.string.stt_mode_turbo_desc)
+                        ),
+                        DropdownOption(
+                            value = SttPipelineMode.RAMBLER_DIRECT_AUDIO,
+                            label = stringResource(R.string.stt_mode_direct_title),
+                            subtitle = stringResource(R.string.stt_mode_direct_desc)
+                        ),
+                        DropdownOption(
+                            value = SttPipelineMode.LOCAL_ONLY,
+                            label = stringResource(R.string.stt_mode_local_title),
+                            subtitle = stringResource(R.string.stt_mode_local_desc)
+                        ),
+                        DropdownOption(
+                            value = SttPipelineMode.CUSTOM_BYOK,
+                            label = stringResource(R.string.stt_mode_custom_title),
+                            subtitle = stringResource(R.string.stt_mode_custom_desc)
+                        )
+                    )
+                    MinimalDropdownRow(
+                        title = stringResource(R.string.stt_mode_title),
+                        selectedValue = prefs.sttPipelineMode,
+                        options = sttModeOptions,
+                        onSelect = { mode -> onUpdatePrefs { it.copy(sttPipelineMode = mode) } }
+                    )
+                }
+                AppleSectionFooter(stringResource(R.string.stt_pipeline_footer))
             }
         }
 

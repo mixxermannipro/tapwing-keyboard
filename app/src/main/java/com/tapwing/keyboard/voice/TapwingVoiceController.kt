@@ -29,6 +29,12 @@ import com.tapwing.keyboard.data.DialectProfile
 import com.tapwing.keyboard.data.KeyboardLocales
 import com.tapwing.keyboard.data.VoiceDictationMode
 import com.tapwing.keyboard.data.VoiceEngineMode
+import com.tapwing.keyboard.stt.DirectTranscription
+import com.tapwing.keyboard.stt.LastAudioRingBuffer
+import com.tapwing.keyboard.stt.SttAction
+import com.tapwing.keyboard.stt.SttGesture
+import com.tapwing.keyboard.stt.SttSessionState
+import com.tapwing.keyboard.stt.VoiceSessionStateMachine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -71,7 +77,8 @@ internal class TapwingVoiceController(
     private val modelManager: LocalModelManager,
     private val onTranscriptReady: (String, Boolean) -> Unit,
     private val onNeedAudioPermission: () -> Unit,
-    private val onPartialTextChanged: ((String) -> Unit)? = null
+    private val onPartialTextChanged: ((String) -> Unit)? = null,
+    private val onDirectAudioReady: ((DirectTranscription) -> Unit)? = null
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val controllerScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -121,6 +128,17 @@ internal class TapwingVoiceController(
     private var consecutiveSegmentErrors: Int = 0
 
     private val lifecycleGuard = VoiceSessionLifecycleGuard()
+
+    /** Rambler-style session state machine (IDLE…ERROR_RETRYABLE), driven by the callbacks below. */
+    private val sttStateMachine = VoiceSessionStateMachine()
+
+    /** Last recording's audio for retry/re-processing; cleared on new dictation, cancel, and TTL. */
+    private val lastAudioRingBuffer = LastAudioRingBuffer()
+
+    fun sttSessionState(): SttSessionState = sttStateMachine.state
+
+    fun hasBufferedAudio(): Boolean = lastAudioRingBuffer.peek() != null
+
     private val partialStabilizer = PartialHypothesisStabilizer()
     private val engineFailureTracker = VoiceEngineFailureTracker()
     private var activeSessionPlan: VoiceSessionPlan? = null
@@ -274,6 +292,7 @@ internal class TapwingVoiceController(
         if (!sessionActive || !usingLocalAudioCapture || stopRequested) return
         val nextPaused = !wavRecorder.isPaused()
         if (wavRecorder.setPaused(nextPaused)) {
+            if (nextPaused) sttStateMachine.onPause() else sttStateMachine.onResume()
             _state.value = _state.value.copy(
                 isPaused = nextPaused,
                 rmsDb = if (nextPaused) 0f else _state.value.rmsDb
@@ -298,6 +317,7 @@ internal class TapwingVoiceController(
     fun retryLastFailedCloud(): Boolean {
         val pending = pendingCloudRetry ?: return false
         pendingCloudRetry = null
+        sttStateMachine.onRetry()
         val retryFile = if (pending.usesTwoPassArtifact) {
             val artifact = lifecycleGuard.consumeValidRetryArtifact()
             if (artifact == null || artifact.sessionId != pending.sessionId) {
@@ -385,6 +405,7 @@ internal class TapwingVoiceController(
                 )
                 else -> {
                     _state.value = VoiceUiState()
+                    sttStateMachine.onCommitted()
                     onTranscriptReady(text, outputFormatted)
                 }
             }
@@ -427,6 +448,8 @@ internal class TapwingVoiceController(
         sessionPlan: VoiceSessionPlan? = null
     ) {
         if (sessionActive || _state.value.isProcessing) return
+        sttStateMachine.onStart(SttGesture.TAP)
+        lastAudioRingBuffer.clear()
         activeLocale = locale
         activeEngineMode = engineMode
         activeWhisperModelId = whisperModelId
@@ -582,6 +605,7 @@ internal class TapwingVoiceController(
     }
 
     private fun showError(message: String, canRetry: Boolean = false) {
+        sttStateMachine.onError(retryable = canRetry)
         _state.value = VoiceUiState(errorMessage = message, canRetry = canRetry)
     }
 
@@ -1328,6 +1352,7 @@ internal class TapwingVoiceController(
         _state.value = VoiceUiState()
         if (text.isNotEmpty() && text != lastCommittedSnapshot) {
             lastCommittedSnapshot = text
+            sttStateMachine.onCommitted()
             onTranscriptReady(text, false)
         }
     }
@@ -1335,6 +1360,8 @@ internal class TapwingVoiceController(
     fun finishAndCommit() {
         if (!sessionActive || stopRequested) return
         stopRequested = true
+        if (usingLocalAudioCapture) sttStateMachine.markBufferRetained()
+        sttStateMachine.onStop()
         stopStartedAt = SystemClock.elapsedRealtime()
         val generation = sessionGeneration
         _state.value = _state.value.copy(isListening = false, isPaused = false, isProcessing = true)
@@ -1416,6 +1443,7 @@ internal class TapwingVoiceController(
 
             var outputFormatted = false
             var keepWavForRetry = false
+            var directInsert: DirectTranscription? = null
             val result: Result<String> = try {
                 when {
                     live != null -> {
@@ -1438,6 +1466,40 @@ internal class TapwingVoiceController(
                             transcribeLocalWavSafely(recording.file, fallbackLocal, languageHint, vocabHint)
                         } else {
                             liveRes
+                        }
+                    }
+                    cloud != null && cloud.isDirectAudioEnabled -> {
+                        // Direct-audio 1-hop: INSERT commits through the direct
+                        // callback (no second cleanup); edit actions fall back
+                        // to the raw transcript so the deterministic local
+                        // edit parser handles the intent offline-safely.
+                        val directRes = cloud.transcribeDirect(recording.file, languageHint)
+                        val direct = directRes.getOrNull()
+                        when {
+                            direct != null && direct.action == SttAction.INSERT &&
+                                direct.text.isNotBlank() -> {
+                                directInsert = direct
+                                outputFormatted = true
+                                Result.success(direct.text)
+                            }
+                            direct != null && direct.rawTranscript.isNotBlank() -> {
+                                Result.success(direct.rawTranscript)
+                            }
+                            fallbackCloud != null -> {
+                                val fcRes = fallbackCloud.transcribe(recording.file, languageHint)
+                                if (fcRes.isSuccess && fcRes.getOrNull().orEmpty().isNotBlank()) {
+                                    outputFormatted = fallbackCloud.formatsText
+                                    fcRes
+                                } else if (fallbackLocal != null) {
+                                    transcribeLocalWavSafely(recording.file, fallbackLocal, languageHint, vocabHint)
+                                } else {
+                                    fcRes
+                                }
+                            }
+                            fallbackLocal != null -> {
+                                transcribeLocalWavSafely(recording.file, fallbackLocal, languageHint, vocabHint)
+                            }
+                            else -> directRes.map { it.text }
                         }
                     }
                     cloud != null -> {
@@ -1535,6 +1597,11 @@ internal class TapwingVoiceController(
                 // Keep WAV temporarily only if a cloud request failed so the user can tap Retry.
                 // Any dismissal, new session, cancel, or destroy deletes the file immediately.
                 if (!keepWavForRetry) {
+                    if (cloud != null || live != null || fallbackCloud != null) {
+                        runCatching {
+                            lastAudioRingBuffer.store(recording.file.readBytes(), "audio/wav")
+                        }
+                    }
                     recording.file.delete()
                 }
             }
@@ -1580,7 +1647,13 @@ internal class TapwingVoiceController(
                 )
                 else -> {
                     _state.value = VoiceUiState()
-                    onTranscriptReady(text, outputFormatted)
+                    sttStateMachine.onCommitted()
+                    val direct = directInsert
+                    if (direct != null && onDirectAudioReady != null) {
+                        onDirectAudioReady.invoke(direct)
+                    } else {
+                        onTranscriptReady(text, outputFormatted)
+                    }
                 }
             }
         }
@@ -1800,6 +1873,7 @@ internal class TapwingVoiceController(
                 // Keep composing text intact until VoiceSessionCoordinator atomically replaces it.
                 finishSession(clearComposing = false)
                 _state.value = VoiceUiState()
+                sttStateMachine.onCommitted()
                 onTranscriptReady(text, outputFormatted)
             } else {
                 finishSession(clearComposing = true)
@@ -1899,6 +1973,8 @@ internal class TapwingVoiceController(
         }
         stopStartedAt = 0L
         clearPendingRetry()
+        sttStateMachine.onCancel()
+        lastAudioRingBuffer.clear()
         if (!keepRotationResume) wasListeningBeforeConfigChange = false
         sessionGeneration++
         lifecycleGuard.invalidateActiveSession()

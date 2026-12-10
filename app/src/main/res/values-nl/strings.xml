@@ -44,6 +44,7 @@
     <string name="btn_continue">Doorgaan</string>
     <string name="btn_apply">Toepassen</string>
     <string name="btn_undo">Ongedaan maken</string>
+    <string name="btn_raw_transcript">Ruwe tekst</string>
     <string name="btn_rewriting">Herschrijven…</string>
     <string name="action_proofread">Controleren</string>
     <string name="action_professional">Professioneel</string>
@@ -697,6 +698,17 @@
     <string name="voice_mode_natural_desc">Verwijdert stopwoorden, verwerkt zelfcorrecties, voegt leestekens &amp; lijsten toe.</string>
     <string name="voice_mode_concise_title">Beknopt</string>
     <string name="voice_mode_concise_desc">Kort zinnen voorzichtig in met behoud van namen, cijfers en feiten.</string>
+    <string name="stt_pipeline_header">Spraakketen</string>
+    <string name="stt_mode_title">Modus van de keten</string>
+    <string name="stt_mode_turbo_title">Turbo (snel, gratis)</string>
+    <string name="stt_mode_turbo_desc">Snelle transcriptie met gratis AI-opschoning en automatische back-ups.</string>
+    <string name="stt_mode_direct_title">Directe audio (één aanroep)</string>
+    <string name="stt_mode_direct_desc">Stuurt audio rechtstreeks naar het model in één aanroep voor een snelle doorloop.</string>
+    <string name="stt_mode_local_title">Alleen lokaal (offline)</string>
+    <string name="stt_mode_local_desc">Alles blijft op het apparaat; vereist een gedownload lokaal spraakmodel.</string>
+    <string name="stt_mode_custom_title">Eigen provider (BYOK)</string>
+    <string name="stt_mode_custom_desc">Gebruikt je eigen API-sleutel en een OpenAI-compatibel eindpunt.</string>
+    <string name="stt_pipeline_footer">Van toepassing op alle dictee. Zonder API-sleutel gebruiken cloudmodi gratis niveaus.</string>
     <string name="voice_tier_title">Verwerkingsniveau</string>
     <string name="voice_tier_auto_title">Automatisch (apparaatbewust)</string>
     <string name="voice_tier_auto_desc">Kiest Audio-LLM, systeem-AI, lokaal LLM of snelle STT op basis van RAM, accu en netwerk.</string>

@@ -10,8 +10,13 @@ import com.tapwing.keyboard.data.SecureKeyStorage
 import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.data.VoiceDictationMode
 import com.tapwing.keyboard.dictionary.AdaptiveDictionaryStore
+import com.tapwing.keyboard.dictionary.SnippetPlaceholderResolver
+import com.tapwing.keyboard.stt.FailoverRouter
+import com.tapwing.keyboard.stt.VoiceSnippet
+import com.tapwing.keyboard.stt.VoiceSnippetFastPath
 import com.tapwing.keyboard.voice.DictationFidelityGuard
 import com.tapwing.keyboard.voice.DictationFieldCategory
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class WritingToolsOutput(
     val rewrittenText: String,
@@ -135,6 +140,24 @@ class WritingToolsEngine(
     ): WritingToolsOutput {
         if (rawTranscript.isBlank()) return WritingToolsOutput("", "On-Device")
 
+        // Zero-LLM fast path: a spoken snippet trigger expands locally in
+        // ~0 ms and never reaches a model (spec §2.4).
+        currentDictionaryStore?.let { store ->
+            val snippets = store.listSnippets().map { VoiceSnippet(it.trigger, it.body) }
+            VoiceSnippetFastPath.match(rawTranscript, snippets)?.let { body ->
+                val resolved = SnippetPlaceholderResolver.resolve(
+                    template = body,
+                    locale = prefs.activeLocale,
+                    userName = prefs.snippetUserName,
+                    userEmail = prefs.snippetUserEmail,
+                    profile = prefs.personalProfile
+                )
+                if (resolved.isNotBlank()) {
+                    return WritingToolsOutput(rewrittenText = resolved, badge = "Snippet")
+                }
+            }
+        }
+
         val primaryProvider = prefs.cleanupProvider
         val primaryModel = prefs.cleanupModel.ifBlank { AiModelCatalog.defaultTextModelFor(primaryProvider) }
 
@@ -157,16 +180,33 @@ class WritingToolsEngine(
         val personalVocabulary = currentDictionaryStore?.topVocabularyForVoice(appPackage = appPackage, limit = 25).orEmpty()
 
         if (primaryProvider != AiProviderType.LOCAL_RULES) {
-            val primary = tryProvider(
-                sourceText = if (primaryProvider == AiProviderType.GEMINI_NANO) ruleCleaned.ifBlank { rawTranscript } else rawTranscript,
-                action = WritingAction.VOICE_CLEANUP,
-                locale = prefs.activeLocale,
-                provider = primaryProvider,
-                model = primaryModel,
-                prefs = prefs,
-                appPackage = appPackage,
-                fieldCategory = fieldCategory
-            )
+            // Hard timeout for cloud attempts (3.5 s): on expiry we fall through
+            // to the fallback provider / rules instead of blocking the commit.
+            val primary = if (CloudProviderPolicy.isCloudProvider(primaryProvider)) {
+                withTimeoutOrNull(FailoverRouter.DEFAULT_CLOUD_CLEANUP_TIMEOUT_MS) {
+                    tryProvider(
+                        sourceText = rawTranscript,
+                        action = WritingAction.VOICE_CLEANUP,
+                        locale = prefs.activeLocale,
+                        provider = primaryProvider,
+                        model = primaryModel,
+                        prefs = prefs,
+                        appPackage = appPackage,
+                        fieldCategory = fieldCategory
+                    )
+                }
+            } else {
+                tryProvider(
+                    sourceText = if (primaryProvider == AiProviderType.GEMINI_NANO) ruleCleaned.ifBlank { rawTranscript } else rawTranscript,
+                    action = WritingAction.VOICE_CLEANUP,
+                    locale = prefs.activeLocale,
+                    provider = primaryProvider,
+                    model = primaryModel,
+                    prefs = prefs,
+                    appPackage = appPackage,
+                    fieldCategory = fieldCategory
+                )
+            }
             if (primary is ProviderAttempt.Success &&
                 !looksOverTruncated(rawTranscript, primary.output.rewrittenText) &&
                 !com.tapwing.keyboard.voice.PromptInjectionGuard.isSuspiciousOutput(rawTranscript, primary.output.rewrittenText) &&
@@ -181,16 +221,31 @@ class WritingToolsEngine(
             (fallbackProvider != primaryProvider || prefs.cleanupFallbackModel != primaryModel)
         ) {
             val fallbackModel = prefs.cleanupFallbackModel.ifBlank { AiModelCatalog.defaultTextModelFor(fallbackProvider) }
-            val fallback = tryProvider(
-                sourceText = if (fallbackProvider == AiProviderType.GEMINI_NANO) ruleCleaned.ifBlank { rawTranscript } else rawTranscript,
-                action = WritingAction.VOICE_CLEANUP,
-                locale = prefs.activeLocale,
-                provider = fallbackProvider,
-                model = fallbackModel,
-                prefs = prefs,
-                appPackage = appPackage,
-                fieldCategory = fieldCategory
-            )
+            val fallback = if (CloudProviderPolicy.isCloudProvider(fallbackProvider)) {
+                withTimeoutOrNull(FailoverRouter.DEFAULT_CLOUD_CLEANUP_TIMEOUT_MS) {
+                    tryProvider(
+                        sourceText = rawTranscript,
+                        action = WritingAction.VOICE_CLEANUP,
+                        locale = prefs.activeLocale,
+                        provider = fallbackProvider,
+                        model = fallbackModel,
+                        prefs = prefs,
+                        appPackage = appPackage,
+                        fieldCategory = fieldCategory
+                    )
+                }
+            } else {
+                tryProvider(
+                    sourceText = if (fallbackProvider == AiProviderType.GEMINI_NANO) ruleCleaned.ifBlank { rawTranscript } else rawTranscript,
+                    action = WritingAction.VOICE_CLEANUP,
+                    locale = prefs.activeLocale,
+                    provider = fallbackProvider,
+                    model = fallbackModel,
+                    prefs = prefs,
+                    appPackage = appPackage,
+                    fieldCategory = fieldCategory
+                )
+            }
             if (fallback is ProviderAttempt.Success &&
                 !looksOverTruncated(rawTranscript, fallback.output.rewrittenText) &&
                 !com.tapwing.keyboard.voice.PromptInjectionGuard.isSuspiciousOutput(rawTranscript, fallback.output.rewrittenText) &&

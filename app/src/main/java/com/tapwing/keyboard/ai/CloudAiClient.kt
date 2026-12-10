@@ -6,6 +6,10 @@ import com.tapwing.keyboard.data.AiProviderType
 import com.tapwing.keyboard.data.DialectProfile
 import com.tapwing.keyboard.data.KeyboardLocales
 import com.tapwing.keyboard.data.VoiceDictationMode
+import com.tapwing.keyboard.stt.AppStyleProfiles
+import com.tapwing.keyboard.stt.CloudModelDirectory
+import com.tapwing.keyboard.stt.CloudRateLimitTracker
+import com.tapwing.keyboard.stt.RateLimitCooldownTracker
 import com.tapwing.keyboard.voice.DictationFieldCategory
 import com.tapwing.keyboard.voice.PromptInjectionGuard
 import kotlinx.coroutines.Dispatchers
@@ -41,7 +45,7 @@ object CloudAiClient {
     const val OPENROUTER_ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
     const val XAI_ENDPOINT = "https://api.x.ai/api/v1/chat/completions"
     const val OPENAI_ENDPOINT = "https://api.openai.com/v1/chat/completions"
-    const val DEFAULT_GROQ_MODEL = "llama-3.3-70b-versatile"
+    const val DEFAULT_GROQ_MODEL = "openai/gpt-oss-20b"
     const val OPENROUTER_REFERER = "https://github.com/mixxermannipro/tapwing-keyboard"
 
     private val MODEL_NAME_REGEX = Regex("""^[a-zA-Z0-9._-]+$""")
@@ -153,7 +157,8 @@ object CloudAiClient {
                 autoBulletLists = autoBulletLists,
                 dialectProfile = dialectProfile,
                 mode = voiceMode,
-                fieldCategory = fieldCategory
+                fieldCategory = fieldCategory,
+                styleProfile = AppStyleProfiles.fromCategory(fieldCategory.name)
             )
             return CloudPromptParts(sys, PromptInjectionGuard.wrapUserSpeech(sanitizedUserText))
         }
@@ -232,10 +237,20 @@ object CloudAiClient {
         }
     }
 
-    internal fun buildOpenAiPayload(model: String, parts: CloudPromptParts, fastMode: Boolean): JSONObject {
+    internal fun buildOpenAiPayload(
+        model: String,
+        parts: CloudPromptParts,
+        fastMode: Boolean,
+        endpointIsGroq: Boolean = false
+    ): JSONObject {
         return JSONObject().apply {
             put("model", model)
             put("temperature", if (fastMode) 0.1 else 0.25)
+            // GPT-OSS on Groq is a reasoning model: keep effort minimal so
+            // cleanup stays fast and <think> blocks never leak into output.
+            if (endpointIsGroq && model.contains("gpt-oss", ignoreCase = true)) {
+                put("reasoning_effort", "low")
+            }
             if (fastMode) put("max_tokens", computeFastMaxTokens(parts.userPrompt))
             put(
                 "messages",
@@ -292,7 +307,10 @@ object CloudAiClient {
         }
     }
 
-    private fun executeWithTransientRetry(block: () -> Pair<Int, CloudAiResult>): CloudAiResult {
+    private fun executeWithTransientRetry(
+        retryAfterMsProvider: () -> Long? = { null },
+        block: () -> Pair<Int, CloudAiResult>
+    ): CloudAiResult {
         var attempt = 0
         while (true) {
             val (status, result) = block()
@@ -300,7 +318,9 @@ object CloudAiClient {
             val isTransient = status == -1 || status == 429 || status in 500..599
             if (attempt >= 1 || !isTransient) return result
             attempt++
-            runCatching { Thread.sleep(RETRY_DELAY_MS) }
+            // Honor the server's Retry-After hint (bounded) instead of a fixed guess.
+            val sleepMs = retryAfterMsProvider()?.coerceIn(RETRY_DELAY_MS, 10_000L) ?: RETRY_DELAY_MS
+            runCatching { Thread.sleep(sleepMs) }
         }
     }
 
@@ -327,7 +347,8 @@ object CloudAiClient {
         val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$cleanModel:generateContent"
         val body = buildGeminiPayload(cleanModel, parts, fastMode).toString()
         var lastStatus = 0
-        val result = executeWithTransientRetry {
+        var retryAfterMs: Long? = null
+        val result = executeWithTransientRetry(retryAfterMsProvider = { retryAfterMs }) {
             var conn: HttpURLConnection? = null
             try {
                 conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
@@ -342,6 +363,12 @@ object CloudAiClient {
                 OutputStreamWriter(conn.outputStream, StandardCharsets.UTF_8).use { it.write(body) }
                 val code = conn.responseCode
                 lastStatus = code
+                retryAfterMs = RateLimitCooldownTracker.parseRetryAfterMs(
+                    conn.getHeaderField("Retry-After"), System.currentTimeMillis()
+                )
+                if (code == 429) {
+                    CloudRateLimitTracker.shared.recordRateLimited("GEMINI_API", retryAfterMs)
+                }
                 val raw = readStreamSafely(if (code in 200..299) conn.inputStream else conn.errorStream)
                 if (code !in 200..299) {
                     return@executeWithTransientRetry code to CloudAiResult.Failure("Gemini HTTP $code")
@@ -378,7 +405,8 @@ object CloudAiClient {
             endpoint = GROQ_ENDPOINT,
             parts = parts,
             fastMode = fastMode,
-            label = "Groq ($cleanModel)"
+            label = "Groq ($cleanModel)",
+            rateLimitKey = "GROQ_API"
         )
         if (primaryResult is CloudAiResult.Success) return primaryResult
         if (shouldFallbackGroqModel(cleanModel, primaryStatus)) {
@@ -388,7 +416,8 @@ object CloudAiClient {
                 endpoint = GROQ_ENDPOINT,
                 parts = parts,
                 fastMode = fastMode,
-                label = "Groq ($GROQ_FALLBACK_TEXT_MODEL)"
+                label = "Groq ($GROQ_FALLBACK_TEXT_MODEL)",
+                rateLimitKey = "GROQ_API"
             )
             if (fallbackResult is CloudAiResult.Success) return fallbackResult
         }
@@ -407,7 +436,8 @@ object CloudAiClient {
             extraHeaders = mapOf(
                 "HTTP-Referer" to OPENROUTER_REFERER,
                 "X-Title" to "Tapwing Keyboard"
-            )
+            ),
+            rateLimitKey = "OPENROUTER_API"
         )
     }
 
@@ -419,7 +449,8 @@ object CloudAiClient {
             endpoint = XAI_ENDPOINT,
             parts = parts,
             fastMode = fastMode,
-            label = "Grok ($cleanModel)"
+            label = "Grok ($cleanModel)",
+            rateLimitKey = "XAI_API"
         )
     }
 
@@ -441,7 +472,8 @@ object CloudAiClient {
             endpoint = base,
             parts = parts,
             fastMode = fastMode,
-            label = "API ($cleanModel)"
+            label = "API ($cleanModel)",
+            rateLimitKey = "OPENAI_COMPATIBLE"
         )
     }
 
@@ -452,7 +484,8 @@ object CloudAiClient {
         parts: CloudPromptParts,
         fastMode: Boolean,
         label: String,
-        extraHeaders: Map<String, String> = emptyMap()
+        extraHeaders: Map<String, String> = emptyMap(),
+        rateLimitKey: String = ""
     ): CloudAiResult = callOpenAiCompatibleWithStatus(
         apiKey = apiKey,
         model = model,
@@ -460,7 +493,8 @@ object CloudAiClient {
         parts = parts,
         fastMode = fastMode,
         label = label,
-        extraHeaders = extraHeaders
+        extraHeaders = extraHeaders,
+        rateLimitKey = rateLimitKey
     ).second
 
     private fun callOpenAiCompatibleWithStatus(
@@ -470,12 +504,17 @@ object CloudAiClient {
         parts: CloudPromptParts,
         fastMode: Boolean,
         label: String,
-        extraHeaders: Map<String, String> = emptyMap()
+        extraHeaders: Map<String, String> = emptyMap(),
+        rateLimitKey: String = ""
     ): Pair<Int, CloudAiResult> {
-        val body = buildOpenAiPayload(model, parts, fastMode).toString()
+        val body = buildOpenAiPayload(
+            model, parts, fastMode,
+            endpointIsGroq = endpoint.contains("api.groq.com")
+        ).toString()
         var lastStatus = 0
+        var retryAfterMs: Long? = null
 
-        val result = executeWithTransientRetry {
+        val result = executeWithTransientRetry(retryAfterMsProvider = { retryAfterMs }) {
             var conn: HttpURLConnection? = null
             try {
                 conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
@@ -491,6 +530,12 @@ object CloudAiClient {
                 OutputStreamWriter(conn.outputStream, StandardCharsets.UTF_8).use { it.write(body) }
                 val code = conn.responseCode
                 lastStatus = code
+                retryAfterMs = RateLimitCooldownTracker.parseRetryAfterMs(
+                    conn.getHeaderField("Retry-After"), System.currentTimeMillis()
+                )
+                if (code == 429 && rateLimitKey.isNotBlank()) {
+                    CloudRateLimitTracker.shared.recordRateLimited(rateLimitKey, retryAfterMs)
+                }
                 val raw = readStreamSafely(if (code in 200..299) conn.inputStream else conn.errorStream)
                 if (code !in 200..299) {
                     return@executeWithTransientRetry code to CloudAiResult.Failure("API HTTP $code")
@@ -516,9 +561,43 @@ object CloudAiClient {
     }
 
     private const val GEMINI_FALLBACK_TEXT_MODEL = "gemini-3.5-flash-lite"
-    private const val GROQ_FALLBACK_TEXT_MODEL = "llama-3.1-8b-instant"
+    private const val GROQ_FALLBACK_TEXT_MODEL = "openai/gpt-oss-120b"
     private const val RETRY_DELAY_MS = 350L
     private const val MAX_RESPONSE_BYTES = 4 * 1024 * 1024
+
+    /** Dynamic model list from Groq (`GET /models`); IDs are never hard-wired. */
+    suspend fun fetchGroqModelIds(
+        apiKey: String,
+        baseUrl: String = CloudModelDirectory.DEFAULT_GROQ_BASE_URL
+    ): Result<List<String>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val request = okhttp3.Request.Builder()
+                .url(CloudModelDirectory.groqModelsUrl(baseUrl))
+                .header("Authorization", "Bearer $apiKey")
+                .get()
+                .build()
+            SttHttpClient.shared.newCall(request).execute().use { response ->
+                check(response.isSuccessful) { "Groq models HTTP ${response.code}" }
+                CloudModelDirectory.parseGroqModelIds(response.body?.string().orEmpty())
+            }
+        }
+    }
+
+    /** Dynamic model list from Gemini (`GET /v1beta/models`). */
+    suspend fun fetchGeminiModelIds(apiKey: String): Result<List<String>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val request = okhttp3.Request.Builder()
+                    .url(CloudModelDirectory.geminiModelsUrl())
+                    .header("x-goog-api-key", apiKey)
+                    .get()
+                    .build()
+                SttHttpClient.shared.newCall(request).execute().use { response ->
+                    check(response.isSuccessful) { "Gemini models HTTP ${response.code}" }
+                    CloudModelDirectory.parseGeminiModelIds(response.body?.string().orEmpty())
+                }
+            }
+        }
 
     internal fun shouldFallbackGeminiModel(model: String, statusCode: Int): Boolean =
         !model.equals(GEMINI_FALLBACK_TEXT_MODEL, ignoreCase = true) &&
@@ -527,4 +606,69 @@ object CloudAiClient {
     internal fun shouldFallbackGroqModel(model: String, statusCode: Int): Boolean =
         !model.equals(GROQ_FALLBACK_TEXT_MODEL, ignoreCase = true) &&
             statusCode in setOf(404, 429, 503)
+}
+
+/**
+ * Shared HTTP client for the STT subsystem. `CloudDictation` uploads and the
+ * connection pre-warmer use the same instance so a warmed TLS connection is
+ * actually reused by the next request (connection pool). Lives in this
+ * allowlisted central client file per project HTTP governance.
+ */
+object SttHttpClient {
+    val shared: okhttp3.OkHttpClient = okhttp3.OkHttpClient.Builder()
+        .connectTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+        .writeTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+        .build()
+}
+
+/**
+ * Warms the TLS connection to the primary cloud host when recording starts,
+ * so the upload after "Done" does not pay the handshake latency. Only ever
+ * called for a consented, key-backed cloud session — never on keyboard open
+ * (battery policy). The request carries no payload and no credentials.
+ */
+object ConnectionPreWarmer {
+
+    fun warmUrlForProvider(provider: AiProviderType, customEndpoint: String): String? =
+        when (provider) {
+            AiProviderType.GROQ_API -> "https://api.groq.com/"
+            AiProviderType.GEMINI_API -> "https://generativelanguage.googleapis.com/"
+            AiProviderType.XAI_API -> "https://api.x.ai/"
+            AiProviderType.OPENROUTER_API -> "https://openrouter.ai/"
+            AiProviderType.OPENAI_COMPATIBLE -> {
+                val endpoint = customEndpoint.trim()
+                if (endpoint.isEmpty()) {
+                    "https://api.openai.com/"
+                } else {
+                    runCatching {
+                        val url = java.net.URL(endpoint)
+                        if (url.protocol.equals("https", ignoreCase = true) && url.host.isNotBlank()) {
+                            "https://${url.host}/"
+                        } else {
+                            null
+                        }
+                    }.getOrNull()
+                }
+            }
+            else -> null
+        }
+
+    fun warm(url: String): Boolean {
+        val trimmed = url.trim()
+        if (!trimmed.startsWith("https://", ignoreCase = true)) return false
+        runCatching {
+            val request = okhttp3.Request.Builder().url(trimmed).get().build()
+            SttHttpClient.shared.newCall(request).enqueue(object : okhttp3.Callback {
+                override fun onFailure(call: okhttp3.Call, e: java.io.IOException) = Unit
+                override fun onResponse(call: okhttp3.Call, response: okhttp3.Response) {
+                    response.close()
+                }
+            })
+        }
+        return true
+    }
+
+    fun warmForProvider(provider: AiProviderType, customEndpoint: String = ""): Boolean =
+        warmUrlForProvider(provider, customEndpoint)?.let { warm(it) } ?: false
 }

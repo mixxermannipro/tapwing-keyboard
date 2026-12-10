@@ -44,6 +44,7 @@
     <string name="btn_continue">Continua</string>
     <string name="btn_apply">Applica</string>
     <string name="btn_undo">Annulla</string>
+    <string name="btn_raw_transcript">Testo grezzo</string>
     <string name="btn_rewriting">Riscrittura…</string>
     <string name="action_proofread">Correggi</string>
     <string name="action_professional">Professionale</string>
@@ -697,6 +698,17 @@
     <string name="voice_mode_natural_desc">Rimuove esitazioni, risolve autocorrezioni e aggiunge punteggiatura e liste.</string>
     <string name="voice_mode_concise_title">Conciso</string>
     <string name="voice_mode_concise_desc">Riduce leggermente le frasi preservando nomi, numeri e fatti.</string>
+    <string name="stt_pipeline_header">Canale vocale</string>
+    <string name="stt_mode_title">Modalità del canale</string>
+    <string name="stt_mode_turbo_title">Turbo (veloce, gratuito)</string>
+    <string name="stt_mode_turbo_desc">Trascrizione veloce con pulizia IA gratuita e ripieghi automatici.</string>
+    <string name="stt_mode_direct_title">Audio diretto (una chiamata)</string>
+    <string name="stt_mode_direct_desc">Invia l\'audio direttamente al modello in una sola chiamata per un passaggio rapido.</string>
+    <string name="stt_mode_local_title">Solo locale (offline)</string>
+    <string name="stt_mode_local_desc">Tutto resta sul dispositivo; richiede un modello vocale locale scaricato.</string>
+    <string name="stt_mode_custom_title">Provider personale (BYOK)</string>
+    <string name="stt_mode_custom_desc">Usa la tua chiave API e un endpoint compatibile con OpenAI.</string>
+    <string name="stt_pipeline_footer">Si applica a tutta la dettatura. Senza chiave API, le modalità cloud usano i livelli gratuiti.</string>
     <string name="voice_tier_title">Livello di elaborazione</string>
     <string name="voice_tier_auto_title">Automatico (adattivo)</string>
     <string name="voice_tier_auto_desc">Sceglie Audio-LLM, IA di sistema, LLM locale o STT veloce per RAM, batteria e rete.</string>

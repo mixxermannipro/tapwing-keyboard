@@ -134,10 +134,10 @@ class DictationProfilesAndCleanupUpgradeTest {
         assertTrue(localMsg.contains("<USER_SPEECH>"))
         assertTrue(localMsg.endsWith("/no_think"))
 
-        assertTrue(CloudAiClient.shouldFallbackGroqModel("llama-3.3-70b-versatile", 429))
-        assertTrue(CloudAiClient.shouldFallbackGroqModel("llama-3.3-70b-versatile", 503))
-        assertFalse(CloudAiClient.shouldFallbackGroqModel("llama-3.1-8b-instant", 429))
-        assertFalse(CloudAiClient.shouldFallbackGroqModel("llama-3.3-70b-versatile", 401))
+        assertTrue(CloudAiClient.shouldFallbackGroqModel("openai/gpt-oss-20b", 429))
+        assertTrue(CloudAiClient.shouldFallbackGroqModel("openai/gpt-oss-20b", 503))
+        assertFalse(CloudAiClient.shouldFallbackGroqModel("openai/gpt-oss-120b", 429))
+        assertFalse(CloudAiClient.shouldFallbackGroqModel("openai/gpt-oss-20b", 401))
 
         assertFalse(
             WritingToolsEngine.shouldSkipCloudPolish(

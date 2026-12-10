@@ -1394,6 +1394,17 @@ class TextInputCoordinator(
         host.updateUiState { it.copy(proactiveUndo = undoManager.activeBanner()) }
     }
 
+    /**
+     * Attaches the raw dictation transcript to the just-recorded voice undo
+     * snapshot so the strip can offer the 1-tap raw-text swap. Privacy: the
+     * undo snapshot itself is already blocked in private/incognito editors.
+     */
+    internal fun attachRawTranscript(host: TextInputHost, rawTranscript: String) {
+        if (undoManager.attachRawTranscript(rawTranscript)) {
+            host.updateUiState { it.copy(proactiveUndo = undoManager.activeBanner()) }
+        }
+    }
+
     internal fun performUndoWithSideEffects(
         host: TextInputHost,
         target: TextTarget?,

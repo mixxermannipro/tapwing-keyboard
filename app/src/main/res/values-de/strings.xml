@@ -52,6 +52,7 @@
     <string name="btn_continue">Weiter</string>
     <string name="btn_apply">Übernehmen</string>
     <string name="btn_undo">Rückgängig</string>
+    <string name="btn_raw_transcript">Rohtext</string>
     <string name="btn_rewriting">Wird überarbeitet…</string>
 
     <string name="action_proofread">Korrigieren</string>
@@ -708,6 +709,17 @@
     <string name="voice_mode_natural_desc">Entfernt Füllwörter, löst Selbstkorrekturen auf, setzt Satzzeichen &amp; Listen.</string>
     <string name="voice_mode_concise_title">Prägnant &amp; kompakt</string>
     <string name="voice_mode_concise_desc">Strafft lange Sätze behutsam, ohne Namen, Zahlen oder Fakten zu ändern.</string>
+    <string name="stt_pipeline_header">Sprach-Pipeline</string>
+    <string name="stt_mode_title">Pipeline-Modus</string>
+    <string name="stt_mode_turbo_title">Turbo (schnell, kostenlos)</string>
+    <string name="stt_mode_turbo_desc">Schnelle Transkription mit kostenlosem KI-Cleanup und automatischen Fallbacks.</string>
+    <string name="stt_mode_direct_title">Direkt-Audio (ein Aufruf)</string>
+    <string name="stt_mode_direct_desc">Sendet Audio in einem einzigen Aufruf direkt an das Modell – schneller Durchlauf.</string>
+    <string name="stt_mode_local_title">Nur lokal (offline)</string>
+    <string name="stt_mode_local_desc">Behält alles auf dem Gerät; benötigt ein heruntergeladenes lokales Sprachmodell.</string>
+    <string name="stt_mode_custom_title">Eigener Anbieter (BYOK)</string>
+    <string name="stt_mode_custom_desc">Nutzt deinen eigenen API-Schlüssel und einen OpenAI-kompatiblen Endpunkt.</string>
+    <string name="stt_pipeline_footer">Gilt für alle Diktate. Ohne API-Schlüssel fallen Cloud-Modi auf kostenlose Kontingente zurück.</string>
     <string name="voice_tier_title">Verarbeitungs-Stufe</string>
     <string name="voice_tier_auto_title">Automatisch (geräteabhängig)</string>
     <string name="voice_tier_auto_desc">Wählt Audio-LLM, System-KI, lokales LLM oder schnelles STT je nach RAM, Akku &amp; Netz.</string>

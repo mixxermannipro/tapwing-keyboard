@@ -52,6 +52,7 @@
     <string name="btn_continue">Continue</string>
     <string name="btn_apply">Apply</string>
     <string name="btn_undo">Undo</string>
+    <string name="btn_raw_transcript">Raw text</string>
     <string name="btn_rewriting">Rewriting…</string>
 
     <string name="action_proofread">Proofread</string>
@@ -712,6 +713,17 @@
     <string name="voice_mode_natural_desc">Removes fillers, resolves self-corrections, and adds punctuation and lists.</string>
     <string name="voice_mode_concise_title">Concise</string>
     <string name="voice_mode_concise_desc">Tightens phrasing gently while preserving names, numbers, and facts.</string>
+    <string name="stt_pipeline_header">Speech pipeline</string>
+    <string name="stt_mode_title">Pipeline mode</string>
+    <string name="stt_mode_turbo_title">Turbo (fast, free)</string>
+    <string name="stt_mode_turbo_desc">Fast transcription with free-tier AI cleanup and automatic fallbacks.</string>
+    <string name="stt_mode_direct_title">Direct audio (one call)</string>
+    <string name="stt_mode_direct_desc">Sends audio straight to the model in a single call for a quick structured pass.</string>
+    <string name="stt_mode_local_title">Local only (offline)</string>
+    <string name="stt_mode_local_desc">Keeps everything on the device; needs a downloaded local speech model.</string>
+    <string name="stt_mode_custom_title">Custom provider (BYOK)</string>
+    <string name="stt_mode_custom_desc">Uses your own API key and an OpenAI-compatible endpoint.</string>
+    <string name="stt_pipeline_footer">Applies to all dictation. Without an API key, cloud modes fall back to free tiers.</string>
     <string name="voice_tier_title">Processing tier</string>
     <string name="voice_tier_auto_title">Automatic (device-aware)</string>
     <string name="voice_tier_auto_desc">Picks Audio-LLM, system AI, local LLM, or fast STT by RAM, battery, and network.</string>
