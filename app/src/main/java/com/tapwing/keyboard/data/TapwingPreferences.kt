@@ -140,7 +140,7 @@ data class TapwingPrefs(
     val multilingualPredictions: Boolean = true,
     val showNumberRow: Boolean = true,
     val showGermanUmlautKeys: Boolean = false,
-    val showSpacebarLanguageLabel: Boolean = true,
+    val showSpacebarLanguageLabel: Boolean = false,
     val enterKeyAlwaysNewline: Boolean = false,
     val roundedExpressiveKeys: Boolean = true,
     val showKeyBorders: Boolean = false,

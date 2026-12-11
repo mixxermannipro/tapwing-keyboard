@@ -61,27 +61,27 @@ val LocalTapwingKeyboardColors = staticCompositionLocalOf {
     TapwingKeyboardColors(
         isDark = true,
         appleLiquidGlass = false,
-        boardBackground = Color(0xFF16161E),
-        boardGradientBottom = Color(0xFF16161E),
-        keySurface = Color(0xFF282A34),
-        keyPressed = Color(0xFF424658),
-        keyText = Color(0xFFE3E5F0),
-        keyHintText = Color(0xFF989EB4),
+        boardBackground = Color(0xFF17191E),
+        boardGradientBottom = Color(0xFF17191E),
+        keySurface = Color(0xFF2A2C33),
+        keyPressed = Color(0xFF40465C),
+        keyText = Color(0xFFECEEF4),
+        keyHintText = Color(0xFF9BA1B5),
         keyBorder = Color(0x10FFFFFF),
         keyGlassHighlight = Color(0x20FFFFFF),
-        modifierSurface = Color(0xFF343A4C),
-        modifierText = Color(0xFFD0D6EC),
-        spacebarSurface = Color(0xFF282A34),
+        modifierSurface = Color(0xFF363B4C),
+        modifierText = Color(0xFFD3D9EE),
+        spacebarSurface = Color(0xFF2A2C33),
         actionSurface = Color(0xFFB0BEE6),
         actionText = Color(0xFF1B233B),
-        stripChipSurface = Color(0xFF282A34),
-        stripChipText = Color(0xFFE3E5F0),
-        cardSurface = Color(0xFF22252F),
-        cardAltSurface = Color(0xFF2D3140),
-        enterKeySurface = Color(0xFF343A4C),
-        enterKeyText = Color(0xFFD6DCF0),
-        emojiPanelBackground = Color(0xFF111217),
-        toolsTileSurface = Color(0xFF1F212B)
+        stripChipSurface = Color(0xFF2A2C33),
+        stripChipText = Color(0xFFECEEF4),
+        cardSurface = Color(0xFF24262F),
+        cardAltSurface = Color(0xFF2E313C),
+        enterKeySurface = Color(0xFF363B4C),
+        enterKeyText = Color(0xFFD9DEF2),
+        emojiPanelBackground = Color(0xFF14151A),
+        toolsTileSurface = Color(0xFF22242C)
     )
 }
 
@@ -109,25 +109,34 @@ fun pixelCardColor(): Color {
 
 /**
  * Official Material 3 Expressive spring physics tokens for spatial movement and smooth effects.
+ *
+ * Tuned "buttery" (PixelBoard-feel pass): higher damping ratios with brisk
+ * stiffness give a tiny, controlled settle instead of a jelly bounce, and
+ * effects springs keep a hint of life (0.92-0.95) rather than dead critically
+ * damped snaps — fast, but never abrupt.
  */
 object TapwingMotion {
     fun <T> fastSpatial(): FiniteAnimationSpec<T> =
-        spring(dampingRatio = 0.72f, stiffness = 800f)
+        spring(dampingRatio = 0.85f, stiffness = 950f)
 
     fun <T> defaultSpatial(): FiniteAnimationSpec<T> =
-        spring(dampingRatio = 0.8f, stiffness = 380f)
+        spring(dampingRatio = 0.85f, stiffness = 520f)
 
     fun <T> slowSpatial(): FiniteAnimationSpec<T> =
-        spring(dampingRatio = 0.8f, stiffness = 200f)
+        spring(dampingRatio = 0.88f, stiffness = 300f)
 
     fun <T> fastEffects(): FiniteAnimationSpec<T> =
-        spring(dampingRatio = 1.0f, stiffness = 3800f)
+        spring(dampingRatio = 0.92f, stiffness = 4200f)
 
     fun <T> defaultEffects(): FiniteAnimationSpec<T> =
-        spring(dampingRatio = 1.0f, stiffness = 1600f)
+        spring(dampingRatio = 0.92f, stiffness = 2000f)
 
     fun <T> slowEffects(): FiniteAnimationSpec<T> =
-        spring(dampingRatio = 1.0f, stiffness = 800f)
+        spring(dampingRatio = 0.95f, stiffness = 1100f)
+
+    /** Key-cap press/release morph: near-immediate yet soft, minimal overshoot. */
+    fun <T> keyPress(): FiniteAnimationSpec<T> =
+        spring(dampingRatio = 0.84f, stiffness = 1350f)
 }
 
 private val TapwingExpressiveShapes = Shapes(
@@ -220,27 +229,27 @@ private val SlateLightScheme = lightColorScheme(
 private val SlateDarkScheme = darkColorScheme(
     primary = Color(0xFFB0BEE6),
     onPrimary = Color(0xFF1B233B),
-    primaryContainer = Color(0xFF343A4C),
-    onPrimaryContainer = Color(0xFFE3E5F0),
+    primaryContainer = Color(0xFF363B4C),
+    onPrimaryContainer = Color(0xFFECEEF4),
     secondary = Color(0xFFBCC4DC),
     onSecondary = Color(0xFF272E42),
-    secondaryContainer = Color(0xFF282A34),
+    secondaryContainer = Color(0xFF2A2C33),
     onSecondaryContainer = Color(0xFFD6DCF0),
     tertiary = Color(0xFFD3BCEE),
     onTertiary = Color(0xFF392654),
     tertiaryContainer = Color(0xFF503B6C),
     onTertiaryContainer = Color(0xFFEDDCFF),
-    background = Color(0xFF16161E),
-    onBackground = Color(0xFFE3E5F0),
-    surface = Color(0xFF16161E),
-    onSurface = Color(0xFFE3E5F0),
-    surfaceVariant = Color(0xFF282A34),
-    onSurfaceVariant = Color(0xFF989EB4),
-    surfaceContainerLowest = Color(0xFF111217),
-    surfaceContainerLow = Color(0xFF1C1D26),
-    surfaceContainer = Color(0xFF22252F),
-    surfaceContainerHigh = Color(0xFF282A34),
-    surfaceContainerHighest = Color(0xFF343A4C),
+    background = Color(0xFF17191E),
+    onBackground = Color(0xFFECEEF4),
+    surface = Color(0xFF17191E),
+    onSurface = Color(0xFFECEEF4),
+    surfaceVariant = Color(0xFF2A2C33),
+    onSurfaceVariant = Color(0xFF9BA1B5),
+    surfaceContainerLowest = Color(0xFF121318),
+    surfaceContainerLow = Color(0xFF1E2027),
+    surfaceContainer = Color(0xFF24262F),
+    surfaceContainerHigh = Color(0xFF2A2C33),
+    surfaceContainerHighest = Color(0xFF363B4C),
     outline = Color(0xFF8B92A8),
     outlineVariant = Color(0xFF3E4354)
 )
@@ -687,27 +696,27 @@ private fun buildKeyboardColors(
         themeMode == ThemeMode.SLATE && useDark -> TapwingKeyboardColors(
             isDark = true,
             appleLiquidGlass = false,
-            boardBackground = Color(0xFF16161E),
-            boardGradientBottom = Color(0xFF16161E),
-            keySurface = Color(0xFF282A34),
-            keyPressed = Color(0xFF424658),
-            keyText = Color(0xFFE3E5F0),
-            keyHintText = Color(0xFF989EB4),
+            boardBackground = Color(0xFF17191E),
+            boardGradientBottom = Color(0xFF17191E),
+            keySurface = Color(0xFF2A2C33),
+            keyPressed = Color(0xFF40465C),
+            keyText = Color(0xFFECEEF4),
+            keyHintText = Color(0xFF9BA1B5),
             keyBorder = Color(0x10FFFFFF),
             keyGlassHighlight = Color(0x20FFFFFF),
-            modifierSurface = Color(0xFF343A4C),
-            modifierText = Color(0xFFD0D6EC),
-            spacebarSurface = Color(0xFF282A34),
+            modifierSurface = Color(0xFF363B4C),
+            modifierText = Color(0xFFD3D9EE),
+            spacebarSurface = Color(0xFF2A2C33),
             actionSurface = Color(0xFFB0BEE6),
             actionText = Color(0xFF1B233B),
-            stripChipSurface = Color(0xFF282A34),
-            stripChipText = Color(0xFFE3E5F0),
-            cardSurface = Color(0xFF22252F),
-            cardAltSurface = Color(0xFF2D3140),
-            enterKeySurface = Color(0xFF343A4C),
-            enterKeyText = Color(0xFFD6DCF0),
-            emojiPanelBackground = Color(0xFF111217),
-            toolsTileSurface = Color(0xFF1F212B)
+            stripChipSurface = Color(0xFF2A2C33),
+            stripChipText = Color(0xFFECEEF4),
+            cardSurface = Color(0xFF24262F),
+            cardAltSurface = Color(0xFF2E313C),
+            enterKeySurface = Color(0xFF363B4C),
+            enterKeyText = Color(0xFFD9DEF2),
+            emojiPanelBackground = Color(0xFF14151A),
+            toolsTileSurface = Color(0xFF22242C)
         )
         themeMode == ThemeMode.SLATE -> TapwingKeyboardColors(
             isDark = false,

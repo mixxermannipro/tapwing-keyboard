@@ -28,13 +28,13 @@ class ExpressiveUiAndFeaturesTest {
 
     @Test
     fun keyCornerRadiusMorphsOnPressAcrossAllStyles() {
-        // M3 Expressive pill keys: 24dp idle -> 10dp pressed
-        assertEquals(24f, computeKeyCornerRadiusDp(pressed = false, isNumpadKey = false, roundedExpressiveKeys = true, appleLiquidGlass = false), 0.01f)
-        assertEquals(10f, computeKeyCornerRadiusDp(pressed = true, isNumpadKey = false, roundedExpressiveKeys = true, appleLiquidGlass = false), 0.01f)
+        // PixelBoard-style rounded-rect keys: 13dp idle -> 8dp pressed (not pills)
+        assertEquals(13f, computeKeyCornerRadiusDp(pressed = false, isNumpadKey = false, roundedExpressiveKeys = true, appleLiquidGlass = false), 0.01f)
+        assertEquals(8f, computeKeyCornerRadiusDp(pressed = true, isNumpadKey = false, roundedExpressiveKeys = true, appleLiquidGlass = false), 0.01f)
 
-        // Numpad keys: 18dp idle -> 10dp pressed
-        assertEquals(18f, computeKeyCornerRadiusDp(pressed = false, isNumpadKey = true, roundedExpressiveKeys = true, appleLiquidGlass = false), 0.01f)
-        assertEquals(10f, computeKeyCornerRadiusDp(pressed = true, isNumpadKey = true, roundedExpressiveKeys = true, appleLiquidGlass = false), 0.01f)
+        // Numpad keys: 12dp idle -> 8dp pressed
+        assertEquals(12f, computeKeyCornerRadiusDp(pressed = false, isNumpadKey = true, roundedExpressiveKeys = true, appleLiquidGlass = false), 0.01f)
+        assertEquals(8f, computeKeyCornerRadiusDp(pressed = true, isNumpadKey = true, roundedExpressiveKeys = true, appleLiquidGlass = false), 0.01f)
 
         // Apple Liquid Glass keys: 22dp idle -> 12dp pressed
         assertEquals(22f, computeKeyCornerRadiusDp(pressed = false, isNumpadKey = false, roundedExpressiveKeys = true, appleLiquidGlass = true), 0.01f)
