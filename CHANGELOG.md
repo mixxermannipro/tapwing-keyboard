@@ -4,6 +4,11 @@ All notable changes to Tapwing are documented in this file.
 
 ## [Unreleased]
 
+### PixelBoard-Anmutung & weichere Animationen
+- **Tastatur sieht aus wie PixelBoard**: Gemessene Dunkel-Farben (`#17191E` Board, `#2A2C33` Tasten, `#363B4C` Funktionstasten), abgerundete Rechteck-Tasten statt Pillen, **Ziffernzeile in voller Reihenhöhe**, leere Leertaste als Standard, Outline-Shift (gefüllt nur bei Caps Lock), Mikrofon im gefüllten Kreis, weiße Toolbar-Icons.
+- **Butterweiche Federn**: Höher gedämpfte Material-3-Expressive-Springs (weniger Gummi, kein abruptes Schnappen), sanftere Tasten-Press-Skala/Radius-Morph, weichere Ein-/Ausgangs-Physik für Tasten-Vorschau-Balloon und Langdruck-Bubble.
+- **Einstellungen**: Material-Schalter im Pixel-Stil (weißes ✓ auf dunklem Thumb, × im Aus-Thumb, transparenter Aus-Track), Startseiten-Zeilen ohne Chevron.
+
 ### Einfachere Diktat-Einstellungen (Spracherkennung & Bereinigung)
 - **Zwei klare Auswahlen statt überlagerter Modi**: *Einstellungen → Diktat* zeigt jetzt oben nur noch „Spracherkennung“ (Standard-Android, lokale Modelle wie Parakeet/Sherpa/Whisper, Cloud-KI) und „Diktat-Bereinigung“ (Aus, lokale KI, Cloud-KI) — jeweils mit dem passenden Detail direkt darunter (Modellwahl, Anbieter/Schlüssel, Pipeline-Variante).
 - **System-Prompt griffbereit**: Der bestehende Tapwing-Bereinigungs-Prompt (`CleanupPromptBuilder`, unverändert) ist als Voreinstellung direkt unter der Bereinigungs-Auswahl bearbeitbar; leer = Standard, mit „Standard“-Knopf zurücksetzbar.

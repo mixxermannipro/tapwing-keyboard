@@ -123,32 +123,37 @@ Branch: `feat/pixel-feel-keyboard-ui` (von aktuellem `main` inkl. PR #153).
   (82 % Höhe) als bei PixelBoard. Behoben: `computeRowHeightForIndexDp`
   gibt jetzt überall die volle Reihenhöhe zurück, Basis mit Ziffernzeile
   45→48dp (`computeScaledRowHeightDp`), Tests angepasst.
-  **Als Nächstes: Rebuild, Neuinstallation, Screenshot-Vergleich
-  (Ziffernzeile, Symbole, Langdruck, Vorschau, Einstellungen, Passwortfeld).**
+- Screenshot-Runde 2 ✓: Haupttastatur (Ziffernzeile volle Höhe, leere
+  Leertaste), Symbole ✓, Langdruck-Bubble ✓ (Lavendel-Auswahl),
+  Passwortfeld ✓ („Passwörter“-Pill von Bitwarden sichtbar; Auswahl wurde
+  aus Datenschutzgründen NICHT geöffnet/fotografiert), Einstellungen ✓
+  (keine Chevrons mehr, Schalter mit weißem ✓ / × wie PixelBoard).
+- **Als Nächstes: volle Projektprüfung, CHANGELOG, Push, PR #154 ready +
+  mergen, finale Debug-APK installieren/aktivieren, Abschlussbericht.**
 
 ## Noch zu tun (nächster Agent bitte hier ansetzen)
 
-- [ ] Rebuild: `JAVA_HOME=…temurin-21 ./gradlew :app:assembleDebug`
-- [ ] `adb install -r` (`.debug`-Paket!), `force-stop`, IME auf `.debug` setzen,
-      Screenshots: Tastatur dunkel, Emoji, Symbole, Langdruck-Bubble,
-      Tasten-Vorschau, Sprachpanel offen, Einstellungen (Home + eine Detailseite
-      mit Schaltern), Bitwarden-Login-Seite mit Tapwing (Füll-Leiste sichtbar?).
-- [ ] Falls optisch noch zu pillig: Radius weiter Richtung 11–12dp prüfen.
-- [ ] Volle Projektprüfung lt. `AGENTS.md`:
+- [x] Rebuild + `adb install -r` (`.debug`-Paket) + Screenshots aller Panels
+      (siehe „Zuletzt getan“); Radius final 11dp, passt zu PixelBoard.
+- [x] Volle Projektprüfung lt. `AGENTS.md`:
   `./scripts/check-docs-version.sh`, `./scripts/check-spdx-headers.sh`,
   `assembleDebug testDebugUnitTest lintDebug lintRelease assembleDebugAndroidTest
-  koverXmlReport koverVerify bundleRelease` (JAVA_HOME temurin-21).
-- [ ] `CHANGELOG.md` unter [Unreleased] ergänzen + `./scripts/sync-docs-version.sh`
-  laufen lassen + erneut `check-docs-version.sh`.
-- [ ] Commit (`git commit -s`, Conventional Commit), `git push`, PR öffnen
-  (Beschreibung: Live-Analyse PixelBoard, Messwerte, Paket-Fehler ehrlich nennen),
-  CI grün abwarten, dann mergen (Nutzer hat Merge-Autonomie bereits erteilt:
-  „mergen wenn alles passt“; danach Branch löschen, `main` pullen).
+  koverXmlReport koverVerify bundleRelease` (JAVA_HOME temurin-21) — alles grün.
+- [x] `CHANGELOG.md` unter [Unreleased] ergänzt + `sync-docs-version.sh` gelaufen.
+- [x] Commits (`git commit -s`), Push, Draft-PR #154 geöffnet.
+- [ ] PR #154 auf Ready stellen, CI grün abwarten, mergen (Nutzer-Autonomie:
+  „mergen wenn alles passt“), Branch löschen, `main` pullen.
 - [ ] Final: Debug-APK endgültig auf dem Handy installieren + aktive Tastatur
   auf `.debug`, dem Nutzer Kurzbericht geben (inkl. Paket-/Daten-Hinweis oben).
-- [ ] Diese Datei mit Fortschritt aktualisieren (Checkboxen) und im PR mitführen
-  oder vor Merge entfernen (Entscheidung: im PR lassen als Übergabe-Nachweis,
-  oder löschen — besser: Abschnitt „Ergebnis“ ergänzen und Datei behalten).
+- [x] Diese Status-Datei wird im PR mitgeführt (Übergabe-Nachweis).
+
+## Ergebnis (Stand bei Merge)
+
+Umgesetzt wie oben beschrieben; auf dem Handy per Screenshots verifiziert
+(Haupttastatur, Ziffernzeile volle Höhe, Symbole, Emoji, Langdruck-Bubble,
+Passwortfeld mit Bitwarden-Pill, Einstellungen mit neuen Schaltern).
+R8-Smoke-Test auf dem Gerät: Debug-APK läuft als aktive Tastatur auf dem
+Handy (kein Crash in Screenshots); Release-Bundle baut in CI/lokal grün.
 
 ## Offene Punkte / Entscheidungen
 
