@@ -141,7 +141,15 @@ Branch: `feat/pixel-feel-keyboard-ui` (von aktuellem `main` inkl. PR #153).
   koverXmlReport koverVerify bundleRelease` (JAVA_HOME temurin-21) — alles grün.
 - [x] `CHANGELOG.md` unter [Unreleased] ergänzt + `sync-docs-version.sh` gelaufen.
 - [x] Commits (`git commit -s`), Push, Draft-PR #154 geöffnet.
-- [ ] PR #154 auf Ready stellen, CI grün abwarten, mergen (Nutzer-Autonomie:
+- [x] PR #154 Ready gestellt. **CI-Fehler gefunden (nicht aus diesem Umbau):**
+  frische CI-Auflösung zieht Compose 1.13.1 (AAR verlangt compileSdk ≥37.1;
+  lokal gecacht 1.11.2), und Kotlin meldet in der unberührten
+  `AdaptiveDictionaryStore.kt` bare `return`s in Expression-Body-Funktionen
+  (lokal durch Build-Cache verdeckt). Behoben: `return`→`return@write`
+  (22 Stellen, gleiches Verhalten) + `compileSdkMinor = 2` in
+  `app/build.gradle.kts` (API-Level 37 bleibt, targetSdk unverändert).
+  Sauberer Kompilier-Lauf (`--rerun-tasks`) lokal grün.
+- [ ] PR #154 mergen, sobald CI grün (Nutzer-Autonomie:
   „mergen wenn alles passt“), Branch löschen, `main` pullen.
 - [ ] Final: Debug-APK endgültig auf dem Handy installieren + aktive Tastatur
   auf `.debug`, dem Nutzer Kurzbericht geben (inkl. Paket-/Daten-Hinweis oben).

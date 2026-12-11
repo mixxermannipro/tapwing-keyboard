@@ -35,6 +35,9 @@ val hasPlayServiceAccount = !playServiceAccountPath.isNullOrBlank() &&
 android {
     namespace = "com.tapwing.keyboard"
     compileSdk = 37
+    // Compose 1.13.x AARs require compileSdk >= 37.1 (checkAarMetadata);
+    // API level stays 37, targetSdk unchanged.
+    compileSdkMinor = 2
     buildToolsVersion = "37.0.0"
 
     defaultConfig {

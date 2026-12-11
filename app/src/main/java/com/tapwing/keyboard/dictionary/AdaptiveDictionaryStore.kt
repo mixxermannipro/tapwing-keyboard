@@ -288,7 +288,7 @@ class AdaptiveDictionaryStore(
 
     fun addCustomWord(word: String, weight: Int = 20) = rwLock.write {
         val clean = word.trim()
-        if (clean.length < 2) return
+        if (clean.length < 2) return@write
         customWords[clean] = maxOf(customWords[clean] ?: 0, weight)
         customWordsLower[clean.lowercase()] = clean
         indexWord(clean)
@@ -305,7 +305,7 @@ class AdaptiveDictionaryStore(
     fun addShortcut(trigger: String, expansion: String) = rwLock.write {
         val t = trigger.trim().lowercase()
         val e = expansion.trim()
-        if (t.isEmpty() || e.isEmpty()) return
+        if (t.isEmpty() || e.isEmpty()) return@write
         shortcuts[t] = e
         saveToDisk()
     }
@@ -325,7 +325,7 @@ class AdaptiveDictionaryStore(
         locale: String = "de",
         appPackage: String? = null
     ) = rwLock.write {
-        if (!learningEnabled || incognito) return
+        if (!learningEnabled || incognito) return@write
         if (learnWord(word, previousWord, previousTwoWord, wasSentenceStart, locale, appPackage)) saveToDisk()
     }
 
@@ -487,7 +487,7 @@ class AdaptiveDictionaryStore(
         }
         val cleanTitle = title.trim().ifEmpty { cleanTrigger }
         val cleanBody = body.trim()
-        if (cleanTrigger.length < 2 || cleanBody.isEmpty()) return
+        if (cleanTrigger.length < 2 || cleanBody.isEmpty()) return@write
 
         val idx = if (existingId != null) snippets.indexOfFirst { it.id == existingId } else -1
         val item = TextSnippet(
@@ -517,10 +517,10 @@ class AdaptiveDictionaryStore(
     }
 
     fun recordEmojiAfterWord(word: String, emoji: String, learningEnabled: Boolean, incognito: Boolean) = rwLock.write {
-        if (!learningEnabled || incognito) return
+        if (!learningEnabled || incognito) return@write
         val lower = word.trim().lowercase()
         val cleanEmoji = emoji.trim()
-        if (lower.length < 2 || cleanEmoji.isEmpty()) return
+        if (lower.length < 2 || cleanEmoji.isEmpty()) return@write
         val map = learnedEmojis.getOrPut(lower) { linkedMapOf() }
         map[cleanEmoji] = ((map[cleanEmoji] ?: 0) + 1).coerceAtMost(500)
         trimSubMap(map, 6)
@@ -534,9 +534,9 @@ class AdaptiveDictionaryStore(
     }
 
     fun recordRecentEmoji(emoji: String, learningEnabled: Boolean, incognito: Boolean) = rwLock.write {
-        if (!learningEnabled || incognito) return
+        if (!learningEnabled || incognito) return@write
         val clean = emoji.trim()
-        if (clean.isEmpty()) return
+        if (clean.isEmpty()) return@write
         recentEmojis.remove(clean)
         recentEmojis.add(0, clean)
         while (recentEmojis.size > MAX_RECENT_EMOJIS) {
@@ -555,10 +555,10 @@ class AdaptiveDictionaryStore(
         learningEnabled: Boolean,
         incognito: Boolean
     ) = rwLock.write {
-        if (!learningEnabled || incognito) return
+        if (!learningEnabled || incognito) return@write
         val rawLower = mistypedWord.trim().lowercase()
         val chosen = chosenWord.trim()
-        if (rawLower.length < 2 || chosen.length < 2 || rawLower == chosen.lowercase()) return
+        if (rawLower.length < 2 || chosen.length < 2 || rawLower == chosen.lowercase()) return@write
         rejectedCorrections.remove(rawLower)
         rejectedCorrectionPairs.remove("$rawLower->${chosen.lowercase()}")
         val votes = touchOrPutLru(learnedCorrectionVotes, rawLower) { linkedMapOf() }
@@ -596,11 +596,11 @@ class AdaptiveDictionaryStore(
         learningEnabled: Boolean,
         incognito: Boolean
     ) = rwLock.write {
-        if (!learningEnabled || incognito) return
+        if (!learningEnabled || incognito) return@write
         val heardLower = heardWord.trim().lowercase()
         val target = correctedWord.trim()
-        if (heardLower.length < 2 || target.length < 2) return
-        if (heardLower == target.lowercase() && heardWord.trim() == target) return
+        if (heardLower.length < 2 || target.length < 2) return@write
+        if (heardLower == target.lowercase() && heardWord.trim() == target) return@write
         voiceCorrections.remove(heardLower)
         voiceCorrections[heardLower] = target
         if (voiceCorrections.size > MAX_VOICE_CORRECTIONS) {
@@ -793,7 +793,7 @@ class AdaptiveDictionaryStore(
         locale: String = "de",
         appPackage: String? = null
     ) = rwLock.write {
-        if (!learningEnabled || incognito || text.isBlank()) return
+        if (!learningEnabled || incognito || text.isBlank()) return@write
         val sentences = text.split(BATCH_SENTENCE_SPLIT_REGEX)
         for (sentence in sentences) {
             val words = BATCH_WORD_REGEX.findAll(sentence).map { it.value }.toList()
@@ -821,9 +821,9 @@ class AdaptiveDictionaryStore(
         incognito: Boolean,
         rejectedTarget: String? = null
     ) = rwLock.write {
-        if (!learningEnabled || incognito) return
+        if (!learningEnabled || incognito) return@write
         val clean = originalWord.trim()
-        if (clean.length < 2) return
+        if (clean.length < 2) return@write
         val lower = clean.lowercase()
         rejectedCorrections += lower
         if (!rejectedTarget.isNullOrBlank()) {
@@ -1101,9 +1101,9 @@ class AdaptiveDictionaryStore(
         learningEnabled: Boolean = true,
         incognito: Boolean = false
     ) = rwLock.write {
-        if (!learningEnabled || incognito || fieldType == SmartFieldType.NONE) return
+        if (!learningEnabled || incognito || fieldType == SmartFieldType.NONE) return@write
         val clean = rawValue.trim()
-        if (!SmartFieldDetector.isValidAutoLearnValue(fieldType, clean)) return
+        if (!SmartFieldDetector.isValidAutoLearnValue(fieldType, clean)) return@write
         val bucket = learnedProfileFields.getOrPut(fieldType.name) { linkedMapOf() }
         // Deduplicate case-insensitively for emails/names while keeping latest clean casing
         val existingKey = bucket.keys.firstOrNull { it.equals(clean, ignoreCase = true) }
@@ -1147,9 +1147,9 @@ class AdaptiveDictionaryStore(
         learningEnabled: Boolean = true,
         incognito: Boolean = false
     ) = rwLock.write {
-        if (!learningEnabled || incognito || fieldType == SmartFieldType.NONE) return
+        if (!learningEnabled || incognito || fieldType == SmartFieldType.NONE) return@write
         val clean = value.trim()
-        if (clean.isEmpty()) return
+        if (clean.isEmpty()) return@write
         val cleanPkg = appPackage?.trim()?.takeIf { it.isNotEmpty() }
         if (cleanPkg != null) {
             val appMap = perAppProfileChoices.getOrPut(cleanPkg) { linkedMapOf() }
@@ -1263,7 +1263,7 @@ class AdaptiveDictionaryStore(
     }
 
     fun removeLearnedProfileValue(fieldType: SmartFieldType, value: String) = rwLock.write {
-        val bucket = learnedProfileFields[fieldType.name] ?: return
+        val bucket = learnedProfileFields[fieldType.name] ?: return@write
         bucket.remove(value)
         if (bucket.isEmpty()) learnedProfileFields.remove(fieldType.name)
         perAppProfileChoices.values.forEach { appMap ->
@@ -1275,7 +1275,7 @@ class AdaptiveDictionaryStore(
     }
 
     fun clearAllLearnedProfileValues() = rwLock.write {
-        if (learnedProfileFields.isEmpty() && perAppProfileChoices.isEmpty()) return
+        if (learnedProfileFields.isEmpty() && perAppProfileChoices.isEmpty()) return@write
         learnedProfileFields.clear()
         perAppProfileChoices.clear()
         saveToDisk()
