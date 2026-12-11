@@ -4,6 +4,8 @@ All notable changes to Tapwing are documented in this file.
 
 ## [Unreleased]
 
+## [2.9.9] — `versionCode = 27` (2026-12-11)
+
 ### Daten überleben die Neuinstallation + Leertaste nur noch Cursor
 - **Android Auto Backup**: Einstellungen, gelerntes Wörterbuch, Tippstatistik und Profil werden automatisch gesichert und nach einer Neuinstallation wiederhergestellt. Heruntergeladene KI-Modelle (zu groß fürs 25-MB-Backup) und die Zwischenablage bleiben ausgeschlossen; die Modell-Auswahl kommt zurück, Dateien werden bei Bedarf neu geladen.
 - **API-Schlüssel optional mit sichern**: Mit einer Backup-Passphrase (Einstellungen → Datenschutz) werden Schlüssel zusätzlich verschlüsselt im Backup gespeichert (PBKDF2 + AES-GCM, nie im Klartext) und nach einer Neuinstallation per Passphrase wiederhergestellt. Ohne Passphrase bleibt alles beim Keystore-verschlüsselten Stand.

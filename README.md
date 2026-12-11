@@ -6,7 +6,7 @@
 
 **Schnelle, datenschutzfreundliche Android-Tastatur mit absichtsbasiertem Offline-Diktat, freier Sprachbearbeitung, Audio-LLM und Text-Scan.**
 
-![Version 2.9.8](https://img.shields.io/badge/Version-2.9.8-6750A4?style=flat-square)
+![Version 2.9.9](https://img.shields.io/badge/Version-2.9.9-6750A4?style=flat-square)
 ![Android 10+](https://img.shields.io/badge/Android-10%2B-307D5D?style=flat-square&logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7451BD?style=flat-square&logo=kotlin&logoColor=white)
 ![Lizenz Open Source (GPL-3.0-or-later)](https://img.shields.io/badge/Lizenz-Open%20Source%20(GPL--3.0--or--later)-307D5D?style=flat-square)
@@ -18,12 +18,12 @@
 
 ---
 
-> Tapwing `2.9.8` (`versionCode = 26`) unterstützt Android 10 bis Android 16+ (`arm64-v8a`) inklusive verifiziertem 16-KB-ELF-Alignment für Google Play.
+> Tapwing `2.9.9` (`versionCode = 27`) unterstützt Android 10 bis Android 16+ (`arm64-v8a`) inklusive verifiziertem 16-KB-ELF-Alignment für Google Play.
 
 <!-- auto:latest-changes:start -->
-### Nächste Änderungen
+### Letzte Änderungen
 
-**In Arbeit** · [Vollständiges Changelog](CHANGELOG.md)
+**2.9.9** · 2026-12-11 · [Vollständiges Changelog](CHANGELOG.md)
 
 - Daten überleben die Neuinstallation + Leertaste nur noch Cursor
 - PixelBoard-Anmutung & weichere Animationen
