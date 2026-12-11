@@ -116,8 +116,15 @@ Branch: `feat/pixel-feel-keyboard-ui` (von aktuellem `main` inkl. PR #153).
 - Danach: Leertasten-Label tauchte auf frischem Profil weiter auf →
   Fallback in `fromPreferences` (`?: true`) auf `false` korrigiert.
   Tastenradius nach Screenshot-Vergleich 13→11dp (gedrückt 7dp) angepasst,
-  Test mitgezogen. **Rebuild + `.debug`-Neuinstallation + Screenshot-Runde 2
-  (Panels, Einstellungen, Bitwarden-Feld) ist der nächste Schritt.**
+  Test mitgezogen. Rebuild + `.debug`-Neuinstallation + Screenshots:
+  Haupttastatur ✓ (leere Leertaste, 11dp-Radius), Emoji-Panel ✓
+  (Lavendel-Auswahl wie PixelBoard, keine Änderung nötig).
+- **Nutzer-Feedback (wichtig):** Ziffernzeile war bei Tapwing kleiner
+  (82 % Höhe) als bei PixelBoard. Behoben: `computeRowHeightForIndexDp`
+  gibt jetzt überall die volle Reihenhöhe zurück, Basis mit Ziffernzeile
+  45→48dp (`computeScaledRowHeightDp`), Tests angepasst.
+  **Als Nächstes: Rebuild, Neuinstallation, Screenshot-Vergleich
+  (Ziffernzeile, Symbole, Langdruck, Vorschau, Einstellungen, Passwortfeld).**
 
 ## Noch zu tun (nächster Agent bitte hier ansetzen)
 

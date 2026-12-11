@@ -1712,16 +1712,13 @@ internal fun computeKeyCornerRadiusDp(
 
 internal fun computeRowHeightForIndexDp(
     rowHeightDp: Float,
-    rowIndex: Int,
-    showNumberRow: Boolean,
-    layoutPage: KeyboardLayoutPage
+    @Suppress("UNUSED_PARAMETER") rowIndex: Int,
+    @Suppress("UNUSED_PARAMETER") showNumberRow: Boolean,
+    @Suppress("UNUSED_PARAMETER") layoutPage: KeyboardLayoutPage
 ): Float {
-    val isNumberRow = rowIndex == 0 && showNumberRow && layoutPage == KeyboardLayoutPage.LETTERS
-    return if (isNumberRow) {
-        (rowHeightDp * 0.82f).coerceAtLeast(32f)
-    } else {
-        rowHeightDp
-    }
+    // PixelBoard/Gboard-style: every row has the same height, including the
+    // number row (no shrunken first row).
+    return rowHeightDp
 }
 
 internal fun computeScaledRowHeightDp(
@@ -1734,9 +1731,10 @@ internal fun computeScaledRowHeightDp(
     rowCount: Int = if (showNumberRow && !isNumpadPage) 5 else 4,
     rowGapDp: Float = if (showNumberRow && !isNumpadPage) 6f else 8f
 ): Float {
+    // Same base height with and without the number row: all rows equal,
+    // exactly like PixelBoard/Gboard (the number row is a full row).
     val baseDp = when {
         isNumpadPage -> 54f
-        showNumberRow -> 45f
         else -> 48f
     }
     val scaleFactor = (scalePercent / 100f) * (presetRowHeightDp / 48f)
