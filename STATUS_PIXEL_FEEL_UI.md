@@ -109,10 +109,15 @@ Branch: `feat/pixel-feel-keyboard-ui` (von aktuellem `main` inkl. PR #153).
 
 ## Zuletzt getan
 
-- edits oben gemacht; Debug-APK einmal gebaut+installiert und Live-Vergleich
-  gemacht (Farben/Mikrofon-Kreis/Outline-Shift bestätigt). Danach Radius
-  16→13dp und Leertasten-Label-Default geändert — **dafür steht noch der
-  Rebuild + Neuinstallation + Screenshot-Vergleich aus.**
+- edits oben gemacht; Debug-APK gebaut+installiert und Live-Vergleich gemacht
+  (Farben/Mikrofon-Kreis/Outline-Shift bestätigt, neue Farben live gemessen:
+  `#17191E`/`#2A2C32`/`#373B4B`).
+- Draft-PR #154 geöffnet, dieser Stand gepusht (Commit 62a8fb7).
+- Danach: Leertasten-Label tauchte auf frischem Profil weiter auf →
+  Fallback in `fromPreferences` (`?: true`) auf `false` korrigiert.
+  Tastenradius nach Screenshot-Vergleich 13→11dp (gedrückt 7dp) angepasst,
+  Test mitgezogen. **Rebuild + `.debug`-Neuinstallation + Screenshot-Runde 2
+  (Panels, Einstellungen, Bitwarden-Feld) ist der nächste Schritt.**
 
 ## Noch zu tun (nächster Agent bitte hier ansetzen)
 

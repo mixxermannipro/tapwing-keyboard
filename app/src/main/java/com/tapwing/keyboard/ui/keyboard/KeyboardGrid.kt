@@ -1702,11 +1702,11 @@ internal fun computeKeyCornerRadiusDp(
     roundedExpressiveKeys: Boolean,
     appleLiquidGlass: Boolean
 ): Float = when {
-    isNumpadKey -> if (pressed) 8f else 12f
+    isNumpadKey -> if (pressed) 7f else 11f
     appleLiquidGlass -> if (pressed) 12f else 22f
-    // PixelBoard/Gboard-style rounded rectangle (not a pill): ~13dp at rest,
-    // easing to 8dp while pressed instead of morphing into a small square.
-    roundedExpressiveKeys -> if (pressed) 8f else 13f
+    // PixelBoard/Gboard-style rounded rectangle (not a pill): ~11dp at rest,
+    // easing to 7dp while pressed instead of morphing into a small square.
+    roundedExpressiveKeys -> if (pressed) 7f else 11f
     else -> if (pressed) 3.5f else 6f
 }
 
