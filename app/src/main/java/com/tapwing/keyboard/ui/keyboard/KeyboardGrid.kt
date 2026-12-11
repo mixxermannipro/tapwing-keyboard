@@ -752,13 +752,16 @@ private fun AlternatePopupOverlay(
                 AnimatedVisibility(
                     visibleState = altTransitionState,
                     enter = fadeIn(tween(80)) + scaleIn(
-                        initialScale = 0.88f,
-                        animationSpec = spring(dampingRatio = 0.74f, stiffness = 760f)
+                        initialScale = 0.85f,
+                        animationSpec = spring(dampingRatio = 0.80f, stiffness = 680f)
                     ),
-                    exit = fadeOut(tween(75))
+                    exit = fadeOut(tween(70)) + androidx.compose.animation.scaleOut(
+                        targetScale = 0.94f,
+                        animationSpec = spring(dampingRatio = 0.9f, stiffness = 900f)
+                    )
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(26.dp),
+                        shape = RoundedCornerShape(22.dp),
                         color = kbColors.cardAltSurface,
                         shadowElevation = 12.dp
                     ) {
@@ -777,7 +780,7 @@ private fun AlternatePopupOverlay(
                                         )
                                         val cellScale by animateFloatAsState(
                                             targetValue = if (sel) 1.04f else 1f,
-                                            animationSpec = spring(dampingRatio = 0.72f, stiffness = 800f),
+                                            animationSpec = spring(dampingRatio = 0.82f, stiffness = 900f),
                                             label = "altItemScale"
                                         )
                                         Box(
@@ -849,13 +852,16 @@ private fun KeyPreviewOverlay(
                 AnimatedVisibility(
                     visibleState = previewTransitionState,
                     enter = fadeIn(tween(45)) + scaleIn(
-                        initialScale = 0.86f,
-                        animationSpec = spring(dampingRatio = 0.70f, stiffness = 900f)
+                        initialScale = 0.80f,
+                        animationSpec = spring(dampingRatio = 0.78f, stiffness = 700f)
                     ),
-                    exit = fadeOut(tween(55))
+                    exit = fadeOut(tween(60)) + androidx.compose.animation.scaleOut(
+                        targetScale = 0.92f,
+                        animationSpec = spring(dampingRatio = 0.9f, stiffness = 900f)
+                    )
                 ) {
                     Surface(
-                        shape = RoundedCornerShape(22.dp),
+                        shape = RoundedCornerShape(18.dp),
                         color = if (kbColors.isDark && !kbColors.appleLiquidGlass) Color(0xFF3E455C) else kbColors.cardAltSurface,
                         shadowElevation = 10.dp
                     ) {
@@ -1004,14 +1010,11 @@ private fun ExpressiveKeyCap(
     val currentNextCharWeightsProvider by rememberUpdatedState(nextCharWeightsProvider)
 
     val pressScale by animateFloatAsState(
-        targetValue = if (pressed) (if (kbColors.appleLiquidGlass) 0.945f else 0.96f) else 1f,
+        targetValue = if (pressed) (if (kbColors.appleLiquidGlass) 0.945f else 0.972f) else 1f,
         animationSpec = if (reduceAnimations) {
             snap()
         } else {
-            spring(
-                dampingRatio = 0.72f,
-                stiffness = 950f
-            )
+            com.tapwing.keyboard.ui.theme.TapwingMotion.keyPress<Float>()
         },
         label = "keyPressScale"
     )
@@ -1030,10 +1033,7 @@ private fun ExpressiveKeyCap(
         animationSpec = if (reduceAnimations) {
             snap()
         } else {
-            spring(
-                dampingRatio = 0.72f,
-                stiffness = 950f
-            )
+            com.tapwing.keyboard.ui.theme.TapwingMotion.keyPress<androidx.compose.ui.unit.Dp>()
         },
         label = "keyMorphRadius"
     )
@@ -1043,7 +1043,7 @@ private fun ExpressiveKeyCap(
         pressed && isActionKey -> kbColors.keyPressed
         isActionKey -> kbColors.enterKeySurface
         key.type == KeyActionType.SHIFT && shiftState == ShiftState.CAPS_LOCK -> kbColors.actionSurface
-        key.type == KeyActionType.SHIFT && shiftState == ShiftState.ONCE -> if (kbColors.isDark) Color(0xFF3E465E) else kbColors.actionSurface.copy(alpha = 0.25f)
+        key.type == KeyActionType.SHIFT && shiftState == ShiftState.ONCE -> kbColors.modifierSurface
         pressed -> kbColors.keyPressed
         key.type == KeyActionType.SPACE -> kbColors.spacebarSurface
         isModifierKey -> kbColors.modifierSurface
@@ -1648,7 +1648,8 @@ private fun ShiftArrowGlyph(
     tint: Color,
     size: androidx.compose.ui.unit.Dp
 ) {
-    val filled = shiftState != ShiftState.OFF
+    // PixelBoard-style: single-shift stays an outline arrow; only Caps Lock fills it.
+    val filled = shiftState == ShiftState.CAPS_LOCK
     val capsLock = shiftState == ShiftState.CAPS_LOCK
     Canvas(modifier = Modifier.size(size)) {
         val w = this.size.width
@@ -1701,24 +1702,23 @@ internal fun computeKeyCornerRadiusDp(
     roundedExpressiveKeys: Boolean,
     appleLiquidGlass: Boolean
 ): Float = when {
-    isNumpadKey -> if (pressed) 10f else 18f
+    isNumpadKey -> if (pressed) 7f else 11f
     appleLiquidGlass -> if (pressed) 12f else 22f
-    roundedExpressiveKeys -> if (pressed) 10f else 24f
+    // PixelBoard/Gboard-style rounded rectangle (not a pill): ~11dp at rest,
+    // easing to 7dp while pressed instead of morphing into a small square.
+    roundedExpressiveKeys -> if (pressed) 7f else 11f
     else -> if (pressed) 3.5f else 6f
 }
 
 internal fun computeRowHeightForIndexDp(
     rowHeightDp: Float,
-    rowIndex: Int,
-    showNumberRow: Boolean,
-    layoutPage: KeyboardLayoutPage
+    @Suppress("UNUSED_PARAMETER") rowIndex: Int,
+    @Suppress("UNUSED_PARAMETER") showNumberRow: Boolean,
+    @Suppress("UNUSED_PARAMETER") layoutPage: KeyboardLayoutPage
 ): Float {
-    val isNumberRow = rowIndex == 0 && showNumberRow && layoutPage == KeyboardLayoutPage.LETTERS
-    return if (isNumberRow) {
-        (rowHeightDp * 0.82f).coerceAtLeast(32f)
-    } else {
-        rowHeightDp
-    }
+    // PixelBoard/Gboard-style: every row has the same height, including the
+    // number row (no shrunken first row).
+    return rowHeightDp
 }
 
 internal fun computeScaledRowHeightDp(
@@ -1731,9 +1731,10 @@ internal fun computeScaledRowHeightDp(
     rowCount: Int = if (showNumberRow && !isNumpadPage) 5 else 4,
     rowGapDp: Float = if (showNumberRow && !isNumpadPage) 6f else 8f
 ): Float {
+    // Same base height with and without the number row: all rows equal,
+    // exactly like PixelBoard/Gboard (the number row is a full row).
     val baseDp = when {
         isNumpadPage -> 54f
-        showNumberRow -> 45f
         else -> 48f
     }
     val scaleFactor = (scalePercent / 100f) * (presetRowHeightDp / 48f)

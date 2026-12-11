@@ -36,7 +36,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Search
@@ -118,8 +117,10 @@ fun AppleSwitch(
     val spatialDpSpec = TapwingMotion.fastSpatial<Dp>()
     val spatialFloatSpec = TapwingMotion.fastSpatial<Float>()
 
+    val isDark = LocalTapwingIsDark.current
     val trackColor by animateColorAsState(
-        targetValue = if (checked) scheme.primary else scheme.surfaceContainerHighest,
+        // Pixel-style: off track stays transparent in dark mode (outline only).
+        targetValue = if (checked) scheme.primary else if (isDark) Color.Transparent else scheme.surfaceContainerHighest,
         animationSpec = effectsSpec,
         label = "m3eSwitchTrack"
     )
@@ -179,7 +180,9 @@ fun AppleSwitch(
                 Icon(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = null,
-                    tint = scheme.primary,
+                    // White check on the dark thumb in dark mode (Pixel-style);
+                    // primary blue on the white thumb in light mode.
+                    tint = if (isDark) Color(0xFFF2F4FC) else scheme.primary,
                     modifier = Modifier
                         .size(16.dp)
                         .graphicsLayer {
@@ -187,6 +190,21 @@ fun AppleSwitch(
                             scaleX = clamped
                             scaleY = clamped
                             alpha = checkProgress.coerceIn(0f, 1f)
+                        }
+                )
+            }
+            if (checkProgress < 0.95f) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = null,
+                    tint = if (isDark) Color(0xFF23262F) else Color(0xFFF8F9FC),
+                    modifier = Modifier
+                        .size(14.dp)
+                        .graphicsLayer {
+                            val p = (1f - checkProgress).coerceIn(0f, 1.25f)
+                            scaleX = p
+                            scaleY = p
+                            alpha = (1f - checkProgress).coerceIn(0f, 1f)
                         }
                 )
             }
@@ -549,12 +567,8 @@ fun ExpressiveNavCard(
                         .border(1.dp, scheme.outlineVariant, CircleShape)
                 )
             }
-            Icon(
-                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                contentDescription = null,
-                tint = scheme.onSurfaceVariant.copy(alpha = 0.65f),
-                modifier = Modifier.size(20.dp)
-            )
+            // No chevron: PixelBoard/Gboard home rows rely on the card itself
+            // as the affordance (detail rows show their value instead).
         }
     }
 }

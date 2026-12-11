@@ -25,6 +25,7 @@
 
 **In Arbeit** · [Vollständiges Changelog](CHANGELOG.md)
 
+- PixelBoard-Anmutung & weichere Animationen
 - Einfachere Diktat-Einstellungen (Spracherkennung & Bereinigung)
 - Website-Branding an das App-Symbol angepasst
 <!-- auto:latest-changes:end -->

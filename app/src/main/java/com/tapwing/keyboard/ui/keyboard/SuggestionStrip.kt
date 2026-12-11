@@ -864,8 +864,9 @@ private fun VoiceMicStripButton(
     val view = LocalView.current
     Box(
         modifier = Modifier
-            .size(38.dp)
+            .size(40.dp)
             .clip(CircleShape)
+            .background(kbColors.modifierSurface)
             .pointerInput(hapticEnabled) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
@@ -892,7 +893,7 @@ private fun VoiceMicStripButton(
             Icon(
                 imageVector = Icons.Rounded.Mic,
                 contentDescription = contentDescription,
-                tint = kbColors.modifierText,
+                tint = kbColors.keyText,
                 modifier = Modifier.size(21.dp)
             )
             // Subtle 4-point sparkle accent beside the mic icon (M3 Expressive voice indicator)
@@ -1524,7 +1525,7 @@ private fun QuickIconPill(
     Box(
         modifier = Modifier
             .size(38.dp)
-            .springPressScale(interactionSource, pressedScale = 0.90f)
+            .springPressScale(interactionSource, pressedScale = 0.94f)
             .clip(CircleShape)
             .background(
                 if (highlighted) kbColors.actionSurface.copy(alpha = 0.24f)
@@ -1541,7 +1542,7 @@ private fun QuickIconPill(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = if (highlighted) kbColors.actionSurface else kbColors.modifierText,
+            tint = if (highlighted) kbColors.actionSurface else kbColors.keyText,
             modifier = Modifier.size(21.dp)
         )
     }

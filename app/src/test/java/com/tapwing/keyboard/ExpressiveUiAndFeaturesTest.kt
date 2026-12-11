@@ -28,13 +28,13 @@ class ExpressiveUiAndFeaturesTest {
 
     @Test
     fun keyCornerRadiusMorphsOnPressAcrossAllStyles() {
-        // M3 Expressive pill keys: 24dp idle -> 10dp pressed
-        assertEquals(24f, computeKeyCornerRadiusDp(pressed = false, isNumpadKey = false, roundedExpressiveKeys = true, appleLiquidGlass = false), 0.01f)
-        assertEquals(10f, computeKeyCornerRadiusDp(pressed = true, isNumpadKey = false, roundedExpressiveKeys = true, appleLiquidGlass = false), 0.01f)
+        // PixelBoard-style rounded-rect keys: 11dp idle -> 7dp pressed (not pills)
+        assertEquals(11f, computeKeyCornerRadiusDp(pressed = false, isNumpadKey = false, roundedExpressiveKeys = true, appleLiquidGlass = false), 0.01f)
+        assertEquals(7f, computeKeyCornerRadiusDp(pressed = true, isNumpadKey = false, roundedExpressiveKeys = true, appleLiquidGlass = false), 0.01f)
 
-        // Numpad keys: 18dp idle -> 10dp pressed
-        assertEquals(18f, computeKeyCornerRadiusDp(pressed = false, isNumpadKey = true, roundedExpressiveKeys = true, appleLiquidGlass = false), 0.01f)
-        assertEquals(10f, computeKeyCornerRadiusDp(pressed = true, isNumpadKey = true, roundedExpressiveKeys = true, appleLiquidGlass = false), 0.01f)
+        // Numpad keys: 11dp idle -> 7dp pressed
+        assertEquals(11f, computeKeyCornerRadiusDp(pressed = false, isNumpadKey = true, roundedExpressiveKeys = true, appleLiquidGlass = false), 0.01f)
+        assertEquals(7f, computeKeyCornerRadiusDp(pressed = true, isNumpadKey = true, roundedExpressiveKeys = true, appleLiquidGlass = false), 0.01f)
 
         // Apple Liquid Glass keys: 22dp idle -> 12dp pressed
         assertEquals(22f, computeKeyCornerRadiusDp(pressed = false, isNumpadKey = false, roundedExpressiveKeys = true, appleLiquidGlass = true), 0.01f)
@@ -46,14 +46,14 @@ class ExpressiveUiAndFeaturesTest {
     }
 
     @Test
-    fun compactNumberRowUsesReducedHeightOnlyOnRowZeroOfLettersPage() {
+    fun numberRowHasSameHeightAsAllOtherRows() {
+        // PixelBoard/Gboard-style: the number row is a full-height row.
         val baseRow = 50f
-        assertEquals(41f, computeRowHeightForIndexDp(baseRow, rowIndex = 0, showNumberRow = true, layoutPage = KeyboardLayoutPage.LETTERS), 0.01f)
+        assertEquals(50f, computeRowHeightForIndexDp(baseRow, rowIndex = 0, showNumberRow = true, layoutPage = KeyboardLayoutPage.LETTERS), 0.01f)
         assertEquals(50f, computeRowHeightForIndexDp(baseRow, rowIndex = 1, showNumberRow = true, layoutPage = KeyboardLayoutPage.LETTERS), 0.01f)
         assertEquals(50f, computeRowHeightForIndexDp(baseRow, rowIndex = 0, showNumberRow = false, layoutPage = KeyboardLayoutPage.LETTERS), 0.01f)
         assertEquals(50f, computeRowHeightForIndexDp(baseRow, rowIndex = 0, showNumberRow = true, layoutPage = KeyboardLayoutPage.SYMBOLS), 0.01f)
-        // Minimum clamp at 32dp
-        assertEquals(32f, computeRowHeightForIndexDp(34f, rowIndex = 0, showNumberRow = true, layoutPage = KeyboardLayoutPage.LETTERS), 0.01f)
+        assertEquals(34f, computeRowHeightForIndexDp(34f, rowIndex = 0, showNumberRow = true, layoutPage = KeyboardLayoutPage.LETTERS), 0.01f)
     }
 
     @Test
