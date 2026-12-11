@@ -312,6 +312,22 @@
     <string name="privacy_export_json">Eksportuj ustawienia jako JSON</string>
     <string name="privacy_import_json">Importuj ustawienia z JSON</string>
     <string name="privacy_backup_footer">Tworzy lokalną kopię JSON układu, motywu, paska i pisania. Klucze API oraz dane profilu nigdy nie są eksportowane.</string>
+    <string name="backup_escrow_header">Automatyczna kopia po reinstallacji</string>
+    <string name="backup_escrow_hint">Android automatycznie tworzy kopię zapasową ustawień, słownika, nauczonych słów i profilu oraz przywraca je po reinstallacji. Pobrane modele AI są zbyt duże na kopię i są pobierane ponownie w razie potrzeby. Aby zachować też klucze API, ustaw hasło kopii: klucze są wtedy przechowywane zaszyfrowane tym hasłem (nigdy w postaci jawnej) i można je przywrócić po reinstallacji.</string>
+    <string name="backup_escrow_pass_label">Hasło kopii (min. 8 znaków)</string>
+    <string name="backup_escrow_set_btn">Zapisz hasło i uwzględnij klucze</string>
+    <string name="backup_escrow_active">Aktywne — klucze są uwzględnione w kopii (zaszyfrowane).</string>
+    <string name="backup_escrow_inactive">Nieaktywne — klucze API nie są częścią kopii.</string>
+    <string name="backup_escrow_clear_btn">Usuń hasło i kopie</string>
+    <string name="backup_escrow_set_ok">Hasło zapisane. Skonfigurowane klucze są teraz w kopii (zaszyfrowane).</string>
+    <string name="backup_escrow_too_short">Użyj co najmniej 8 znaków.</string>
+    <string name="backup_escrow_failed">Nie udało się zapisać hasła. Spróbuj ponownie.</string>
+    <string name="backup_escrow_cleared">Kopie usunięte.</string>
+    <string name="apikeys_escrow_title">Znaleziono zachowane klucze API</string>
+    <string name="apikeys_escrow_body">Ta instalacja nie ma jeszcze kluczy, ale istnieje zaszyfrowana kopia z poprzedniej instalacji. Wprowadź hasło kopii, aby je przywrócić.</string>
+    <string name="apikeys_escrow_restore_btn">Przywróć klucze</string>
+    <string name="apikeys_escrow_wrong">Błędne hasło — nic nie przywrócono.</string>
+    <string name="apikeys_escrow_ok_fmt">Przywrócono kluczy API: %1$d.</string>
     <string name="privacy_consents_header">Zgody na chmurę AI</string>
     <string name="privacy_active_permissions">Aktywne zgody chmury</string>
     <string name="privacy_none_offline" formatted="false">Brak (100% offline)</string>
@@ -480,7 +496,7 @@
     <string name="lang_system_fmt">System (%1$s)</string>
     <string name="lang_app_ui">Język interfejsu aplikacji</string>
     <string name="lang_enabled_header">Włączone języki i kraje</string>
-    <string name="lang_enabled_footer">Klawisz globusa i przytrzymanie spacji przełączają między włączonymi językami.</string>
+    <string name="lang_enabled_footer">Klawisz kuli ziemskiej przełącza włączone języki. Przytrzymanie spacji i przesunięcie zamiast tego przesuwa kursor.</string>
     <string name="lang_layout_header">Układ i wielojęzyczność</string>
     <string name="lang_multilingual_predictions">Podpowiedzi wielojęzyczne</string>
     <string name="lang_number_row">Rząd cyfr</string>

@@ -323,6 +323,22 @@
     <string name="privacy_export_json">Einstellungen als JSON exportieren</string>
     <string name="privacy_import_json">Einstellungen aus JSON importieren</string>
     <string name="privacy_backup_footer">Sichert Layout-, Design-, Schnellleisten- und Tipp-Einstellungen lokal als JSON. API-Schlüssel und Profildaten werden niemals exportiert.</string>
+    <string name="backup_escrow_header">Auto-Backup nach Neuinstallation</string>
+    <string name="backup_escrow_hint">Android sichert deine Einstellungen, dein Wörterbuch, gelernte Wörter und dein Profil automatisch und stellt sie nach einer Neuinstallation wieder her. Heruntergeladene KI-Modelle sind zu groß fürs Backup und werden bei Bedarf neu geladen. Um auch deine API-Schlüssel zu erhalten, lege eine Backup-Passphrase fest: Deine Schlüssel werden dann damit verschlüsselt (nie im Klartext) gespeichert und können nach einer Neuinstallation wiederhergestellt werden.</string>
+    <string name="backup_escrow_pass_label">Backup-Passphrase (mind. 8 Zeichen)</string>
+    <string name="backup_escrow_set_btn">Passphrase speichern &amp; Schlüssel sichern</string>
+    <string name="backup_escrow_active">Aktiv — deine Schlüssel sind verschlüsselt im Backup enthalten.</string>
+    <string name="backup_escrow_inactive">Nicht aktiv — API-Schlüssel sind nicht im Backup.</string>
+    <string name="backup_escrow_clear_btn">Passphrase &amp; Sicherungskopien entfernen</string>
+    <string name="backup_escrow_set_ok">Passphrase gespeichert. Hinterlegte Schlüssel sind jetzt verschlüsselt im Backup enthalten.</string>
+    <string name="backup_escrow_too_short">Bitte mindestens 8 Zeichen verwenden.</string>
+    <string name="backup_escrow_failed">Passphrase konnte nicht gespeichert werden. Bitte erneut versuchen.</string>
+    <string name="backup_escrow_cleared">Sicherungskopien entfernt.</string>
+    <string name="apikeys_escrow_title">Gesicherte API-Schlüssel gefunden</string>
+    <string name="apikeys_escrow_body">Diese Installation hat noch keine Schlüssel, aber eine verschlüsselte Sicherungskopie aus einer früheren Installation existiert. Gib deine Backup-Passphrase ein, um sie wiederherzustellen.</string>
+    <string name="apikeys_escrow_restore_btn">Schlüssel wiederherstellen</string>
+    <string name="apikeys_escrow_wrong">Falsche Passphrase — nichts wurde wiederhergestellt.</string>
+    <string name="apikeys_escrow_ok_fmt">%1$d API-Schlüssel wiederhergestellt.</string>
     <string name="privacy_consents_header">Cloud-KI Einwilligungen</string>
     <string name="privacy_active_permissions">Aktive Cloud-Freigaben</string>
     <string name="privacy_none_offline" formatted="false">Keine (100 % Offline)</string>
@@ -491,7 +507,7 @@
     <string name="lang_system_fmt">System (%1$s)</string>
     <string name="lang_app_ui">App-Sprache (Menü)</string>
     <string name="lang_enabled_header">Aktivierte Sprachen &amp; Länder</string>
-    <string name="lang_enabled_footer">Die Globus-Taste und Leertaste (gedrückt halten) wechseln zwischen deinen aktivierten Sprachen.</string>
+    <string name="lang_enabled_footer">Die Globus-Taste wechselt zwischen deinen aktivierten Sprachen. Leertaste gedrückt halten und wischen bewegt stattdessen den Cursor.</string>
     <string name="lang_layout_header">Tastenbelegung &amp; Mehrsprachigkeit</string>
     <string name="lang_multilingual_predictions">Mehrsprachige Vorschläge</string>
     <string name="lang_number_row">Zahlenreihe anzeigen</string>

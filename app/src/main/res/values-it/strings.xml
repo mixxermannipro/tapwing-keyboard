@@ -312,6 +312,22 @@
     <string name="privacy_export_json">Esporta impostazioni come JSON</string>
     <string name="privacy_import_json">Importa impostazioni da JSON</string>
     <string name="privacy_backup_footer">Salva layout, tema, barra rapida e digitazione in JSON locale. Chiavi API e dati del profilo non vengono mai esportati.</string>
+    <string name="backup_escrow_header">Backup automatico dopo reinstallazione</string>
+    <string name="backup_escrow_hint">Android salva automaticamente impostazioni, dizionario, parole apprese e profilo e li ripristina dopo una reinstallazione. I modelli IA scaricati sono troppo grandi per il backup e vengono riscaricati all’occorrenza. Per conservare anche le chiavi API, imposta una passphrase di backup: le chiavi vengono salvate crittografate con essa (mai in chiaro) e possono essere ripristinate dopo una reinstallazione.</string>
+    <string name="backup_escrow_pass_label">Passphrase di backup (min. 8 caratteri)</string>
+    <string name="backup_escrow_set_btn">Salva passphrase e includi chiavi</string>
+    <string name="backup_escrow_active">Attivo — le chiavi sono incluse nel backup (crittografate).</string>
+    <string name="backup_escrow_inactive">Non attivo — le chiavi API non sono nel backup.</string>
+    <string name="backup_escrow_clear_btn">Rimuovi passphrase e copie</string>
+    <string name="backup_escrow_set_ok">Passphrase salvata. Le chiavi configurate sono ora nel backup (crittografate).</string>
+    <string name="backup_escrow_too_short">Usa almeno 8 caratteri.</string>
+    <string name="backup_escrow_failed">Impossibile salvare la passphrase. Riprova.</string>
+    <string name="backup_escrow_cleared">Copie rimosse.</string>
+    <string name="apikeys_escrow_title">Chiavi API salvate trovate</string>
+    <string name="apikeys_escrow_body">Questa installazione non ha ancora chiavi, ma esiste una copia crittografata da un’installazione precedente. Inserisci la passphrase per ripristinarle.</string>
+    <string name="apikeys_escrow_restore_btn">Ripristina chiavi</string>
+    <string name="apikeys_escrow_wrong">Passphrase errata — nulla è stato ripristinato.</string>
+    <string name="apikeys_escrow_ok_fmt">Ripristinata/e %1$d chiave/i API.</string>
     <string name="privacy_consents_header">Consensi IA cloud</string>
     <string name="privacy_active_permissions">Autorizzazioni cloud attive</string>
     <string name="privacy_none_offline" formatted="false">Nessuna (100% offline)</string>
@@ -480,7 +496,7 @@
     <string name="lang_system_fmt">Sistema (%1$s)</string>
     <string name="lang_app_ui">Lingua dell\'app</string>
     <string name="lang_enabled_header">Lingue e paesi attivati</string>
-    <string name="lang_enabled_footer">Il tasto globo e la pressione lunga sulla barra spaziatrice scorrono le lingue attivate.</string>
+    <string name="lang_enabled_footer">Il tasto globo scorre le lingue attivate. Tenere premuta la barra spaziatrice e scorrere sposta invece il cursore.</string>
     <string name="lang_layout_header">Layout e multilingua</string>
     <string name="lang_multilingual_predictions">Suggerimenti multilingue</string>
     <string name="lang_number_row">Riga dei numeri</string>

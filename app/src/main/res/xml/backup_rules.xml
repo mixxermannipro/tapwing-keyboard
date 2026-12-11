@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Legacy full-backup-content for API 29-30 (device-protected DataStore is not
+  part of legacy backup; the credential-encrypted files below still restore).
+  Mirrors the includes in data_extraction_rules.xml. Downloaded models and
+  clipboard history stay excluded (size quota / privacy).
+-->
+<full-backup-content>
+    <include domain="file" path="tapwing_dictionary_state.json" />
+    <include domain="file" path="tapwing_typing_stats.json" />
+    <include domain="sharedpref" path="tapwing_personal_profile_secure.xml" />
+    <include domain="sharedpref" path="tapwing_key_escrow.xml" />
+</full-backup-content>

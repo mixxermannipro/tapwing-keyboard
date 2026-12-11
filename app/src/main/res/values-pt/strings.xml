@@ -312,6 +312,22 @@
     <string name="privacy_export_json">Exportar definições como JSON</string>
     <string name="privacy_import_json">Importar definições de JSON</string>
     <string name="privacy_backup_footer">Guarda esquema, tema, barra rápida e escrita em JSON local. Chaves API e dados de perfil nunca são exportados.</string>
+    <string name="backup_escrow_header">Cópia automática após reinstalação</string>
+    <string name="backup_escrow_hint">O Android guarda automaticamente as suas definições, dicionário, palavras aprendidas e perfil e restaura-os após uma reinstalação. Os modelos de IA descarregados são demasiado grandes para a cópia e são descarregados novamente quando necessário. Para preservar também as suas chaves de API, defina uma frase-passe de cópia: as suas chaves são então guardadas encriptadas com ela (nunca em texto claro) e podem ser restauradas após uma reinstalação.</string>
+    <string name="backup_escrow_pass_label">Frase-passe de cópia (mín. 8 caracteres)</string>
+    <string name="backup_escrow_set_btn">Guardar frase-passe e incluir chaves</string>
+    <string name="backup_escrow_active">Ativo — as suas chaves estão incluídas na cópia (encriptadas).</string>
+    <string name="backup_escrow_inactive">Inativo — as chaves de API não fazem parte da cópia.</string>
+    <string name="backup_escrow_clear_btn">Remover frase-passe e cópias</string>
+    <string name="backup_escrow_set_ok">Frase-passe guardada. As chaves configuradas estão agora na cópia (encriptadas).</string>
+    <string name="backup_escrow_too_short">Utilize pelo menos 8 caracteres.</string>
+    <string name="backup_escrow_failed">Não foi possível guardar a frase-passe. Tente novamente.</string>
+    <string name="backup_escrow_cleared">Cópias removidas.</string>
+    <string name="apikeys_escrow_title">Chaves de API guardadas encontradas</string>
+    <string name="apikeys_escrow_body">Esta instalação ainda não tem chaves, mas existe uma cópia encriptada de uma instalação anterior. Introduza a sua frase-passe para as restaurar.</string>
+    <string name="apikeys_escrow_restore_btn">Restaurar chaves</string>
+    <string name="apikeys_escrow_wrong">Frase-passe errada — nada foi restaurado.</string>
+    <string name="apikeys_escrow_ok_fmt">%1$d chave(s) de API restaurada(s).</string>
     <string name="privacy_consents_header">Consentimentos de IA na nuvem</string>
     <string name="privacy_active_permissions">Permissões ativas na nuvem</string>
     <string name="privacy_none_offline" formatted="false">Nenhuma (100% offline)</string>
@@ -480,7 +496,7 @@
     <string name="lang_system_fmt">Sistema (%1$s)</string>
     <string name="lang_app_ui">Idioma do aplicativo</string>
     <string name="lang_enabled_header">Idiomas e países ativados</string>
-    <string name="lang_enabled_footer">A tecla de globo e segurar o espaço alternam entre os idiomas ativados.</string>
+    <string name="lang_enabled_footer">A tecla do globo alterna entre os seus idiomas ativados. Manter a barra de espaços premida e deslizar move o cursor.</string>
     <string name="lang_layout_header">Layout e multilíngue</string>
     <string name="lang_multilingual_predictions">Previsões multilíngues</string>
     <string name="lang_number_row">Linha de números</string>

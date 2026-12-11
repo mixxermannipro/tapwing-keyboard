@@ -556,7 +556,6 @@ fun KeyboardGrid(
                                                 altPopupState.value = null
                                             }
                                         },
-                                        onSpaceLongPress = onSwitchLanguage,
                                         onSwipeBackspaceWord = onDeletePreviousWord,
                                         onSwipeBackspaceEnd = onSwipeBackspaceEnd,
                                         onSwipeBackspaceSelectDelta = onSwipeBackspaceSelectDelta,
@@ -969,7 +968,6 @@ private fun ExpressiveKeyCap(
     onSwipeCancel: () -> Unit,
     onCursorMove: (Int, Int) -> Unit,
     onTrackpadModeChanged: (Boolean) -> Unit,
-    onSpaceLongPress: () -> Unit = {},
     onSwipeBackspaceWord: () -> Unit,
     onSwipeBackspaceEnd: () -> Unit = {},
     onSwipeBackspaceSelectDelta: ((Int) -> Unit)? = null,
@@ -1001,7 +999,6 @@ private fun ExpressiveKeyCap(
     val currentOnSwipeCancel by rememberUpdatedState(onSwipeCancel)
     val currentOnCursorMove by rememberUpdatedState(onCursorMove)
     val currentOnTrackpadModeChanged by rememberUpdatedState(onTrackpadModeChanged)
-    val currentOnSpaceLongPress by rememberUpdatedState(onSpaceLongPress)
     val currentOnSwipeBackspaceWord by rememberUpdatedState(onSwipeBackspaceWord)
     val currentOnSwipeBackspaceEnd by rememberUpdatedState(onSwipeBackspaceEnd)
     val currentOnSwipeBackspaceSelectDelta by rememberUpdatedState(onSwipeBackspaceSelectDelta)
@@ -1152,29 +1149,17 @@ private fun ExpressiveKeyCap(
                 var lastX = down.position.x
                 var lastY = down.position.y
                 var lastTimeMs = down.uptimeMillis
-                val verticalCancelPx = 14.dp.toPx()
-                var longPressLanguageSwitched = false
                 var announcedCursorMode = false
 
-                val longJob: Job = scope.launch {
-                    delay(currentPrefs.longPressDelayMs.toLong() + 80L)
-                    if (!tracker.isQuickHorizontalSwiping) {
-                        longPressLanguageSwitched = true
-                        if (currentPrefs.hapticFeedback) {
-                            view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                        }
-                        currentOnSpaceLongPress()
-                    }
-                }
+                // Holding the spacebar never switches language (that only
+                // happens in Settings / via the globe key). Holding and
+                // sliding left/right only moves the cursor; a plain tap
+                // inserts a space.
                 try {
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == pid } ?: break
                         if (!change.pressed) break
-                        if (longPressLanguageSwitched) {
-                            change.consume()
-                            continue
-                        }
                         val dx = change.position.x - lastX
                         val dy = change.position.y - lastY
                         val dtMs = (change.uptimeMillis - lastTimeMs).coerceAtLeast(1L)
@@ -1182,13 +1167,8 @@ private fun ExpressiveKeyCap(
                         lastY = change.position.y
                         lastTimeMs = change.uptimeMillis
 
-                        if (kotlin.math.abs(change.position.y - down.position.y) > verticalCancelPx) {
-                            longJob.cancel()
-                        }
-
                         val step = tracker.onDragDelta(dx, dy, dtMs = dtMs)
                         if (tracker.isQuickHorizontalSwiping) {
-                            longJob.cancel()
                             if (!announcedCursorMode) {
                                 announcedCursorMode = true
                                 currentOnTrackpadModeChanged(true)
@@ -1204,11 +1184,10 @@ private fun ExpressiveKeyCap(
                             change.consume()
                         }
                     }
-                    if (!longPressLanguageSwitched && !tracker.isQuickHorizontalSwiping) {
+                    if (!tracker.isQuickHorizontalSwiping) {
                         currentOnPress(" ")
                     }
                 } finally {
-                    longJob.cancel()
                     if (announcedCursorMode) {
                         currentOnTrackpadModeChanged(false)
                     }

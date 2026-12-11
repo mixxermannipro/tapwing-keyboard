@@ -419,6 +419,7 @@ fun TapwingSettingsApp(
                                     )
                                     SettingsRoute.PRIVACY -> PrivacySettingsScreen(
                                         prefs = prefs,
+                                        secureKeyStorage = secureKeyStorage,
                                         onUpdatePrefs = onUpdatePrefs,
                                         onOpenLicenses = { navigateTo(SettingsRoute.LICENSES) }
                                     )

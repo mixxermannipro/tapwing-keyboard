@@ -130,7 +130,9 @@
           <li><strong>Camera (<code>CAMERA</code>) &amp; Zero Storage Permissions:</strong> live OCR uses on-device ML Kit. <code>READ_MEDIA_IMAGES</code> and <code>READ_EXTERNAL_STORAGE</code> are completely removed; photo OCR uses Android&apos;s System Photo Picker (<code>PickVisualMedia</code>).</li>
           <li><strong>Network (<code>INTERNET</code>):</strong> used solely for user-initiated, SHA-256 + byte-size verified model/dictionary downloads and explicitly per-provider consented cloud AI/dictation requests (enforced centrally in the client over HTTPS/WSS; revocable anytime in <em>Settings &rarr; Privacy &amp; Cloud Consent</em>).</li>
         </ul>
-        <h3>4. Data Deletion &amp; Contact</h3>
+        <h3>4. Android Auto Backup</h3>
+        <p>Android Auto Backup (cloud backup to your Google Drive / device-to-device transfer) includes your Tapwing <strong>settings, learned dictionary, typing statistics, and personal profile</strong>, so they survive uninstalling and reinstalling the app. Downloaded local AI models (too large for the 25&nbsp;MB backup quota), clipboard history, caches, and temporary audio are <strong>never</strong> backed up. API keys remain Keystore-encrypted and are deleted on uninstall; only if you set a backup passphrase in Settings → Privacy are copies stored additionally encrypted with that passphrase (PBKDF2 + AES-GCM, never in plain text) and restorable after a reinstall. You can disable Auto Backup for Tapwing anytime in the Android system settings.</p>
+        <h3>5. Data Deletion &amp; Contact</h3>
         <p>Clear profile entries, dictionaries, clipboard history, stats, or API keys anytime in Tapwing Settings, or uninstall the app to remove all local data. Privacy &amp; GDPR contact: <a href="mailto:mixxermannipropvp@gmail.com">mixxermannipropvp@gmail.com</a>.</p>
       </section>
     </div>
