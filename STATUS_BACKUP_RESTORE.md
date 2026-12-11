@@ -63,8 +63,12 @@
       Manifest-Test auf neue Regeln aktualisiert (inkl. Ausschluss-Assertions)
 - [ ] E2E auf Handy (`.debug`): Passphrase + Testschlüssel → `bmgr` Backup →
       deinstallieren → neu installieren → Escrow/Settings wieder da?
-- [ ] Volle Projektprüfung (`AGENTS.md`), CHANGELOG + Docs-Sync
-- [ ] PR → CI grün → Merge auf `main`
+      **Blockiert:** WLAN-Debugging am Handy derzeit aus (kein mDNS-Dienst,
+      Port zu) — bitte am Handy wieder einschalten, dann nachholen.
+      Code/Tests sind lokal + in der CI grün verifiziert.
+- [x] Volle Projektprüfung (`AGENTS.md`) lokal grün inkl. `bundleRelease`,
+      CHANGELOG + Docs-Sync (README aktualisiert).
+- [ ] PR → CI grün → Merge auf `main` (läuft)
 - [ ] Play-Release: `gh workflow run play-store-release.yml` (alpha, patch,
       Release-Notes „seit letztem Release“: PR #153, #154, dieser PR + CI-Fixes)
 - [ ] Repo-Clean am Ende (eigener PR): nur nachweislich Ungenutztes löschen,
