@@ -66,7 +66,9 @@ import com.tapwing.keyboard.clipboard.SENSITIVE_CLIP_EXTRA
 import com.tapwing.keyboard.data.AiProviderType
 import com.tapwing.keyboard.data.SecureKeyStorage
 import com.tapwing.keyboard.data.TapwingPrefs
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun ApiKeysVaultScreen(
@@ -78,6 +80,8 @@ internal fun ApiKeysVaultScreen(
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     var globalNotice by remember { mutableStateOf<String?>(null) }
+    var escrowRestoreTick by remember { mutableStateOf(0) }
+    var escrowPassphrase by remember { mutableStateOf("") }
     var pendingTestConsent by remember { mutableStateOf<Pair<AiProviderType, () -> Unit>?>(null) }
     var pendingDeleteAction by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
 
@@ -145,9 +149,59 @@ internal fun ApiKeysVaultScreen(
             AppleSectionFooter(stringResource(R.string.apikeys_footer))
         }
 
+        if (secureKeyStorage.hasBackupEscrow() && secureKeyStorage.configuredCloudProviders().isEmpty()) {
+            item {
+                AppleGroupedSurface {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.apikeys_escrow_title),
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = stringResource(R.string.apikeys_escrow_body),
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        AppleInlineField(
+                            value = escrowPassphrase,
+                            onValueChange = { escrowPassphrase = it },
+                            placeholder = stringResource(R.string.backup_escrow_pass_label),
+                            isPassword = true
+                        )
+                        TextButton(
+                            onClick = {
+                                val pass = escrowPassphrase
+                                scope.launch {
+                                    val restored = withContext(Dispatchers.IO) {
+                                        runCatching { secureKeyStorage.unlockBackupEscrow(pass) }
+                                            .getOrDefault(-1)
+                                    }
+                                    globalNotice = if (restored >= 0) {
+                                        escrowRestoreTick++
+                                        escrowPassphrase = ""
+                                        resources.getString(R.string.apikeys_escrow_ok_fmt, restored)
+                                    } else {
+                                        resources.getString(R.string.apikeys_escrow_wrong)
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(stringResource(R.string.apikeys_escrow_restore_btn))
+                        }
+                    }
+                }
+            }
+        }
+
         SecureKeyStorage.CLOUD_PROVIDERS.forEach { provider ->
             item(key = provider.name) {
-                var savedKey by remember(provider) { mutableStateOf(secureKeyStorage.readKey(provider)) }
+                var savedKey by remember(provider, escrowRestoreTick) {
+                    mutableStateOf(secureKeyStorage.readKey(provider))
+                }
                 var keyInput by remember(provider) { mutableStateOf("") }
                 var revealKey by remember(provider) { mutableStateOf(false) }
                 var testing by remember(provider) { mutableStateOf(false) }

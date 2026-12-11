@@ -43,6 +43,7 @@ private const val ONLINE_PRIVACY_URL = "https://github.com/mixxermannipro/tapwin
 @Composable
 internal fun PrivacySettingsScreen(
     prefs: TapwingPrefs,
+    secureKeyStorage: com.tapwing.keyboard.data.SecureKeyStorage,
     onUpdatePrefs: ((TapwingPrefs) -> TapwingPrefs) -> Unit,
     onOpenLicenses: () -> Unit
 ) {
@@ -98,6 +99,12 @@ internal fun PrivacySettingsScreen(
         .mapNotNull { runCatching { AiProviderType.valueOf(it) }.getOrNull() }
         .filter { CloudProviderPolicy.isCloudProvider(it) }
 
+    var escrowPassphrase by remember { mutableStateOf("") }
+    var escrowConfigured by remember(secureKeyStorage) {
+        mutableStateOf(secureKeyStorage.isBackupEscrowConfigured())
+    }
+    var escrowStatus by remember { mutableStateOf<String?>(null) }
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -142,6 +149,73 @@ internal fun PrivacySettingsScreen(
                     }
                 }
                 AppleSectionFooter(backupStatus ?: stringResource(R.string.privacy_backup_footer))
+            }
+        }
+
+        item {
+            Column {
+                AppleSectionHeader(stringResource(R.string.backup_escrow_header))
+                AppleGroupedSurface {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.backup_escrow_hint),
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        AppleInlineField(
+                            value = escrowPassphrase,
+                            onValueChange = { escrowPassphrase = it },
+                            placeholder = stringResource(R.string.backup_escrow_pass_label),
+                            isPassword = true
+                        )
+                        TextButton(
+                            onClick = {
+                                val pass = escrowPassphrase
+                                scope.launch {
+                                    val ok = withContext(Dispatchers.IO) {
+                                        runCatching { secureKeyStorage.setBackupPassphrase(pass) }
+                                            .getOrDefault(false)
+                                    }
+                                    escrowConfigured = secureKeyStorage.isBackupEscrowConfigured()
+                                    escrowStatus = resources.getString(
+                                        when {
+                                            !ok && pass.trim().length < 8 -> R.string.backup_escrow_too_short
+                                            ok -> R.string.backup_escrow_set_ok
+                                            else -> R.string.backup_escrow_failed
+                                        }
+                                    )
+                                    if (ok) escrowPassphrase = ""
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(stringResource(R.string.backup_escrow_set_btn))
+                        }
+                        if (escrowConfigured) {
+                            TextButton(
+                                onClick = {
+                                    secureKeyStorage.clearBackupEscrow()
+                                    escrowConfigured = false
+                                    escrowStatus = resources.getString(R.string.backup_escrow_cleared)
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    stringResource(R.string.backup_escrow_clear_btn),
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
+                    }
+                }
+                AppleSectionFooter(
+                    escrowStatus ?: stringResource(
+                        if (escrowConfigured) R.string.backup_escrow_active else R.string.backup_escrow_inactive
+                    )
+                )
             }
         }
 

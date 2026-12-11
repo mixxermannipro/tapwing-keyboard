@@ -4,6 +4,11 @@ All notable changes to Tapwing are documented in this file.
 
 ## [Unreleased]
 
+### Daten überleben die Neuinstallation + Leertaste nur noch Cursor
+- **Android Auto Backup**: Einstellungen, gelerntes Wörterbuch, Tippstatistik und Profil werden automatisch gesichert und nach einer Neuinstallation wiederhergestellt. Heruntergeladene KI-Modelle (zu groß fürs 25-MB-Backup) und die Zwischenablage bleiben ausgeschlossen; die Modell-Auswahl kommt zurück, Dateien werden bei Bedarf neu geladen.
+- **API-Schlüssel optional mit sichern**: Mit einer Backup-Passphrase (Einstellungen → Datenschutz) werden Schlüssel zusätzlich verschlüsselt im Backup gespeichert (PBKDF2 + AES-GCM, nie im Klartext) und nach einer Neuinstallation per Passphrase wiederhergestellt. Ohne Passphrase bleibt alles beim Keystore-verschlüsselten Stand.
+- **Leertaste**: Langes Drücken wechselt keine Sprache mehr (Sprache nur über Globus-Taste/Einstellungen). Halten + Links/Rechts-Wischen bewegt nur den Cursor, Tippen fügt ein Leerzeichen ein.
+
 ### PixelBoard-Anmutung & weichere Animationen
 - **Tastatur sieht aus wie PixelBoard**: Gemessene Dunkel-Farben (`#17191E` Board, `#2A2C33` Tasten, `#363B4C` Funktionstasten), abgerundete Rechteck-Tasten statt Pillen, **Ziffernzeile in voller Reihenhöhe**, leere Leertaste als Standard, Outline-Shift (gefüllt nur bei Caps Lock), Mikrofon im gefüllten Kreis, weiße Toolbar-Icons.
 - **Butterweiche Federn**: Höher gedämpfte Material-3-Expressive-Springs (weniger Gummi, kein abruptes Schnappen), sanftere Tasten-Press-Skala/Radius-Morph, weichere Ein-/Ausgangs-Physik für Tasten-Vorschau-Balloon und Langdruck-Bubble.

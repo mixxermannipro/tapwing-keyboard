@@ -312,6 +312,22 @@
     <string name="privacy_export_json">Exporter les paramètres en JSON</string>
     <string name="privacy_import_json">Importer les paramètres depuis JSON</string>
     <string name="privacy_backup_footer">Sauvegarde disposition, thème, barre rapide et saisie en JSON local. Les clés API et données de profil ne sont jamais exportées.</string>
+    <string name="backup_escrow_header">Sauvegarde auto après réinstallation</string>
+    <string name="backup_escrow_hint">Android sauvegarde automatiquement tes réglages, ton dictionnaire, tes mots appris et ton profil, puis les restaure après une réinstallation. Les modèles IA téléchargés sont trop volumineux pour la sauvegarde et sont retéléchargés au besoin. Pour conserver aussi tes clés API, définis une phrase de passe de sauvegarde : tes clés sont alors stockées chiffrées avec (jamais en clair) et peuvent être restaurées après une réinstallation.</string>
+    <string name="backup_escrow_pass_label">Phrase de passe de sauvegarde (8 car. min.)</string>
+    <string name="backup_escrow_set_btn">Enregistrer la phrase et inclure les clés</string>
+    <string name="backup_escrow_active">Actif — tes clés sont incluses dans la sauvegarde (chiffrées).</string>
+    <string name="backup_escrow_inactive">Inactif — les clés API ne font pas partie de la sauvegarde.</string>
+    <string name="backup_escrow_clear_btn">Supprimer la phrase et les copies</string>
+    <string name="backup_escrow_set_ok">Phrase enregistrée. Les clés configurées sont maintenant dans la sauvegarde (chiffrées).</string>
+    <string name="backup_escrow_too_short">Utilise au moins 8 caractères.</string>
+    <string name="backup_escrow_failed">Impossible d’enregistrer la phrase. Réessaie.</string>
+    <string name="backup_escrow_cleared">Copies supprimées.</string>
+    <string name="apikeys_escrow_title">Clés API sauvegardées trouvées</string>
+    <string name="apikeys_escrow_body">Cette installation n’a encore aucune clé, mais une copie chiffrée d’une installation précédente existe. Saisis ta phrase de passe pour les restaurer.</string>
+    <string name="apikeys_escrow_restore_btn">Restaurer les clés</string>
+    <string name="apikeys_escrow_wrong">Mauvaise phrase — rien n’a été restauré.</string>
+    <string name="apikeys_escrow_ok_fmt">%1$d clé(s) API restaurée(s).</string>
     <string name="privacy_consents_header">Consentements IA cloud</string>
     <string name="privacy_active_permissions">Autorisations cloud actives</string>
     <string name="privacy_none_offline" formatted="false">Aucune (100 % hors ligne)</string>
@@ -480,7 +496,7 @@
     <string name="lang_system_fmt">Système (%1$s)</string>
     <string name="lang_app_ui">Langue de l\'application</string>
     <string name="lang_enabled_header">Langues et pays activés</string>
-    <string name="lang_enabled_footer">La touche globe et l\'appui long sur l\'espace parcourent vos langues activées.</string>
+    <string name="lang_enabled_footer">La touche globe fait défiler tes langues activées. Maintenir la barre d’espace et glisser déplace le curseur à la place.</string>
     <string name="lang_layout_header">Disposition et multilinguisme</string>
     <string name="lang_multilingual_predictions">Prédictions multilingues</string>
     <string name="lang_number_row">Rangée de chiffres</string>

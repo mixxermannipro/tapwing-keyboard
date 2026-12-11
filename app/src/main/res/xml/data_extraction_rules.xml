@@ -1,13 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android Auto Backup (cloud backup + device transfer) for Tapwing.
+
+  Included (small, personal data that should survive a reinstall):
+   - settings DataStore (device-protected storage)
+   - learned dictionary + typing statistics (credential-encrypted files)
+   - personal profile (shared prefs)
+   - passphrase-encrypted API-key escrow (shared prefs, see SecureKeyStorage)
+
+  Deliberately NOT included:
+   - downloaded local AI models (noBackupFilesDir, 100 MB - 2.7 GB each —
+     far above the 25 MB Auto Backup quota; the model selection itself is
+     restored via settings, the files re-download on demand)
+   - clipboard history + screenshot images (sensitive content)
+   - the Keystore-encrypted API keys themselves (the AndroidKeyStore key is
+     deleted on uninstall; only the passphrase escrow copy can be restored)
+   - caches and temporary audio (never backed up by the platform anyway)
+-->
 <data-extraction-rules>
     <cloud-backup>
-        <exclude domain="file" path="." />
-        <exclude domain="sharedpref" path="." />
-        <exclude domain="database" path="." />
+        <include domain="device_file" path="datastore/tapwing_preferences.preferences_pb" />
+        <include domain="file" path="tapwing_dictionary_state.json" />
+        <include domain="file" path="tapwing_typing_stats.json" />
+        <include domain="sharedpref" path="tapwing_personal_profile_secure.xml" />
+        <include domain="sharedpref" path="tapwing_key_escrow.xml" />
     </cloud-backup>
     <device-transfer>
-        <exclude domain="file" path="." />
-        <exclude domain="sharedpref" path="." />
-        <exclude domain="database" path="." />
+        <include domain="device_file" path="datastore/tapwing_preferences.preferences_pb" />
+        <include domain="file" path="tapwing_dictionary_state.json" />
+        <include domain="file" path="tapwing_typing_stats.json" />
+        <include domain="sharedpref" path="tapwing_personal_profile_secure.xml" />
+        <include domain="sharedpref" path="tapwing_key_escrow.xml" />
     </device-transfer>
 </data-extraction-rules>

@@ -41,7 +41,13 @@ Tapwing declares only minimal permissions in `AndroidManifest.xml`:
 - Custom self-hosted endpoints disallow cleartext HTTP except strictly local loopback addresses (`localhost`, `127.0.0.1`, `::1`); all remote endpoints require HTTPS.
 - During explicitly consented cloud dictation (outside private/incognito editors), Tapwing may pass non-sensitive vocabulary hints (learned dictionary words plus non-sensitive profile names/company/city—never passwords, OTPs, emails, phones, or payment data) to improve proper-noun spelling. Optional editor cursor context before the caret (`voiceCloudSendContext`) defaults to **Off (`false`)** and is never sent to cloud providers unless explicitly enabled and permitted by field privacy checks. On-device speech engines including optional Gemma 4 LiteRT-LM Audio-LLM models and ML Kit GenAI Prompt execute locally without uploading audio. Temporary audio WAV files are deleted immediately after transcription (or on dismissal/cancellation if retained transiently for one-tap Retry after a network failure).
 
-### 6. Deletion & Contact
+### 6. Android Auto Backup (Restore After Reinstall)
+- Tapwing uses Android Auto Backup (cloud backup to the user's Google Drive and device-to-device transfer) so your **settings, learned dictionary, typing statistics, and personal profile** survive uninstalling and reinstalling the app on the same account/device.
+- **Never backed up:** downloaded local AI models (too large for the 25 MB backup quota; their selection is restored and the files re-download on demand), clipboard history and screenshots, caches, and temporary audio.
+- **API keys** are protected by the Android Keystore and are deleted with the app on uninstall. Only if you explicitly set a backup passphrase in **Settings -> Privacy**, keys are additionally stored encrypted with that passphrase (PBKDF2 + AES-GCM, never in plain text) in the backup; after a reinstall you re-enter the passphrase once to restore them. Without a passphrase, no key copies are part of the backup.
+- You can disable Auto Backup for Tapwing at any time in the Android system settings (**Settings -> System -> Backup**); the encrypted backup copy is also removed when you clear the passphrase in-app.
+
+### 7. Deletion & Contact
 All local profile data, learned words, clipboard entries, stats, downloaded models, and API keys can be deleted individually inside Tapwing Settings or removed completely by uninstalling the app.
 For privacy questions: `mixxermannipropvp@gmail.com`
 
@@ -79,6 +85,12 @@ Tapwing verarbeitet sämtliche Kernfunktionen **100 % lokal auf deinem Gerät**:
 - Klartext-HTTP ist ausschließlich für lokale Loopback-Adressen (`localhost`, `127.0.0.1`, `::1`) erlaubt; externe Endpunkte erfordern HTTPS.
 - Beim ausdrücklich freigegebenen Cloud-Diktat (außerhalb privater/Inkognito-Felder) kann Tapwing unkritische Vokabelhinweise (gelernte Wörter sowie Vor-/Nachname, Firma, Ort – niemals Passwörter, OTPs, E-Mails, Telefonnummern oder Zahlungsdaten) zur besseren Schreibweise von Eigennamen mitsenden. Optionaler Editor-Kontext vor dem Cursor (`voiceCloudSendContext`) ist standardmäßig **ausgeschaltet (`false`)** und wird nie ohne ausdrückliche Aktivierung gesendet. Lokale Engines inklusive optionaler Gemma-4-Audio-LLMs (LiteRT-LM) und ML Kit GenAI Prompt arbeiten vollständig auf dem Gerät ohne Audio-Upload. Temporäre Audio-WAV-Dateien werden unmittelbar nach der Verarbeitung (bzw. bei vorübergehender Vorhaltung für einmaliges „Wiederholen" nach Netzwerkfehler beim Verwerfen oder Abbruch) gelöscht.
 
-### 6. Löschung & Kontakt
+### 6. Android Auto-Backup (Wiederherstellung nach Neuinstallation)
+- Tapwing nutzt Android Auto-Backup (Cloud-Backup ins Google Drive des Nutzers sowie Gerät-zu-Gerät-Übertragung), damit **Einstellungen, gelerntes Wörterbuch, Tippstatistik und persönliches Profil** eine Deinstallation und Neuinstallation auf demselben Konto/Gerät überleben.
+- **Niemals im Backup:** heruntergeladene lokale KI-Modelle (zu groß für das 25-MB-Backup-Limit; ihre Auswahl wird wiederhergestellt, die Dateien bei Bedarf neu geladen), Zwischenablage-Verlauf und Screenshots, Caches und temporäre Audio-Dateien.
+- **API-Schlüssel** sind durch den AndroidKeyStore geschützt und werden bei Deinstallation mit der App gelöscht. Nur wenn du unter **Einstellungen -> Datenschutz** ausdrücklich eine Backup-Passphrase festlegst, werden Schlüssel zusätzlich mit dieser Passphrase verschlüsselt (PBKDF2 + AES-GCM, niemals im Klartext) im Backup gespeichert; nach einer Neuinstallation gibst du die Passphrase einmal ein, um sie wiederherzustellen. Ohne Passphrase sind keine Schlüsselkopien Teil des Backups.
+- Du kannst Auto-Backup für Tapwing jederzeit in den Android-Systemeinstellungen (**Einstellungen -> System -> Backup**) deaktivieren; die verschlüsselte Sicherungskopie wird außerdem entfernt, wenn du die Passphrase in der App löschst.
+
+### 7. Löschung & Kontakt
 Alle gespeicherten Daten können direkt in den Tapwing-Einstellungen oder durch Deinstallation der App vollständig gelöscht werden.
 Datenschutz-Kontakt: `mixxermannipropvp@gmail.com` • Online unter: `https://tapwing-keyboard.mixxermannipropvp.workers.dev/privacy`

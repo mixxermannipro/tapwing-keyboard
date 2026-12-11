@@ -312,6 +312,22 @@
     <string name="privacy_export_json">Ayarları JSON olarak dışa aktar</string>
     <string name="privacy_import_json">Ayarları JSON\'dan içe aktar</string>
     <string name="privacy_backup_footer">Düzen, tema, hızlı çubuk ve yazma tercihlerini yerel JSON olarak yedekler. API anahtarları ve profil verileri asla dışa aktarılmaz.</string>
+    <string name="backup_escrow_header">Yeniden yüklemeden sonra otomatik yedek</string>
+    <string name="backup_escrow_hint">Android ayarlarınızı, sözlüğünüzü, öğrenilen sözcükleri ve profilinizi otomatik olarak yedekler ve yeniden yüklemeden sonra geri yükler. İndirilen yapay zekâ modelleri yedek için çok büyüktür ve gerektiğinde yeniden indirilir. API anahtarlarınızı da korumak için bir yedek parola belirleyin: anahtarlarınız daha sonra bununla şifrelenerek (asla düz metin olarak) saklanır ve yeniden yüklemeden sonra geri yüklenebilir.</string>
+    <string name="backup_escrow_pass_label">Yedek parolası (en az 8 karakter)</string>
+    <string name="backup_escrow_set_btn">Parolayı kaydet ve anahtarları dahil et</string>
+    <string name="backup_escrow_active">Etkin — anahtarlarınız yedeğe dahil (şifreli).</string>
+    <string name="backup_escrow_inactive">Etkin değil — API anahtarları yedeğin parçası değildir.</string>
+    <string name="backup_escrow_clear_btn">Parolayı ve kopyaları kaldır</string>
+    <string name="backup_escrow_set_ok">Parola kaydedildi. Yapılandırılmış anahtarlar artık yedekte (şifreli).</string>
+    <string name="backup_escrow_too_short">Lütfen en az 8 karakter kullanın.</string>
+    <string name="backup_escrow_failed">Parola kaydedilemedi. Lütfen tekrar deneyin.</string>
+    <string name="backup_escrow_cleared">Kopyalar kaldırıldı.</string>
+    <string name="apikeys_escrow_title">Yedeklenmiş API anahtarları bulundu</string>
+    <string name="apikeys_escrow_body">Bu kurulumda henüz anahtar yok, ancak önceki bir kurulumdan şifreli bir kopya mevcut. Geri yüklemek için yedek parolanızı girin.</string>
+    <string name="apikeys_escrow_restore_btn">Anahtarları geri yükle</string>
+    <string name="apikeys_escrow_wrong">Yanlış parola — hiçbir şey geri yüklenmedi.</string>
+    <string name="apikeys_escrow_ok_fmt">%1$d API anahtarı geri yüklendi.</string>
     <string name="privacy_consents_header">Bulut YZ İzinleri</string>
     <string name="privacy_active_permissions">Etkin bulut izinleri</string>
     <string name="privacy_none_offline" formatted="false">Yok (%100 çevrimdışı)</string>
@@ -480,7 +496,7 @@
     <string name="lang_system_fmt">Sistem (%1$s)</string>
     <string name="lang_app_ui">Uygulama arayüz dili</string>
     <string name="lang_enabled_header">Etkin diller ve ülkeler</string>
-    <string name="lang_enabled_footer">Küre tuşu ve boşluk tuşuna uzun basma etkin dilleriniz arasında geçiş yapar.</string>
+    <string name="lang_enabled_footer">Küre tuşu etkin diller arasında geçiş yapar. Boşluk tuşunu basılı tutup kaydırmak bunun yerine imleci hareket ettirir.</string>
     <string name="lang_layout_header">Düzen ve Çoklu Dil</string>
     <string name="lang_multilingual_predictions">Çok dilli tahminler</string>
     <string name="lang_number_row">Sayı satırı</string>

@@ -20,11 +20,21 @@ import javax.crypto.spec.GCMParameterSpec
 /**
  * Encrypts user-supplied AI API keys per provider with AES-256-GCM backed by Android Keystore.
  * Credential-encrypted storage is only accessed after UserManager.isUserUnlocked() is true.
+ *
+ * Backup escrow (opt-in): AndroidKeyStore keys are deleted on uninstall, so the
+ * primary ciphertext cannot survive a reinstall. If the user sets a backup
+ * passphrase, keys are additionally stored in a separate prefs file encrypted
+ * with a PBKDF2-derived AES-GCM key. That file is part of Android Auto Backup
+ * (see data_extraction_rules.xml); after a reinstall the user re-enters the
+ * passphrase once ([unlockBackupEscrow]) and the keys are restored into the
+ * Keystore-encrypted primary store. The passphrase itself is never persisted.
+ * PBKDF2 runs on the caller's thread — call from IO.
  */
 class SecureKeyStorage internal constructor(
     private val isUnlocked: () -> Boolean,
     private val kvStore: KvStore,
-    private val cipherBackend: CipherBackend
+    private val cipherBackend: CipherBackend,
+    private val escrowStore: KvStore? = null
 ) {
     internal interface KvStore {
         fun getAll(): Map<String, *>
@@ -41,10 +51,14 @@ class SecureKeyStorage internal constructor(
     constructor(context: Context) : this(
         isUnlocked = { TapwingPreferencesRepository.isUserUnlocked(context.applicationContext) },
         kvStore = SharedPrefsKvStore(context.applicationContext),
-        cipherBackend = AndroidKeyStoreCipherBackend()
+        cipherBackend = AndroidKeyStoreCipherBackend(),
+        escrowStore = SharedPrefsKvStore(context.applicationContext, ESCROW_PREFS_NAME)
     )
 
     private val keyCache = java.util.concurrent.ConcurrentHashMap<AiProviderType, String>()
+
+    @Volatile
+    private var backupPassphrase: String? = null
 
     fun saveKey(provider: AiProviderType, rawKey: String): Boolean {
         if (!isUnlocked()) return false
@@ -63,6 +77,7 @@ class SecureKeyStorage internal constructor(
             }
             kvStore.putStrings(removals)
             keyCache.remove(provider)
+            removeEscrowEntry(provider)
             return true
         }
         val (cipherB64, ivB64) = encryptWithRecovery(trimmed).getOrNull() ?: return false
@@ -73,6 +88,7 @@ class SecureKeyStorage internal constructor(
             )
         )
         keyCache[provider] = trimmed
+        escrowProviderKey(provider, trimmed)
         return true
     }
 
@@ -197,9 +213,149 @@ class SecureKeyStorage internal constructor(
     private fun decryptSafe(cipherB64: String, ivB64: String): Result<String> =
         runCatching { cipherBackend.decrypt(cipherB64, ivB64) }
 
-    private class SharedPrefsKvStore(private val appContext: Context) : KvStore {
+    // --- Backup escrow (passphrase-encrypted copies for reinstall restore) ---
+
+    fun hasBackupEscrow(): Boolean {
+        val store = escrowStore ?: return false
+        if (store.getString(ESCROW_SALT).isNullOrBlank()) return false
+        return CLOUD_PROVIDERS.any { !store.getString(escrowCipherKey(it)).isNullOrBlank() }
+    }
+
+    fun isBackupEscrowConfigured(): Boolean =
+        !escrowStore?.getString(ESCROW_SALT).isNullOrBlank()
+
+    /** Sets (or replaces) the backup passphrase and escrows all configured keys. Call from IO. */
+    fun setBackupPassphrase(passphrase: String): Boolean {
+        val store = escrowStore ?: return false
+        if (!isUnlocked()) return false
+        val trimmed = passphrase.trim()
+        if (trimmed.length < 8) return false
+        val salt = ByteArray(ESCROW_SALT_BYTES).also { java.security.SecureRandom().nextBytes(it) }
+        val key = deriveEscrowKey(trimmed, salt)
+        val (verifierCipher, verifierIv) = escrowEncrypt(key, ESCROW_VERIFIER)
+        store.putStrings(
+            mapOf(
+                ESCROW_SALT to java.util.Base64.getEncoder().encodeToString(salt),
+                ESCROW_VERIFIER_CIPHER to verifierCipher,
+                ESCROW_VERIFIER_IV to verifierIv
+            )
+        )
+        backupPassphrase = trimmed
+        CLOUD_PROVIDERS.forEach { provider ->
+            val existing = readKey(provider)
+            if (existing.isNotBlank()) {
+                escrowProviderKey(provider, existing)
+            } else {
+                removeEscrowEntry(provider)
+            }
+        }
+        return true
+    }
+
+    fun clearBackupEscrow() {
+        val store = escrowStore ?: return
+        val removals = mutableMapOf<String, String?>(
+            ESCROW_SALT to null,
+            ESCROW_VERIFIER_CIPHER to null,
+            ESCROW_VERIFIER_IV to null
+        )
+        CLOUD_PROVIDERS.forEach { provider ->
+            removals[escrowCipherKey(provider)] = null
+            removals[escrowIvKey(provider)] = null
+        }
+        store.putStrings(removals)
+        backupPassphrase = null
+    }
+
+    /**
+     * Verifies [passphrase] against the escrow verifier and restores every
+     * escrowed key into the primary store. Returns the number of restored
+     * keys, or -1 when no escrow is configured or the passphrase is wrong.
+     * Call from IO (PBKDF2).
+     */
+    fun unlockBackupEscrow(passphrase: String): Int {
+        val store = escrowStore ?: return -1
+        if (!isUnlocked()) return -1
+        val saltB64 = store.getString(ESCROW_SALT)?.takeIf { it.isNotBlank() } ?: return -1
+        val verifierCipher = store.getString(ESCROW_VERIFIER_CIPHER) ?: return -1
+        val verifierIv = store.getString(ESCROW_VERIFIER_IV) ?: return -1
+        val salt = runCatching { java.util.Base64.getDecoder().decode(saltB64) }.getOrNull() ?: return -1
+        val key = deriveEscrowKey(passphrase.trim(), salt)
+        val verified = runCatching { escrowDecrypt(key, verifierCipher, verifierIv) }
+            .getOrNull() == ESCROW_VERIFIER
+        if (!verified) return -1
+        backupPassphrase = passphrase.trim()
+        var restored = 0
+        CLOUD_PROVIDERS.forEach { provider ->
+            val cipherB64 = store.getString(escrowCipherKey(provider))?.takeIf { it.isNotBlank() } ?: return@forEach
+            val ivB64 = store.getString(escrowIvKey(provider)) ?: return@forEach
+            val plain = runCatching { escrowDecrypt(key, cipherB64, ivB64) }.getOrNull()
+            if (!plain.isNullOrBlank() && saveKey(provider, plain)) {
+                restored++
+            }
+        }
+        return restored
+    }
+
+    private fun escrowProviderKey(provider: AiProviderType, plainKey: String) {
+        val store = escrowStore ?: return
+        val passphrase = backupPassphrase ?: return
+        val saltB64 = store.getString(ESCROW_SALT)?.takeIf { it.isNotBlank() } ?: return
+        val salt = runCatching { java.util.Base64.getDecoder().decode(saltB64) }.getOrNull() ?: return
+        val key = deriveEscrowKey(passphrase, salt)
+        val (cipherB64, ivB64) = escrowEncrypt(key, plainKey)
+        store.putStrings(
+            mapOf(
+                escrowCipherKey(provider) to cipherB64,
+                escrowIvKey(provider) to ivB64
+            )
+        )
+    }
+
+    private fun removeEscrowEntry(provider: AiProviderType) {
+        escrowStore?.putStrings(
+            mapOf(
+                escrowCipherKey(provider) to null,
+                escrowIvKey(provider) to null
+            )
+        )
+    }
+
+    private fun escrowCipherKey(provider: AiProviderType): String = "escrow_cipher_${provider.name}"
+
+    private fun escrowIvKey(provider: AiProviderType): String = "escrow_iv_${provider.name}"
+
+    private fun deriveEscrowKey(passphrase: String, salt: ByteArray): javax.crypto.SecretKey {
+        val factory = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+        val spec = javax.crypto.spec.PBEKeySpec(passphrase.toCharArray(), salt, ESCROW_PBKDF2_ITERATIONS, 256)
+        return javax.crypto.spec.SecretKeySpec(factory.generateSecret(spec).encoded, "AES")
+    }
+
+    private fun escrowEncrypt(key: javax.crypto.SecretKey, plain: String): Pair<String, String> {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, key)
+        val encrypted = cipher.doFinal(plain.toByteArray(StandardCharsets.UTF_8))
+        return java.util.Base64.getEncoder().encodeToString(encrypted) to
+            java.util.Base64.getEncoder().encodeToString(cipher.iv)
+    }
+
+    private fun escrowDecrypt(key: javax.crypto.SecretKey, cipherB64: String, ivB64: String): String {
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(
+            Cipher.DECRYPT_MODE,
+            key,
+            javax.crypto.spec.GCMParameterSpec(GCM_TAG_BITS, java.util.Base64.getDecoder().decode(ivB64))
+        )
+        val decoded = cipher.doFinal(java.util.Base64.getDecoder().decode(cipherB64))
+        return String(decoded, StandardCharsets.UTF_8)
+    }
+
+    private class SharedPrefsKvStore(
+        private val appContext: Context,
+        private val prefsName: String = PREFS_NAME
+    ) : KvStore {
         private val prefs by lazy {
-            appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            appContext.getSharedPreferences(prefsName, Context.MODE_PRIVATE)
         }
 
         override fun getAll(): Map<String, *> = prefs.all
@@ -231,9 +387,9 @@ class SecureKeyStorage internal constructor(
                 keyStore.getKey(KEY_ALIAS, null) as? SecretKey
             } ?: return ""
             val cipher = Cipher.getInstance(TRANSFORMATION)
-            val iv = Base64.decode(ivB64, Base64.NO_WRAP)
+            val iv = java.util.Base64.getDecoder().decode(ivB64)
             cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(GCM_TAG_BITS, iv))
-            val decoded = cipher.doFinal(Base64.decode(cipherB64, Base64.NO_WRAP))
+            val decoded = cipher.doFinal(java.util.Base64.getDecoder().decode(cipherB64))
             return String(decoded, StandardCharsets.UTF_8)
         }
 
@@ -311,6 +467,13 @@ class SecureKeyStorage internal constructor(
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "tapwing_ai_api_key_v1"
         private const val PREFS_NAME = "tapwing_secure_keys"
+        private const val ESCROW_PREFS_NAME = "tapwing_key_escrow"
+        private const val ESCROW_SALT = "escrow_salt"
+        private const val ESCROW_VERIFIER_CIPHER = "escrow_verifier_cipher"
+        private const val ESCROW_VERIFIER_IV = "escrow_verifier_iv"
+        private const val ESCROW_VERIFIER = "tapwing-backup-escrow-v1"
+        private const val ESCROW_SALT_BYTES = 16
+        private const val ESCROW_PBKDF2_ITERATIONS = 210_000
         private const val KEY_CIPHER = "api_key_ciphertext"
         private const val KEY_IV = "api_key_iv"
         private const val DICTATION_PROVIDER = "dictation_provider"

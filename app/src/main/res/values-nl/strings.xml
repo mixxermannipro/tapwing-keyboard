@@ -312,6 +312,22 @@
     <string name="privacy_export_json">Instellingen exporteren als JSON</string>
     <string name="privacy_import_json">Instellingen importeren uit JSON</string>
     <string name="privacy_backup_footer">Maakt een lokale JSON-back-up van indeling, thema, werkbalk en typvoorkeuren. API-sleutels en profielgegevens worden nooit geëxporteerd.</string>
+    <string name="backup_escrow_header">Automatische back-up na herinstallatie</string>
+    <string name="backup_escrow_hint">Android back-upt automatisch je instellingen, woordenboek, geleerde woorden en profiel en herstelt ze na herinstallatie. Gedownloade AI-modellen zijn te groot voor de back-up en worden zo nodig opnieuw gedownload. Om ook je API-sleutels te bewaren, stel een back-upwachtwoordzin in: je sleutels worden daarmee versleuteld opgeslagen (nooit in platte tekst) en kunnen na herinstallatie worden hersteld.</string>
+    <string name="backup_escrow_pass_label">Back-upwachtwoordzin (min. 8 tekens)</string>
+    <string name="backup_escrow_set_btn">Wachtwoordzin opslaan &amp; sleutels meenemen</string>
+    <string name="backup_escrow_active">Actief — je sleutels zitten versleuteld in de back-up.</string>
+    <string name="backup_escrow_inactive">Niet actief — API-sleutels zitten niet in de back-up.</string>
+    <string name="backup_escrow_clear_btn">Wachtwoordzin &amp; kopieën verwijderen</string>
+    <string name="backup_escrow_set_ok">Wachtwoordzin opgeslagen. Geconfigureerde sleutels zitten nu in de back-up (versleuteld).</string>
+    <string name="backup_escrow_too_short">Gebruik minimaal 8 tekens.</string>
+    <string name="backup_escrow_failed">Kon wachtwoordzin niet opslaan. Probeer opnieuw.</string>
+    <string name="backup_escrow_cleared">Kopieën verwijderd.</string>
+    <string name="apikeys_escrow_title">Bewaarde API-sleutels gevonden</string>
+    <string name="apikeys_escrow_body">Deze installatie heeft nog geen sleutels, maar er bestaat een versleutelde kopie van een vorige installatie. Voer je back-upwachtwoordzin in om ze te herstellen.</string>
+    <string name="apikeys_escrow_restore_btn">Sleutels herstellen</string>
+    <string name="apikeys_escrow_wrong">Verkeerde wachtwoordzin — er is niets hersteld.</string>
+    <string name="apikeys_escrow_ok_fmt">%1$d API-sleutel(s) hersteld.</string>
     <string name="privacy_consents_header">Cloud-AI-toestemmingen</string>
     <string name="privacy_active_permissions">Actieve cloudrechten</string>
     <string name="privacy_none_offline" formatted="false">Geen (100% offline)</string>
@@ -480,7 +496,7 @@
     <string name="lang_system_fmt">Systeem (%1$s)</string>
     <string name="lang_app_ui">Taal van app-menu</string>
     <string name="lang_enabled_header">Ingeschakelde talen en landen</string>
-    <string name="lang_enabled_footer">De wereldboltoets en lang indrukken van spatie wisselen tussen ingeschakelde talen.</string>
+    <string name="lang_enabled_footer">De boltoets wisselt tussen je ingeschakelde talen. De spatiebalk ingedrukt houden en vegen verplaatst in plaats daarvan de cursor.</string>
     <string name="lang_layout_header">Indeling en meertalig</string>
     <string name="lang_multilingual_predictions">Meertalige voorspellingen</string>
     <string name="lang_number_row">Cijferrij</string>

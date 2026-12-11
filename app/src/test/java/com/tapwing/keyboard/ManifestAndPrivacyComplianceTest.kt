@@ -33,7 +33,16 @@ class ManifestAndPrivacyComplianceTest {
     }
 
     @Test
-    fun dataExtractionRulesExcludeCloudBackupAndDeviceTransfer() {
+    fun dataExtractionRulesIncludeOnlySmallPersonalDataForRestore() {
+        val manifestFile = locateFile("app/src/main/AndroidManifest.xml", "src/main/AndroidManifest.xml")
+        assertTrue("Could not locate AndroidManifest.xml", manifestFile != null)
+        val manifest = manifestFile!!.readText()
+        assertTrue("Auto Backup must be enabled for reinstall restore", """android:allowBackup="true"""" in manifest)
+        assertTrue(
+            "Manifest must reference legacy backup rules",
+            """android:fullBackupContent="@xml/backup_rules"""" in manifest
+        )
+
         val rulesFile = locateFile(
             "app/src/main/res/xml/data_extraction_rules.xml",
             "src/main/res/xml/data_extraction_rules.xml"
@@ -42,9 +51,17 @@ class ManifestAndPrivacyComplianceTest {
         val xml = rulesFile!!.readText()
         assertTrue("Expected <cloud-backup> section", "<cloud-backup>" in xml)
         assertTrue("Expected <device-transfer> section", "<device-transfer>" in xml)
-        assertTrue("Expected file domain exclusion", """<exclude domain="file" path="." />""" in xml)
-        assertTrue("Expected sharedpref domain exclusion", """<exclude domain="sharedpref" path="." />""" in xml)
-        assertTrue("Expected database domain exclusion", """<exclude domain="database" path="." />""" in xml)
+        // Included: settings DataStore, learned dictionary, stats, profile, key escrow.
+        assertTrue("tapwing_preferences.preferences_pb" in xml)
+        assertTrue("tapwing_dictionary_state.json" in xml)
+        assertTrue("tapwing_typing_stats.json" in xml)
+        assertTrue("tapwing_personal_profile_secure.xml" in xml)
+        assertTrue("tapwing_key_escrow.xml" in xml)
+        // Never included: downloaded models (quota) and clipboard history (privacy).
+        // Includes are allowlist-style, so anything not listed stays out.
+        assertFalse("tapwing_models" in xml)
+        assertFalse("tapwing_clipboard_history.json" in xml)
+        assertFalse("tapwing_secure_keys" in xml)
     }
 
     @Test

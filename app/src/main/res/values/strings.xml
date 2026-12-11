@@ -327,6 +327,22 @@
     <string name="privacy_export_json">Export settings as JSON</string>
     <string name="privacy_import_json">Import settings from JSON</string>
     <string name="privacy_backup_footer">Backs up layout, theme, quick bar, and typing preferences locally as JSON. API keys and personal profile data are never exported.</string>
+    <string name="backup_escrow_header">Auto Backup after reinstall</string>
+    <string name="backup_escrow_hint">Android automatically backs up your settings, dictionary, learned words and profile and restores them after a reinstall. Downloaded AI models are too large for the backup and are re-downloaded on demand. To also preserve your API keys, set a backup passphrase: your keys are then stored encrypted with it (never in plain text) and can be restored after a reinstall.</string>
+    <string name="backup_escrow_pass_label">Backup passphrase (min. 8 characters)</string>
+    <string name="backup_escrow_set_btn">Save passphrase &amp; include keys</string>
+    <string name="backup_escrow_active">Active — your keys are included in the backup (encrypted).</string>
+    <string name="backup_escrow_inactive">Not active — API keys are not part of the backup.</string>
+    <string name="backup_escrow_clear_btn">Remove passphrase &amp; backup copies</string>
+    <string name="backup_escrow_set_ok">Passphrase saved. Configured keys are now included in the backup (encrypted).</string>
+    <string name="backup_escrow_too_short">Please use at least 8 characters.</string>
+    <string name="backup_escrow_failed">Could not save the passphrase. Please try again.</string>
+    <string name="backup_escrow_cleared">Backup copies removed.</string>
+    <string name="apikeys_escrow_title">Backed-up API keys found</string>
+    <string name="apikeys_escrow_body">This installation has no keys yet, but an encrypted backup copy from a previous installation exists. Enter your backup passphrase to restore them.</string>
+    <string name="apikeys_escrow_restore_btn">Restore keys</string>
+    <string name="apikeys_escrow_wrong">Wrong passphrase — nothing was restored.</string>
+    <string name="apikeys_escrow_ok_fmt">Restored %1$d API key(s).</string>
     <string name="privacy_consents_header">Cloud AI Consents</string>
     <string name="privacy_active_permissions">Active cloud permissions</string>
     <string name="privacy_none_offline" formatted="false">None (100% offline)</string>
@@ -495,7 +511,7 @@
     <string name="lang_system_fmt">System (%1$s)</string>
     <string name="lang_app_ui">App UI language</string>
     <string name="lang_enabled_header">Enabled languages &amp; countries</string>
-    <string name="lang_enabled_footer">The globe key and spacebar long-press cycle through your enabled languages.</string>
+    <string name="lang_enabled_footer">The globe key cycles through your enabled languages. Holding the spacebar and sliding moves the cursor instead.</string>
     <string name="lang_layout_header">Layout &amp; Multilingual</string>
     <string name="lang_multilingual_predictions">Multilingual predictions</string>
     <string name="lang_number_row">Number row</string>

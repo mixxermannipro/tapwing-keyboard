@@ -25,6 +25,7 @@
 
 **In Arbeit** · [Vollständiges Changelog](CHANGELOG.md)
 
+- Daten überleben die Neuinstallation + Leertaste nur noch Cursor
 - PixelBoard-Anmutung & weichere Animationen
 - Einfachere Diktat-Einstellungen (Spracherkennung & Bereinigung)
 - Website-Branding an das App-Symbol angepasst

@@ -103,6 +103,75 @@ class SecureKeyStorageTest {
     }
 
     @Test
+    fun backupEscrowRestoresKeysIntoFreshInstallWithPassphrase() {
+        val kv = InMemoryKeyKvStore()
+        val escrow = InMemoryKeyKvStore()
+        val storage = SecureKeyStorage(
+            isUnlocked = { true },
+            kvStore = kv,
+            cipherBackend = FakeKeyCipherBackend(),
+            escrowStore = escrow
+        )
+
+        // Without a passphrase nothing is escrowed.
+        assertFalse(storage.hasBackupEscrow())
+        assertTrue(storage.saveKey(AiProviderType.GROQ_API, "sk-groq-secret-1"))
+        assertFalse(storage.hasBackupEscrow())
+
+        assertTrue(storage.setBackupPassphrase("correct horse battery"))
+        assertTrue(storage.isBackupEscrowConfigured())
+        assertTrue(storage.hasBackupEscrow())
+        // Escrow must never contain the plaintext key.
+        assertTrue(escrow.getAll().values.none { it.toString().contains("sk-groq-secret-1") })
+
+        // Keys saved later (same session) are escrowed too.
+        assertTrue(storage.saveKey(AiProviderType.GEMINI_API, "sk-gemini-secret-2"))
+
+        // Simulate reinstall: fresh primary store, escrow prefs restored from backup.
+        val restoredKv = InMemoryKeyKvStore()
+        val restored = SecureKeyStorage(
+            isUnlocked = { true },
+            kvStore = restoredKv,
+            cipherBackend = FakeKeyCipherBackend(),
+            escrowStore = escrow
+        )
+        assertEquals("", restored.readKey(AiProviderType.GROQ_API))
+        assertEquals(-1, restored.unlockBackupEscrow("wrong passphrase"))
+        assertEquals("", restored.readKey(AiProviderType.GROQ_API))
+
+        assertEquals(2, restored.unlockBackupEscrow("correct horse battery"))
+        assertEquals("sk-groq-secret-1", restored.readKey(AiProviderType.GROQ_API))
+        assertEquals("sk-gemini-secret-2", restored.readKey(AiProviderType.GEMINI_API))
+    }
+
+    @Test
+    fun backupEscrowDeleteKeyAndClearRemoveEntries() {
+        val kv = InMemoryKeyKvStore()
+        val escrow = InMemoryKeyKvStore()
+        val storage = SecureKeyStorage(
+            isUnlocked = { true },
+            kvStore = kv,
+            cipherBackend = FakeKeyCipherBackend(),
+            escrowStore = escrow
+        )
+        assertFalse(storage.setBackupPassphrase("short"))
+        assertTrue(storage.setBackupPassphrase("long enough passphrase"))
+        assertTrue(storage.saveKey(AiProviderType.XAI_API, "sk-xai-secret"))
+        assertTrue(storage.hasBackupEscrow())
+
+        storage.deleteKey(AiProviderType.XAI_API)
+        assertFalse(storage.hasBackupEscrow())
+
+        assertTrue(storage.saveKey(AiProviderType.XAI_API, "sk-xai-secret"))
+        storage.clearBackupEscrow()
+        assertFalse(storage.isBackupEscrowConfigured())
+        assertFalse(storage.hasBackupEscrow())
+        assertEquals(-1, storage.unlockBackupEscrow("long enough passphrase"))
+        // Clearing escrow must not delete the live primary keys.
+        assertEquals("sk-xai-secret", storage.readKey(AiProviderType.XAI_API))
+    }
+
+    @Test
     fun personalProfileStorageRecoversFromUnrecoverableKeyExceptionWithoutCrashing() {
         val kv = InMemoryProfileKvStore()
         val recoverableCipher = FakeProfileCipherBackend(
