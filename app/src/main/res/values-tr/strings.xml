@@ -801,6 +801,17 @@
     <string name="voice_consumer_lang_dict_header">Diller ve sözlük</string>
     <string name="voice_two_pass_flag_toggle">Uyarlanabilir iki aşamalı dikte (Beta)</string>
     <string name="voice_two_pass_flag_desc">Hızlı yerel akış önizlemesi ve atomik son geçiş. Anında geri almak için istediğiniz zaman kapatın.</string>
+    <string name="voice_stt_simple_header">Ses tanıma</string>
+    <string name="voice_stt_cloud_title">Bulut yapay zekâsı</string>
+    <string name="voice_stt_cloud_desc">Ses, durduktan sonra seçtiğiniz sağlayıcıya gönderilir. API anahtarı gerekir.</string>
+    <string name="voice_stt_local_footer">Her şey telefonunuzda kalır. Özel alanlar ve gizli mod her zaman çevrimdışı kalır.</string>
+    <string name="voice_cleanup_simple_header">Dikte temizliği</string>
+    <string name="voice_cleanup_off_title">Kapalı</string>
+    <string name="voice_cleanup_off_desc">Dikteden sonra yapay zekâ temizliği yok — yalnızca dolgu sözcükleri ve noktalama için yerleşik kurallar.</string>
+    <string name="voice_cleanup_local_title">Yerel yapay zekâ</string>
+    <string name="voice_cleanup_local_desc">Temizlik, indirilen yerel bir modelle tamamen telefonunuzda çalışır.</string>
+    <string name="voice_cleanup_cloud_desc">Temizlik, seçtiğiniz bulut sağlayıcısında çalışır. API anahtarı ve onay gerekir.</string>
+    <string name="voice_cleanup_prompt_hint">Ön ayar: mevcut Tapwing temizlik istemi. Varsayılan için boş bırakın veya kendi sürümünüzü düzenleyip kaydedin. Yerel ve bulut temizliği için geçerlidir.</string>
     <string name="voice_dialect_text_only_note">Lehçe profilleri yalnızca metin ve sözlük normalleştirmesi uygular; akustik konuşma modelini değiştirmez.</string>
 
     <!-- Material 3 Expressive Emoji, Tools Hub, Translate & Clipboard UI -->

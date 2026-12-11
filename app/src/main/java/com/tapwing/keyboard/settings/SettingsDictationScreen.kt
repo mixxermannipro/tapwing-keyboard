@@ -93,7 +93,6 @@ import com.tapwing.keyboard.data.AiProviderType
 import com.tapwing.keyboard.data.DialectProfile
 import com.tapwing.keyboard.data.KeyboardLocales
 import com.tapwing.keyboard.data.SecureKeyStorage
-import com.tapwing.keyboard.data.TapwingPreferencesRepository
 import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.data.VoiceDictationMode
 import com.tapwing.keyboard.data.VoiceEngineMode
@@ -174,7 +173,8 @@ internal fun VoiceSettingsScreen(
     var diagReport by remember { mutableStateOf<String?>(null) }
     var pendingCloudVoiceConsent by remember { mutableStateOf<Pair<AiProviderType, VoiceEngineMode>?>(null) }
     var pendingProfileConsent by remember { mutableStateOf<Pair<AiProviderType, DictationSetupProfile>?>(null) }
-    var pendingConsumerProcessingConsent by remember { mutableStateOf<AiProviderType?>(null) }
+    var pendingCleanupCloudConsent by remember { mutableStateOf<Pair<AiProviderType, String>?>(null) }
+    var pendingPipelineConsent by remember { mutableStateOf<Pair<AiProviderType, SttPipelineMode>?>(null) }
 
     val totalRamGb = remember(context) {
         val am = context.getSystemService(ActivityManager::class.java)
@@ -215,6 +215,7 @@ internal fun VoiceSettingsScreen(
     }
     val activeSetupProfile = remember(prefs) { DictationSetupAdvisor.detectActiveProfile(prefs) }
     val isDeUi = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
+    val localAndroidAvailable = remember(context) { TapwingVoiceController.isOnDeviceSpeechAvailable(context) }
 
     pendingCloudVoiceConsent?.let { (targetProv, targetMode) ->
         CloudProviderPolicy.disclosureFor(targetProv)?.let { disclosure ->
@@ -223,11 +224,19 @@ internal fun VoiceSettingsScreen(
                 onOpenPrivacyUrl = { url -> context.openSettingsLink(url) },
                 onConfirm = {
                     pendingCloudVoiceConsent = null
-                    onUpdatePrefs {
-                        it.copy(
-                            voiceEngine = targetMode,
-                            consentedCloudProviders = it.consentedCloudProviders + targetProv.name
+                    onUpdatePrefs { current ->
+                        val withConsent = current.copy(
+                            consentedCloudProviders = current.consentedCloudProviders + targetProv.name
                         )
+                        if (targetMode == VoiceEngineMode.CLOUD) {
+                            DictationModeMapping.applySttMode(
+                                withConsent,
+                                SimpleSttMode.CLOUD,
+                                androidOnDeviceAvailable = localAndroidAvailable
+                            )
+                        } else {
+                            withConsent.copy(voiceEngine = targetMode)
+                        }
                     }
                 },
                 onDismiss = { pendingCloudVoiceConsent = null }
@@ -260,23 +269,44 @@ internal fun VoiceSettingsScreen(
         }
     }
 
-    pendingConsumerProcessingConsent?.let { targetProv ->
+    pendingCleanupCloudConsent?.let { (targetProv, targetModel) ->
         CloudProviderPolicy.disclosureFor(targetProv)?.let { disclosure ->
             CloudConsentDialog(
                 disclosure = disclosure,
                 onOpenPrivacyUrl = { url -> context.openSettingsLink(url) },
                 onConfirm = {
-                    pendingConsumerProcessingConsent = null
+                    pendingCleanupCloudConsent = null
                     onUpdatePrefs { current ->
-                        TapwingPreferencesRepository.applyConsumerProcessingMode(
+                        DictationModeMapping.applyCleanupMode(
                             prefs = current.copy(
                                 consentedCloudProviders = current.consentedCloudProviders + targetProv.name
                             ),
-                            mode = VoiceProcessingMode.BEST_QUALITY
+                            mode = SimpleCleanupMode.CLOUD,
+                            cloudProvider = targetProv,
+                            cloudModel = targetModel
                         )
                     }
                 },
-                onDismiss = { pendingConsumerProcessingConsent = null }
+                onDismiss = { pendingCleanupCloudConsent = null }
+            )
+        }
+    }
+
+    pendingPipelineConsent?.let { (targetProv, targetPipeline) ->
+        CloudProviderPolicy.disclosureFor(targetProv)?.let { disclosure ->
+            CloudConsentDialog(
+                disclosure = disclosure,
+                onOpenPrivacyUrl = { url -> context.openSettingsLink(url) },
+                onConfirm = {
+                    pendingPipelineConsent = null
+                    onUpdatePrefs { current ->
+                        current.copy(
+                            sttPipelineMode = targetPipeline,
+                            consentedCloudProviders = current.consentedCloudProviders + targetProv.name
+                        )
+                    }
+                },
+                onDismiss = { pendingPipelineConsent = null }
             )
         }
     }
@@ -288,7 +318,6 @@ internal fun VoiceSettingsScreen(
         secureKeyStorage.hasKey(activeDictProviderType) ||
             (dictationProvider != null && secureKeyStorage.readDictationKey(dictationProvider.name).isNotBlank())
     }
-    val localAndroidAvailable = remember(context) { TapwingVoiceController.isOnDeviceSpeechAvailable(context) }
     val bestInstalled = remember(
         modelStates,
         prefs.selectedWhisperModelId,
@@ -321,6 +350,125 @@ internal fun VoiceSettingsScreen(
     }
     var promptDraft by remember(prefs.voiceCleanupPrompt) {
         mutableStateOf(prefs.voiceCleanupPrompt)
+    }
+
+    // Simple OpenWhispr-style choices mapped onto the existing pipeline prefs.
+    val simpleSttMode = DictationModeMapping.sttModeFor(prefs)
+    val simpleCleanupMode = DictationModeMapping.cleanupModeFor(prefs)
+    val installedSpeechModels = remember(modelStates) {
+        LocalModelCatalog.speechModels.filter { modelStates[it.id] is ModelInstallState.Installed }
+    }
+    val installedLlmModels = remember(modelStates) {
+        LocalModelCatalog.llmModels.filter { modelStates[it.id] is ModelInstallState.Installed }
+    }
+    val cleanupCloudProviders = remember {
+        listOf(
+            AiProviderType.GEMINI_API,
+            AiProviderType.GROQ_API,
+            AiProviderType.OPENROUTER_API,
+            AiProviderType.XAI_API,
+            AiProviderType.OPENAI_COMPATIBLE
+        )
+    }
+
+    fun selectSimpleStt(mode: SimpleSttMode) {
+        if (mode == simpleSttMode) return
+        if (mode == SimpleSttMode.CLOUD) {
+            val targetProv = when (prefs.sttPipelineMode) {
+                SttPipelineMode.RAMBLER_DIRECT_AUDIO -> AiProviderType.GEMINI_API
+                SttPipelineMode.CUSTOM_BYOK -> AiProviderType.OPENAI_COMPATIBLE
+                else -> prefs.dictationProvider
+            }
+            if (CloudProviderPolicy.isCloudProvider(targetProv) &&
+                !CloudProviderPolicy.hasConsent(prefs.consentedCloudProviders, targetProv)
+            ) {
+                pendingCloudVoiceConsent = targetProv to VoiceEngineMode.CLOUD
+            } else {
+                onUpdatePrefs { current ->
+                    DictationModeMapping.applySttMode(current, mode, localAndroidAvailable)
+                }
+            }
+        } else {
+            onUpdatePrefs { current ->
+                DictationModeMapping.applySttMode(current, mode, localAndroidAvailable)
+            }
+        }
+    }
+
+    fun selectSimpleCleanup(mode: SimpleCleanupMode) {
+        if (mode == simpleCleanupMode) return
+        when (mode) {
+            SimpleCleanupMode.OFF -> onUpdatePrefs { current ->
+                DictationModeMapping.applyCleanupMode(current, mode)
+            }
+            SimpleCleanupMode.LOCAL -> onUpdatePrefs { current ->
+                DictationModeMapping.applyCleanupMode(
+                    prefs = current,
+                    mode = mode,
+                    localLlmModelId = bestLocalLlmInstalled?.first?.id ?: current.selectedLlmModelId
+                )
+            }
+            SimpleCleanupMode.CLOUD -> {
+                val targetProv = when {
+                    CloudProviderPolicy.isCloudProvider(prefs.cleanupProvider) -> prefs.cleanupProvider
+                    hasGeminiKey -> AiProviderType.GEMINI_API
+                    CloudProviderPolicy.isCloudProvider(prefs.dictationProvider) -> prefs.dictationProvider
+                    else -> setupRecommendation.recommendedCloudProvider
+                }
+                val targetModel = if (targetProv == prefs.cleanupProvider && prefs.cleanupModel.isNotBlank()) {
+                    prefs.cleanupModel
+                } else {
+                    AiModelCatalog.defaultTextModelFor(targetProv)
+                }
+                if (!CloudProviderPolicy.hasConsent(prefs.consentedCloudProviders, targetProv)) {
+                    pendingCleanupCloudConsent = targetProv to targetModel
+                } else {
+                    onUpdatePrefs { current ->
+                        DictationModeMapping.applyCleanupMode(
+                            prefs = current,
+                            mode = mode,
+                            cloudProvider = targetProv,
+                            cloudModel = targetModel
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    fun selectCleanupCloudProvider(provider: AiProviderType) {
+        val defModel = if (provider == prefs.cleanupProvider && prefs.cleanupModel.isNotBlank()) {
+            prefs.cleanupModel
+        } else {
+            AiModelCatalog.defaultTextModelFor(provider)
+        }
+        if (CloudProviderPolicy.hasConsent(prefs.consentedCloudProviders, provider)) {
+            onUpdatePrefs { current ->
+                DictationModeMapping.applyCleanupMode(
+                    prefs = current,
+                    mode = SimpleCleanupMode.CLOUD,
+                    cloudProvider = provider,
+                    cloudModel = defModel
+                )
+            }
+        } else {
+            pendingCleanupCloudConsent = provider to defModel
+        }
+    }
+
+    fun selectSttPipelineVariant(variant: SttPipelineMode) {
+        val requiredConsent = when (variant) {
+            SttPipelineMode.RAMBLER_DIRECT_AUDIO -> AiProviderType.GEMINI_API
+            SttPipelineMode.CUSTOM_BYOK -> AiProviderType.OPENAI_COMPATIBLE
+            else -> null
+        }
+        if (requiredConsent != null &&
+            !CloudProviderPolicy.hasConsent(prefs.consentedCloudProviders, requiredConsent)
+        ) {
+            pendingPipelineConsent = requiredConsent to variant
+        } else {
+            onUpdatePrefs { it.copy(sttPipelineMode = variant) }
+        }
     }
 
     LazyColumn(
@@ -403,93 +551,383 @@ internal fun VoiceSettingsScreen(
 
         item {
             Column {
-                AppleSectionHeader(stringResource(R.string.voice_consumer_processing_header))
+                AppleSectionHeader(stringResource(R.string.voice_stt_simple_header))
                 AppleGroupedSurface {
-                    val consumerModes = listOf(
-                        Triple(
-                            VoiceProcessingMode.AUTOMATIC,
-                            R.string.voice_proc_auto_title,
-                            R.string.voice_proc_auto_desc
-                        ),
-                        Triple(
-                            VoiceProcessingMode.OFFLINE_ONLY,
-                            R.string.voice_proc_offline_title,
-                            R.string.voice_proc_offline_desc
-                        ),
-                        Triple(
-                            VoiceProcessingMode.BEST_QUALITY,
-                            R.string.voice_proc_best_title,
-                            R.string.voice_proc_best_desc
-                        )
+                    SimpleModeRow(
+                        title = stringResource(R.string.voice_eng_system_title),
+                        subtitle = stringResource(R.string.voice_eng_system_desc),
+                        selected = simpleSttMode == SimpleSttMode.ANDROID,
+                        onClick = { selectSimpleStt(SimpleSttMode.ANDROID) }
                     )
-                    consumerModes.forEachIndexed { idx, (mode, titleRes, descRes) ->
-                        if (idx > 0) AppleHairlineDivider(startIndent = 16.dp)
-                        val selected = prefs.voiceProcessingMode == mode
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    if (mode == VoiceProcessingMode.BEST_QUALITY) {
-                                        val preferredProv = if (hasGeminiKey) {
-                                            AiProviderType.GEMINI_API
-                                        } else if (CloudProviderPolicy.isCloudProvider(prefs.dictationProvider)) {
-                                            prefs.dictationProvider
-                                        } else {
-                                            setupRecommendation.recommendedCloudProvider
-                                        }
-                                        if (!CloudProviderPolicy.hasConsent(prefs.consentedCloudProviders, preferredProv)) {
-                                            pendingConsumerProcessingConsent = preferredProv
-                                        } else {
-                                            onUpdatePrefs { current ->
-                                                TapwingPreferencesRepository.applyConsumerProcessingMode(current, mode)
-                                            }
-                                        }
-                                    } else {
-                                        onUpdatePrefs { current ->
-                                            TapwingPreferencesRepository.applyConsumerProcessingMode(current, mode)
-                                        }
-                                    }
-                                }
-                                .padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    AppleHairlineDivider(startIndent = 16.dp)
+                    SimpleModeRow(
+                        title = stringResource(R.string.voice_eng_local_title),
+                        subtitle = if (bestInstalled != null) {
+                            val name = bestInstalled.first.displayName.substringBefore(" (")
+                            val speed = bestInstalled.first.localizedSpeedBadge()
+                            if (speed.isNotEmpty()) "$name · $speed" else name
+                        } else {
+                            "${recommendedForLocale.displayName.substringBefore(" (")} · ${recommendedForLocale.approxSizeMb} MB"
+                        },
+                        selected = simpleSttMode == SimpleSttMode.LOCAL,
+                        onClick = { selectSimpleStt(SimpleSttMode.LOCAL) }
+                    )
+                    AppleHairlineDivider(startIndent = 16.dp)
+                    SimpleModeRow(
+                        title = stringResource(R.string.voice_stt_cloud_title),
+                        subtitle = if (useLiveCloud) "Gemini Live" else prefs.dictationProvider.localizedLabel(),
+                        selected = simpleSttMode == SimpleSttMode.CLOUD,
+                        onClick = { selectSimpleStt(SimpleSttMode.CLOUD) }
+                    )
+                }
+            }
+        }
+
+        if (simpleSttMode == SimpleSttMode.ANDROID) {
+            item {
+                AppleSectionFooter(stringResource(R.string.voice_stt_local_footer))
+            }
+        }
+
+        if (simpleSttMode == SimpleSttMode.LOCAL) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (installedSpeechModels.size >= 2) {
+                        AppleGroupedSurface {
+                            MinimalDropdownRow(
+                                title = stringResource(R.string.voice_active_speech_model),
+                                selectedValue = bestInstalled?.first?.id ?: prefs.selectedWhisperModelId,
+                                options = installedSpeechModels.map { spec ->
+                                    DropdownOption(
+                                        value = spec.id,
+                                        label = spec.displayName.substringBefore(" ("),
+                                        subtitle = spec.localizedSpeedBadge()
+                                    )
+                                },
+                                onSelect = { id -> onUpdatePrefs { it.copy(selectedWhisperModelId = id) } }
+                            )
+                        }
+                    }
+                    LocalModelCatalogSection(
+                        title = stringResource(R.string.voice_sherpa_title),
+                        recommendationNote = stringResource(R.string.voice_sherpa_note),
+                        models = LocalModelCatalog.sherpaModels,
+                        selectedModelId = bestInstalled?.first?.id ?: prefs.selectedWhisperModelId,
+                        states = modelStates,
+                        onSelectModel = { spec -> onUpdatePrefs { it.copy(selectedWhisperModelId = spec.id) } },
+                        onDownloadModel = { spec ->
+                            onUpdatePrefs { it.copy(selectedWhisperModelId = spec.id) }
+                            modelManager.startDownload(spec)
+                        },
+                        onCancelDownload = { spec -> modelManager.cancelDownload(spec.id) },
+                        onDeleteModel = { spec -> modelManager.deleteModel(spec.id) },
+                        onImportModel = { spec ->
+                            pendingImportSpec = spec
+                            importModelLauncher.launch(arrayOf("application/octet-stream", "application/x-bzip2", "*/*"))
+                        },
+                        onOpenUrl = { url -> context.openSettingsLink(url) },
+                        showTechnicalDetails = false
+                    )
+                    AppleGroupedSurface {
+                        SettingsDisclosure(
+                            title = stringResource(R.string.voice_more_whisper),
+                            expanded = whisperModelsExpanded
                         ) {
-                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(
-                                    text = stringResource(titleRes),
-                                    fontSize = 15.sp,
-                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = stringResource(descRes),
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            if (selected) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Check,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(20.dp)
+                            whisperModelsExpanded = !whisperModelsExpanded
+                        }
+                        AnimatedVisibility(
+                            visible = whisperModelsExpanded,
+                            enter = fadeIn(TapwingMotion.fastEffects()) + expandVertically(TapwingMotion.defaultSpatial()),
+                            exit = fadeOut(TapwingMotion.fastEffects()) + shrinkVertically(TapwingMotion.fastSpatial())
+                        ) {
+                            Column {
+                                AppleHairlineDivider(startIndent = 16.dp)
+                                LocalModelCatalogListContent(
+                                    models = LocalModelCatalog.whisperModels,
+                                    selectedModelId = bestInstalled?.first?.id ?: prefs.selectedWhisperModelId,
+                                    states = modelStates,
+                                    onSelectModel = { spec -> onUpdatePrefs { it.copy(selectedWhisperModelId = spec.id) } },
+                                    onDownloadModel = { spec ->
+                                        if (bestInstalled == null) onUpdatePrefs { it.copy(selectedWhisperModelId = spec.id) }
+                                        modelManager.startDownload(spec)
+                                    },
+                                    onCancelDownload = { spec -> modelManager.cancelDownload(spec.id) },
+                                    onDeleteModel = { spec -> modelManager.deleteModel(spec.id) },
+                                    onImportModel = { spec ->
+                                        pendingImportSpec = spec
+                                        importModelLauncher.launch(arrayOf("application/octet-stream", "*/*"))
+                                    },
+                                    onOpenUrl = { url -> context.openSettingsLink(url) },
+                                    showTechnicalDetails = false
                                 )
                             }
                         }
                     }
-                    if (prefs.voiceProcessingMode == VoiceProcessingMode.BEST_QUALITY &&
-                        !hasGroqKey && !hasGeminiKey && !hasOpenRouterKey
-                    ) {
-                        AppleHairlineDivider(startIndent = 16.dp)
-                        MinimalActionRow(
-                            title = stringResource(R.string.voice_profile_add_free_key),
-                            textColor = MaterialTheme.colorScheme.primary,
-                            onClick = onOpenApiKeys
+                }
+            }
+            item {
+                AppleSectionFooter(stringResource(R.string.voice_stt_local_footer))
+            }
+        }
+
+        if (simpleSttMode == SimpleSttMode.CLOUD) {
+            item {
+                AppleGroupedSurface {
+                    MinimalValueRow(
+                        stringResource(R.string.voice_dictation_provider),
+                        if (useLiveCloud) "Gemini Live" else prefs.dictationProvider.localizedLabel()
+                    )
+                    val cloudModel = if (useLiveCloud) GeminiLiveDictation.MODEL
+                    else prefs.dictationModel.ifBlank { AiModelCatalog.defaultAudioModelFor(activeDictProviderType) }
+                    AiModelReference(activeDictProviderType, cloudModel)
+                    AppleHairlineDivider(startIndent = 16.dp)
+                    val pipelineVariantOptions = listOf(
+                        DropdownOption(
+                            value = SttPipelineMode.TURBO_FREE_CASCADE,
+                            label = stringResource(R.string.stt_mode_turbo_title),
+                            subtitle = stringResource(R.string.stt_mode_turbo_desc)
+                        ),
+                        DropdownOption(
+                            value = SttPipelineMode.RAMBLER_DIRECT_AUDIO,
+                            label = stringResource(R.string.stt_mode_direct_title),
+                            subtitle = stringResource(R.string.stt_mode_direct_desc)
+                        ),
+                        DropdownOption(
+                            value = SttPipelineMode.CUSTOM_BYOK,
+                            label = stringResource(R.string.stt_mode_custom_title),
+                            subtitle = stringResource(R.string.stt_mode_custom_desc)
                         )
-                    }
+                    )
+                    MinimalDropdownRow(
+                        title = stringResource(R.string.stt_mode_title),
+                        selectedValue = prefs.sttPipelineMode,
+                        options = pipelineVariantOptions,
+                        onSelect = { variant -> selectSttPipelineVariant(variant) }
+                    )
+                    AppleHairlineDivider(startIndent = 16.dp)
+                    MinimalActionRow(
+                        stringResource(R.string.voice_open_vault),
+                        MaterialTheme.colorScheme.primary,
+                        onClick = onOpenApiKeys
+                    )
+                    AppleHairlineDivider(startIndent = 16.dp)
+                    MinimalActionRow(
+                        stringResource(R.string.voice_choose_models),
+                        MaterialTheme.colorScheme.primary,
+                        onClick = onOpenWritingTools
+                    )
+                    Text(
+                        text = stringResource(
+                            if (!keySaved || dictationProvider == null) R.string.voice_cloud_no_key_footer
+                            else R.string.voice_cloud_fallback_footer
+                        ),
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                    )
+                }
+            }
+        }
+
+        item {
+            Column {
+                AppleSectionHeader(stringResource(R.string.voice_cleanup_simple_header))
+                AppleGroupedSurface {
+                    SimpleModeRow(
+                        title = stringResource(R.string.voice_cleanup_off_title),
+                        subtitle = stringResource(R.string.voice_cleanup_off_desc),
+                        selected = simpleCleanupMode == SimpleCleanupMode.OFF,
+                        onClick = { selectSimpleCleanup(SimpleCleanupMode.OFF) }
+                    )
+                    AppleHairlineDivider(startIndent = 16.dp)
+                    SimpleModeRow(
+                        title = stringResource(R.string.voice_cleanup_local_title),
+                        subtitle = when {
+                            prefs.cleanupProvider == AiProviderType.GEMINI_NANO -> "Gemini Nano"
+                            bestLocalLlmInstalled != null -> bestLocalLlmInstalled.first.shortEngineLabel
+                            else -> stringResource(R.string.voice_cleanup_local_desc)
+                        },
+                        selected = simpleCleanupMode == SimpleCleanupMode.LOCAL,
+                        onClick = { selectSimpleCleanup(SimpleCleanupMode.LOCAL) }
+                    )
+                    AppleHairlineDivider(startIndent = 16.dp)
+                    SimpleModeRow(
+                        title = stringResource(R.string.voice_stt_cloud_title),
+                        subtitle = if (simpleCleanupMode == SimpleCleanupMode.CLOUD) {
+                            prefs.cleanupProvider.localizedLabel()
+                        } else {
+                            stringResource(R.string.voice_cleanup_cloud_desc)
+                        },
+                        selected = simpleCleanupMode == SimpleCleanupMode.CLOUD,
+                        onClick = { selectSimpleCleanup(SimpleCleanupMode.CLOUD) }
+                    )
                 }
                 AppleSectionFooter(stringResource(R.string.voice_consumer_processing_footer))
+            }
+        }
+
+        if (simpleCleanupMode == SimpleCleanupMode.LOCAL) {
+            item {
+                AppleGroupedSurface {
+                    if (prefs.cleanupProvider == AiProviderType.GEMINI_NANO) {
+                        MinimalValueRow(
+                            stringResource(R.string.wa_local_model),
+                            "Gemini Nano"
+                        )
+                    } else if (installedLlmModels.size >= 2) {
+                        MinimalDropdownRow(
+                            title = stringResource(R.string.wa_local_model),
+                            selectedValue = bestLocalLlmInstalled?.first?.id ?: prefs.selectedLlmModelId,
+                            options = installedLlmModels.map { spec ->
+                                DropdownOption(
+                                    value = spec.id,
+                                    label = spec.shortEngineLabel,
+                                    subtitle = spec.localizedSpeedBadge()
+                                )
+                            },
+                            onSelect = { id ->
+                                onUpdatePrefs { current ->
+                                    DictationModeMapping.applyCleanupMode(
+                                        prefs = current,
+                                        mode = SimpleCleanupMode.LOCAL,
+                                        localLlmModelId = id
+                                    )
+                                }
+                            }
+                        )
+                    } else if (bestLocalLlmInstalled != null) {
+                        MinimalValueRow(
+                            stringResource(R.string.wa_local_model),
+                            bestLocalLlmInstalled.first.displayName.substringBefore(" (")
+                        )
+                    } else {
+                        val recLlm = setupRecommendation.recommendedLocalLlm
+                        MinimalActionRow(
+                            title = stringResource(
+                                R.string.voice_profile_download_llm_fmt,
+                                recLlm.shortEngineLabel,
+                                recLlm.approxSizeMb
+                            ),
+                            textColor = MaterialTheme.colorScheme.primary
+                        ) {
+                            onUpdatePrefs { current ->
+                                DictationModeMapping.applyCleanupMode(
+                                    prefs = current,
+                                    mode = SimpleCleanupMode.LOCAL,
+                                    localLlmModelId = recLlm.id
+                                )
+                            }
+                            modelManager.startDownload(recLlm)
+                        }
+                    }
+                    AppleHairlineDivider(startIndent = 16.dp)
+                    MinimalActionRow(
+                        stringResource(R.string.voice_choose_models),
+                        MaterialTheme.colorScheme.primary,
+                        onClick = onOpenWritingTools
+                    )
+                }
+            }
+        }
+
+        if (simpleCleanupMode == SimpleCleanupMode.CLOUD) {
+            item {
+                AppleGroupedSurface {
+                    MinimalDropdownRow(
+                        title = stringResource(R.string.wa_provider),
+                        selectedValue = prefs.cleanupProvider,
+                        options = cleanupCloudProviders.map { prov ->
+                            val hasKey = secureKeyStorage.hasKey(prov)
+                            val label = prov.localizedLabel()
+                            DropdownOption(
+                                value = prov,
+                                label = if (hasKey) label else "$label · 🔑"
+                            )
+                        },
+                        onSelect = { prov -> selectCleanupCloudProvider(prov) }
+                    )
+                    val cleanupPresets = AiModelCatalog.textModelsFor(prefs.cleanupProvider)
+                    if (cleanupPresets.isNotEmpty()) {
+                        AppleHairlineDivider(startIndent = 16.dp)
+                        val currentCleanupModel = prefs.cleanupModel.trim().ifBlank { cleanupPresets.first().id }
+                        val cleanupModelOptions = cleanupPresets.map { spec ->
+                            val tag = if (spec.isFreeTier) "FREE · " else ""
+                            DropdownOption(spec.id, "$tag${spec.label}")
+                        }.let { list ->
+                            if (list.any { it.value == currentCleanupModel }) {
+                                list
+                            } else {
+                                list + DropdownOption(currentCleanupModel, currentCleanupModel)
+                            }
+                        }
+                        MinimalDropdownRow(
+                            title = stringResource(R.string.wa_model),
+                            selectedValue = currentCleanupModel,
+                            options = cleanupModelOptions,
+                            onSelect = { id -> onUpdatePrefs { it.copy(cleanupModel = id) } }
+                        )
+                    }
+                    AppleHairlineDivider(startIndent = 16.dp)
+                    MinimalActionRow(
+                        stringResource(R.string.voice_open_vault),
+                        MaterialTheme.colorScheme.primary,
+                        onClick = onOpenApiKeys
+                    )
+                }
+            }
+        }
+
+        if (simpleCleanupMode != SimpleCleanupMode.OFF) {
+            item {
+                AppleGroupedSurface {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.voice_cleanup_prompt_hint),
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedTextField(
+                            value = promptDraft,
+                            onValueChange = { promptDraft = it },
+                            label = {
+                                Text(
+                                    stringResource(R.string.voice_custom_prompt_label),
+                                    fontSize = 12.sp
+                                )
+                            },
+                            placeholder = {
+                                Text(defaultPromptPreview.take(140) + "…", fontSize = 12.sp)
+                            },
+                            minLines = 3,
+                            maxLines = 6,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    onUpdatePrefs { it.copy(voiceCleanupPrompt = promptDraft.trim()) }
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(stringResource(R.string.voice_save_prompt), fontSize = 13.sp)
+                            }
+                            FilledTonalButton(
+                                onClick = {
+                                    promptDraft = defaultPromptPreview
+                                    onUpdatePrefs { it.copy(voiceCleanupPrompt = "") }
+                                },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(stringResource(R.string.voice_default_btn), fontSize = 13.sp)
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -529,43 +967,6 @@ internal fun VoiceSettingsScreen(
                     }
                 }
                 AppleSectionFooter(stringResource(R.string.voice_cleanup_footer))
-            }
-        }
-
-        item {
-            Column {
-                AppleSectionHeader(stringResource(R.string.stt_pipeline_header))
-                AppleGroupedSurface {
-                    val sttModeOptions = listOf(
-                        DropdownOption(
-                            value = SttPipelineMode.TURBO_FREE_CASCADE,
-                            label = stringResource(R.string.stt_mode_turbo_title),
-                            subtitle = stringResource(R.string.stt_mode_turbo_desc)
-                        ),
-                        DropdownOption(
-                            value = SttPipelineMode.RAMBLER_DIRECT_AUDIO,
-                            label = stringResource(R.string.stt_mode_direct_title),
-                            subtitle = stringResource(R.string.stt_mode_direct_desc)
-                        ),
-                        DropdownOption(
-                            value = SttPipelineMode.LOCAL_ONLY,
-                            label = stringResource(R.string.stt_mode_local_title),
-                            subtitle = stringResource(R.string.stt_mode_local_desc)
-                        ),
-                        DropdownOption(
-                            value = SttPipelineMode.CUSTOM_BYOK,
-                            label = stringResource(R.string.stt_mode_custom_title),
-                            subtitle = stringResource(R.string.stt_mode_custom_desc)
-                        )
-                    )
-                    MinimalDropdownRow(
-                        title = stringResource(R.string.stt_mode_title),
-                        selectedValue = prefs.sttPipelineMode,
-                        options = sttModeOptions,
-                        onSelect = { mode -> onUpdatePrefs { it.copy(sttPipelineMode = mode) } }
-                    )
-                }
-                AppleSectionFooter(stringResource(R.string.stt_pipeline_footer))
             }
         }
 
@@ -831,25 +1232,6 @@ internal fun VoiceSettingsScreen(
                                 options = tierOptions,
                                 onSelect = { tier -> onUpdatePrefs { it.copy(voiceEngineTier = tier) } }
                             )
-                            val installedSpeechModels = LocalModelCatalog.speechModels.filter {
-                                modelStates[it.id] is ModelInstallState.Installed
-                            }
-                            if (!prefs.voiceEngine.usesCloudAudio && installedSpeechModels.size >= 2) {
-                                AppleHairlineDivider(startIndent = 16.dp)
-                                val activeSpeechId = bestInstalled?.first?.id ?: prefs.selectedWhisperModelId
-                                MinimalDropdownRow(
-                                    title = stringResource(R.string.voice_active_speech_model),
-                                    selectedValue = activeSpeechId,
-                                    options = installedSpeechModels.map { spec ->
-                                        DropdownOption(
-                                            value = spec.id,
-                                            label = spec.displayName.substringBefore(" ("),
-                                            subtitle = spec.localizedSpeedBadge()
-                                        )
-                                    },
-                                    onSelect = { id -> onUpdatePrefs { it.copy(selectedWhisperModelId = id) } }
-                                )
-                            }
                             AppleHairlineDivider(startIndent = 16.dp)
                             val dialectOptions = listOf(
                                 DropdownOption(DialectProfile.STANDARD, stringResource(R.string.dialect_standard), ""),
@@ -911,63 +1293,6 @@ internal fun VoiceSettingsScreen(
                             modifier = Modifier.padding(horizontal = 8.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            LocalModelCatalogSection(
-                                title = stringResource(R.string.voice_sherpa_title),
-                                recommendationNote = stringResource(R.string.voice_sherpa_note),
-                                models = LocalModelCatalog.sherpaModels,
-                                selectedModelId = bestInstalled?.first?.id ?: prefs.selectedWhisperModelId,
-                                states = modelStates,
-                                onSelectModel = { spec -> onUpdatePrefs { it.copy(selectedWhisperModelId = spec.id) } },
-                                onDownloadModel = { spec ->
-                                    onUpdatePrefs { it.copy(selectedWhisperModelId = spec.id) }
-                                    modelManager.startDownload(spec)
-                                },
-                                onCancelDownload = { spec -> modelManager.cancelDownload(spec.id) },
-                                onDeleteModel = { spec -> modelManager.deleteModel(spec.id) },
-                                onImportModel = { spec ->
-                                    pendingImportSpec = spec
-                                    importModelLauncher.launch(arrayOf("application/octet-stream", "application/x-bzip2", "*/*"))
-                                },
-                                onOpenUrl = { url -> context.openSettingsLink(url) },
-                                showTechnicalDetails = true
-                            )
-
-                            AppleGroupedSurface {
-                                SettingsDisclosure(
-                                    title = stringResource(R.string.voice_more_whisper),
-                                    expanded = whisperModelsExpanded
-                                ) {
-                                    whisperModelsExpanded = !whisperModelsExpanded
-                                }
-                                AnimatedVisibility(
-                                    visible = whisperModelsExpanded,
-                                    enter = fadeIn(TapwingMotion.fastEffects()) + expandVertically(TapwingMotion.defaultSpatial()),
-                                    exit = fadeOut(TapwingMotion.fastEffects()) + shrinkVertically(TapwingMotion.fastSpatial())
-                                ) {
-                                    Column {
-                                        AppleHairlineDivider(startIndent = 16.dp)
-                                        LocalModelCatalogListContent(
-                                            models = LocalModelCatalog.whisperModels,
-                                            selectedModelId = bestInstalled?.first?.id ?: prefs.selectedWhisperModelId,
-                                            states = modelStates,
-                                            onSelectModel = { spec -> onUpdatePrefs { it.copy(selectedWhisperModelId = spec.id) } },
-                                            onDownloadModel = { spec ->
-                                                if (bestInstalled == null) onUpdatePrefs { it.copy(selectedWhisperModelId = spec.id) }
-                                                modelManager.startDownload(spec)
-                                            },
-                                            onCancelDownload = { spec -> modelManager.cancelDownload(spec.id) },
-                                            onDeleteModel = { spec -> modelManager.deleteModel(spec.id) },
-                                            onImportModel = { spec ->
-                                                pendingImportSpec = spec
-                                                importModelLauncher.launch(arrayOf("application/octet-stream", "*/*"))
-                                            },
-                                            onOpenUrl = { url -> context.openSettingsLink(url) },
-                                            showTechnicalDetails = true
-                                        )
-                                    }
-                                }
-                            }
-
                             LocalModelCatalogSection(
                                 title = stringResource(R.string.voice_audio_llm_title),
                                 recommendationNote = stringResource(R.string.voice_audio_llm_note),
@@ -1174,49 +1499,6 @@ internal fun VoiceSettingsScreen(
                         AppleHairlineDivider(startIndent = 16.dp)
                         Column(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedTextField(
-                                value = promptDraft,
-                                onValueChange = { promptDraft = it },
-                                label = {
-                                    Text(
-                                        stringResource(R.string.voice_custom_prompt_label),
-                                        fontSize = 12.sp
-                                    )
-                                },
-                                placeholder = {
-                                    Text(defaultPromptPreview.take(140) + "…", fontSize = 12.sp)
-                                },
-                                minLines = 3,
-                                maxLines = 6,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(
-                                    onClick = {
-                                        onUpdatePrefs { it.copy(voiceCleanupPrompt = promptDraft.trim()) }
-                                    },
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text(stringResource(R.string.voice_save_prompt), fontSize = 13.sp)
-                                }
-                                FilledTonalButton(
-                                    onClick = {
-                                        promptDraft = defaultPromptPreview
-                                        onUpdatePrefs { it.copy(voiceCleanupPrompt = "") }
-                                    },
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.weight(1f)
-                                ) {
-                                    Text(stringResource(R.string.voice_default_btn), fontSize = 13.sp)
-                                }
-                            }
-                        }
-                        AppleHairlineDivider(startIndent = 16.dp)
-                        Column(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Row(
@@ -1242,6 +1524,47 @@ internal fun VoiceSettingsScreen(
                     }
                 }
             }
+        }
+    }
+}
+
+/** One selectable row of the simple speech-recognition / cleanup choosers. */
+@Composable
+private fun SimpleModeRow(
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = title,
+                fontSize = 15.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subtitle,
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        if (selected) {
+            Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp)
+            )
         }
     }
 }

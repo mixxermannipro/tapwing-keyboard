@@ -801,6 +801,17 @@
     <string name="voice_consumer_lang_dict_header">Idiomas e dicionário</string>
     <string name="voice_two_pass_flag_toggle">Ditado adaptativo em duas etapas (Beta)</string>
     <string name="voice_two_pass_flag_desc">Prévia local rápida seguida de passagem final atômica. Desative a qualquer momento para reverter.</string>
+    <string name="voice_stt_simple_header">Reconhecimento de voz</string>
+    <string name="voice_stt_cloud_title">IA na nuvem</string>
+    <string name="voice_stt_cloud_desc">O áudio é enviado ao provedor escolhido depois de parar. Chave de API necessária.</string>
+    <string name="voice_stt_local_footer">Tudo permanece no seu telefone. Campos privados e o modo anónimo permanecem sempre offline.</string>
+    <string name="voice_cleanup_simple_header">Limpeza do ditado</string>
+    <string name="voice_cleanup_off_title">Desativado</string>
+    <string name="voice_cleanup_off_desc">Sem limpeza com IA após o ditado — apenas as regras integradas para vícios e pontuação.</string>
+    <string name="voice_cleanup_local_title">IA local</string>
+    <string name="voice_cleanup_local_desc">A limpeza é executada totalmente no seu telefone com um modelo local descarregado.</string>
+    <string name="voice_cleanup_cloud_desc">A limpeza é executada no provedor de nuvem escolhido. Chave de API e consentimento necessários.</string>
+    <string name="voice_cleanup_prompt_hint">Predefinição: o prompt de limpeza Tapwing existente. Deixe vazio para usar o padrão ou edite e guarde a sua versão. Aplica-se à limpeza local e na nuvem.</string>
     <string name="voice_dialect_text_only_note">Os perfis de dialeto aplicam apenas normalização de texto e vocabulário e não alteram o modelo acústico.</string>
 
     <!-- Material 3 Expressive Emoji, Tools Hub, Translate & Clipboard UI -->

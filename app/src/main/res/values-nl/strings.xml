@@ -801,6 +801,17 @@
     <string name="voice_consumer_lang_dict_header">Talen en woordenboek</string>
     <string name="voice_two_pass_flag_toggle">Adaptief tweefasen-dicteren (Bèta)</string>
     <string name="voice_two_pass_flag_desc">Snelle lokale streaming-voorvertoning gevolgd door een atomaire eindronde. Altijd direct uit te schakelen.</string>
+    <string name="voice_stt_simple_header">Spraakherkenning</string>
+    <string name="voice_stt_cloud_title">Cloud-AI</string>
+    <string name="voice_stt_cloud_desc">Audio wordt na het stoppen naar je gekozen provider gestuurd. API-sleutel vereist.</string>
+    <string name="voice_stt_local_footer">Alles blijft op je telefoon. Privévelden en de incognitomodus blijven altijd offline.</string>
+    <string name="voice_cleanup_simple_header">Dictaatopschoning</string>
+    <string name="voice_cleanup_off_title">Uit</string>
+    <string name="voice_cleanup_off_desc">Geen AI-opschoning na het dictaat — alleen de ingebouwde regels voor stopwoorden en interpunctie.</string>
+    <string name="voice_cleanup_local_title">Lokale AI</string>
+    <string name="voice_cleanup_local_desc">De opschoning gebeurt volledig op je telefoon met een gedownload lokaal model.</string>
+    <string name="voice_cleanup_cloud_desc">De opschoning gebeurt bij je gekozen cloudprovider. API-sleutel en toestemming vereist.</string>
+    <string name="voice_cleanup_prompt_hint">Voorinstelling: de bestaande Tapwing-opschoningsprompt. Laat leeg voor de standaard, of bewerk en bewaar je eigen versie. Geldt voor lokale en cloudopschoning.</string>
     <string name="voice_dialect_text_only_note">Dialectprofielen passen alleen tekst- en woordenlijstnormalisatie toe en wijzigen het akoestische spraakmodel niet.</string>
 
     <!-- Material 3 Expressive Emoji, Tools Hub, Translate & Clipboard UI -->

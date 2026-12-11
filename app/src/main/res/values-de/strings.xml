@@ -811,6 +811,17 @@
     <string name="voice_consumer_lang_dict_header">Sprachen &amp; Wörterbuch</string>
     <string name="voice_two_pass_flag_toggle">Adaptives Zwei-Pass-Diktat (Beta)</string>
     <string name="voice_two_pass_flag_desc">Schnelle lokale Streaming-Vorschau mit atomarem Qualitätsdurchlauf. Zum sofortigen Zurückrollen jederzeit deaktivierbar.</string>
+    <string name="voice_stt_simple_header">Spracherkennung</string>
+    <string name="voice_stt_cloud_title">Cloud-KI</string>
+    <string name="voice_stt_cloud_desc">Die Aufnahme geht nach dem Stopp an deinen gewählten Anbieter. API-Schlüssel nötig.</string>
+    <string name="voice_stt_local_footer">Alles bleibt auf deinem Handy. Private Felder und der Inkognito-Modus bleiben immer offline.</string>
+    <string name="voice_cleanup_simple_header">Diktat-Bereinigung</string>
+    <string name="voice_cleanup_off_title">Aus</string>
+    <string name="voice_cleanup_off_desc">Keine KI-Bereinigung nach dem Diktat — nur die eingebauten Regeln für Füllwörter und Satzzeichen.</string>
+    <string name="voice_cleanup_local_title">Lokale KI</string>
+    <string name="voice_cleanup_local_desc">Die Bereinigung läuft komplett auf deinem Handy mit einem heruntergeladenen lokalen Modell.</string>
+    <string name="voice_cleanup_cloud_desc">Die Bereinigung läuft bei deinem gewählten Cloud-Anbieter. API-Schlüssel und Zustimmung nötig.</string>
+    <string name="voice_cleanup_prompt_hint">Voreinstellung: der bestehende Tapwing-Bereinigungs-Prompt. Leer lassen für den Standard oder eigene Fassung bearbeiten und speichern. Gilt für lokale und Cloud-Bereinigung.</string>
     <string name="voice_dialect_text_only_note">Dialektprofile wirken nur als Text- und Vokabular-Normalisierung und ändern nicht das akustische Spracherkennungsmodell.</string>
 
     <!-- Material 3 Expressive Emoji, Tools Hub, Translate & Clipboard UI -->

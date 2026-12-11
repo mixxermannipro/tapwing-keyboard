@@ -801,6 +801,17 @@
     <string name="voice_consumer_lang_dict_header">Lingue e dizionario</string>
     <string name="voice_two_pass_flag_toggle">Dettatura adattiva a due passaggi (Beta)</string>
     <string name="voice_two_pass_flag_desc">Anteprima locale rapida seguita da passaggio finale atomico. Disattiva in qualsiasi momento per ripristinare.</string>
+    <string name="voice_stt_simple_header">Riconoscimento vocale</string>
+    <string name="voice_stt_cloud_title">IA cloud</string>
+    <string name="voice_stt_cloud_desc">L’audio viene inviato al provider scelto dopo l’arresto. Chiave API richiesta.</string>
+    <string name="voice_stt_local_footer">Tutto resta sul tuo telefono. I campi privati e la modalità in incognito restano sempre offline.</string>
+    <string name="voice_cleanup_simple_header">Pulizia della dettatura</string>
+    <string name="voice_cleanup_off_title">Disattivato</string>
+    <string name="voice_cleanup_off_desc">Nessuna pulizia IA dopo la dettatura — solo le regole integrate per esitazioni e punteggiatura.</string>
+    <string name="voice_cleanup_local_title">IA locale</string>
+    <string name="voice_cleanup_local_desc">La pulizia avviene interamente sul tuo telefono con un modello locale scaricato.</string>
+    <string name="voice_cleanup_cloud_desc">La pulizia avviene presso il provider cloud scelto. Chiave API e consenso richiesti.</string>
+    <string name="voice_cleanup_prompt_hint">Preimpostazione: il prompt di pulizia Tapwing esistente. Lascia vuoto per il valore predefinito, oppure modifica e salva la tua versione. Si applica alla pulizia locale e cloud.</string>
     <string name="voice_dialect_text_only_note">I profili dialettali applicano solo normalizzazione di testo e vocabolario, senza cambiare il modello acustico.</string>
 
     <!-- Material 3 Expressive Emoji, Tools Hub, Translate & Clipboard UI -->
