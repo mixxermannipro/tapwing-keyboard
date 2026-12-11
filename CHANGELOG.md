@@ -4,6 +4,11 @@ All notable changes to Tapwing are documented in this file.
 
 ## [Unreleased]
 
+### Einfachere Diktat-Einstellungen (Spracherkennung & Bereinigung)
+- **Zwei klare Auswahlen statt überlagerter Modi**: *Einstellungen → Diktat* zeigt jetzt oben nur noch „Spracherkennung“ (Standard-Android, lokale Modelle wie Parakeet/Sherpa/Whisper, Cloud-KI) und „Diktat-Bereinigung“ (Aus, lokale KI, Cloud-KI) — jeweils mit dem passenden Detail direkt darunter (Modellwahl, Anbieter/Schlüssel, Pipeline-Variante).
+- **System-Prompt griffbereit**: Der bestehende Tapwing-Bereinigungs-Prompt (`CleanupPromptBuilder`, unverändert) ist als Voreinstellung direkt unter der Bereinigungs-Auswahl bearbeitbar; leer = Standard, mit „Standard“-Knopf zurücksetzbar.
+- **Keine Pipeline geändert**: Die einfachen Modi schreiben exakt dieselben Speicherfelder wie bisher; Expertenwahl (Profile, Engine-/Tier-Listen, Direkt-Audio/BYOK/Gemini Live, Audio-LLM-Katalog, Diagnose, Dialekt) bleibt unter „Erweitert“ erreichbar. Material-3-Expressive-Design unverändert.
+
 ### Website-Branding an das App-Symbol angepasst
 - **Neues Website-Farbschema aus den Symbolfarben**: Hellmodus mit warmen Creme-Flächen (`#F5F4EF`, abgeleitet von der hellen Symbol-Kachel) und Slate-Blau-Akzent (von der hellen Flügel-Farbe `#2D3645`); Dunkelmodus mit nahezu schwarzen Flächen (Kachel `#1D1E23`) und Creme-Akzent (Flügel `#ECEAE5`). Die Lavendel-Schemata der Website sind ersetzt; die Tastatur-Demo-Themen bleiben treue App-Vorbilder (inkl. Lavendel-Standard).
 - **Symbol folgt dem Farbmodus**: Website-Logo und Tab-Icon zeigen im Hellmodus die helle, im Dunkelmodus die dunkle Variante (neues Asset `site/public/assets/tapwing-icon-light.png`, umfärbt aus dem dunklen Website-Icon); `theme-color`-Metas aller Seiten und `site.webmanifest` an die neue Palette angepasst.

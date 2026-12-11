@@ -25,6 +25,7 @@
 
 **In Arbeit** · [Vollständiges Changelog](CHANGELOG.md)
 
+- Einfachere Diktat-Einstellungen (Spracherkennung & Bereinigung)
 - Website-Branding an das App-Symbol angepasst
 <!-- auto:latest-changes:end -->
 

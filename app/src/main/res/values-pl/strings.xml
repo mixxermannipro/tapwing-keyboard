@@ -801,6 +801,17 @@
     <string name="voice_consumer_lang_dict_header">Języki i słownik</string>
     <string name="voice_two_pass_flag_toggle">Adaptacyjne dyktowanie dwuetapowe (Beta)</string>
     <string name="voice_two_pass_flag_desc">Szybki lokalny podgląd strumieniowy z atomowym przebiegiem końcowym. Można wyłączyć w każdej chwili.</string>
+    <string name="voice_stt_simple_header">Rozpoznawanie mowy</string>
+    <string name="voice_stt_cloud_title">Chmura AI</string>
+    <string name="voice_stt_cloud_desc">Audio jest wysyłane do wybranego dostawcy po zatrzymaniu. Wymagany klucz API.</string>
+    <string name="voice_stt_local_footer">Wszystko pozostaje w telefonie. Pola prywatne i tryb incognito zawsze pozostają offline.</string>
+    <string name="voice_cleanup_simple_header">Czyszczenie dyktowania</string>
+    <string name="voice_cleanup_off_title">Wyłączone</string>
+    <string name="voice_cleanup_off_desc">Brak czyszczenia AI po dyktowaniu — tylko wbudowane reguły dotyczące wypełniaczy i interpunkcji.</string>
+    <string name="voice_cleanup_local_title">Lokalna AI</string>
+    <string name="voice_cleanup_local_desc">Czyszczenie odbywa się w całości w telefonie przy użyciu pobranego modelu lokalnego.</string>
+    <string name="voice_cleanup_cloud_desc">Czyszczenie odbywa się u wybranego dostawcy chmury. Wymagany klucz API i zgoda.</string>
+    <string name="voice_cleanup_prompt_hint">Ustawienie wstępne: istniejący prompt czyszczenia Tapwing. Pozostaw puste, aby użyć domyślnego, lub edytuj i zapisz własną wersję. Dotyczy czyszczenia lokalnego i w chmurze.</string>
     <string name="voice_dialect_text_only_note">Profile dialektów normalizują wyłącznie tekst i słownictwo; nie zmieniają modelu akustycznego.</string>
 
     <!-- Material 3 Expressive Emoji, Tools Hub, Translate & Clipboard UI -->
