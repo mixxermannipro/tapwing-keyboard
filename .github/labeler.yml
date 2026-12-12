@@ -1,0 +1,12 @@
+android:
+  - changed-files:
+      - any-glob-to-any-file: ["app/**", "*.gradle*", "gradle/**"]
+website:
+  - changed-files:
+      - any-glob-to-any-file: ["site/**"]
+documentation:
+  - changed-files:
+      - any-glob-to-any-file: ["**/*.md", "docs/**"]
+workflows:
+  - changed-files:
+      - any-glob-to-any-file: [".github/**"]

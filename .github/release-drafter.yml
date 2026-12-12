@@ -1,0 +1,14 @@
+name-template: "v$NEXT_PATCH_VERSION"
+tag-template: "v$NEXT_PATCH_VERSION"
+categories:
+  - title: "Neue Funktionen"
+    labels: ["enhancement", "feature"]
+  - title: "Fehlerbehebungen"
+    labels: ["bug", "fix"]
+  - title: "Wartung"
+    labels: ["chore", "dependencies", "documentation"]
+change-template: "- $TITLE (#$NUMBER) @$AUTHOR"
+change-title-escapes: '<*_&'
+template: |
+  ## Änderungen
+  $CHANGES
