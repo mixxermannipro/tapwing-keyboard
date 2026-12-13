@@ -13,6 +13,9 @@ import android.widget.Toast
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.view.WindowCompat
@@ -24,6 +27,8 @@ import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.tapwing.keyboard.R
+import com.tapwing.keyboard.ai.LocalModelCatalog
+import com.tapwing.keyboard.ai.LocalModelManager
 import com.tapwing.keyboard.ai.WritingAction
 import com.tapwing.keyboard.ai.WritingToolsEngine
 import com.tapwing.keyboard.ai.WritingToolsOutput
@@ -43,6 +48,8 @@ import com.tapwing.keyboard.emoji.StickerRenderer
 import com.tapwing.keyboard.ocr.ScanTextActivity
 import com.tapwing.keyboard.settings.SettingsActivity
 import com.tapwing.keyboard.ui.keyboard.KeySpec
+import com.tapwing.keyboard.ui.keyboard.VoiceBannerDownloadState
+import com.tapwing.keyboard.ui.keyboard.resolveVoiceBannerDownloadState
 import com.tapwing.keyboard.ui.keyboard.KeyboardPanelMode
 import com.tapwing.keyboard.ui.keyboard.TapwingKeyboardRoot
 import com.tapwing.keyboard.ui.keyboard.TextEditAction
@@ -66,6 +73,7 @@ internal interface KeyboardServiceBridge {
     val autofillCoordinator: InlineAutofillCoordinator
     val textInputHost: TextInputHost
     val writingToolsEngine: WritingToolsEngine
+    val modelManager: LocalModelManager
     fun activeDictionaryStore(): AdaptiveDictionaryStore
     fun activeStatsStore(): TypingStatsStore
     fun currentInputConnection(): InputConnection?
@@ -145,6 +153,40 @@ internal fun createKeyboardComposeView(
         val ui = bridge.uiState
         val voiceUiState by bridge.voiceCoordinator.voiceController.state.collectAsState()
         val clips by bridge.clipboardController.clipboardStore.items.collectAsState()
+        val modelInstallStates by bridge.modelManager.states.collectAsState()
+        var trackedBannerModelId by remember { mutableStateOf<String?>(null) }
+        var dismissedBannerModelId by remember { mutableStateOf<String?>(null) }
+        val voiceBannerState = remember(
+            voiceUiState.missingModelNotice,
+            trackedBannerModelId,
+            dismissedBannerModelId,
+            prefs.activeLocale,
+            prefs.voiceMultilingualCodeSwitching,
+            modelInstallStates
+        ) {
+            resolveVoiceBannerDownloadState(
+                notice = voiceUiState.missingModelNotice,
+                trackedModelId = trackedBannerModelId,
+                dismissedModelId = dismissedBannerModelId,
+                activeLocale = prefs.activeLocale,
+                multilingual = prefs.voiceMultilingualCodeSwitching,
+                installStates = modelInstallStates
+            )
+        }
+        LaunchedEffect(voiceBannerState) {
+            val installed = voiceBannerState as? VoiceBannerDownloadState.Installed ?: return@LaunchedEffect
+            val spec = LocalModelCatalog.findById(installed.modelId)
+            bridge.updatePref { current ->
+                when {
+                    spec?.kind?.isAudioLlm == true -> current.copy(selectedAudioLlmModelId = installed.modelId)
+                    else -> current.copy(selectedWhisperModelId = installed.modelId)
+                }
+            }
+            kotlinx.coroutines.delay(3_200L)
+            if (trackedBannerModelId == installed.modelId) {
+                trackedBannerModelId = null
+            }
+        }
         val pasteChip = bridge.clipboardController.pasteSuggestion
         val recentShot = bridge.clipboardController.recentScreenshot
             .takeIf { !ui.privateEditor && !prefs.incognitoMode }
@@ -782,6 +824,24 @@ internal fun createKeyboardComposeView(
                     .putExtra(SettingsActivity.EXTRA_INITIAL_ROUTE, com.tapwing.keyboard.settings.SettingsRoute.VOICE.name)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 bridge.context.startActivity(intent)
+            },
+            voiceDownloadBannerState = voiceBannerState,
+            onStartVoiceModelDownload = { modelId ->
+                dismissedBannerModelId = null
+                trackedBannerModelId = modelId
+                LocalModelCatalog.findById(modelId)?.let { spec ->
+                    bridge.modelManager.startDownload(spec)
+                }
+            },
+            onCancelVoiceModelDownload = { modelId ->
+                bridge.modelManager.cancelDownload(modelId)
+                trackedBannerModelId = null
+            },
+            onDismissVoiceBanner = { modelId ->
+                dismissedBannerModelId = modelId
+                if (trackedBannerModelId == modelId) {
+                    trackedBannerModelId = null
+                }
             },
             inlineTranslateEnabled = ui.inlineTranslateEnabled,
             inlineTranslateTargetLocale = ui.inlineTranslateTargetLocale,
