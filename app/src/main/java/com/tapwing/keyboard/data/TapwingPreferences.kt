@@ -156,8 +156,11 @@ data class TapwingPrefs(
     val soundOnKeypress: Boolean = false,
 
     val themeMode: ThemeMode = ThemeMode.SLATE,
-    val darkMode: DarkModePreference = DarkModePreference.SYSTEM,
+    val darkMode: DarkModePreference = DarkModePreference.DARK,
     val appleModeEnabled: Boolean = false,
+    val customBackgroundImagePath: String = "",
+    val customBackgroundDimPercent: Int = 55,
+    val initialOnboardingCompleted: Boolean = false,
 
     val autoCorrect: Boolean = true,
     val autoCapitalize: Boolean = true,
@@ -179,11 +182,9 @@ data class TapwingPrefs(
     val snippetUserEmail: String = "",
     val inlineMathEnabled: Boolean = true,
     val swipeBackspaceDeleteWord: Boolean = true,
-    val showWritingToolsIcon: Boolean = true,
-    val showClipboardIcon: Boolean = true,
-    val showScanTextIcon: Boolean = true,
     val quickBarActions: List<QuickBarAction> = QuickBarAction.DEFAULT_ACTIONS,
     val quickSearchEngine: QuickSearchEngine = QuickSearchEngine.GOOGLE,
+    val quickSearchEngineChosen: Boolean = false,
     val quickSearchAppPackage: String = "",
 
     val voiceMode: VoiceDictationMode = VoiceDictationMode.NATURAL_CLEANUP,
@@ -201,6 +202,8 @@ data class TapwingPrefs(
     val voiceMultilingualCodeSwitching: Boolean = true,
     val voiceStrictLanguageLock: Boolean = false,
     val voiceCloudSendContext: Boolean = false,
+    val voiceCloudSendVocabulary: Boolean = false,
+    val backupSettingsOnly: Boolean = false,
     val voiceMinimizeButton: Boolean = true,
     val voiceRotationGraceMs: Long = 1500L,
     val voiceAiPolish: Boolean = true,
@@ -211,7 +214,6 @@ data class TapwingPrefs(
     val bavarianTypingEnabled: Boolean = false,
 
     val aiWritingToolsEnabled: Boolean = true,
-    val aiSupportAllKeyboards: Boolean = true,
     val selectedLlmModelId: String = "llm-lfm2.5-1.2b-q4km",
     val aiProvider: AiProviderType = AiProviderType.LOCAL_RULES,
     val aiModel: String = "gemini-3.8-flash",
@@ -250,14 +252,18 @@ private val Context.tapwingDataStore: DataStore<Preferences> by preferencesDataS
 class TapwingPreferencesRepository private constructor(
     private val dataStore: DataStore<Preferences>,
     private val profileStorage: PersonalProfileStorage,
-    private val isUserUnlockedProvider: () -> Boolean
+    private val isUserUnlockedProvider: () -> Boolean,
+    private val onBackupPolicyChanged: (Boolean) -> Unit = {}
 ) {
 
     constructor(context: Context) : this(
         dataStore = (ContextCompat.createDeviceProtectedStorageContext(context.applicationContext)
             ?: context.applicationContext).tapwingDataStore,
         profileStorage = PersonalProfileStorage.getInstance(context.applicationContext),
-        isUserUnlockedProvider = { isUserUnlocked(context.applicationContext) }
+        isUserUnlockedProvider = { isUserUnlocked(context.applicationContext) },
+        onBackupPolicyChanged = { settingsOnly ->
+            TapwingBackupAgent.setSettingsOnlyMode(context.applicationContext, settingsOnly)
+        }
     )
 
     internal constructor(
@@ -265,7 +271,7 @@ class TapwingPreferencesRepository private constructor(
         profileStorage: PersonalProfileStorage,
         isUserUnlockedProvider: () -> Boolean,
         @Suppress("UNUSED_PARAMETER") forTesting: Unit = Unit
-    ) : this(dataStore, profileStorage, isUserUnlockedProvider)
+    ) : this(dataStore, profileStorage, isUserUnlockedProvider, onBackupPolicyChanged = {})
 
     @Volatile
     private var legacyDeCleanedUp = false
@@ -295,6 +301,9 @@ class TapwingPreferencesRepository private constructor(
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val DARK_MODE = stringPreferencesKey("dark_mode")
         val APPLE_MODE_ENABLED = booleanPreferencesKey("apple_mode_enabled")
+        val CUSTOM_BACKGROUND_IMAGE_PATH = stringPreferencesKey("custom_background_image_path")
+        val CUSTOM_BACKGROUND_DIM_PERCENT = intPreferencesKey("custom_background_dim_percent")
+        val INITIAL_ONBOARDING_COMPLETED = booleanPreferencesKey("initial_onboarding_completed")
         val HIGH_CONTRAST_KEYS = booleanPreferencesKey("high_contrast_keys")
         val LARGE_KEY_LABELS = booleanPreferencesKey("large_key_labels")
 
@@ -322,6 +331,7 @@ class TapwingPreferencesRepository private constructor(
         val SHOW_CLIPBOARD_ICON = booleanPreferencesKey("show_clipboard_icon")
         val SHOW_SCAN_TEXT_ICON = booleanPreferencesKey("show_scan_text_icon")
         val QUICK_SEARCH_ENGINE = stringPreferencesKey("quick_search_engine")
+        val QUICK_SEARCH_ENGINE_CHOSEN = booleanPreferencesKey("quick_search_engine_chosen")
         val QUICK_SEARCH_APP = stringPreferencesKey("quick_search_app")
         val QUICK_BAR_ACTIONS = stringPreferencesKey("quick_bar_actions")
 
@@ -340,6 +350,8 @@ class TapwingPreferencesRepository private constructor(
         val VOICE_MULTILINGUAL_CODE_SWITCHING = booleanPreferencesKey("voice_multilingual_code_switching")
         val VOICE_STRICT_LANGUAGE_LOCK = booleanPreferencesKey("voice_strict_language_lock")
         val VOICE_CLOUD_SEND_CONTEXT = booleanPreferencesKey("voice_cloud_send_context")
+        val VOICE_CLOUD_SEND_VOCABULARY = booleanPreferencesKey("voice_cloud_send_vocabulary")
+        val BACKUP_SETTINGS_ONLY = booleanPreferencesKey("backup_settings_only")
         val VOICE_MINIMIZE_BUTTON = booleanPreferencesKey("voice_minimize_button")
         val VOICE_ROTATION_GRACE_MS = longPreferencesKey("voice_rotation_grace_ms")
         val VOICE_AI_POLISH = booleanPreferencesKey("voice_ai_polish")
@@ -349,7 +361,6 @@ class TapwingPreferencesRepository private constructor(
         val BAVARIAN_TYPING_ENABLED = booleanPreferencesKey("bavarian_typing_enabled")
 
         val AI_WRITING_TOOLS_ENABLED = booleanPreferencesKey("ai_writing_tools_enabled")
-        val AI_SUPPORT_ALL_KEYBOARDS = booleanPreferencesKey("ai_support_all_keyboards")
         val SELECTED_LLM_MODEL_ID = stringPreferencesKey("selected_llm_model_id")
         val AI_PROVIDER = stringPreferencesKey("ai_provider")
         val AI_MODEL = stringPreferencesKey("ai_model")
@@ -427,6 +438,7 @@ class TapwingPreferencesRepository private constructor(
                 profileStorage.save(next.personalProfile)
             }
             writePreferences(mutable, next, stripLegacyPersonalKeys = unlocked)
+            onBackupPolicyChanged(next.backupSettingsOnly)
         }
     }
 
@@ -525,8 +537,11 @@ class TapwingPreferencesRepository private constructor(
             soundOnKeypress = p[Keys.SOUND_ON_KEYPRESS] ?: false,
 
             themeMode = parseThemeMode(p[Keys.THEME_MODE]),
-            darkMode = parseEnum(p[Keys.DARK_MODE], DarkModePreference.SYSTEM),
+            darkMode = parseEnum(p[Keys.DARK_MODE], DarkModePreference.DARK),
             appleModeEnabled = p[Keys.APPLE_MODE_ENABLED] ?: false,
+            customBackgroundImagePath = p[Keys.CUSTOM_BACKGROUND_IMAGE_PATH].orEmpty(),
+            customBackgroundDimPercent = (p[Keys.CUSTOM_BACKGROUND_DIM_PERCENT] ?: 55).coerceIn(30, 85),
+            initialOnboardingCompleted = p[Keys.INITIAL_ONBOARDING_COMPLETED] ?: false,
 
             autoCorrect = p[Keys.AUTO_CORRECT] ?: true,
             autoCapitalize = p[Keys.AUTO_CAPITALIZE] ?: true,
@@ -548,11 +563,9 @@ class TapwingPreferencesRepository private constructor(
             snippetUserEmail = profile.primaryEmail,
             inlineMathEnabled = p[Keys.INLINE_MATH_ENABLED] ?: true,
             swipeBackspaceDeleteWord = p[Keys.SWIPE_BACKSPACE_WORD] ?: true,
-            showWritingToolsIcon = QuickBarAction.WRITING_TOOLS in resolvedQuickBar,
-            showClipboardIcon = QuickBarAction.CLIPBOARD in resolvedQuickBar,
-            showScanTextIcon = QuickBarAction.SCAN_TEXT in resolvedQuickBar,
             quickBarActions = resolvedQuickBar,
             quickSearchEngine = parseEnum(p[Keys.QUICK_SEARCH_ENGINE], QuickSearchEngine.GOOGLE),
+            quickSearchEngineChosen = p[Keys.QUICK_SEARCH_ENGINE_CHOSEN] ?: false,
             quickSearchAppPackage = p[Keys.QUICK_SEARCH_APP].orEmpty(),
 
             voiceMode = parseVoiceDictationMode(p[Keys.VOICE_MODE]),
@@ -578,6 +591,8 @@ class TapwingPreferencesRepository private constructor(
             voiceMultilingualCodeSwitching = p[Keys.VOICE_MULTILINGUAL_CODE_SWITCHING] ?: true,
             voiceStrictLanguageLock = p[Keys.VOICE_STRICT_LANGUAGE_LOCK] ?: false,
             voiceCloudSendContext = p[Keys.VOICE_CLOUD_SEND_CONTEXT] ?: false,
+            voiceCloudSendVocabulary = p[Keys.VOICE_CLOUD_SEND_VOCABULARY] ?: false,
+            backupSettingsOnly = p[Keys.BACKUP_SETTINGS_ONLY] ?: false,
             voiceMinimizeButton = p[Keys.VOICE_MINIMIZE_BUTTON] ?: true,
             voiceRotationGraceMs = (p[Keys.VOICE_ROTATION_GRACE_MS] ?: 1500L).coerceIn(500L, 4000L),
             voiceAiPolish = p[Keys.VOICE_AI_POLISH] ?: true,
@@ -590,7 +605,6 @@ class TapwingPreferencesRepository private constructor(
             bavarianTypingEnabled = p[Keys.BAVARIAN_TYPING_ENABLED] ?: false,
 
             aiWritingToolsEnabled = p[Keys.AI_WRITING_TOOLS_ENABLED] ?: true,
-            aiSupportAllKeyboards = p[Keys.AI_SUPPORT_ALL_KEYBOARDS] ?: true,
             selectedLlmModelId = p[Keys.SELECTED_LLM_MODEL_ID] ?: "llm-lfm2.5-1.2b-q4km",
             aiProvider = parseEnum(p[Keys.AI_PROVIDER], AiProviderType.LOCAL_RULES),
             aiModel = AiModelCatalog.migrateDeprecatedModelId(
@@ -703,6 +717,9 @@ class TapwingPreferencesRepository private constructor(
         mutable[Keys.THEME_MODE] = next.themeMode.name
         mutable[Keys.DARK_MODE] = next.darkMode.name
         mutable[Keys.APPLE_MODE_ENABLED] = next.appleModeEnabled
+        mutable[Keys.CUSTOM_BACKGROUND_IMAGE_PATH] = next.customBackgroundImagePath
+        mutable[Keys.CUSTOM_BACKGROUND_DIM_PERCENT] = next.customBackgroundDimPercent.coerceIn(30, 85)
+        mutable[Keys.INITIAL_ONBOARDING_COMPLETED] = next.initialOnboardingCompleted
         mutable[Keys.HIGH_CONTRAST_KEYS] = next.highContrastKeys
         mutable[Keys.LARGE_KEY_LABELS] = next.largeKeyLabels
         mutable[Keys.AUTO_CORRECT] = next.autoCorrect
@@ -728,11 +745,12 @@ class TapwingPreferencesRepository private constructor(
         mutable[Keys.INLINE_MATH_ENABLED] = next.inlineMathEnabled
         mutable[Keys.SWIPE_BACKSPACE_WORD] = next.swipeBackspaceDeleteWord
         mutable[Keys.QUICK_SEARCH_ENGINE] = next.quickSearchEngine.name
+        mutable[Keys.QUICK_SEARCH_ENGINE_CHOSEN] = next.quickSearchEngineChosen
         mutable[Keys.QUICK_SEARCH_APP] = next.quickSearchEngine.selectedApp(next.quickSearchAppPackage)?.packageName.orEmpty()
         mutable[Keys.QUICK_BAR_ACTIONS] = QuickBarAction.serialize(next.quickBarActions)
-        mutable[Keys.SHOW_WRITING_TOOLS_ICON] = QuickBarAction.WRITING_TOOLS in next.quickBarActions
-        mutable[Keys.SHOW_CLIPBOARD_ICON] = QuickBarAction.CLIPBOARD in next.quickBarActions
-        mutable[Keys.SHOW_SCAN_TEXT_ICON] = QuickBarAction.SCAN_TEXT in next.quickBarActions
+        mutable.remove(Keys.SHOW_WRITING_TOOLS_ICON)
+        mutable.remove(Keys.SHOW_CLIPBOARD_ICON)
+        mutable.remove(Keys.SHOW_SCAN_TEXT_ICON)
         mutable[Keys.VOICE_MODE] = next.voiceMode.name
         mutable[Keys.VOICE_PROCESSING_MODE] = next.voiceProcessingMode.name
         mutable[Keys.VOICE_TWO_PASS_PIPELINE_ENABLED] = next.voiceTwoPassPipelineEnabled
@@ -748,6 +766,8 @@ class TapwingPreferencesRepository private constructor(
         mutable[Keys.VOICE_MULTILINGUAL_CODE_SWITCHING] = next.voiceMultilingualCodeSwitching
         mutable[Keys.VOICE_STRICT_LANGUAGE_LOCK] = next.voiceStrictLanguageLock
         mutable[Keys.VOICE_CLOUD_SEND_CONTEXT] = next.voiceCloudSendContext
+        mutable[Keys.VOICE_CLOUD_SEND_VOCABULARY] = next.voiceCloudSendVocabulary
+        mutable[Keys.BACKUP_SETTINGS_ONLY] = next.backupSettingsOnly
         mutable[Keys.VOICE_MINIMIZE_BUTTON] = next.voiceMinimizeButton
         mutable[Keys.VOICE_ROTATION_GRACE_MS] = next.voiceRotationGraceMs.coerceIn(500L, 4000L)
         mutable[Keys.VOICE_AI_POLISH] = next.voiceAiPolish
@@ -756,7 +776,7 @@ class TapwingPreferencesRepository private constructor(
         mutable[Keys.DIALECT_PROFILE] = next.dialectProfile.name
         mutable[Keys.BAVARIAN_TYPING_ENABLED] = next.bavarianTypingEnabled
         mutable[Keys.AI_WRITING_TOOLS_ENABLED] = next.aiWritingToolsEnabled
-        mutable[Keys.AI_SUPPORT_ALL_KEYBOARDS] = next.aiSupportAllKeyboards
+        mutable.remove(booleanPreferencesKey("ai_support_all_keyboards"))
         mutable[Keys.SELECTED_LLM_MODEL_ID] = next.selectedLlmModelId
         mutable[Keys.AI_PROVIDER] = next.aiProvider.name
         mutable[Keys.AI_MODEL] = next.aiModel

@@ -3,19 +3,19 @@
 package com.tapwing.keyboard.data
 
 import android.content.Context
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyPermanentlyInvalidatedException
-import android.security.keystore.KeyProperties
-import android.util.Base64
 import java.nio.charset.StandardCharsets
-import java.security.KeyStore
 import java.security.KeyStoreException
 import java.security.ProviderException
 import java.security.UnrecoverableKeyException
 import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+
+enum class PassphraseStrength {
+    TOO_SHORT,
+    WEAK,
+    FAIR,
+    STRONG
+}
 
 /**
  * Encrypts user-supplied AI API keys per provider with AES-256-GCM backed by Android Keystore.
@@ -131,7 +131,23 @@ class SecureKeyStorage internal constructor(
     fun maskedPreview(provider: AiProviderType): String {
         val raw = readKey(provider)
         if (raw.isBlank()) return ""
-        return if (raw.length <= 8) "••••••••" else "${raw.take(4)}••••${raw.takeLast(4)}"
+        return maskLastFourOnly(raw)
+    }
+
+    @Synchronized
+    fun clearMemoryCache() {
+        keyCache.clear()
+        backupPassphrase = null
+    }
+
+    @Synchronized
+    fun clearAllKeys() {
+        CLOUD_PROVIDERS.forEach { provider ->
+            saveKey(provider, "")
+        }
+        clearApiKey()
+        clearBackupEscrow()
+        clearMemoryCache()
     }
 
     fun configuredCloudProviders(): List<AiProviderType> =
@@ -192,7 +208,7 @@ class SecureKeyStorage internal constructor(
             CLOUD_PROVIDERS.firstNotNullOfOrNull { p -> readKey(p).takeIf { it.isNotBlank() } }.orEmpty()
         }
         if (raw.isBlank()) return ""
-        return if (raw.length <= 8) "••••••••" else "${raw.take(4)}••••${raw.takeLast(4)}"
+        return maskLastFourOnly(raw)
     }
 
     fun clearApiKey() {
@@ -229,7 +245,7 @@ class SecureKeyStorage internal constructor(
         val store = escrowStore ?: return false
         if (!isUnlocked()) return false
         val trimmed = passphrase.trim()
-        if (trimmed.length < 8) return false
+        if (trimmed.length < MIN_BACKUP_PASSPHRASE_LENGTH) return false
         val salt = ByteArray(ESCROW_SALT_BYTES).also { java.security.SecureRandom().nextBytes(it) }
         val key = deriveEscrowKey(trimmed, salt)
         val (verifierCipher, verifierIv) = escrowEncrypt(key, ESCROW_VERIFIER)
@@ -373,19 +389,17 @@ class SecureKeyStorage internal constructor(
 
     private class AndroidKeyStoreCipherBackend : CipherBackend {
         override fun encrypt(plainText: String): Pair<String, String> {
-            val secretKey = getOrCreateKey()
+            val secretKey = AndroidKeyStoreKeyHelper.getOrCreateAesGcmKey(KEY_ALIAS)
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, secretKey)
             val encrypted = cipher.doFinal(plainText.toByteArray(StandardCharsets.UTF_8))
             val iv = cipher.iv
-            return Base64.encodeToString(encrypted, Base64.NO_WRAP) to Base64.encodeToString(iv, Base64.NO_WRAP)
+            return java.util.Base64.getEncoder().encodeToString(encrypted) to
+                java.util.Base64.getEncoder().encodeToString(iv)
         }
 
         override fun decrypt(cipherB64: String, ivB64: String): String {
-            val secretKey = synchronized(keyStoreLock) {
-                val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-                keyStore.getKey(KEY_ALIAS, null) as? SecretKey
-            } ?: return ""
+            val secretKey = AndroidKeyStoreKeyHelper.getExistingKey(KEY_ALIAS) ?: return ""
             val cipher = Cipher.getInstance(TRANSFORMATION)
             val iv = java.util.Base64.getDecoder().decode(ivB64)
             cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(GCM_TAG_BITS, iv))
@@ -394,32 +408,7 @@ class SecureKeyStorage internal constructor(
         }
 
         override fun resetKey() {
-            synchronized(keyStoreLock) {
-                runCatching {
-                    val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-                    if (keyStore.containsAlias(KEY_ALIAS)) {
-                        keyStore.deleteEntry(KEY_ALIAS)
-                    }
-                }
-            }
-        }
-
-        private fun getOrCreateKey(): SecretKey = synchronized(keyStoreLock) {
-            val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-            val existing = keyStore.getKey(KEY_ALIAS, null) as? SecretKey
-            if (existing != null) return@synchronized existing
-
-            val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
-            val spec = KeyGenParameterSpec.Builder(
-                KEY_ALIAS,
-                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-            )
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setKeySize(256)
-                .build()
-            generator.init(spec)
-            generator.generateKey()
+            AndroidKeyStoreKeyHelper.deleteKey(KEY_ALIAS)
         }
     }
 
@@ -442,11 +431,29 @@ class SecureKeyStorage internal constructor(
             AiProviderType.OPENAI_COMPATIBLE
         )
 
+        const val MIN_BACKUP_PASSPHRASE_LENGTH = 12
+
+        fun evaluatePassphraseStrength(passphrase: String): PassphraseStrength {
+            val trimmed = passphrase.trim()
+            if (trimmed.length < MIN_BACKUP_PASSPHRASE_LENGTH) return PassphraseStrength.TOO_SHORT
+            var classes = 0
+            if (trimmed.any { it.isLowerCase() }) classes++
+            if (trimmed.any { it.isUpperCase() }) classes++
+            if (trimmed.any { it.isDigit() }) classes++
+            if (trimmed.any { !it.isLetterOrDigit() }) classes++
+            return when {
+                trimmed.length >= 16 && classes >= 2 -> PassphraseStrength.STRONG
+                trimmed.length >= 12 && classes >= 3 -> PassphraseStrength.STRONG
+                classes >= 2 -> PassphraseStrength.FAIR
+                else -> PassphraseStrength.WEAK
+            }
+        }
+
+        internal fun maskLastFourOnly(raw: String): String =
+            if (raw.length <= 4) "••••" else "••••••••${raw.takeLast(4)}"
+
         private fun isRecoverableKeyStoreError(err: Throwable?): Boolean =
-            err is KeyPermanentlyInvalidatedException ||
-                err is UnrecoverableKeyException ||
-                err is KeyStoreException ||
-                err is ProviderException
+            AndroidKeyStoreKeyHelper.isRecoverableError(err) || err is KeyStoreException || err is UnrecoverableKeyException || err is ProviderException
 
         private fun providerFromLegacyName(name: String?): AiProviderType? = when (name?.uppercase()) {
             "GEMINI" -> AiProviderType.GEMINI_API
@@ -463,8 +470,6 @@ class SecureKeyStorage internal constructor(
             return value.isNotEmpty() && value.all { it in '!'..'~' }
         }
 
-        private val keyStoreLock = Any()
-        private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "tapwing_ai_api_key_v1"
         private const val PREFS_NAME = "tapwing_secure_keys"
         private const val ESCROW_PREFS_NAME = "tapwing_key_escrow"

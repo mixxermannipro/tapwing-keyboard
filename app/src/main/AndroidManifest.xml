@@ -34,6 +34,7 @@
 
     <application
         android:allowBackup="true"
+        android:backupAgent=".data.TapwingBackupAgent"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:enableOnBackInvokedCallback="true"
@@ -80,6 +81,12 @@
             android:name=".ocr.ScanTextActivity"
             android:exported="false"
             android:label="@string/scan_text_title"
+            android:theme="@style/Theme.Tapwing" />
+
+        <activity
+            android:name=".sync.SyncQrScannerActivity"
+            android:exported="false"
+            android:label="@string/sync_qr_scan_title"
             android:theme="@style/Theme.Tapwing" />
 
         <activity

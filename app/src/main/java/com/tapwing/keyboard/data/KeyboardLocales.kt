@@ -14,7 +14,8 @@ data class KeyboardLocaleSpec(
     val layoutLabel: String,
     val currencySymbol: String,
     val datePattern: String,
-    val usesCommaDecimal: Boolean
+    val usesCommaDecimal: Boolean,
+    val isRtl: Boolean = false
 )
 
 data class AppUiLanguageSpec(
@@ -133,6 +134,47 @@ object KeyboardLocales {
             layoutLabel = "Türkçe Q",
             currencySymbol = "₺",
             datePattern = "dd.MM.yyyy",
+            usesCommaDecimal = true
+        ),
+        KeyboardLocaleSpec(
+            code = "ru",
+            baseLanguage = "ru",
+            bcp47Tag = "ru-RU",
+            nativeLabel = "Русский",
+            layoutLabel = "ЙЦУКЕН",
+            currencySymbol = "₽",
+            datePattern = "dd.MM.yyyy",
+            usesCommaDecimal = true
+        ),
+        KeyboardLocaleSpec(
+            code = "uk",
+            baseLanguage = "uk",
+            bcp47Tag = "uk-UA",
+            nativeLabel = "Українська",
+            layoutLabel = "ЙЦУКЕН UA",
+            currencySymbol = "₴",
+            datePattern = "dd.MM.yyyy",
+            usesCommaDecimal = true
+        ),
+        KeyboardLocaleSpec(
+            code = "ar",
+            baseLanguage = "ar",
+            bcp47Tag = "ar-SA",
+            nativeLabel = "العربية",
+            layoutLabel = "العربية",
+            currencySymbol = "ر.س",
+            datePattern = "dd/MM/yyyy",
+            usesCommaDecimal = false,
+            isRtl = true
+        ),
+        KeyboardLocaleSpec(
+            code = "el",
+            baseLanguage = "el",
+            bcp47Tag = "el-GR",
+            nativeLabel = "Ελληνικά",
+            layoutLabel = "Ελληνικά",
+            currencySymbol = "€",
+            datePattern = "dd/MM/yyyy",
             usesCommaDecimal = true
         )
     )

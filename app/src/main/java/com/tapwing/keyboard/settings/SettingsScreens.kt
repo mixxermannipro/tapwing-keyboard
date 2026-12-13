@@ -65,7 +65,9 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Spellcheck
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -78,6 +80,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -149,6 +152,7 @@ enum class SettingsRoute {
     QUICK_SEARCH,
     AUTOFILL,
     STATS,
+    PROFILES_SYNC,
     PRIVACY,
     LICENSES,
     ABOUT
@@ -162,6 +166,7 @@ fun TapwingSettingsApp(
     modelManager: LocalModelManager,
     packManager: OfflineDictionaryPackManager,
     statsStore: TypingStatsStore,
+    initialRoute: SettingsRoute = SettingsRoute.HOME,
     onUpdatePrefs: ((TapwingPrefs) -> TapwingPrefs) -> Unit
 ) {
     val context = LocalContext.current
@@ -173,9 +178,14 @@ fun TapwingSettingsApp(
             val restored = saved.mapNotNull { name ->
                 runCatching { SettingsRoute.valueOf(name) }.getOrNull()
             }
-            if (restored.isEmpty()) listOf(SettingsRoute.HOME) else restored
+            if (restored.isEmpty()) listOf(initialRoute) else restored
         }
-    )) { mutableStateOf(listOf(SettingsRoute.HOME)) }
+    )) { mutableStateOf(listOf(initialRoute)) }
+    LaunchedEffect(initialRoute) {
+        if (initialRoute != SettingsRoute.HOME && backStack.lastOrNull() != initialRoute) {
+            backStack = listOf(SettingsRoute.HOME, initialRoute)
+        }
+    }
     val stateHolder = rememberSaveableStateHolder()
     val route = backStack.last()
     val density = LocalDensity.current
@@ -307,7 +317,25 @@ fun TapwingSettingsApp(
                 label = "settingsNavigation"
             ) { activeRoute ->
                 stateHolder.SaveableStateProvider(activeRoute.name) {
-                    if (activeRoute == SettingsRoute.HOME) {
+                    if (activeRoute == SettingsRoute.HOME && !prefs.initialOnboardingCompleted) {
+                        OnboardingWizardScreen(
+                            prefs = prefs,
+                            imeEnabled = imeEnabled,
+                            imeSelected = imeSelected,
+                            modelManager = modelManager,
+                            onOpenImeSystemSettings = {
+                                context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+                            },
+                            onShowImePicker = {
+                                val imm = context.getSystemService(InputMethodManager::class.java)
+                                imm?.showInputMethodPicker()
+                            },
+                            onUpdatePrefs = onUpdatePrefs,
+                            onFinish = {
+                                onUpdatePrefs { it.copy(initialOnboardingCompleted = true) }
+                            }
+                        )
+                    } else if (activeRoute == SettingsRoute.HOME) {
                         HomeSettingsScreen(
                             prefs = prefs,
                             stats = liveStats,
@@ -417,10 +445,18 @@ fun TapwingSettingsApp(
                                         stats = liveStats,
                                         onReset = { statsStore.reset() }
                                     )
+                                    SettingsRoute.PROFILES_SYNC -> ProfilesAndSyncSettingsScreen(
+                                        prefs = prefs,
+                                        onUpdatePrefs = onUpdatePrefs
+                                    )
                                     SettingsRoute.PRIVACY -> PrivacySettingsScreen(
                                         prefs = prefs,
                                         secureKeyStorage = secureKeyStorage,
+                                        dictionaryStore = dictionaryStore,
+                                        statsStore = statsStore,
                                         onUpdatePrefs = onUpdatePrefs,
+                                        onOpenProfilesSync = { navigateTo(SettingsRoute.PROFILES_SYNC) },
+                                        onOpenDictionary = { navigateTo(SettingsRoute.DICTIONARY) },
                                         onOpenLicenses = { navigateTo(SettingsRoute.LICENSES) }
                                     )
                                     SettingsRoute.LICENSES -> LicensesScreen()
@@ -431,6 +467,10 @@ fun TapwingSettingsApp(
                                         onShowImePicker = {
                                             val imm = context.getSystemService(InputMethodManager::class.java)
                                             imm?.showInputMethodPicker()
+                                        },
+                                        onRestartOnboarding = {
+                                            onUpdatePrefs { it.copy(initialOnboardingCompleted = false) }
+                                            backStack = listOf(SettingsRoute.HOME)
                                         },
                                         onOpenPrivacy = { navigateTo(SettingsRoute.PRIVACY) },
                                         onOpenLicenses = { navigateTo(SettingsRoute.LICENSES) }
@@ -513,6 +553,7 @@ internal fun SettingsRoute.label(): Int = when (this) {
     SettingsRoute.QUICK_SEARCH -> R.string.nav_quick_search
     SettingsRoute.AUTOFILL -> R.string.nav_autofill
     SettingsRoute.STATS -> R.string.nav_typing_stats
+    SettingsRoute.PROFILES_SYNC -> R.string.nav_profiles_sync
     SettingsRoute.PRIVACY -> R.string.nav_privacy
     SettingsRoute.LICENSES -> R.string.nav_licenses
     SettingsRoute.ABOUT -> R.string.nav_about
@@ -534,6 +575,7 @@ private fun SettingsRoute.icon(): ImageVector = when (this) {
     SettingsRoute.QUICK_SEARCH -> Icons.Rounded.Search
     SettingsRoute.AUTOFILL -> Icons.Rounded.Badge
     SettingsRoute.STATS -> Icons.Rounded.BarChart
+    SettingsRoute.PROFILES_SYNC -> Icons.Rounded.Sync
     SettingsRoute.PRIVACY -> Icons.Rounded.Lock
     SettingsRoute.LICENSES -> Icons.Rounded.Description
     SettingsRoute.ABOUT -> Icons.Rounded.Info
@@ -547,7 +589,7 @@ private fun SettingsRoute.iconTint(): Color {
         SettingsRoute.CLIPBOARD, SettingsRoute.EMOJI, SettingsRoute.QUICK_BAR -> scheme.secondary
         SettingsRoute.WRITING_TOOLS, SettingsRoute.API_KEYS -> scheme.primary
         SettingsRoute.QUICK_SEARCH, SettingsRoute.AUTOFILL -> scheme.tertiary
-        SettingsRoute.STATS, SettingsRoute.PRIVACY, SettingsRoute.LICENSES, SettingsRoute.ABOUT, SettingsRoute.HOME -> scheme.secondary
+        SettingsRoute.STATS, SettingsRoute.PROFILES_SYNC, SettingsRoute.PRIVACY, SettingsRoute.LICENSES, SettingsRoute.ABOUT, SettingsRoute.HOME -> scheme.secondary
     }
 }
 private fun themePreviewAccent(mode: ThemeMode, fallback: Color): Color = when (mode) {
@@ -573,25 +615,23 @@ private fun SettingsRoute.liveSummary(
         "${prefs.keyboardScalePercent}% · $haptic"
     }
     SettingsRoute.APPEARANCE -> {
-        val themeName = when (prefs.themeMode) {
-            ThemeMode.SLATE -> stringResource(R.string.theme_slate)
-            ThemeMode.EXPRESSIVE_LAVENDER -> stringResource(R.string.theme_lavender)
-            ThemeMode.DYNAMIC -> "Material You"
-            ThemeMode.COBALT -> stringResource(R.string.theme_cobalt)
-            ThemeMode.AMOLED_DARK -> "AMOLED Dark"
+        val preset = AppearancePreset.fromPrefs(prefs)
+        val presetName = stringResource(preset.labelRes())
+        if (!preset.supportsDarkModeSwitch || preset == AppearancePreset.LIQUID_GLASS || preset == AppearancePreset.HIGH_CONTRAST) {
+            presetName
+        } else {
+            val mode = when (prefs.darkMode) {
+                DarkModePreference.SYSTEM -> stringResource(R.string.summary_mode_auto)
+                DarkModePreference.LIGHT -> stringResource(R.string.appearance_dark_light)
+                DarkModePreference.DARK -> stringResource(R.string.appearance_dark_dark)
+            }
+            "$presetName · $mode"
         }
-        val mode = when (prefs.darkMode) {
-            DarkModePreference.SYSTEM -> stringResource(R.string.summary_mode_auto)
-            DarkModePreference.LIGHT -> stringResource(R.string.appearance_dark_light)
-            DarkModePreference.DARK -> stringResource(R.string.appearance_dark_dark)
-        }
-        if (prefs.appleModeEnabled) "$themeName · ${stringResource(R.string.summary_glass)}" else "$themeName · $mode"
     }
     SettingsRoute.CORRECTIONS -> {
         val parts = buildList {
             if (prefs.autoCorrect) add(stringResource(R.string.summary_autocorrect))
-            if (prefs.smartBackspaceUndo) add(stringResource(R.string.summary_undo))
-            if (prefs.incognitoMode) add(stringResource(R.string.summary_incognito))
+            if (prefs.smartBackspaceUndo || prefs.proactiveUndo) add(stringResource(R.string.summary_undo))
         }
         if (parts.isEmpty()) stringResource(R.string.summary_manual) else parts.joinToString(" · ")
     }
@@ -663,12 +703,18 @@ private fun SettingsRoute.liveSummary(
             stringResource(R.string.summary_stats_default)
         }
     }
+    SettingsRoute.PROFILES_SYNC -> stringResource(R.string.summary_profiles_sync)
     SettingsRoute.PRIVACY -> {
         val cloudCount = prefs.consentedCloudProviders.size
-        if (cloudCount == 0) {
+        val base = if (cloudCount == 0) {
             stringResource(R.string.summary_privacy_offline)
         } else {
             stringResource(R.string.summary_privacy_cloud_fmt, cloudCount)
+        }
+        if (prefs.incognitoMode) {
+            "${stringResource(R.string.summary_incognito_active)} · $base"
+        } else {
+            base
         }
     }
     SettingsRoute.LICENSES -> stringResource(R.string.summary_licenses)
@@ -911,6 +957,48 @@ private fun HomeSettingsScreen(
                     }
                 }
 
+                // Active Incognito status banner (jumps directly to the single toggle in Privacy)
+                if (prefs.incognitoMode) {
+                    item(key = "incognito_banner") {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(20.dp))
+                                .clickable { onNavigate(SettingsRoute.PRIVACY) }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.VisibilityOff,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.summary_incognito_active),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.home_incognito_tap_privacy),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 // Pixel / Android 16 Material 3 Expressive Grouped Sections
                 SettingsSection.entries.forEach { section ->
                     item(key = "section_${section.name}") {
@@ -962,8 +1050,11 @@ private fun QuickSearchSettingsScreen(
                         },
                         onSelect = { engine ->
                             onUpdatePrefs {
-                                if (it.quickSearchEngine == engine) it
-                                else it.copy(quickSearchEngine = engine, quickSearchAppPackage = "")
+                                it.copy(
+                                    quickSearchEngine = engine,
+                                    quickSearchEngineChosen = true,
+                                    quickSearchAppPackage = if (it.quickSearchEngine == engine) it.quickSearchAppPackage else ""
+                                )
                             }
                         }
                     )

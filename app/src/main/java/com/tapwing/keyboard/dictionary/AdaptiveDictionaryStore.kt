@@ -50,7 +50,8 @@ data class ImportSummary(
  */
 class AdaptiveDictionaryStore(
     private val storageFile: File?,
-    private val synchronousPersistence: Boolean = true
+    private val synchronousPersistence: Boolean = true,
+    private val codec: com.tapwing.keyboard.data.TextEncryptionCodec = com.tapwing.keyboard.data.PlaintextPassThroughCodec
 ) {
 
     private val rwLock = ReentrantReadWriteLock()
@@ -1498,6 +1499,48 @@ class AdaptiveDictionaryStore(
         saveToDisk()
     }
 
+    /** Clears ALL custom words, shortcuts, snippets, and learned data (for full local data wipe). */
+    fun clearAllData() {
+        val json = rwLock.write {
+            pendingFlush?.cancel(false)
+            pendingFlush = null
+            customWords.clear()
+            customWordsLower.clear()
+            shortcuts.clear()
+            entryLocales.clear()
+            snippets.clear()
+            learnedUnigrams.clear()
+            learnedUnigramsLower.clear()
+            midSentenceCaseCounts.clear()
+            wordRecency.clear()
+            recencyClock = 0L
+            learnedBigrams.clear()
+            learnedTrigrams.clear()
+            sentenceStartWords.clear()
+            perAppSentenceStarts.clear()
+            learnedWordLocales.clear()
+            learnedEmojis.clear()
+            perAppUnigrams.clear()
+            perAppBigrams.clear()
+            perAppTones.clear()
+            learnedCorrections.clear()
+            learnedCorrectionVotes.clear()
+            voiceCorrections.clear()
+            recentEmojis.clear()
+            rejectedCorrections.clear()
+            rejectedCorrectionPairs.clear()
+            blockedWords.clear()
+            learnedProfileFields.clear()
+            perAppProfileChoices.clear()
+            rebuildPrefixIndex()
+            dirty = false
+            serializeStateLocked()
+        }
+        storageFile?.let { file ->
+            writeSnapshot(file, json)
+        }
+    }
+
     fun clearCustomWords() = rwLock.write {
         customWords.clear()
         customWordsLower.clear()
@@ -1627,8 +1670,8 @@ class AdaptiveDictionaryStore(
     private fun loadFromDisk(mergeWithExisting: Boolean = false) {
         val file = storageFile ?: return
         if (!file.isFile) return
-        val rawText = runCatching { file.readText() }.getOrNull() ?: return
-        val root = runCatching { JSONObject(rawText) }.getOrNull() ?: return
+        val decoded = com.tapwing.keyboard.data.EncryptedFileStore.readDecrypted(file, codec) ?: return
+        val root = runCatching { JSONObject(decoded.plaintext) }.getOrNull() ?: return
         val modMs = file.lastModified()
         rwLock.write {
             runCatching {
@@ -1911,6 +1954,9 @@ class AdaptiveDictionaryStore(
                 lastLoadedModMs = modMs
             }
         }
+        if (decoded.wasLegacyPlaintext) {
+            saveToDisk()
+        }
     }
 
     fun flush() {
@@ -1950,7 +1996,7 @@ class AdaptiveDictionaryStore(
     }
 
     private fun writeSnapshot(file: File, json: String) {
-        if (com.tapwing.keyboard.data.AtomicFileWriter.writeTextAtomically(file, json, tempPrefix = "dict-")) {
+        if (com.tapwing.keyboard.data.EncryptedFileStore.writeEncryptedAtomically(file, json, codec, tempPrefix = "dict-")) {
             lastLoadedModMs = file.lastModified()
         }
     }
@@ -2126,7 +2172,11 @@ class AdaptiveDictionaryStore(
                 }
             }
             return stores.getOrPut(ceFile.absolutePath) {
-                AdaptiveDictionaryStore(ceFile, synchronousPersistence = false)
+                AdaptiveDictionaryStore(
+                    storageFile = ceFile,
+                    synchronousPersistence = false,
+                    codec = com.tapwing.keyboard.data.AndroidKeyStoreFileCodec("tapwing_dictionary_v1")
+                )
             }
         }
     }

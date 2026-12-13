@@ -4,6 +4,7 @@ package com.tapwing.keyboard
 
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import com.tapwing.keyboard.data.AiProviderType
+import com.tapwing.keyboard.data.PassphraseStrength
 import com.tapwing.keyboard.data.PersonalProfile
 import com.tapwing.keyboard.data.PersonalProfileStorage
 import com.tapwing.keyboard.data.SecureKeyStorage
@@ -155,6 +156,7 @@ class SecureKeyStorageTest {
             escrowStore = escrow
         )
         assertFalse(storage.setBackupPassphrase("short"))
+        assertFalse(storage.setBackupPassphrase("11chars_pad"))
         assertTrue(storage.setBackupPassphrase("long enough passphrase"))
         assertTrue(storage.saveKey(AiProviderType.XAI_API, "sk-xai-secret"))
         assertTrue(storage.hasBackupEscrow())
@@ -169,6 +171,45 @@ class SecureKeyStorageTest {
         assertEquals(-1, storage.unlockBackupEscrow("long enough passphrase"))
         // Clearing escrow must not delete the live primary keys.
         assertEquals("sk-xai-secret", storage.readKey(AiProviderType.XAI_API))
+    }
+
+    @Test
+    fun maskedPreviewShowsOnlyLastFourAndMemoryCacheClears() {
+        val kv = InMemoryKeyKvStore()
+        val cipher = FakeKeyCipherBackend()
+        val storage = SecureKeyStorage(
+            isUnlocked = { true },
+            kvStore = kv,
+            cipherBackend = cipher
+        )
+
+        assertTrue(storage.saveKey(AiProviderType.GEMINI_API, "AIzaSecret1234ABCD"))
+        val preview = storage.maskedPreview(AiProviderType.GEMINI_API)
+        assertEquals("••••••••ABCD", preview)
+        assertFalse(preview.contains("AIza"))
+
+        assertTrue(storage.saveKey(AiProviderType.GROQ_API, "abcd"))
+        assertEquals("••••", storage.maskedPreview(AiProviderType.GROQ_API))
+
+        // Clearing memory cache forces next read to decrypt via cipher backend again.
+        storage.clearMemoryCache()
+        cipher.failDecrypt = true
+        assertEquals("", storage.readKey(AiProviderType.GEMINI_API))
+        cipher.failDecrypt = false
+        assertEquals("AIzaSecret1234ABCD", storage.readKey(AiProviderType.GEMINI_API))
+
+        storage.clearAllKeys()
+        assertFalse(storage.hasKey(AiProviderType.GEMINI_API))
+        assertFalse(storage.hasKey(AiProviderType.GROQ_API))
+    }
+
+    @Test
+    fun passphraseStrengthEvaluatesLengthAndCharacterClasses() {
+        assertEquals(PassphraseStrength.TOO_SHORT, SecureKeyStorage.evaluatePassphraseStrength("only11chars"))
+        assertEquals(PassphraseStrength.WEAK, SecureKeyStorage.evaluatePassphraseStrength("alllowercase12".filter { it.isLetter() } + "abcd"))
+        assertEquals(PassphraseStrength.FAIR, SecureKeyStorage.evaluatePassphraseStrength("LowerUpperOnly"))
+        assertEquals(PassphraseStrength.STRONG, SecureKeyStorage.evaluatePassphraseStrength("Correct-Horse-99!"))
+        assertEquals(PassphraseStrength.STRONG, SecureKeyStorage.evaluatePassphraseStrength("longpassphrasewithdigits12"))
     }
 
     @Test

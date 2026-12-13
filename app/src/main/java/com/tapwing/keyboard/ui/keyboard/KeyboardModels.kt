@@ -363,6 +363,175 @@ object KeyboardLayouts {
         bottomRow("Türkçe")
     )
 
+    private val russianRows: List<List<KeySpec>> = listOf(
+        listOf(
+            KeySpec("й", hint = "1", alternates = listOf("1")),
+            KeySpec("ц", hint = "2", alternates = listOf("2")),
+            KeySpec("у", hint = "3", alternates = listOf("3")),
+            KeySpec("к", hint = "4", alternates = listOf("4")),
+            KeySpec("е", hint = "5", alternates = listOf("ё", "5")),
+            KeySpec("н", hint = "6", alternates = listOf("6")),
+            KeySpec("г", hint = "7", alternates = listOf("7")),
+            KeySpec("ш", hint = "8", alternates = listOf("8")),
+            KeySpec("щ", hint = "9", alternates = listOf("9")),
+            KeySpec("з", hint = "0", alternates = listOf("0")),
+            KeySpec("х", alternates = listOf("ъ"))
+        ),
+        listOf(
+            KeySpec("ф"),
+            KeySpec("ы"),
+            KeySpec("в"),
+            KeySpec("а"),
+            KeySpec("п"),
+            KeySpec("р"),
+            KeySpec("о"),
+            KeySpec("л"),
+            KeySpec("д"),
+            KeySpec("ж"),
+            KeySpec("э")
+        ),
+        listOf(
+            KeySpec("⇧", weight = 1.4f, type = KeyActionType.SHIFT),
+            KeySpec("я"),
+            KeySpec("ч"),
+            KeySpec("с"),
+            KeySpec("м"),
+            KeySpec("и"),
+            KeySpec("т"),
+            KeySpec("ь", alternates = listOf("ъ")),
+            KeySpec("б"),
+            KeySpec("ю"),
+            KeySpec("⌫", weight = 1.4f, type = KeyActionType.BACKSPACE)
+        ),
+        bottomRow("Русский", locale = "ru")
+    )
+
+    private val ukrainianRows: List<List<KeySpec>> = listOf(
+        listOf(
+            KeySpec("й", hint = "1", alternates = listOf("1")),
+            KeySpec("ц", hint = "2", alternates = listOf("2")),
+            KeySpec("у", hint = "3", alternates = listOf("3")),
+            KeySpec("к", hint = "4", alternates = listOf("4")),
+            KeySpec("е", hint = "5", alternates = listOf("5")),
+            KeySpec("н", hint = "6", alternates = listOf("6")),
+            KeySpec("г", hint = "7", alternates = listOf("ґ", "7")),
+            KeySpec("ш", hint = "8", alternates = listOf("8")),
+            KeySpec("щ", hint = "9", alternates = listOf("9")),
+            KeySpec("з", hint = "0", alternates = listOf("0")),
+            KeySpec("х", alternates = listOf("ґ"))
+        ),
+        listOf(
+            KeySpec("ф"),
+            KeySpec("і", alternates = listOf("ї")),
+            KeySpec("в"),
+            KeySpec("а"),
+            KeySpec("п"),
+            KeySpec("р"),
+            KeySpec("о"),
+            KeySpec("л"),
+            KeySpec("д"),
+            KeySpec("ж"),
+            KeySpec("є")
+        ),
+        listOf(
+            KeySpec("⇧", weight = 1.4f, type = KeyActionType.SHIFT),
+            KeySpec("я"),
+            KeySpec("ч"),
+            KeySpec("с"),
+            KeySpec("м"),
+            KeySpec("и"),
+            KeySpec("т"),
+            KeySpec("ь", alternates = listOf("'")),
+            KeySpec("б"),
+            KeySpec("ю"),
+            KeySpec("⌫", weight = 1.4f, type = KeyActionType.BACKSPACE)
+        ),
+        bottomRow("Українська", locale = "uk")
+    )
+
+    private val arabicRows: List<List<KeySpec>> = listOf(
+        listOf(
+            KeySpec("ض", hint = "1", alternates = listOf("1")),
+            KeySpec("ص", hint = "2", alternates = listOf("2")),
+            KeySpec("ث", hint = "3", alternates = listOf("3")),
+            KeySpec("ق", hint = "4", alternates = listOf("4")),
+            KeySpec("ف", hint = "5", alternates = listOf("5")),
+            KeySpec("غ", hint = "6", alternates = listOf("6")),
+            KeySpec("ع", hint = "7", alternates = listOf("7")),
+            KeySpec("ه", hint = "8", alternates = listOf("8")),
+            KeySpec("خ", hint = "9", alternates = listOf("9")),
+            KeySpec("ح", hint = "0", alternates = listOf("0")),
+            KeySpec("ج"),
+            KeySpec("د")
+        ),
+        listOf(
+            KeySpec("ش"),
+            KeySpec("س"),
+            KeySpec("ي", alternates = listOf("ى", "ئ")),
+            KeySpec("ب"),
+            KeySpec("ل", alternates = listOf("لا", "لأ", "لإ")),
+            KeySpec("ا", alternates = listOf("أ", "إ", "آ", "ء")),
+            KeySpec("ت", alternates = listOf("ة")),
+            KeySpec("ن"),
+            KeySpec("م"),
+            KeySpec("ك"),
+            KeySpec("ط")
+        ),
+        listOf(
+            KeySpec("⇧", weight = 1.35f, type = KeyActionType.SHIFT),
+            KeySpec("ذ"),
+            KeySpec("ئ"),
+            KeySpec("ء"),
+            KeySpec("ؤ"),
+            KeySpec("ر"),
+            KeySpec("ى"),
+            KeySpec("ة"),
+            KeySpec("و"),
+            KeySpec("ز"),
+            KeySpec("ظ"),
+            KeySpec("⌫", weight = 1.35f, type = KeyActionType.BACKSPACE)
+        ),
+        bottomRow("العربية", locale = "ar")
+    )
+
+    private val greekRows: List<List<KeySpec>> = listOf(
+        listOf(
+            KeySpec(";", hint = "1", alternates = listOf("1", ";", "·")),
+            KeySpec("ς", hint = "2", alternates = listOf("2", "σ")),
+            KeySpec("ε", hint = "3", alternates = listOf("έ", "3", "€")),
+            KeySpec("ρ", hint = "4", alternates = listOf("4")),
+            KeySpec("τ", hint = "5", alternates = listOf("5")),
+            KeySpec("υ", hint = "6", alternates = listOf("ύ", "ϋ", "ΰ", "6")),
+            KeySpec("θ", hint = "7", alternates = listOf("7")),
+            KeySpec("ι", hint = "8", alternates = listOf("ί", "ϊ", "ΐ", "8")),
+            KeySpec("ο", hint = "9", alternates = listOf("ό", "9")),
+            KeySpec("π", hint = "0", alternates = listOf("0"))
+        ),
+        listOf(
+            KeySpec("α", alternates = listOf("ά")),
+            KeySpec("σ", alternates = listOf("ς")),
+            KeySpec("δ"),
+            KeySpec("φ"),
+            KeySpec("γ"),
+            KeySpec("η", alternates = listOf("ή")),
+            KeySpec("ξ"),
+            KeySpec("κ"),
+            KeySpec("λ")
+        ),
+        listOf(
+            KeySpec("⇧", weight = 1.45f, type = KeyActionType.SHIFT),
+            KeySpec("ζ"),
+            KeySpec("χ"),
+            KeySpec("ψ"),
+            KeySpec("ω", alternates = listOf("ώ")),
+            KeySpec("β"),
+            KeySpec("ν"),
+            KeySpec("μ"),
+            KeySpec("⌫", weight = 1.45f, type = KeyActionType.BACKSPACE)
+        ),
+        bottomRow("Ελληνικά", locale = "el")
+    )
+
     private fun bottomRow(
         spaceLabel: String,
         locale: String = "en",
@@ -378,6 +547,10 @@ object KeyboardLayouts {
             "pl" -> listOf(".pl", ".com", ".net", ".org", ".eu")
             "pt" -> listOf(".pt", ".com", ".br", ".net", ".org")
             "tr" -> listOf(".com.tr", ".tr", ".com", ".net", ".org")
+            "ru" -> listOf(".ru", ".com", ".net", ".org")
+            "uk" -> listOf(".ua", ".com", ".net", ".org")
+            "ar" -> listOf(".com", ".net", ".org")
+            "el" -> listOf(".gr", ".eu", ".com", ".org")
             else -> listOf(".com", ".de", ".net", ".org", ".co.uk", ".io", ".eu")
         }
         val secondKey = when (fieldContext) {
@@ -397,7 +570,11 @@ object KeyboardLayouts {
                 type = KeyActionType.CHAR,
                 alternates = listOf("https://", "www.") + domainAlts
             )
-            KeyboardFieldContext.DEFAULT -> KeySpec(",", weight = 0.95f, type = KeyActionType.COMMA)
+            KeyboardFieldContext.DEFAULT -> if (baseLang == "ar") {
+                KeySpec("،", output = "،", weight = 0.95f, type = KeyActionType.COMMA)
+            } else {
+                KeySpec(",", weight = 0.95f, type = KeyActionType.COMMA)
+            }
         }
         val periodKey = when (fieldContext) {
             KeyboardFieldContext.EMAIL -> KeySpec(
@@ -416,7 +593,11 @@ object KeyboardLayouts {
                 ".",
                 weight = 0.95f,
                 type = KeyActionType.PERIOD,
-                alternates = listOf("?", "!", ",", ":", ";", "-", "'")
+                alternates = if (baseLang == "ar") {
+                    listOf("؟", "!", "،", ":", ";", "-", "'")
+                } else {
+                    listOf("?", "!", ",", ":", ";", "-", "'")
+                }
             )
         }
         return listOf(
@@ -624,6 +805,10 @@ object KeyboardLayouts {
                         lAlts = listOf(")", "ł")
                     )
                     "tr" -> turkishRows
+                    "ru" -> russianRows
+                    "uk" -> ukrainianRows
+                    "ar" -> arabicRows
+                    "el" -> greekRows
                     "de" -> if (showGermanUmlauts) germanRowsWithDirectUmlauts else germanPixelRows
                     else -> qwertyRows(spaceLabel = "English", currencyHint = "$")
                 }

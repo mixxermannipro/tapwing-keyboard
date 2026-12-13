@@ -82,7 +82,6 @@ import com.tapwing.keyboard.ai.LocalModelManager
 import com.tapwing.keyboard.ai.LocalModelSpec
 import com.tapwing.keyboard.ai.ModelInstallState
 import com.tapwing.keyboard.voice.DictationSetupAdvisor
-import com.tapwing.keyboard.voice.DictationSetupProfile
 import com.tapwing.keyboard.voice.NaturalVoiceCleaner
 import com.tapwing.keyboard.voice.VoiceSelfTest
 import com.tapwing.keyboard.voice.GeminiLiveDictation
@@ -96,10 +95,8 @@ import com.tapwing.keyboard.data.SecureKeyStorage
 import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.data.VoiceDictationMode
 import com.tapwing.keyboard.data.VoiceEngineMode
-import com.tapwing.keyboard.data.VoiceEngineTierPreference
 import com.tapwing.keyboard.data.VoiceProcessingMode
 import com.tapwing.keyboard.stt.SttPipelineMode
-import com.tapwing.keyboard.ui.keyboard.title
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
@@ -172,9 +169,9 @@ internal fun VoiceSettingsScreen(
     var diagRunning by remember { mutableStateOf(false) }
     var diagReport by remember { mutableStateOf<String?>(null) }
     var pendingCloudVoiceConsent by remember { mutableStateOf<Pair<AiProviderType, VoiceEngineMode>?>(null) }
-    var pendingProfileConsent by remember { mutableStateOf<Pair<AiProviderType, DictationSetupProfile>?>(null) }
     var pendingCleanupCloudConsent by remember { mutableStateOf<Pair<AiProviderType, String>?>(null) }
     var pendingPipelineConsent by remember { mutableStateOf<Pair<AiProviderType, SttPipelineMode>?>(null) }
+    var pendingFallbackCloudConsent by remember { mutableStateOf<Pair<AiProviderType, (AiProviderType) -> Unit>?>(null) }
 
     val totalRamGb = remember(context) {
         val am = context.getSystemService(ActivityManager::class.java)
@@ -213,8 +210,6 @@ internal fun VoiceSettingsScreen(
             hasInstalledAudioLlm = bestAudioLlmInstalled != null
         )
     }
-    val activeSetupProfile = remember(prefs) { DictationSetupAdvisor.detectActiveProfile(prefs) }
-    val isDeUi = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
     val localAndroidAvailable = remember(context) { TapwingVoiceController.isOnDeviceSpeechAvailable(context) }
 
     pendingCloudVoiceConsent?.let { (targetProv, targetMode) ->
@@ -235,7 +230,7 @@ internal fun VoiceSettingsScreen(
                                 androidOnDeviceAvailable = localAndroidAvailable
                             )
                         } else {
-                            withConsent.copy(voiceEngine = targetMode)
+                            DictationModeMapping.applyExpertEngine(withConsent, targetMode)
                         }
                     }
                 },
@@ -244,27 +239,16 @@ internal fun VoiceSettingsScreen(
         }
     }
 
-    pendingProfileConsent?.let { (targetProv, targetProfile) ->
+    pendingFallbackCloudConsent?.let { (targetProv, onConfirmed) ->
         CloudProviderPolicy.disclosureFor(targetProv)?.let { disclosure ->
             CloudConsentDialog(
                 disclosure = disclosure,
                 onOpenPrivacyUrl = { url -> context.openSettingsLink(url) },
                 onConfirm = {
-                    pendingProfileConsent = null
-                    onUpdatePrefs { current ->
-                        DictationSetupAdvisor.applyProfile(
-                            prefs = current.copy(
-                                consentedCloudProviders = current.consentedCloudProviders + targetProv.name
-                            ),
-                            profile = targetProfile,
-                            totalRamGb = totalRamGb,
-                            preferredCloudProvider = setupRecommendation.recommendedCloudProvider,
-                            hasInstalledLocalLlm = bestLocalLlmInstalled != null,
-                            hasInstalledAudioLlm = bestAudioLlmInstalled != null
-                        )
-                    }
+                    pendingFallbackCloudConsent = null
+                    onConfirmed(targetProv)
                 },
-                onDismiss = { pendingProfileConsent = null }
+                onDismiss = { pendingFallbackCloudConsent = null }
             )
         }
     }
@@ -300,9 +284,10 @@ internal fun VoiceSettingsScreen(
                 onConfirm = {
                     pendingPipelineConsent = null
                     onUpdatePrefs { current ->
-                        current.copy(
-                            sttPipelineMode = targetPipeline,
-                            consentedCloudProviders = current.consentedCloudProviders + targetProv.name
+                        DictationModeMapping.applyExpertEngine(
+                            prefs = current.copy(consentedCloudProviders = current.consentedCloudProviders + targetProv.name),
+                            engine = if (current.voiceEngine.usesCloudAudio) current.voiceEngine else VoiceEngineMode.CLOUD,
+                            pipelineMode = targetPipeline
                         )
                     }
                 },
@@ -467,7 +452,13 @@ internal fun VoiceSettingsScreen(
         ) {
             pendingPipelineConsent = requiredConsent to variant
         } else {
-            onUpdatePrefs { it.copy(sttPipelineMode = variant) }
+            onUpdatePrefs { current ->
+                DictationModeMapping.applyExpertEngine(
+                    prefs = current,
+                    engine = if (current.voiceEngine.usesCloudAudio) current.voiceEngine else VoiceEngineMode.CLOUD,
+                    pipelineMode = variant
+                )
+            }
         }
     }
 
@@ -507,8 +498,8 @@ internal fun VoiceSettingsScreen(
                             text = when {
                                 !micGranted -> stringResource(R.string.voice_status_allow_mic)
                                 cloudNeedsKey -> stringResource(R.string.voice_status_cloud_key)
-                                bestInstalled == null && prefs.voiceEngine == VoiceEngineMode.LOCAL_WHISPER ->
-                                    stringResource(R.string.voice_status_download_model)
+                                bestInstalled == null && !prefs.voiceEngine.usesCloudAudio ->
+                                    stringResource(R.string.voice_missing_model_title_fmt, recommendedForLocale.displayName)
                                 else -> stringResource(R.string.voice_status_ready)
                             },
                             fontSize = 15.sp,
@@ -523,7 +514,7 @@ internal fun VoiceSettingsScreen(
                                     val speed = bestInstalled.first.localizedSpeedBadge()
                                     if (speed.isNotEmpty()) "$name · $speed" else name
                                 }
-                                else -> stringResource(R.string.voice_sub_download_recommended)
+                                else -> stringResource(R.string.voice_missing_model_desc_fmt, recommendedForLocale.approxSizeMb)
                             },
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -551,15 +542,42 @@ internal fun VoiceSettingsScreen(
 
         item {
             Column {
+                AppleSectionHeader(stringResource(R.string.voice_mode_title))
+                AppleGroupedSurface {
+                    val modeRows = listOf(
+                        Triple(
+                            VoiceDictationMode.NATURAL_CLEANUP,
+                            R.string.voice_mode_natural_title,
+                            R.string.voice_mode_natural_desc
+                        ),
+                        Triple(
+                            VoiceDictationMode.VERBATIM,
+                            R.string.voice_mode_verbatim_title,
+                            R.string.voice_mode_verbatim_desc
+                        ),
+                        Triple(
+                            VoiceDictationMode.CONCISE,
+                            R.string.voice_mode_concise_title,
+                            R.string.voice_mode_concise_desc
+                        )
+                    )
+                    modeRows.forEachIndexed { idx, (mode, titleRes, descRes) ->
+                        if (idx > 0) AppleHairlineDivider(startIndent = 16.dp)
+                        SimpleModeRow(
+                            title = stringResource(titleRes),
+                            subtitle = stringResource(descRes),
+                            selected = prefs.voiceMode == mode,
+                            onClick = { onUpdatePrefs { it.copy(voiceMode = mode) } }
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            Column {
                 AppleSectionHeader(stringResource(R.string.voice_stt_simple_header))
                 AppleGroupedSurface {
-                    SimpleModeRow(
-                        title = stringResource(R.string.voice_eng_system_title),
-                        subtitle = stringResource(R.string.voice_eng_system_desc),
-                        selected = simpleSttMode == SimpleSttMode.ANDROID,
-                        onClick = { selectSimpleStt(SimpleSttMode.ANDROID) }
-                    )
-                    AppleHairlineDivider(startIndent = 16.dp)
                     SimpleModeRow(
                         title = stringResource(R.string.voice_eng_local_title),
                         subtitle = if (bestInstalled != null) {
@@ -571,6 +589,13 @@ internal fun VoiceSettingsScreen(
                         },
                         selected = simpleSttMode == SimpleSttMode.LOCAL,
                         onClick = { selectSimpleStt(SimpleSttMode.LOCAL) }
+                    )
+                    AppleHairlineDivider(startIndent = 16.dp)
+                    SimpleModeRow(
+                        title = stringResource(R.string.voice_eng_system_title),
+                        subtitle = stringResource(R.string.voice_eng_system_desc),
+                        selected = simpleSttMode == SimpleSttMode.ANDROID,
+                        onClick = { selectSimpleStt(SimpleSttMode.ANDROID) }
                     )
                     AppleHairlineDivider(startIndent = 16.dp)
                     SimpleModeRow(
@@ -731,247 +756,6 @@ internal fun VoiceSettingsScreen(
 
         item {
             Column {
-                AppleSectionHeader(stringResource(R.string.voice_cleanup_simple_header))
-                AppleGroupedSurface {
-                    SimpleModeRow(
-                        title = stringResource(R.string.voice_cleanup_off_title),
-                        subtitle = stringResource(R.string.voice_cleanup_off_desc),
-                        selected = simpleCleanupMode == SimpleCleanupMode.OFF,
-                        onClick = { selectSimpleCleanup(SimpleCleanupMode.OFF) }
-                    )
-                    AppleHairlineDivider(startIndent = 16.dp)
-                    SimpleModeRow(
-                        title = stringResource(R.string.voice_cleanup_local_title),
-                        subtitle = when {
-                            prefs.cleanupProvider == AiProviderType.GEMINI_NANO -> "Gemini Nano"
-                            bestLocalLlmInstalled != null -> bestLocalLlmInstalled.first.shortEngineLabel
-                            else -> stringResource(R.string.voice_cleanup_local_desc)
-                        },
-                        selected = simpleCleanupMode == SimpleCleanupMode.LOCAL,
-                        onClick = { selectSimpleCleanup(SimpleCleanupMode.LOCAL) }
-                    )
-                    AppleHairlineDivider(startIndent = 16.dp)
-                    SimpleModeRow(
-                        title = stringResource(R.string.voice_stt_cloud_title),
-                        subtitle = if (simpleCleanupMode == SimpleCleanupMode.CLOUD) {
-                            prefs.cleanupProvider.localizedLabel()
-                        } else {
-                            stringResource(R.string.voice_cleanup_cloud_desc)
-                        },
-                        selected = simpleCleanupMode == SimpleCleanupMode.CLOUD,
-                        onClick = { selectSimpleCleanup(SimpleCleanupMode.CLOUD) }
-                    )
-                }
-                AppleSectionFooter(stringResource(R.string.voice_consumer_processing_footer))
-            }
-        }
-
-        if (simpleCleanupMode == SimpleCleanupMode.LOCAL) {
-            item {
-                AppleGroupedSurface {
-                    if (prefs.cleanupProvider == AiProviderType.GEMINI_NANO) {
-                        MinimalValueRow(
-                            stringResource(R.string.wa_local_model),
-                            "Gemini Nano"
-                        )
-                    } else if (installedLlmModels.size >= 2) {
-                        MinimalDropdownRow(
-                            title = stringResource(R.string.wa_local_model),
-                            selectedValue = bestLocalLlmInstalled?.first?.id ?: prefs.selectedLlmModelId,
-                            options = installedLlmModels.map { spec ->
-                                DropdownOption(
-                                    value = spec.id,
-                                    label = spec.shortEngineLabel,
-                                    subtitle = spec.localizedSpeedBadge()
-                                )
-                            },
-                            onSelect = { id ->
-                                onUpdatePrefs { current ->
-                                    DictationModeMapping.applyCleanupMode(
-                                        prefs = current,
-                                        mode = SimpleCleanupMode.LOCAL,
-                                        localLlmModelId = id
-                                    )
-                                }
-                            }
-                        )
-                    } else if (bestLocalLlmInstalled != null) {
-                        MinimalValueRow(
-                            stringResource(R.string.wa_local_model),
-                            bestLocalLlmInstalled.first.displayName.substringBefore(" (")
-                        )
-                    } else {
-                        val recLlm = setupRecommendation.recommendedLocalLlm
-                        MinimalActionRow(
-                            title = stringResource(
-                                R.string.voice_profile_download_llm_fmt,
-                                recLlm.shortEngineLabel,
-                                recLlm.approxSizeMb
-                            ),
-                            textColor = MaterialTheme.colorScheme.primary
-                        ) {
-                            onUpdatePrefs { current ->
-                                DictationModeMapping.applyCleanupMode(
-                                    prefs = current,
-                                    mode = SimpleCleanupMode.LOCAL,
-                                    localLlmModelId = recLlm.id
-                                )
-                            }
-                            modelManager.startDownload(recLlm)
-                        }
-                    }
-                    AppleHairlineDivider(startIndent = 16.dp)
-                    MinimalActionRow(
-                        stringResource(R.string.voice_choose_models),
-                        MaterialTheme.colorScheme.primary,
-                        onClick = onOpenWritingTools
-                    )
-                }
-            }
-        }
-
-        if (simpleCleanupMode == SimpleCleanupMode.CLOUD) {
-            item {
-                AppleGroupedSurface {
-                    MinimalDropdownRow(
-                        title = stringResource(R.string.wa_provider),
-                        selectedValue = prefs.cleanupProvider,
-                        options = cleanupCloudProviders.map { prov ->
-                            val hasKey = secureKeyStorage.hasKey(prov)
-                            val label = prov.localizedLabel()
-                            DropdownOption(
-                                value = prov,
-                                label = if (hasKey) label else "$label · 🔑"
-                            )
-                        },
-                        onSelect = { prov -> selectCleanupCloudProvider(prov) }
-                    )
-                    val cleanupPresets = AiModelCatalog.textModelsFor(prefs.cleanupProvider)
-                    if (cleanupPresets.isNotEmpty()) {
-                        AppleHairlineDivider(startIndent = 16.dp)
-                        val currentCleanupModel = prefs.cleanupModel.trim().ifBlank { cleanupPresets.first().id }
-                        val cleanupModelOptions = cleanupPresets.map { spec ->
-                            val tag = if (spec.isFreeTier) "FREE · " else ""
-                            DropdownOption(spec.id, "$tag${spec.label}")
-                        }.let { list ->
-                            if (list.any { it.value == currentCleanupModel }) {
-                                list
-                            } else {
-                                list + DropdownOption(currentCleanupModel, currentCleanupModel)
-                            }
-                        }
-                        MinimalDropdownRow(
-                            title = stringResource(R.string.wa_model),
-                            selectedValue = currentCleanupModel,
-                            options = cleanupModelOptions,
-                            onSelect = { id -> onUpdatePrefs { it.copy(cleanupModel = id) } }
-                        )
-                    }
-                    AppleHairlineDivider(startIndent = 16.dp)
-                    MinimalActionRow(
-                        stringResource(R.string.voice_open_vault),
-                        MaterialTheme.colorScheme.primary,
-                        onClick = onOpenApiKeys
-                    )
-                }
-            }
-        }
-
-        if (simpleCleanupMode != SimpleCleanupMode.OFF) {
-            item {
-                AppleGroupedSurface {
-                    Column(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.voice_cleanup_prompt_hint),
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        OutlinedTextField(
-                            value = promptDraft,
-                            onValueChange = { promptDraft = it },
-                            label = {
-                                Text(
-                                    stringResource(R.string.voice_custom_prompt_label),
-                                    fontSize = 12.sp
-                                )
-                            },
-                            placeholder = {
-                                Text(defaultPromptPreview.take(140) + "…", fontSize = 12.sp)
-                            },
-                            minLines = 3,
-                            maxLines = 6,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
-                                onClick = {
-                                    onUpdatePrefs { it.copy(voiceCleanupPrompt = promptDraft.trim()) }
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(stringResource(R.string.voice_save_prompt), fontSize = 13.sp)
-                            }
-                            FilledTonalButton(
-                                onClick = {
-                                    promptDraft = defaultPromptPreview
-                                    onUpdatePrefs { it.copy(voiceCleanupPrompt = "") }
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(stringResource(R.string.voice_default_btn), fontSize = 13.sp)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        item {
-            Column {
-                AppleSectionHeader(stringResource(R.string.voice_consumer_style_header))
-                AppleGroupedSurface {
-                    val modeOptions = listOf(
-                        DropdownOption(
-                            value = VoiceDictationMode.NATURAL_CLEANUP,
-                            label = stringResource(R.string.voice_mode_natural_title),
-                            subtitle = stringResource(R.string.voice_mode_natural_desc)
-                        ),
-                        DropdownOption(
-                            value = VoiceDictationMode.VERBATIM,
-                            label = stringResource(R.string.voice_mode_verbatim_title),
-                            subtitle = stringResource(R.string.voice_mode_verbatim_desc)
-                        ),
-                        DropdownOption(
-                            value = VoiceDictationMode.CONCISE,
-                            label = stringResource(R.string.voice_mode_concise_title),
-                            subtitle = stringResource(R.string.voice_mode_concise_desc)
-                        )
-                    )
-                    MinimalDropdownRow(
-                        title = stringResource(R.string.voice_mode_title),
-                        selectedValue = prefs.voiceMode,
-                        options = modeOptions,
-                        onSelect = { mode -> onUpdatePrefs { it.copy(voiceMode = mode) } }
-                    )
-                    AppleHairlineDivider(startIndent = 16.dp)
-                    MinimalToggleRow(
-                        stringResource(R.string.voice_auto_bullets),
-                        prefs.voiceAutoBulletLists
-                    ) { enabled ->
-                        onUpdatePrefs { it.copy(voiceAutoBulletLists = enabled) }
-                    }
-                }
-                AppleSectionFooter(stringResource(R.string.voice_cleanup_footer))
-            }
-        }
-
-        item {
-            Column {
                 AppleSectionHeader(stringResource(R.string.voice_consumer_lang_dict_header))
                 AppleGroupedSurface {
                     MinimalToggleRow(
@@ -986,6 +770,28 @@ internal fun VoiceSettingsScreen(
                         }
                     }
                     AppleHairlineDivider(startIndent = 16.dp)
+                    MinimalToggleRow(
+                        stringResource(R.string.voice_auto_bullets),
+                        prefs.voiceAutoBulletLists
+                    ) { enabled ->
+                        onUpdatePrefs { it.copy(voiceAutoBulletLists = enabled) }
+                    }
+                    AppleHairlineDivider(startIndent = 16.dp)
+                    val dialectOptions = listOf(
+                        DropdownOption(DialectProfile.STANDARD, stringResource(R.string.dialect_standard), ""),
+                        DropdownOption(DialectProfile.BAVARIAN, stringResource(R.string.dialect_bavarian), ""),
+                        DropdownOption(DialectProfile.AUSTRIAN, stringResource(R.string.dialect_austrian), ""),
+                        DropdownOption(DialectProfile.SWISS_GERMAN, stringResource(R.string.dialect_swiss), ""),
+                        DropdownOption(DialectProfile.SWABIAN, stringResource(R.string.dialect_swabian), ""),
+                        DropdownOption(DialectProfile.FRANCONIAN, stringResource(R.string.dialect_franconian), "")
+                    )
+                    MinimalDropdownRow(
+                        title = stringResource(R.string.voice_dialect_title),
+                        selectedValue = prefs.dialectProfile,
+                        options = dialectOptions,
+                        onSelect = { profile -> onUpdatePrefs { it.copy(dialectProfile = profile) } }
+                    )
+                    AppleHairlineDivider(startIndent = 16.dp)
                     MinimalActionRow(
                         title = stringResource(R.string.nav_languages_short),
                         textColor = MaterialTheme.colorScheme.primary,
@@ -998,6 +804,7 @@ internal fun VoiceSettingsScreen(
                         onClick = onOpenDictionary
                     )
                 }
+                AppleSectionFooter(stringResource(R.string.voice_dialect_text_only_note))
             }
         }
 
@@ -1014,139 +821,217 @@ internal fun VoiceSettingsScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         AppleHairlineDivider(startIndent = 16.dp)
                         Column {
-                            MinimalToggleRow(
-                                stringResource(R.string.voice_two_pass_flag_toggle),
-                                prefs.voiceTwoPassPipelineEnabled
-                            ) { enabled ->
-                                onUpdatePrefs { it.copy(voiceTwoPassPipelineEnabled = enabled) }
-                            }
-                            Text(
-                                text = stringResource(R.string.voice_two_pass_flag_desc),
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
+                            AppleSectionHeader(stringResource(R.string.voice_cleanup_simple_header))
+                            SimpleModeRow(
+                                title = stringResource(R.string.voice_cleanup_off_title),
+                                subtitle = stringResource(R.string.voice_cleanup_off_desc),
+                                selected = simpleCleanupMode == SimpleCleanupMode.OFF,
+                                onClick = { selectSimpleCleanup(SimpleCleanupMode.OFF) }
+                            )
+                            AppleHairlineDivider(startIndent = 16.dp)
+                            SimpleModeRow(
+                                title = stringResource(R.string.voice_cleanup_local_title),
+                                subtitle = when {
+                                    prefs.cleanupProvider == AiProviderType.GEMINI_NANO -> "Gemini Nano"
+                                    bestLocalLlmInstalled != null -> bestLocalLlmInstalled.first.shortEngineLabel
+                                    else -> stringResource(R.string.voice_cleanup_local_desc)
+                                },
+                                selected = simpleCleanupMode == SimpleCleanupMode.LOCAL,
+                                onClick = { selectSimpleCleanup(SimpleCleanupMode.LOCAL) }
+                            )
+                            AppleHairlineDivider(startIndent = 16.dp)
+                            SimpleModeRow(
+                                title = stringResource(R.string.voice_stt_cloud_title),
+                                subtitle = if (simpleCleanupMode == SimpleCleanupMode.CLOUD) {
+                                    prefs.cleanupProvider.localizedLabel()
+                                } else {
+                                    stringResource(R.string.voice_cleanup_cloud_desc)
+                                },
+                                selected = simpleCleanupMode == SimpleCleanupMode.CLOUD,
+                                onClick = { selectSimpleCleanup(SimpleCleanupMode.CLOUD) }
                             )
                         }
 
-                        AppleHairlineDivider(startIndent = 16.dp)
-                        Column {
-                            AppleSectionHeader(stringResource(R.string.voice_profiles_header))
-                            val profiles = listOf(
-                                Triple(
-                                    DictationSetupProfile.NO_AI_STANDARD,
-                                    R.string.voice_profile_no_ai_title,
-                                    R.string.voice_profile_no_ai_desc
-                                ),
-                                Triple(
-                                    DictationSetupProfile.PURE_LOCAL_AI,
-                                    R.string.voice_profile_local_ai_title,
-                                    R.string.voice_profile_local_ai_desc
-                                ),
-                                Triple(
-                                    DictationSetupProfile.HYBRID_LOCAL_CLOUD,
-                                    R.string.voice_profile_hybrid_title,
-                                    R.string.voice_profile_hybrid_desc
-                                ),
-                                Triple(
-                                    DictationSetupProfile.CLOUD_FREE_TIER,
-                                    R.string.voice_profile_cloud_title,
-                                    R.string.voice_profile_cloud_desc
-                                )
-                            )
-                            profiles.forEachIndexed { idx, (profile, titleRes, descRes) ->
-                                if (idx > 0) AppleHairlineDivider(startIndent = 16.dp)
-                                val selected = activeSetupProfile == profile
-                                val isRecommended = setupRecommendation.recommendedProfile == profile
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            val neededConsentProv = DictationSetupAdvisor.requiredConsentProviderFor(
-                                                profile = profile,
-                                                preferredCloudProvider = setupRecommendation.recommendedCloudProvider
+                        if (simpleCleanupMode == SimpleCleanupMode.LOCAL) {
+                            AppleHairlineDivider(startIndent = 16.dp)
+                            Column {
+                                if (prefs.cleanupProvider == AiProviderType.GEMINI_NANO) {
+                                    MinimalValueRow(
+                                        stringResource(R.string.wa_local_model),
+                                        "Gemini Nano"
+                                    )
+                                } else if (installedLlmModels.size >= 2) {
+                                    MinimalDropdownRow(
+                                        title = stringResource(R.string.wa_local_model),
+                                        selectedValue = bestLocalLlmInstalled?.first?.id ?: prefs.selectedLlmModelId,
+                                        options = installedLlmModels.map { spec ->
+                                            DropdownOption(
+                                                value = spec.id,
+                                                label = spec.shortEngineLabel,
+                                                subtitle = spec.localizedSpeedBadge()
                                             )
-                                            if (neededConsentProv != null &&
-                                                !CloudProviderPolicy.hasConsent(prefs.consentedCloudProviders, neededConsentProv)
-                                            ) {
-                                                pendingProfileConsent = neededConsentProv to profile
-                                            } else {
-                                                onUpdatePrefs { current ->
-                                                    DictationSetupAdvisor.applyProfile(
-                                                        prefs = current,
-                                                        profile = profile,
-                                                        totalRamGb = totalRamGb,
-                                                        preferredCloudProvider = setupRecommendation.recommendedCloudProvider,
-                                                        hasInstalledLocalLlm = bestLocalLlmInstalled != null,
-                                                        hasInstalledAudioLlm = bestAudioLlmInstalled != null
-                                                    )
-                                                }
-                                            }
-                                        }
-                                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Text(
-                                                text = stringResource(titleRes),
-                                                fontSize = 15.sp,
-                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            if (isRecommended) {
-                                                Text(
-                                                    text = stringResource(R.string.voice_profile_recommended_tag),
-                                                    fontSize = 11.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = MaterialTheme.colorScheme.primary
+                                        },
+                                        onSelect = { id ->
+                                            onUpdatePrefs { current ->
+                                                DictationModeMapping.applyCleanupMode(
+                                                    prefs = current,
+                                                    mode = SimpleCleanupMode.LOCAL,
+                                                    localLlmModelId = id
                                                 )
                                             }
                                         }
-                                        Text(
-                                            text = stringResource(descRes),
-                                            fontSize = 12.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    if (selected) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Check,
-                                            contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(20.dp)
-                                        )
+                                    )
+                                } else if (bestLocalLlmInstalled != null) {
+                                    MinimalValueRow(
+                                        stringResource(R.string.wa_local_model),
+                                        bestLocalLlmInstalled.first.displayName.substringBefore(" (")
+                                    )
+                                } else {
+                                    val recLlm = setupRecommendation.recommendedLocalLlm
+                                    MinimalActionRow(
+                                        title = stringResource(
+                                            R.string.voice_profile_download_llm_fmt,
+                                            recLlm.shortEngineLabel,
+                                            recLlm.approxSizeMb
+                                        ),
+                                        textColor = MaterialTheme.colorScheme.primary
+                                    ) {
+                                        onUpdatePrefs { current ->
+                                            DictationModeMapping.applyCleanupMode(
+                                                prefs = current,
+                                                mode = SimpleCleanupMode.LOCAL,
+                                                localLlmModelId = recLlm.id
+                                            )
+                                        }
+                                        modelManager.startDownload(recLlm)
                                     }
                                 }
-                            }
-                            if (activeSetupProfile == DictationSetupProfile.PURE_LOCAL_AI &&
-                                bestLocalLlmInstalled == null &&
-                                bestAudioLlmInstalled == null
-                            ) {
-                                val recLlm = setupRecommendation.recommendedLocalLlm
                                 AppleHairlineDivider(startIndent = 16.dp)
                                 MinimalActionRow(
-                                    title = stringResource(
-                                        R.string.voice_profile_download_llm_fmt,
-                                        recLlm.shortEngineLabel,
-                                        recLlm.approxSizeMb
-                                    ),
-                                    textColor = MaterialTheme.colorScheme.primary
-                                ) {
-                                    onUpdatePrefs { it.copy(selectedLlmModelId = recLlm.id, cleanupModel = recLlm.id) }
-                                    modelManager.startDownload(recLlm)
+                                    stringResource(R.string.voice_choose_models),
+                                    MaterialTheme.colorScheme.primary,
+                                    onClick = onOpenWritingTools
+                                )
+                            }
+                        }
+
+                        if (simpleCleanupMode == SimpleCleanupMode.CLOUD) {
+                            AppleHairlineDivider(startIndent = 16.dp)
+                            Column {
+                                MinimalDropdownRow(
+                                    title = stringResource(R.string.wa_provider),
+                                    selectedValue = prefs.cleanupProvider,
+                                    options = cleanupCloudProviders.map { prov ->
+                                        val hasKey = secureKeyStorage.hasKey(prov)
+                                        val label = prov.localizedLabel()
+                                        DropdownOption(
+                                            value = prov,
+                                            label = if (hasKey) label else "$label · 🔑"
+                                        )
+                                    },
+                                    onSelect = { prov -> selectCleanupCloudProvider(prov) }
+                                )
+                                val cleanupPresets = AiModelCatalog.textModelsFor(prefs.cleanupProvider)
+                                if (cleanupPresets.isNotEmpty()) {
+                                    AppleHairlineDivider(startIndent = 16.dp)
+                                    val currentCleanupModel = prefs.cleanupModel.trim().ifBlank { cleanupPresets.first().id }
+                                    val cleanupModelOptions = cleanupPresets.map { spec ->
+                                        val tag = if (spec.isFreeTier) "FREE · " else ""
+                                        DropdownOption(spec.id, "$tag${spec.label}")
+                                    }.let { list ->
+                                        if (list.any { it.value == currentCleanupModel }) {
+                                            list
+                                        } else {
+                                            list + DropdownOption(currentCleanupModel, currentCleanupModel)
+                                        }
+                                    }
+                                    MinimalDropdownRow(
+                                        title = stringResource(R.string.wa_model),
+                                        selectedValue = currentCleanupModel,
+                                        options = cleanupModelOptions,
+                                        onSelect = { id -> onUpdatePrefs { it.copy(cleanupModel = id) } }
+                                    )
+                                }
+                                AppleHairlineDivider(startIndent = 16.dp)
+                                MinimalActionRow(
+                                    stringResource(R.string.voice_open_vault),
+                                    MaterialTheme.colorScheme.primary,
+                                    onClick = onOpenApiKeys
+                                )
+                            }
+                        }
+
+                        if (simpleCleanupMode != SimpleCleanupMode.OFF) {
+                            AppleHairlineDivider(startIndent = 16.dp)
+                            val promptValidation = SettingsInputValidator.validateCustomPrompt(promptDraft)
+                            var promptSavedNotice by remember { mutableStateOf(false) }
+                            Column(
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.voice_cleanup_prompt_hint),
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                OutlinedTextField(
+                                    value = promptDraft,
+                                    onValueChange = {
+                                        promptDraft = it
+                                        promptSavedNotice = false
+                                    },
+                                    isError = promptValidation is ValidationResult.Error,
+                                    label = {
+                                        Text(
+                                            stringResource(R.string.voice_custom_prompt_label),
+                                            fontSize = 12.sp
+                                        )
+                                    },
+                                    placeholder = {
+                                        Text(defaultPromptPreview.take(140) + "…", fontSize = 12.sp)
+                                    },
+                                    minLines = 3,
+                                    maxLines = 6,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                if (promptValidation is ValidationResult.Error) {
+                                    Text(
+                                        text = promptValidation.reason.localizedMessage(),
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                } else if (promptSavedNotice) {
+                                    Text(
+                                        text = stringResource(R.string.settings_saved_short),
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(
+                                        onClick = {
+                                            onUpdatePrefs { it.copy(voiceCleanupPrompt = promptDraft.trim()) }
+                                            promptSavedNotice = true
+                                        },
+                                        enabled = promptValidation.isValid,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text(stringResource(R.string.voice_save_prompt), fontSize = 13.sp)
+                                    }
+                                    FilledTonalButton(
+                                        onClick = {
+                                            promptDraft = ""
+                                            promptSavedNotice = false
+                                            onUpdatePrefs { it.copy(voiceCleanupPrompt = "") }
+                                        },
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text(stringResource(R.string.voice_default_btn), fontSize = 13.sp)
+                                    }
                                 }
                             }
-                            Text(
-                                text = if (isDeUi) setupRecommendation.summaryDe else setupRecommendation.summaryEn,
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-                            )
                         }
 
                         AppleHairlineDivider(startIndent = 16.dp)
@@ -1184,109 +1069,87 @@ internal fun VoiceSettingsScreen(
                                             prefs.dictationProvider
                                         }
                                         if (CloudProviderPolicy.hasConsent(prefs.consentedCloudProviders, targetProv)) {
-                                            onUpdatePrefs { it.copy(voiceEngine = mode) }
+                                            onUpdatePrefs { current ->
+                                                DictationModeMapping.applyExpertEngine(current, mode)
+                                            }
                                         } else {
                                             pendingCloudVoiceConsent = targetProv to mode
                                         }
                                     } else {
-                                        onUpdatePrefs { it.copy(voiceEngine = mode) }
+                                        onUpdatePrefs { current ->
+                                            DictationModeMapping.applyExpertEngine(current, mode)
+                                        }
+                                    }
+                                }
+                            )
+                            val fallbackProviderOptions = listOf(
+                                DropdownOption(AiProviderType.LOCAL_RULES, stringResource(R.string.wa_mode_instant)),
+                                DropdownOption(AiProviderType.LOCAL_LLM, stringResource(R.string.wa_mode_local_ai))
+                            ) + cleanupCloudProviders.filter { secureKeyStorage.hasKey(it) || it == prefs.dictationFallbackProvider || it == prefs.cleanupFallbackProvider }.map {
+                                DropdownOption(it, it.localizedLabel())
+                            }
+                            AppleHairlineDivider(startIndent = 16.dp)
+                            MinimalDropdownRow(
+                                title = stringResource(R.string.voice_dictation_fallback),
+                                selectedValue = prefs.dictationFallbackProvider,
+                                options = fallbackProviderOptions.distinctBy { it.value },
+                                onSelect = { prov ->
+                                    val defModel = if (CloudProviderPolicy.isCloudProvider(prov)) {
+                                        AiModelCatalog.defaultAudioModelFor(prov)
+                                    } else ""
+                                    val applyFallback: (AiProviderType) -> Unit = { p ->
+                                        onUpdatePrefs { current ->
+                                            val updatedConsent = if (CloudProviderPolicy.isCloudProvider(p)) {
+                                                current.consentedCloudProviders + p.name
+                                            } else current.consentedCloudProviders
+                                            current.copy(
+                                                dictationFallbackProvider = p,
+                                                dictationFallbackModel = defModel,
+                                                consentedCloudProviders = updatedConsent
+                                            )
+                                        }
+                                    }
+                                    if (!CloudProviderPolicy.isCloudProvider(prov) ||
+                                        CloudProviderPolicy.hasConsent(prefs.consentedCloudProviders, prov)
+                                    ) {
+                                        applyFallback(prov)
+                                    } else {
+                                        pendingFallbackCloudConsent = prov to applyFallback
                                     }
                                 }
                             )
                             AppleHairlineDivider(startIndent = 16.dp)
-                            val tierOptions = listOf(
-                                DropdownOption(
-                                    VoiceEngineTierPreference.AUTO,
-                                    stringResource(R.string.voice_tier_auto_title),
-                                    stringResource(R.string.voice_tier_auto_desc)
-                                ),
-                                DropdownOption(
-                                    VoiceEngineTierPreference.LOCAL_BASIC,
-                                    stringResource(R.string.voice_tier_basic_title),
-                                    stringResource(R.string.voice_tier_basic_desc)
-                                ),
-                                DropdownOption(
-                                    VoiceEngineTierPreference.LOCAL_PLUS,
-                                    stringResource(R.string.voice_tier_plus_title),
-                                    stringResource(R.string.voice_tier_plus_desc)
-                                ),
-                                DropdownOption(
-                                    VoiceEngineTierPreference.LOCAL_AUDIO_LLM,
-                                    stringResource(R.string.voice_tier_audio_llm_title),
-                                    stringResource(R.string.voice_tier_audio_llm_desc)
-                                ),
-                                DropdownOption(
-                                    VoiceEngineTierPreference.GEMINI_NANO,
-                                    stringResource(R.string.voice_tier_nano_title),
-                                    stringResource(R.string.voice_tier_nano_desc)
-                                ),
-                                DropdownOption(
-                                    VoiceEngineTierPreference.CLOUD,
-                                    stringResource(R.string.voice_tier_cloud_title),
-                                    stringResource(R.string.voice_tier_cloud_desc)
-                                )
-                            )
                             MinimalDropdownRow(
-                                title = stringResource(R.string.voice_tier_title),
-                                selectedValue = prefs.voiceEngineTier,
-                                options = tierOptions,
-                                onSelect = { tier -> onUpdatePrefs { it.copy(voiceEngineTier = tier) } }
+                                title = stringResource(R.string.voice_cleanup_fallback),
+                                selectedValue = prefs.cleanupFallbackProvider,
+                                options = fallbackProviderOptions.distinctBy { it.value },
+                                onSelect = { prov ->
+                                    val defModel = when {
+                                        prov == AiProviderType.LOCAL_LLM -> bestLocalLlmInstalled?.first?.id ?: prefs.selectedLlmModelId
+                                        CloudProviderPolicy.isCloudProvider(prov) -> AiModelCatalog.defaultTextModelFor(prov)
+                                        else -> ""
+                                    }
+                                    val applyFallback: (AiProviderType) -> Unit = { p ->
+                                        onUpdatePrefs { current ->
+                                            val updatedConsent = if (CloudProviderPolicy.isCloudProvider(p)) {
+                                                current.consentedCloudProviders + p.name
+                                            } else current.consentedCloudProviders
+                                            current.copy(
+                                                cleanupFallbackProvider = p,
+                                                cleanupFallbackModel = defModel,
+                                                consentedCloudProviders = updatedConsent
+                                            )
+                                        }
+                                    }
+                                    if (!CloudProviderPolicy.isCloudProvider(prov) ||
+                                        CloudProviderPolicy.hasConsent(prefs.consentedCloudProviders, prov)
+                                    ) {
+                                        applyFallback(prov)
+                                    } else {
+                                        pendingFallbackCloudConsent = prov to applyFallback
+                                    }
+                                }
                             )
-                            AppleHairlineDivider(startIndent = 16.dp)
-                            val dialectOptions = listOf(
-                                DropdownOption(DialectProfile.STANDARD, stringResource(R.string.dialect_standard), ""),
-                                DropdownOption(DialectProfile.BAVARIAN, stringResource(R.string.dialect_bavarian), ""),
-                                DropdownOption(DialectProfile.AUSTRIAN, stringResource(R.string.dialect_austrian), ""),
-                                DropdownOption(DialectProfile.SWISS_GERMAN, stringResource(R.string.dialect_swiss), ""),
-                                DropdownOption(DialectProfile.SWABIAN, stringResource(R.string.dialect_swabian), ""),
-                                DropdownOption(DialectProfile.FRANCONIAN, stringResource(R.string.dialect_franconian), "")
-                            )
-                            MinimalDropdownRow(
-                                title = stringResource(R.string.voice_dialect_title),
-                                selectedValue = prefs.dialectProfile,
-                                options = dialectOptions,
-                                onSelect = { profile -> onUpdatePrefs { it.copy(dialectProfile = profile) } }
-                            )
-                            Text(
-                                text = stringResource(R.string.voice_dialect_text_only_note),
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
-                            )
-                        }
-
-                        if (prefs.voiceEngine.usesCloudAudio || prefs.voiceProcessingMode == VoiceProcessingMode.BEST_QUALITY) {
-                            AppleHairlineDivider(startIndent = 16.dp)
-                            Column {
-                                MinimalValueRow(
-                                    stringResource(R.string.voice_dictation_provider),
-                                    if (useLiveCloud) "Gemini Live" else prefs.dictationProvider.localizedLabel()
-                                )
-                                val model = if (useLiveCloud) GeminiLiveDictation.MODEL
-                                else prefs.dictationModel.ifBlank { AiModelCatalog.defaultAudioModelFor(activeDictProviderType) }
-                                AiModelReference(activeDictProviderType, model)
-                                AppleHairlineDivider(startIndent = 16.dp)
-                                MinimalActionRow(
-                                    stringResource(R.string.voice_open_vault),
-                                    MaterialTheme.colorScheme.primary,
-                                    onClick = onOpenApiKeys
-                                )
-                                AppleHairlineDivider(startIndent = 16.dp)
-                                MinimalActionRow(
-                                    stringResource(R.string.voice_choose_models),
-                                    MaterialTheme.colorScheme.primary,
-                                    onClick = onOpenWritingTools
-                                )
-                                Text(
-                                    text = stringResource(
-                                        if (!keySaved || dictationProvider == null) R.string.voice_cloud_no_key_footer
-                                        else R.string.voice_cloud_fallback_footer
-                                    ),
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
-                                )
-                            }
                         }
 
                         Column(
@@ -1486,6 +1349,11 @@ internal fun VoiceSettingsScreen(
                             stringResource(R.string.voice_cloud_send_context),
                             prefs.voiceCloudSendContext
                         ) { v -> onUpdatePrefs { it.copy(voiceCloudSendContext = v) } }
+                        AppleHairlineDivider(startIndent = 16.dp)
+                        MinimalToggleRow(
+                            stringResource(R.string.voice_cloud_send_vocab),
+                            prefs.voiceCloudSendVocabulary
+                        ) { v -> onUpdatePrefs { it.copy(voiceCloudSendVocabulary = v) } }
                         AppleHairlineDivider(startIndent = 16.dp)
                         MinimalToggleRow(
                             stringResource(R.string.voice_ai_polish),

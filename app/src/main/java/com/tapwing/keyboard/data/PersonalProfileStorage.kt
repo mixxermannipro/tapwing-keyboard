@@ -3,10 +3,6 @@
 package com.tapwing.keyboard.data
 
 import android.content.Context
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyPermanentlyInvalidatedException
-import android.security.keystore.KeyProperties
-import android.util.Base64
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -15,13 +11,10 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.nio.charset.StandardCharsets
-import java.security.KeyStore
 import java.security.KeyStoreException
 import java.security.ProviderException
 import java.security.UnrecoverableKeyException
 import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
@@ -196,55 +189,27 @@ class PersonalProfileStorage internal constructor(
 
     private class AndroidKeyStoreCipherBackend : CipherBackend {
         override fun encrypt(plainText: String): Pair<String, String> {
-            val secretKey = getOrCreateKey()
+            val secretKey = AndroidKeyStoreKeyHelper.getOrCreateAesGcmKey(KEYSTORE_ALIAS)
             val cipher = Cipher.getInstance(TRANSFORMATION)
             cipher.init(Cipher.ENCRYPT_MODE, secretKey)
             val encrypted = cipher.doFinal(plainText.toByteArray(StandardCharsets.UTF_8))
-            return Base64.encodeToString(encrypted, Base64.NO_WRAP) to
-                Base64.encodeToString(cipher.iv, Base64.NO_WRAP)
+            return java.util.Base64.getEncoder().encodeToString(encrypted) to
+                java.util.Base64.getEncoder().encodeToString(cipher.iv)
         }
 
         override fun decrypt(cipherB64: String, ivB64: String): String {
             return runCatching {
-                val secretKey = synchronized(keyStoreLock) {
-                    val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-                    ks.getKey(KEYSTORE_ALIAS, null) as? SecretKey
-                } ?: return ""
+                val secretKey = AndroidKeyStoreKeyHelper.getExistingKey(KEYSTORE_ALIAS) ?: return ""
                 val cipher = Cipher.getInstance(TRANSFORMATION)
-                val iv = Base64.decode(ivB64, Base64.NO_WRAP)
+                val iv = java.util.Base64.getDecoder().decode(ivB64)
                 cipher.init(Cipher.DECRYPT_MODE, secretKey, GCMParameterSpec(GCM_TAG_BITS, iv))
-                val decoded = cipher.doFinal(Base64.decode(cipherB64, Base64.NO_WRAP))
+                val decoded = cipher.doFinal(java.util.Base64.getDecoder().decode(cipherB64))
                 String(decoded, StandardCharsets.UTF_8)
             }.getOrDefault("")
         }
 
         override fun resetKey() {
-            synchronized(keyStoreLock) {
-                runCatching {
-                    val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-                    if (ks.containsAlias(KEYSTORE_ALIAS)) {
-                        ks.deleteEntry(KEYSTORE_ALIAS)
-                    }
-                }
-            }
-        }
-
-        private fun getOrCreateKey(): SecretKey = synchronized(keyStoreLock) {
-            val ks = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-            val existing = ks.getKey(KEYSTORE_ALIAS, null) as? SecretKey
-            if (existing != null) return@synchronized existing
-
-            val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
-            val spec = KeyGenParameterSpec.Builder(
-                KEYSTORE_ALIAS,
-                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
-            )
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setKeySize(256)
-                .build()
-            generator.init(spec)
-            generator.generateKey()
+            AndroidKeyStoreKeyHelper.deleteKey(KEYSTORE_ALIAS)
         }
     }
 
@@ -260,13 +225,11 @@ class PersonalProfileStorage internal constructor(
         }
 
         private fun isRecoverableKeyStoreError(err: Throwable?): Boolean =
-            err is KeyPermanentlyInvalidatedException ||
+            AndroidKeyStoreKeyHelper.isRecoverableError(err) ||
                 err is UnrecoverableKeyException ||
                 err is KeyStoreException ||
                 err is ProviderException
 
-        private val keyStoreLock = Any()
-        private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEYSTORE_ALIAS = "tapwing_personal_profile_v1"
         private const val PREFS_NAME = "tapwing_personal_profile_secure"
         private const val KEY_CIPHER = "profile_ciphertext"

@@ -69,7 +69,9 @@ data class VoiceUiState(
     val activeLocaleTag: String = "de-DE",
     val engineLabel: String? = null,
     val isMultilingual: Boolean = false,
-    val multilingualLabel: String? = null
+    val multilingualLabel: String? = null,
+    val isSystemCloudFallback: Boolean = false,
+    val missingModelNotice: MissingLocalModelNotice? = null
 )
 
 internal class TapwingVoiceController(
@@ -142,6 +144,7 @@ internal class TapwingVoiceController(
     private val partialStabilizer = PartialHypothesisStabilizer()
     private val engineFailureTracker = VoiceEngineFailureTracker()
     private var activeSessionPlan: VoiceSessionPlan? = null
+    private var activeMissingModelNotice: MissingLocalModelNotice? = null
     private var activeSessionId: Long = 0L
     private var activeStreamingModel: Pair<LocalModelSpec, File>? = null
     private var lastPreviewText: String = ""
@@ -445,7 +448,8 @@ internal class TapwingVoiceController(
         dialectProfile: DialectProfile = DialectProfile.STANDARD,
         customVocabulary: Set<String> = emptySet(),
         cursorContextForLocal: String = "",
-        sessionPlan: VoiceSessionPlan? = null
+        sessionPlan: VoiceSessionPlan? = null,
+        missingModelNotice: MissingLocalModelNotice? = null
     ) {
         if (sessionActive || _state.value.isProcessing) return
         sttStateMachine.onStart(SttGesture.TAP)
@@ -464,6 +468,7 @@ internal class TapwingVoiceController(
         activeCustomVocabulary = customVocabulary
         activeLocalCursorContext = cursorContextForLocal
         activeSessionPlan = sessionPlan
+        activeMissingModelNotice = missingModelNotice
         partialStabilizer.reset()
         lastPreviewText = ""
         lastStopReason = WavStopReason.USER_STOP
@@ -857,7 +862,8 @@ internal class TapwingVoiceController(
             activeLocaleTag = KeyboardLocales.specFor(locale).bcp47Tag,
             engineLabel = engineLabel,
             isMultilingual = activeMultilingual,
-            multilingualLabel = activeMultilingualLabel
+            multilingualLabel = activeMultilingualLabel,
+            missingModelNotice = activeMissingModelNotice
         )
         Log.i("TapwingVoice", "Two-pass plan: ${plan.diagnosticSummary}")
     }
@@ -1073,7 +1079,8 @@ internal class TapwingVoiceController(
             activeLocaleTag = KeyboardLocales.specFor(locale).bcp47Tag,
             engineLabel = engineLabel,
             isMultilingual = activeMultilingual,
-            multilingualLabel = activeMultilingualLabel
+            multilingualLabel = activeMultilingualLabel,
+            missingModelNotice = activeMissingModelNotice
         )
         if (audioLlmModel != null && live == null && cloud == null) {
             controllerScope.launch {
@@ -1108,15 +1115,23 @@ internal class TapwingVoiceController(
         consecutiveSegmentErrors = 0
         systemSpeechStartedAtMs = SystemClock.elapsedRealtime()
         mainHandler.removeCallbacksAndMessages(null)
+        val de = KeyboardLocales.baseLang(locale) == "de"
+        val honestLabel = when {
+            onDevice -> if (de) "Android Lokal" else "Android Offline"
+            de -> "System (evtl. Cloud)"
+            else -> "System (may use cloud)"
+        }
         _state.value = VoiceUiState(
             isListening = true,
             canPause = false,
             isAndroidOffline = onDevice,
             elapsedSeconds = 0,
             activeLocaleTag = KeyboardLocales.specFor(locale).bcp47Tag,
-            engineLabel = if (onDevice) "Android Offline" else "Android",
+            engineLabel = honestLabel,
             isMultilingual = activeMultilingual,
-            multilingualLabel = activeMultilingualLabel
+            multilingualLabel = activeMultilingualLabel,
+            isSystemCloudFallback = !onDevice,
+            missingModelNotice = activeMissingModelNotice
         )
         scheduleSystemSpeechTimer(sessionGeneration)
         startSegment(locale, strictLanguageLock && !activeMultilingual)

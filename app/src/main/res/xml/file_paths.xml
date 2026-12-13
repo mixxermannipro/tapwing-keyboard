@@ -3,4 +3,7 @@
     <files-path
         name="clipboard_images"
         path="clipboard_images/" />
+    <files-path
+        name="stickers"
+        path="stickers/" />
 </paths>

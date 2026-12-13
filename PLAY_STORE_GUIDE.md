@@ -17,6 +17,7 @@ Run `./scripts/build-release.sh` locally to verify docs, unit tests, 16 KB ELF p
 ## 2. Play App Signing Setup
 
 - Signing credentials live outside the repository at `~/.tapwing-signing/keystore.properties` and `~/.tapwing-signing/tapwing-release.jks`.
+- Automated CI Play Store setup instructions live in [docs/play-store/RELEASE_SETUP.md](docs/play-store/RELEASE_SETUP.md).
 - Do **not** commit keystores, `keystore.properties`, or API keys to Git.
 
 ---
