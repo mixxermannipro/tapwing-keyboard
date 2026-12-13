@@ -1,63 +1,62 @@
 # Google Play Store Listing — English (`en-US`)
 
-> Ready for copy & paste into Google Play Console (trademark-clean and within Play Store character limits).
+> Ready for copy & paste into Google Play Console (trademark-clean and within Play Store character limits). Current series: `2.9.x`.
 
 ---
 
-## App Name (max 30 chars — currently 16)
+## App Name (max 30 chars — currently 25)
 ```text
-Tapwing Keyboard
+Tapwing: Offline Keyboard
 ```
 
-## Short Description (max 80 chars — currently 77)
+## Short Description (max 80 chars — currently 68)
 ```text
-Clean Expressive keyboard with .zip dictionary, voice cleanup, OCR & glass UI.
+Private QWERTY/QWERTZ keyboard with offline dictation – no tracking.
 ```
 
 ## Full Description (max 4000 chars)
 ```text
-Tapwing is a fast, independently built Android keyboard (English QWERTY & German QWERTZ) crafted around expressive capsule keys, privacy-first on-device intelligence, and zero ads or telemetry.
+Tapwing is a fast, privacy-first open-source Android keyboard (English QWERTY, German QWERTZ, and multiple European & world scripts) featuring on-device offline dictation, zero ads, and zero telemetry.
 
-KEY FEATURES
+OFFLINE VOICE DICTATION & PRIVACY FIRST
 
-• Crisp Capsule Layout & Optional Translucent Glass Mode
-Clean keys with a dedicated 1–0 number row, centered secondary symbols, continuous live height resizing (75%–135%), plus an optional translucent Glass visual mode with spring keycap animations.
+• True On-Device Voice Dictation
+Dictate messages and notes even in airplane mode using locally downloaded models (Sherpa-ONNX, Whisper, or Gemma 4 Audio-LLM via LiteRT-LM). Automatically removes filler words, stutters, and self-corrections locally on your phone, with optional regional German dialect support.
 
-• Fully Customizable Top Quick-Actions Bar
-Choose which shortcuts sit above your keyboard and reorder them anytime—either directly via long-press on the keyboard strip or in the minimalist settings editor.
+• Zero Ads, Zero Trackers, Explicit Cloud Consent
+Typing, predictions, autocorrect, clipboard history, and camera OCR run 100% locally on your device. Optional BYO-key cloud providers remain completely off until you explicitly consent per provider. Password, credit card, OTP/PIN, and incognito fields never learn or log input.
 
-• Personal Dictionary (.zip Import & Export) & Adaptive Learning
-Import personal dictionaries seamlessly via .zip (tab-separated dictionary.txt), .txt, .csv/.tsv, or .json and export backups anytime. Tapwing learns your vocabulary and next-word pairs locally and remembers when you undo an autocorrection.
+EASY SWITCH WITH GBOARD DICTIONARY IMPORT
 
-• Built-In Productivity Power Tools
-- Cursor & Text-Edit D-pad (Select, Copy, Cut, Paste)
-- Inline Calculator right while typing (e.g., 24*7= → 168)
-- Text shortcuts plus dynamic /date and /time expansions
-- Swipe backspace word delete with 1-tap Proactive Undo
-- One-handed mode (left/right) & temporary Incognito mode
+• Seamless .zip Dictionary Import
+Bring your personal words and shortcuts with you: Tapwing imports dictionaries locally from Gboard-compatible .zip exports (dictionary.txt), .tsv, .csv, .txt, and .json files.
 
-• Natural Voice Dictation Cleanup
-Delegates speech input to Android's SpeechRecognizer and removes filler words, self-corrections, and spoken punctuation locally on your device, complete with a minimizable voice toolbar and rotation grace window.
+EVERYDAY TYPING & PRODUCTIVITY TOOLS
 
-• AI Writing Tools (Offline + Optional Bring-Your-Own-Key)
-Proofread, rephrase, or adjust tone (Professional, Casual, Concise, Emotive). Works offline out of the box using built-in rules, or optionally connects using your own API key encrypted in hardware-backed Android Keystore.
+• Clean Capsule Keys & Flexible Layouts
+Dedicated 1–0 number row toggle, centered long-press hints, continuous live height resizing (75%–135%), dark/light/AMOLED themes, one-handed mode, and optional translucent Glass look.
 
-• Extended Clipboard & On-Device OCR
-Store text clips with configurable retention (1 hour up to Never), scan printed text with the live CameraX + ML Kit viewfinder, or extract text from single selected photos via Android's System Photo Picker—without broad gallery permissions.
+• Built-In Toolbar Power Tools
+- Customizable top quick-actions bar with local clipboard history, live camera & photo OCR (System Photo Picker, zero gallery permissions), writing tools, snippets (/date, /time), translate panel, and cursor D-pad
+- Inline calculator right while typing (e.g., 24*7= → 168)
+- Glide typing, spacebar cursor control, and 1-tap Proactive Undo after autocorrect
 
-PRIVACY BY DESIGN
-Typing, dictionary learning, clipboard history, and camera OCR stay locally on your device. No ads, no analytics SDKs, no hidden uploads.
+GET STARTED IN 3 STEPS
+
+1. Install and open Tapwing — the built-in setup assistant guides you through every step.
+2. Enable Tapwing in Android System On-Screen Keyboard settings.
+3. Select Tapwing as your active keyboard (and optionally download an offline dictation model).
 ```
 
-## Release Notes (`v2.9.0` — max 500 chars)
+## Release Notes (`2.9.x` — max 500 chars)
 ```text
-What's new in Tapwing 2.9.0:
-• Stronger privacy & storage isolation: User-unlocked device-protected CE storage (with additional Android Keystore encryption for profile data & API keys), explicit per-provider cloud consent & revocation, and new Privacy & Licenses screens
-• Safer clipboard & zero media permissions: blocks password, card & OTP capture while keeping OCR strictly via Android's System Photo Picker
-• SHA-256 verified model & dictionary downloads plus automatic memory watchdog
+New in Tapwing 2.9.x:
+• Stronger privacy & storage isolation: User-unlocked device-protected CE storage (with Android Keystore AES-256-GCM encryption for profile & API keys) and explicit per-provider cloud consent
+• Safer clipboard & zero gallery permissions: blocks password, card & OTP capture while keeping photo OCR strictly via Android's System Photo Picker
+• SHA-256 verified offline speech & dictionary downloads plus idle/screen-off engine unloading
 ```
 
 ## Category & Tags
 - **Type:** App
-- **Category:** Tools
-- **Tags (up to 5):** `Keyboard`, `Productivity`, `Utilities`, `Dictionary`, `Text scanner`
+- **Category:** Tools (`Tools`)
+- **Tags (up to 5):** `Keyboard`, `Offline dictation`, `Privacy`, `Dictionary`, `OCR`

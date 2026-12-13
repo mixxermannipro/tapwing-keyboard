@@ -2048,6 +2048,62 @@ html[data-color-mode="dark"] .legal-card {
   line-height: 1.7;
 }
 
+.table-scroll {
+  overflow-x: auto;
+  margin: 16px 0;
+  border-radius: var(--r-md);
+  border: 1px solid var(--md-outline-variant);
+}
+
+.seo-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  min-width: 620px;
+}
+
+.seo-table th,
+.seo-table td {
+  padding: 12px 14px;
+  text-align: left;
+  vertical-align: top;
+  border-bottom: 1px solid var(--md-outline-variant);
+}
+
+.seo-table thead th {
+  background: var(--md-surface-high);
+  font-family: var(--font-display);
+  font-weight: 700;
+}
+
+.seo-shots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 16px;
+  margin: 18px 0 8px;
+}
+
+.seo-shot {
+  margin: 0;
+  background: var(--md-surface);
+  border: 1px solid var(--md-outline-variant);
+  border-radius: var(--r-md);
+  padding: 10px;
+}
+
+.seo-shot img {
+  width: 100%;
+  height: auto;
+  border-radius: var(--r-sm);
+  display: block;
+}
+
+.seo-shot figcaption {
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--md-on-surface-variant);
+}
+
 /* Subtle Compositor-Only Scroll Lift (zero-latency legibility + spring settle) */
 @media (prefers-reduced-motion: no-preference) {
   .reveal-ready {

@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Gboard Alternative für Android: Tapwing – privat, offline &amp; Open Source</title>
+  <meta name="description" content="Ehrlicher Vergleich als Gboard Alternative: Tapwing vs. Gboard, HeliBoard &amp; FUTO Keyboard. 100 % lokal auf Android, QWERTZ, Offline-Diktat &amp; .zip-Wörterbuch-Import." />
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large" />
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F5F4EF" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#17181D" />
+  <link rel="canonical" href="https://tapwing-keyboard.mixxermannipropvp.workers.dev/gboard-alternative" />
+  <link rel="icon" type="image/png" href="/assets/tapwing-icon-light.png" media="(prefers-color-scheme: light)" data-favicon="light" />
+  <link rel="icon" type="image/png" href="/assets/tapwing-icon.png" media="(prefers-color-scheme: dark)" data-favicon="dark" />
+  <link rel="apple-touch-icon" href="/assets/tapwing-icon.png" />
+
+  <meta property="og:type" content="article" />
+  <meta property="og:site_name" content="Tapwing Tastatur" />
+  <meta property="og:locale" content="de_DE" />
+  <meta property="og:url" content="https://tapwing-keyboard.mixxermannipropvp.workers.dev/gboard-alternative" />
+  <meta property="og:title" content="Gboard Alternative für Android: Tapwing vs. HeliBoard &amp; FUTO" />
+  <meta property="og:description" content="Private Android-Tastatur ohne Tracking mit deutschem QWERTZ, Offline-Diktat, Bairisch-Modus &amp; direktem Gboard-.zip-Wörterbuch-Import." />
+  <meta property="og:image" content="https://tapwing-keyboard.mixxermannipropvp.workers.dev/assets/og-tapwing-1200x630.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Tapwing Tastatur als private Gboard Alternative für Android" />
+
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Gboard Alternative für Android: Tapwing – privat &amp; Open Source" />
+  <meta name="twitter:description" content="Ehrlicher Vergleich gegen Gboard, HeliBoard &amp; FUTO: 100 % lokal, Offline-Diktat, QWERTZ &amp; Gboard-Wörterbuch-Import." />
+  <meta name="twitter:image" content="https://tapwing-keyboard.mixxermannipropvp.workers.dev/assets/og-tapwing-1200x630.jpg" />
+
+  <link rel="stylesheet" href="/fonts.css" />
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="/js/theme-init.js"></script>
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "Startseite", "item": "https://tapwing-keyboard.mixxermannipropvp.workers.dev/" },
+          { "@type": "ListItem", "position": 2, "name": "Gboard Alternative", "item": "https://tapwing-keyboard.mixxermannipropvp.workers.dev/gboard-alternative" }
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Kann ich mein persönliches Wörterbuch aus Gboard zu Tapwing mitnehmen?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Ja. Tapwing importiert persönliche Wörterbücher im Gboard-kompatiblen .zip-Format (dictionary.txt) sowie als .tsv, .csv, .txt oder .json vollständig lokal auf dem Gerät."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Was unterscheidet Tapwing von HeliBoard und FUTO Keyboard?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "HeliBoard bietet ebenfalls maximalen Datenschutz, bringt aber kein eigenes Offline-Sprachdiktat mit. FUTO bietet starke lokale Spracheingabe, ist jedoch nicht klassisch GPL-lizenziert. Tapwing verbindet GPL-3.0-Open-Source, Pixel/Material-3-Optik, Offline-Diktat mit Sprachbereinigung, Bairisch/Dialekt-Support und Kamera-OCR ohne Galerie-Berechtigung."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Gibt es Tapwing auf F-Droid?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "@text": "Nein. Tapwing nutzt für die optionale Kamera-OCR und On-Device-GenAI-Prompt-Integration Google ML Kit / Play Services (über eine dokumentierte GPLv3 Section-7-Ausnahme) und ist daher über Google Play sowie als signierte APK über GitHub Releases verfügbar."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand-mark" href="/">
+        <img class="brand-icon brand-icon-light" src="/assets/tapwing-icon-light.png" width="30" height="30" alt="" aria-hidden="true" />
+        <img class="brand-icon brand-icon-dark" src="/assets/tapwing-icon.png" width="30" height="30" alt="" aria-hidden="true" />
+        <span>Tapwing</span>
+      </a>
+
+      <nav class="primary-nav" aria-label="Hauptnavigation">
+        <a href="/">Startseite</a>
+        <a href="/gboard-alternative" aria-current="page">Gboard Alternative</a>
+        <a href="/offline-diktat">Offline-Diktat</a>
+        <a href="/privacy">Datenschutz</a>
+        <a href="https://github.com/mixxermannipro/tapwing-keyboard" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+
+      <div class="header-cta-wrap">
+        <button type="button" class="btn btn-outline btn-sm header-theme-btn" data-header-theme-toggle aria-label="Farbmodus umschalten">Dunkel</button>
+        <a class="btn btn-primary btn-sm header-cta-desktop" href="/#play-test">Test beitreten</a>
+        <button type="button" class="mobile-menu-btn" id="mobile-menu-btn" aria-label="Menü öffnen" aria-expanded="false" aria-controls="mobile-drawer">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <line x1="4" y1="7" x2="20" y2="7" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="17" x2="20" y2="17" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <nav class="mobile-drawer" id="mobile-drawer" aria-label="Mobile Navigation">
+    <a href="/">Startseite</a>
+    <a href="/gboard-alternative">Gboard Alternative</a>
+    <a href="/offline-diktat">Offline-Diktat</a>
+    <a href="/privacy">Datenschutz / Privacy</a>
+    <a href="/kontakt">Kontakt</a>
+    <a href="/#play-test">Geschlossener Play-Test</a>
+  </nav>
+
+  <main class="legal-main">
+    <div class="container-narrow">
+      <div class="legal-header">
+        <p class="section-eyebrow">Datenschutzfreundliche Android-Tastatur</p>
+        <h1>Die ehrliche Gboard Alternative ohne Tracking</h1>
+        <p class="legal-sub">
+          Wer eine private <strong>Gboard Alternative f&uuml;r Android</strong> sucht, will gewohnt fl&uuml;ssiges Tippen im modernen Look, aber ohne Google-Telemetrie oder Cloud-Zwang. <strong>Tapwing</strong> (<code class="mono">com.tapwing.keyboard</code>) verarbeitet Tippen, Autokorrektur, W&ouml;rterbuch, Zwischenablage, Kamera-OCR und auf Wunsch sogar das komplette Sprachdiktat <strong>100&nbsp;% lokal auf deinem Smartphone</strong> &mdash; kostenlos und Open Source (<code class="mono">GPL-3.0-or-later</code>).
+        </p>
+        <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:18px;">
+          <a class="btn btn-primary" href="https://play.google.com/apps/testing/com.tapwing.keyboard" target="_blank" rel="noopener noreferrer">Geschlossener Play-Test</a>
+          <a class="btn btn-tonal" href="https://github.com/mixxermannipro/tapwing-keyboard/releases/latest" target="_blank" rel="noopener noreferrer">GitHub APK herunterladen</a>
+          <a class="btn btn-outline" href="/offline-diktat">Mehr zu Offline-Diktat</a>
+        </div>
+      </div>
+
+      <section class="legal-card">
+        <h2>Direktvergleich: Tapwing vs. Gboard vs. HeliBoard vs. FUTO Keyboard</h2>
+        <p>Keine Tastatur passt zu jedem gleich gut. Dieser Vergleich zeigt transparent, wo Tapwing seine St&auml;rken hat &mdash; und wo Alternativen wie HeliBoard oder FUTO punkten:</p>
+        <div class="table-scroll">
+          <table class="seo-table">
+            <thead>
+              <tr>
+                <th>Merkmal</th>
+                <th>Tapwing</th>
+                <th>Gboard</th>
+                <th>HeliBoard</th>
+                <th>FUTO Keyboard</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Datenschutz &amp; Tracking</strong></td>
+                <td>0 Tracker, 0 Werbung, lokaler CE-Speicher &amp; Keystore-Verschl&uuml;sselung</td>
+                <td>Propriet&auml;re Google-Telemetrie &amp; Cloud-Dienste</td>
+                <td>Kein Internet-Recht im Basis-Build, maximal puristisch</td>
+                <td>Offline-Fokus, kein Tracking</td>
+              </tr>
+              <tr>
+                <td><strong>Offline-Diktat</strong></td>
+                <td>Ja (Sherpa-ONNX, Whisper &amp; Gemma 4 LiteRT-LM + Füllwort-Bereinigung)</td>
+                <td>Teilweise lokal (Pixel), sonst Google Cloud</td>
+                <td>Nein (nur System-Voice-Intent an Dritt-App)</td>
+                <td>Ja (Whisper-basiert, eigene Engine)</td>
+              </tr>
+              <tr>
+                <td><strong>Deutsch QWERTZ &amp; Dialekte</strong></td>
+                <td>QWERTZ (CH, Umlaute optional), Bairisch-Vokabular &amp; 5 Dialekt-Profile</td>
+                <td>QWERTZ komplett, kein eigener Bairisch-Modus</td>
+                <td>Sehr gute Layouts inkl. Custom-Layouts</td>
+                <td>QWERTZ vorhanden</td>
+              </tr>
+              <tr>
+                <td><strong>Gboard-W&ouml;rterbuch-Import</strong></td>
+                <td>Direkter <code class="mono">.zip</code>-, <code class="mono">.tsv</code>- &amp; <code class="mono">.json</code>-Import</td>
+                <td>Originalformat</td>
+                <td>Import m&ouml;glich</td>
+                <td>Eingeschr&auml;nkt</td>
+              </tr>
+              <tr>
+                <td><strong>Lizenz &amp; Quellcode</strong></td>
+                <td>GPL-3.0-or-later (inkl. ML-Kit-Section-7-Ausnahme)</td>
+                <td>Closed Source</td>
+                <td>GPL-3.0-or-later</td>
+                <td>Source-First / Nicht OSI-kompatibel</td>
+              </tr>
+              <tr>
+                <td><strong>Bezugsquelle</strong></td>
+                <td>Google Play (geschlossener Test) &amp; GitHub APK (nicht auf F-Droid)</td>
+                <td>Google Play</td>
+                <td>F-Droid &amp; GitHub</td>
+                <td>Play Store &amp; eigene Website</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p style="font-size:13px; color:var(--md-on-surface-variant); margin-bottom:0;">
+          <strong>Ehrlicher Hinweis zu F-Droid:</strong> Tapwing nutzt f&uuml;r Live-Kamera-OCR und optionale On-Device-GenAI-Prompt-Unterst&uuml;tzung Google ML Kit (über die GPLv3-Section-7-Ausnahme). Deshalb wird Tapwing nicht &uuml;ber F-Droid verteilt, sondern &uuml;ber Google Play und signierte APKs in unseren <a href="https://github.com/mixxermannipro/tapwing-keyboard/releases" target="_blank" rel="noopener noreferrer">GitHub Releases</a>.
+        </p>
+      </section>
+
+      <section class="legal-card">
+        <h2>Umstieg von Gboard in 2 Minuten (inkl. W&ouml;rterbuch)</h2>
+        <ol style="padding-left:20px; line-height:1.7;">
+          <li><strong>W&ouml;rterbuch sichern (optional):</strong> In Gboard unter <em>W&ouml;rterbuch &rarr; Mein W&ouml;rterbuch &rarr; Exportieren</em> die <code class="mono">.zip</code>-Datei speichern.</li>
+          <li><strong>Tapwing installieren &amp; aktivieren:</strong> Nach der Installation in Android unter <em>System &rarr; Tastatur</em> <strong>Tapwing</strong> einschalten und als Standardtastatur ausw&auml;hlen (der gef&uuml;hrte Assistent hilft dabei).</li>
+          <li><strong>W&ouml;rterbuch &amp; Diktat einrichten:</strong> In Tapwing unter <em>W&ouml;rterbuch &rarr; Importieren</em> die Gboard-<code class="mono">.zip</code> einlesen und bei Bedarf unter <em>Diktat</em> ein lokales Sprachmodell laden.</li>
+        </ol>
+
+        <div class="seo-shots">
+          <figure class="seo-shot">
+            <img src="/assets/screenshots/tippen.jpg" width="460" height="920" alt="Tapwing deutsches QWERTZ-Layout mit Vorschlägen" loading="lazy" />
+            <figcaption>Deutsches QWERTZ-Layout mit Vorschlagsleiste &amp; Schnellzugriffen.</figcaption>
+          </figure>
+          <figure class="seo-shot">
+            <img src="/assets/screenshots/diktat.jpg" width="460" height="920" alt="Tapwing Offline-Diktat mit lokalen Modellen" loading="lazy" />
+            <figcaption>Offline-Diktat mit SHA-256-verifizierten lokalen Modellen.</figcaption>
+          </figure>
+          <figure class="seo-shot">
+            <img src="/assets/screenshots/themen.jpg" width="460" height="920" alt="Tapwing Designs und Material 3 Expressive" loading="lazy" />
+            <figcaption>Material 3 Expressive Themes &amp; stufenloser H&ouml;henregler.</figcaption>
+          </figure>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container-narrow">
+      <div class="footer-bottom" style="border-top:none; padding-top:0;">
+        <span>&copy; <span data-current-year>2026</span> Manuel Blasaditsch · Tapwing Tastatur · GPL-3.0-or-later</span>
+        <div style="display:flex; flex-wrap:wrap; gap:16px;">
+          <a href="/">Startseite</a>
+          <a href="/offline-diktat">Offline-Diktat</a>
+          <a href="/privacy">Datenschutz</a>
+          <a href="/impressum">Impressum</a>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
