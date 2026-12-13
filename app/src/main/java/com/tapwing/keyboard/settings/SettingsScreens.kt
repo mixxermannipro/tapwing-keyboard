@@ -421,6 +421,8 @@ fun TapwingSettingsApp(
                                     SettingsRoute.PRIVACY -> PrivacySettingsScreen(
                                         prefs = prefs,
                                         secureKeyStorage = secureKeyStorage,
+                                        dictionaryStore = dictionaryStore,
+                                        statsStore = statsStore,
                                         onUpdatePrefs = onUpdatePrefs,
                                         onOpenDictionary = { navigateTo(SettingsRoute.DICTIONARY) },
                                         onOpenLicenses = { navigateTo(SettingsRoute.LICENSES) }
@@ -1009,8 +1011,11 @@ private fun QuickSearchSettingsScreen(
                         },
                         onSelect = { engine ->
                             onUpdatePrefs {
-                                if (it.quickSearchEngine == engine) it
-                                else it.copy(quickSearchEngine = engine, quickSearchAppPackage = "")
+                                it.copy(
+                                    quickSearchEngine = engine,
+                                    quickSearchEngineChosen = true,
+                                    quickSearchAppPackage = if (it.quickSearchEngine == engine) it.quickSearchAppPackage else ""
+                                )
                             }
                         }
                     )

@@ -84,6 +84,30 @@ internal fun ApiKeysVaultScreen(
     var escrowPassphrase by remember { mutableStateOf("") }
     var pendingTestConsent by remember { mutableStateOf<Pair<AiProviderType, () -> Unit>?>(null) }
     var pendingDeleteAction by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+    var pendingEndpointConfirm by remember { mutableStateOf<Pair<String, () -> Unit>?>(null) }
+
+    pendingEndpointConfirm?.let { (endpointUrl, onConfirmEndpoint) ->
+        AlertDialog(
+            onDismissRequest = { pendingEndpointConfirm = null },
+            title = { Text(stringResource(R.string.apikeys_endpoint_warn_title)) },
+            text = { Text(stringResource(R.string.apikeys_endpoint_warn_body, endpointUrl)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingEndpointConfirm = null
+                        onConfirmEndpoint()
+                    }
+                ) {
+                    Text(stringResource(R.string.btn_save))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { pendingEndpointConfirm = null }) {
+                    Text(stringResource(R.string.btn_cancel))
+                }
+            }
+        )
+    }
 
     pendingDeleteAction?.let { (providerLabel, onConfirmDelete) ->
         AlertDialog(
@@ -360,12 +384,20 @@ internal fun ApiKeysVaultScreen(
                                         color = MaterialTheme.colorScheme.primary
                                     )
                                 }
-                                if (endpointDraft.trim() != prefs.aiCustomEndpoint) {
+                                val trimmedDraft = endpointDraft.trim()
+                                if (trimmedDraft != prefs.aiCustomEndpoint.trim()) {
                                     FilledTonalButton(
                                         onClick = {
-                                            val clean = endpointDraft.trim()
-                                            onUpdatePrefs { it.copy(aiCustomEndpoint = clean) }
-                                            endpointNotice = resources.getString(R.string.settings_saved_short)
+                                            if (trimmedDraft.isEmpty()) {
+                                                onUpdatePrefs { it.copy(aiCustomEndpoint = "") }
+                                                endpointNotice = resources.getString(R.string.settings_saved_short)
+                                            } else {
+                                                pendingEndpointConfirm = trimmedDraft to {
+                                                    onUpdatePrefs { it.copy(aiCustomEndpoint = trimmedDraft) }
+                                                    endpointNotice = resources.getString(R.string.apikeys_endpoint_saved)
+                                                    testResult = resources.getString(R.string.apikeys_endpoint_saved)
+                                                }
+                                            }
                                         },
                                         enabled = endpointValidation.isValid,
                                         shape = RoundedCornerShape(10.dp),
