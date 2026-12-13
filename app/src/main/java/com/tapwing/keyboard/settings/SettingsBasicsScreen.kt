@@ -71,6 +71,15 @@ internal fun PreferencesScreen(
 ) {
     var advancedExpanded by rememberSaveable { mutableStateOf(false) }
 
+    var showAllLanguages by rememberSaveable { mutableStateOf(false) }
+    var showMoreOptions by rememberSaveable { mutableStateOf(false) }
+    val primaryLocales = remember(prefs.enabledLocales) {
+        KeyboardLocales.allTypingLocales.filter { it.code in prefs.enabledLocales || it.code == "de" || it.code == "en" }
+    }
+    val secondaryLocales = remember(prefs.enabledLocales) {
+        KeyboardLocales.allTypingLocales.filterNot { it.code in prefs.enabledLocales || it.code == "de" || it.code == "en" }
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
@@ -117,6 +126,11 @@ internal fun PreferencesScreen(
                     }
                 }
                 AppleGroupedSurface {
+                    MinimalToggleRow(
+                        title = stringResource(R.string.lang_number_row),
+                        checked = prefs.showNumberRow
+                    ) { v -> onUpdatePrefs { it.copy(showNumberRow = v) } }
+                    AppleHairlineDivider(startIndent = 16.dp)
                     MinimalToggleRow(
                         title = stringResource(R.string.basics_show_bottom_bar),
                         checked = prefs.showBottomNavBar
@@ -332,6 +346,15 @@ internal fun LanguagesScreen(
     onShowImePicker: () -> Unit,
     onUpdatePrefs: ((TapwingPrefs) -> TapwingPrefs) -> Unit
 ) {
+    var showAllLanguages by rememberSaveable { mutableStateOf(false) }
+    var showMoreOptions by rememberSaveable { mutableStateOf(false) }
+    val primaryLocales = remember(prefs.enabledLocales) {
+        KeyboardLocales.allTypingLocales.filter { it.code in prefs.enabledLocales || it.code == "de" || it.code == "en" }
+    }
+    val secondaryLocales = remember(prefs.enabledLocales) {
+        KeyboardLocales.allTypingLocales.filterNot { it.code in prefs.enabledLocales || it.code == "de" || it.code == "en" }
+    }
+
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
@@ -378,7 +401,12 @@ internal fun LanguagesScreen(
             Column {
                 AppleSectionHeader(stringResource(R.string.lang_enabled_header))
                 AppleGroupedSurface {
-                    KeyboardLocales.allTypingLocales.forEachIndexed { idx, spec ->
+                    val visibleLocales = if (showAllLanguages) {
+                        primaryLocales + secondaryLocales
+                    } else {
+                        primaryLocales
+                    }
+                    visibleLocales.forEachIndexed { idx, spec ->
                         val enabled = spec.code in prefs.enabledLocales
                         MinimalToggleRow(
                             title = "${spec.nativeLabel} · ${spec.layoutLabel}",
@@ -395,7 +423,20 @@ internal fun LanguagesScreen(
                                 current.copy(enabledLocales = next, activeLocale = nextActive)
                             }
                         }
-                        if (idx < KeyboardLocales.allTypingLocales.lastIndex) AppleHairlineDivider(startIndent = 16.dp)
+                        if (idx < visibleLocales.lastIndex || secondaryLocales.isNotEmpty()) {
+                            AppleHairlineDivider(startIndent = 16.dp)
+                        }
+                    }
+                    if (secondaryLocales.isNotEmpty()) {
+                        MinimalActionRow(
+                            title = if (showAllLanguages) {
+                                stringResource(R.string.settings_collapse)
+                            } else {
+                                stringResource(R.string.lang_more_languages, secondaryLocales.size)
+                            },
+                            textColor = MaterialTheme.colorScheme.primary,
+                            onClick = { showAllLanguages = !showAllLanguages }
+                        )
                     }
                 }
                 AppleSectionFooter(stringResource(R.string.lang_enabled_footer))
@@ -412,24 +453,31 @@ internal fun LanguagesScreen(
                     ) { v -> onUpdatePrefs { it.copy(multilingualPredictions = v) } }
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalToggleRow(
-                        title = stringResource(R.string.lang_bavarian_typing),
-                        checked = prefs.bavarianTypingEnabled
-                    ) { v -> onUpdatePrefs { it.copy(bavarianTypingEnabled = v) } }
-                    AppleHairlineDivider(startIndent = 16.dp)
-                    MinimalToggleRow(
-                        title = stringResource(R.string.lang_number_row),
-                        checked = prefs.showNumberRow
-                    ) { v -> onUpdatePrefs { it.copy(showNumberRow = v) } }
-                    AppleHairlineDivider(startIndent = 16.dp)
-                    MinimalToggleRow(
                         title = stringResource(R.string.lang_direct_umlauts),
                         checked = prefs.showGermanUmlautKeys
                     ) { v -> onUpdatePrefs { it.copy(showGermanUmlautKeys = v) } }
                     AppleHairlineDivider(startIndent = 16.dp)
-                    MinimalToggleRow(
-                        title = stringResource(R.string.lang_spacebar_label),
-                        checked = prefs.showSpacebarLanguageLabel
-                    ) { v -> onUpdatePrefs { it.copy(showSpacebarLanguageLabel = v) } }
+                    MinimalActionRow(
+                        title = if (showMoreOptions) {
+                            stringResource(R.string.settings_collapse)
+                        } else {
+                            stringResource(R.string.lang_more_options)
+                        },
+                        textColor = MaterialTheme.colorScheme.primary,
+                        onClick = { showMoreOptions = !showMoreOptions }
+                    )
+                    if (showMoreOptions) {
+                        AppleHairlineDivider(startIndent = 16.dp)
+                        MinimalToggleRow(
+                            title = stringResource(R.string.lang_bavarian_typing),
+                            checked = prefs.bavarianTypingEnabled
+                        ) { v -> onUpdatePrefs { it.copy(bavarianTypingEnabled = v) } }
+                        AppleHairlineDivider(startIndent = 16.dp)
+                        MinimalToggleRow(
+                            title = stringResource(R.string.lang_spacebar_label),
+                            checked = prefs.showSpacebarLanguageLabel
+                        ) { v -> onUpdatePrefs { it.copy(showSpacebarLanguageLabel = v) } }
+                    }
                 }
                 AppleSectionFooter(stringResource(R.string.lang_multilingual_footer))
             }
@@ -482,6 +530,15 @@ internal fun EmojiSettingsScreen(
         }
     }
     var advancedExpanded by rememberSaveable { mutableStateOf(false) }
+
+    var showAllLanguages by rememberSaveable { mutableStateOf(false) }
+    var showMoreOptions by rememberSaveable { mutableStateOf(false) }
+    val primaryLocales = remember(prefs.enabledLocales) {
+        KeyboardLocales.allTypingLocales.filter { it.code in prefs.enabledLocales || it.code == "de" || it.code == "en" }
+    }
+    val secondaryLocales = remember(prefs.enabledLocales) {
+        KeyboardLocales.allTypingLocales.filterNot { it.code in prefs.enabledLocales || it.code == "de" || it.code == "en" }
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),

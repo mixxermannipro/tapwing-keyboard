@@ -23,6 +23,25 @@ class SettingsNavigationTest {
         assertEquals(SettingsSection.TYPING, SettingsSection.forRoute(SettingsRoute.GLIDE_TYPING))
         assertEquals(SettingsSection.TYPING, SettingsSection.forRoute(SettingsRoute.VOICE))
         assertEquals(SettingsSection.TYPING, SettingsSection.forRoute(SettingsRoute.DICTIONARY))
+        assertEquals(SettingsSection.CONTENT, SettingsSection.forRoute(SettingsRoute.AUTOFILL))
+    }
+
+    @Test
+    fun beginnerHomeShowsThreeCalmPrimarySectionsWhileSearchFindsAdvancedRoutes() {
+        assertEquals(3, SettingsSection.primarySections.size)
+        assertEquals(2, SettingsSection.moreSections.size)
+        assertEquals(
+            listOf(SettingsSection.BASICS, SettingsSection.TYPING, SettingsSection.CONTENT),
+            SettingsSection.primarySections
+        )
+        assertEquals(
+            listOf(SettingsSection.SMART_AI, SettingsSection.SYSTEM),
+            SettingsSection.moreSections
+        )
+        val labels: (SettingsRoute) -> String = { it.name.lowercase().replace('_', ' ') }
+        assertTrue(SettingsRoute.PRIVACY in SettingsCatalog.search("datenschutz", labels))
+        assertTrue(SettingsRoute.PROFILES_SYNC in SettingsCatalog.search("backup", labels))
+        assertTrue(SettingsRoute.WRITING_TOOLS in SettingsCatalog.search("assistent", labels))
     }
 
     @Test

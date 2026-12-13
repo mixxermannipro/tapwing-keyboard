@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="settings_more_title">More settings</string>
+    <string name="settings_more_subtitle">AI helpers, top bar, privacy, backup &amp; stats</string>
+    <string name="lang_more_languages">More languages (%1$d)</string>
+    <string name="lang_more_options">More language options</string>
+</resources>
