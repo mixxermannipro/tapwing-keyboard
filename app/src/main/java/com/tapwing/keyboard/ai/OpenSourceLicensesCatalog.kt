@@ -58,6 +58,12 @@ object OpenSourceLicensesCatalog {
             url = "https://commons.apache.org/proper/commons-compress/"
         ),
         OpenSourceNotice(
+            name = "ZXing Core (QR Code Encode/Decode)",
+            license = "Apache-2.0",
+            copyrightOrAuthor = "ZXing Contributors",
+            url = "https://github.com/zxing/zxing"
+        ),
+        OpenSourceNotice(
             name = "Google Play Services ML Kit (Text Recognition & GenAI Prompt)",
             license = "Android Software Development Kit License / Google APIs Terms",
             copyrightOrAuthor = "Google LLC",

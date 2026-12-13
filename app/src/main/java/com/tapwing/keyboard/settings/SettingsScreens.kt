@@ -65,6 +65,7 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Spellcheck
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -149,6 +150,7 @@ enum class SettingsRoute {
     QUICK_SEARCH,
     AUTOFILL,
     STATS,
+    PROFILES_SYNC,
     PRIVACY,
     LICENSES,
     ABOUT
@@ -417,10 +419,15 @@ fun TapwingSettingsApp(
                                         stats = liveStats,
                                         onReset = { statsStore.reset() }
                                     )
+                                    SettingsRoute.PROFILES_SYNC -> ProfilesAndSyncSettingsScreen(
+                                        prefs = prefs,
+                                        onUpdatePrefs = onUpdatePrefs
+                                    )
                                     SettingsRoute.PRIVACY -> PrivacySettingsScreen(
                                         prefs = prefs,
                                         secureKeyStorage = secureKeyStorage,
                                         onUpdatePrefs = onUpdatePrefs,
+                                        onOpenProfilesSync = { navigateTo(SettingsRoute.PROFILES_SYNC) },
                                         onOpenLicenses = { navigateTo(SettingsRoute.LICENSES) }
                                     )
                                     SettingsRoute.LICENSES -> LicensesScreen()
@@ -513,6 +520,7 @@ internal fun SettingsRoute.label(): Int = when (this) {
     SettingsRoute.QUICK_SEARCH -> R.string.nav_quick_search
     SettingsRoute.AUTOFILL -> R.string.nav_autofill
     SettingsRoute.STATS -> R.string.nav_typing_stats
+    SettingsRoute.PROFILES_SYNC -> R.string.nav_profiles_sync
     SettingsRoute.PRIVACY -> R.string.nav_privacy
     SettingsRoute.LICENSES -> R.string.nav_licenses
     SettingsRoute.ABOUT -> R.string.nav_about
@@ -534,6 +542,7 @@ private fun SettingsRoute.icon(): ImageVector = when (this) {
     SettingsRoute.QUICK_SEARCH -> Icons.Rounded.Search
     SettingsRoute.AUTOFILL -> Icons.Rounded.Badge
     SettingsRoute.STATS -> Icons.Rounded.BarChart
+    SettingsRoute.PROFILES_SYNC -> Icons.Rounded.Sync
     SettingsRoute.PRIVACY -> Icons.Rounded.Lock
     SettingsRoute.LICENSES -> Icons.Rounded.Description
     SettingsRoute.ABOUT -> Icons.Rounded.Info
@@ -547,7 +556,7 @@ private fun SettingsRoute.iconTint(): Color {
         SettingsRoute.CLIPBOARD, SettingsRoute.EMOJI, SettingsRoute.QUICK_BAR -> scheme.secondary
         SettingsRoute.WRITING_TOOLS, SettingsRoute.API_KEYS -> scheme.primary
         SettingsRoute.QUICK_SEARCH, SettingsRoute.AUTOFILL -> scheme.tertiary
-        SettingsRoute.STATS, SettingsRoute.PRIVACY, SettingsRoute.LICENSES, SettingsRoute.ABOUT, SettingsRoute.HOME -> scheme.secondary
+        SettingsRoute.STATS, SettingsRoute.PROFILES_SYNC, SettingsRoute.PRIVACY, SettingsRoute.LICENSES, SettingsRoute.ABOUT, SettingsRoute.HOME -> scheme.secondary
     }
 }
 private fun themePreviewAccent(mode: ThemeMode, fallback: Color): Color = when (mode) {
@@ -663,6 +672,7 @@ private fun SettingsRoute.liveSummary(
             stringResource(R.string.summary_stats_default)
         }
     }
+    SettingsRoute.PROFILES_SYNC -> stringResource(R.string.summary_profiles_sync)
     SettingsRoute.PRIVACY -> {
         val cloudCount = prefs.consentedCloudProviders.size
         if (cloudCount == 0) {

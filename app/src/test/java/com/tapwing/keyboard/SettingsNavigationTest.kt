@@ -100,10 +100,13 @@ class SettingsNavigationTest {
             keyboardScalePercent = 112,
             highContrastKeys = true,
             themeMode = com.tapwing.keyboard.data.ThemeMode.COBALT,
-            consentedCloudProviders = setOf("GROQ_API")
+            consentedCloudProviders = setOf("OPENROUTER_API")
         )
         val json = com.tapwing.keyboard.data.SettingsBackupCodec.exportToJson(original)
-        assertTrue("Export must never contain API keys or cloud consents", !json.contains("GROQ_API") && !json.contains("apiKey"))
+        assertTrue(
+            "Export must never contain API keys or cloud consents",
+            !json.contains("consentedCloudProviders") && !json.contains("OPENROUTER_API") && !json.contains("apiKey")
+        )
 
         val restored = com.tapwing.keyboard.data.SettingsBackupCodec.importFromJson(json)
         assertEquals("fr", restored.activeLocale)

@@ -56,6 +56,7 @@ internal enum class SettingsSection(
         titleRes = R.string.settings_section_system,
         routes = listOf(
             SettingsRoute.STATS,
+            SettingsRoute.PROFILES_SYNC,
             SettingsRoute.PRIVACY,
             SettingsRoute.LICENSES,
             SettingsRoute.ABOUT
@@ -94,6 +95,7 @@ internal object SettingsCatalog {
         SettingsRoute.QUICK_SEARCH to "quick search schnellsuche web browser google duckduckgo bing startpage brave ecosia",
         SettingsRoute.AUTOFILL to "autofill passwords passwörter bitwarden login anmelden credentials 2fa otp inline profil profile vorname nachname name first last telefon telefonnummer handy phone email mail adresse address strasse street plz zip stadt city geburtsdatum birthday alter age firma company website smart fill",
         SettingsRoute.STATS to "statistics statistik stats wpm speed tempo words wörter saved gespart keystrokes",
+        SettingsRoute.PROFILES_SYNC to "profiles profile sync wlan wifi lan qr pairing backup export import mehrgeräte device",
         SettingsRoute.PRIVACY to "privacy datenschutz consent einwilligung cloud revoke widerruf incognito inkognito direct boot storage speicher local lokal learning lernen backup sicherung export import",
         SettingsRoute.LICENSES to "licenses lizenzen open source oss modelle models third party drittanbieter apache mit cc-by attribution",
         SettingsRoute.ABOUT to "about über tapwing version license lizenz privacy datenschutz local lokal system enable aktivieren"

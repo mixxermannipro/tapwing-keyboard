@@ -54,6 +54,7 @@ import com.tapwing.keyboard.data.TypingStatsStore
 import com.tapwing.keyboard.dictionary.AdaptiveDictionaryStore
 import com.tapwing.keyboard.dictionary.LoadedDictionaryPack
 import com.tapwing.keyboard.dictionary.OfflineDictionaryPackManager
+import com.tapwing.keyboard.sync.LanSyncManager
 import com.tapwing.keyboard.ui.keyboard.KeyboardPanelMode
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -190,7 +191,13 @@ class TapwingInputMethodService :
     }
 
     private fun currentTarget(): TextTarget? = currentInputConnection?.let { InputConnectionTextTarget(it, this) }
-    private fun updatePref(transform: (TapwingPrefs) -> TapwingPrefs) { serviceScope.launch { prefsRepo.update(transform) } }
+    private fun updatePref(transform: (TapwingPrefs) -> TapwingPrefs) {
+        serviceScope.launch {
+            var updated: TapwingPrefs? = null
+            prefsRepo.update { cur -> transform(cur).also { updated = it } }
+            updated?.let { LanSyncManager.getInstance(applicationContext).onLocalPrefsUpdated(it) }
+        }
+    }
 
     private fun clipboardAllowed(): Boolean =
         clipboardController.isAllowed(prefsLoaded, prefs, editorController.snapshot.privateEditor)
@@ -390,6 +397,7 @@ class TapwingInputMethodService :
                 LocalLlmEngine.unloadAll()
                 LocalAudioLlmEngine.unloadAll()
                 SherpaOnnxEngine.unloadAll()
+                LanSyncManager.getInstance(applicationContext).stopActiveWindow()
             }
         }
         screenOffReceiver = receiver
@@ -548,6 +556,9 @@ class TapwingInputMethodService :
             graceMs = prefs.voiceRotationGraceMs,
             strictLanguageLock = prefs.voiceStrictLanguageLock
         )
+        if (TapwingPreferencesRepository.isUserUnlocked(this)) {
+            LanSyncManager.getInstance(applicationContext).onImeOpenedIfThrottled()
+        }
     }
 
     override fun onWindowShown() {
@@ -709,6 +720,7 @@ class TapwingInputMethodService :
         LocalLlmEngine.unloadAll()
         LocalAudioLlmEngine.unloadAll()
         SherpaOnnxEngine.unloadAll()
+        LanSyncManager.getInstance(applicationContext).stopActiveWindow()
         if (::voiceCoordinator.isInitialized) voiceCoordinator.voiceController.destroy()
         serviceScope.cancel()
         if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.STARTED)) {

@@ -21,6 +21,7 @@ okhttp = "5.5.1"
 mlkitGenai = "1.0.0-beta1"
 mlkitGenaiPrompt = "1.0.0-beta5"
 litertlm = "0.20.1"
+zxingCore = "3.5.3"
 
 junit = "4.13.2"
 json = "20260814"
@@ -63,6 +64,7 @@ mlkit-genai-proofreading = { module = "com.google.mlkit:genai-proofreading", ver
 mlkit-genai-rewriting = { module = "com.google.mlkit:genai-rewriting", version.ref = "mlkitGenai" }
 mlkit-genai-prompt = { module = "com.google.mlkit:genai-prompt", version.ref = "mlkitGenaiPrompt" }
 litertlm-android = { module = "com.google.ai.edge.litertlm:litertlm-android", version.ref = "litertlm" }
+zxing-core = { module = "com.google.zxing:core", version.ref = "zxingCore" }
 
 junit = { module = "junit:junit", version.ref = "junit" }
 json = { module = "org.json:json", version.ref = "json" }

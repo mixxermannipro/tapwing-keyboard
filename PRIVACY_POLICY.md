@@ -43,11 +43,16 @@ Tapwing declares only minimal permissions in `AndroidManifest.xml`:
 
 ### 6. Android Auto Backup (Restore After Reinstall)
 - Tapwing uses Android Auto Backup (cloud backup to the user's Google Drive and device-to-device transfer) so your **settings, learned dictionary, typing statistics, and personal profile** survive uninstalling and reinstalling the app on the same account/device.
-- **Never backed up:** downloaded local AI models (too large for the 25 MB backup quota; their selection is restored and the files re-download on demand), clipboard history and screenshots, caches, and temporary audio.
+- **Never backed up:** downloaded local AI models (too large for the 25 MB backup quota; their selection is restored and the files re-download on demand), clipboard history and screenshots, caches, temporary audio, and LAN sync pairing keys (`tapwing_lan_sync_peers.json`).
 - **API keys** are protected by the Android Keystore and are deleted with the app on uninstall. Only if you explicitly set a backup passphrase in **Settings -> Privacy**, keys are additionally stored encrypted with that passphrase (PBKDF2 + AES-GCM, never in plain text) in the backup; after a reinstall you re-enter the passphrase once to restore them. Without a passphrase, no key copies are part of the backup.
 - You can disable Auto Backup for Tapwing at any time in the Android system settings (**Settings -> System -> Backup**); the encrypted backup copy is also removed when you clear the passphrase in-app.
 
-### 7. Deletion & Contact
+### 7. Cloud-Free Local Wi-Fi Sync & Profile Export
+- When you pair devices via QR code in **Settings -> Profiles & Wi-Fi Sync**, Tapwing syncs only non-secret settings directly inside your local Wi-Fi (`NsdManager` + private LAN TCP). **No cloud server, no account, and no internet upload** is ever involved; public IP addresses are refused by the transport layer.
+- Pairing uses ECDH (P-256) and per-session AES-256-GCM encryption; peer secrets are encrypted at rest via `AndroidKeyStore`.
+- Sync and JSON profile exports **strictly exclude** API keys, cloud provider consents, personal profile PII, clipboard history, and typed text. You can unpair any or all devices at any time.
+
+### 8. Deletion & Contact
 All local profile data, learned words, clipboard entries, stats, downloaded models, and API keys can be deleted individually inside Tapwing Settings or removed completely by uninstalling the app.
 For privacy questions: `mixxermannipropvp@gmail.com`
 
@@ -87,10 +92,15 @@ Tapwing verarbeitet sämtliche Kernfunktionen **100 % lokal auf deinem Gerät**:
 
 ### 6. Android Auto-Backup (Wiederherstellung nach Neuinstallation)
 - Tapwing nutzt Android Auto-Backup (Cloud-Backup ins Google Drive des Nutzers sowie Gerät-zu-Gerät-Übertragung), damit **Einstellungen, gelerntes Wörterbuch, Tippstatistik und persönliches Profil** eine Deinstallation und Neuinstallation auf demselben Konto/Gerät überleben.
-- **Niemals im Backup:** heruntergeladene lokale KI-Modelle (zu groß für das 25-MB-Backup-Limit; ihre Auswahl wird wiederhergestellt, die Dateien bei Bedarf neu geladen), Zwischenablage-Verlauf und Screenshots, Caches und temporäre Audio-Dateien.
+- **Niemals im Backup:** heruntergeladene lokale KI-Modelle (zu groß für das 25-MB-Backup-Limit; ihre Auswahl wird wiederhergestellt, die Dateien bei Bedarf neu geladen), Zwischenablage-Verlauf und Screenshots, Caches, temporäre Audio-Dateien sowie lokale WLAN-Sync-Schlüssel (`tapwing_lan_sync_peers.json`).
 - **API-Schlüssel** sind durch den AndroidKeyStore geschützt und werden bei Deinstallation mit der App gelöscht. Nur wenn du unter **Einstellungen -> Datenschutz** ausdrücklich eine Backup-Passphrase festlegst, werden Schlüssel zusätzlich mit dieser Passphrase verschlüsselt (PBKDF2 + AES-GCM, niemals im Klartext) im Backup gespeichert; nach einer Neuinstallation gibst du die Passphrase einmal ein, um sie wiederherzustellen. Ohne Passphrase sind keine Schlüsselkopien Teil des Backups.
 - Du kannst Auto-Backup für Tapwing jederzeit in den Android-Systemeinstellungen (**Einstellungen -> System -> Backup**) deaktivieren; die verschlüsselte Sicherungskopie wird außerdem entfernt, wenn du die Passphrase in der App löschst.
 
-### 7. Löschung & Kontakt
+### 7. Cloud-freier lokaler WLAN-Sync & Profil-Export
+- Wenn du zwei eigene Geräte per QR-Code unter **Einstellungen -> Profile & WLAN-Sync** koppelst, gleicht Tapwing ausschließlich unkritische Tastatur-Einstellungen direkt im lokalen WLAN ab (`NsdManager` + privates LAN-TCP). Es gibt **keinen Cloud-Server, kein Konto und keinen Internet-Upload**; öffentliche IP-Adressen werden technisch blockiert.
+- Die Übertragung ist per ECDH (P-256) und AES-256-GCM Ende-zu-Ende-verschlüsselt; Kopplungsschlüssel liegen zusätzlich im `AndroidKeyStore` geschützt und werden nicht per Auto-Backup hochgeladen.
+- Sync und Profil-Exporte schließen **API-Schlüssel, Cloud-Einwilligungen, persönliche Profildaten (PII), Zwischenablage und getippte Texte** strikt aus.
+
+### 8. Löschung & Kontakt
 Alle gespeicherten Daten können direkt in den Tapwing-Einstellungen oder durch Deinstallation der App vollständig gelöscht werden.
 Datenschutz-Kontakt: `mixxermannipropvp@gmail.com` • Online unter: `https://tapwing-keyboard.mixxermannipropvp.workers.dev/privacy`

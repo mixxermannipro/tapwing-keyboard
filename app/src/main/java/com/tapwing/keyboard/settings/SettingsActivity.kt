@@ -23,6 +23,7 @@ import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.data.TypingStatsStore
 import com.tapwing.keyboard.dictionary.AdaptiveDictionaryStore
 import com.tapwing.keyboard.dictionary.OfflineDictionaryPackManager
+import com.tapwing.keyboard.sync.LanSyncManager
 import com.tapwing.keyboard.ui.theme.LocalTapwingIsDark
 import com.tapwing.keyboard.ui.theme.TapwingTheme
 import kotlinx.coroutines.launch
@@ -77,7 +78,11 @@ class SettingsActivity : ComponentActivity() {
                         statsStore = statsStore,
                         onUpdatePrefs = { transform ->
                             scope.launch {
-                                prefsRepo.update(transform)
+                                var updated: TapwingPrefs? = null
+                                prefsRepo.update { current ->
+                                    transform(current).also { updated = it }
+                                }
+                                updated?.let { LanSyncManager.getInstance(applicationContext).onLocalPrefsUpdated(it) }
                             }
                         }
                     )

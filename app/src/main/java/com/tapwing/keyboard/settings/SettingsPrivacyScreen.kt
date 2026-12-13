@@ -45,6 +45,7 @@ internal fun PrivacySettingsScreen(
     prefs: TapwingPrefs,
     secureKeyStorage: com.tapwing.keyboard.data.SecureKeyStorage,
     onUpdatePrefs: ((TapwingPrefs) -> TapwingPrefs) -> Unit,
+    onOpenProfilesSync: () -> Unit = {},
     onOpenLicenses: () -> Unit
 ) {
     val context = LocalContext.current
@@ -147,6 +148,12 @@ internal fun PrivacySettingsScreen(
                     ) {
                         importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                     }
+                    AppleHairlineDivider(startIndent = 16.dp)
+                    MinimalActionRow(
+                        title = stringResource(R.string.privacy_open_profiles_sync),
+                        textColor = MaterialTheme.colorScheme.primary,
+                        onClick = onOpenProfilesSync
+                    )
                 }
                 AppleSectionFooter(backupStatus ?: stringResource(R.string.privacy_backup_footer))
             }
