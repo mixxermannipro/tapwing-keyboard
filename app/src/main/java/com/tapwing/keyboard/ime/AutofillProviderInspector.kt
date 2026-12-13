@@ -26,7 +26,8 @@ data class AutofillEnvironmentState(
     val systemAutofillEnabled: Boolean,
     val activeProvider: AutofillProviderInfo?,
     val installedProviders: List<AutofillProviderInfo>,
-    val bitwardenInstalled: Boolean
+    val bitwardenInstalled: Boolean,
+    val passkeysSupportedByOs: Boolean = false
 ) {
     val hasActiveProvider: Boolean
         get() = systemAutofillEnabled || activeProvider != null
@@ -56,7 +57,7 @@ object AutofillProviderInspector {
         "com.nordpass.android.app.password.manager" to "NordPass",
         "com.lastpass.lpandroid" to "LastPass",
         "com.samsung.android.samsungpassautofill" to "Samsung Pass",
-        "com.google.android.gms" to "Google"
+        "com.google.android.gms" to "Google Password Manager"
     )
 
     private val BITWARDEN_PACKAGES = setOf(
@@ -81,13 +82,15 @@ object AutofillProviderInspector {
             installedProviders = installed
         )
         val bitwardenInstalled = installed.any { it.packageName in BITWARDEN_PACKAGES }
+        val passkeysSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
 
         return AutofillEnvironmentState(
             inlineSupportedByOs = inlineSupported,
             systemAutofillEnabled = systemEnabled,
             activeProvider = activeProvider,
             installedProviders = installed,
-            bitwardenInstalled = bitwardenInstalled
+            bitwardenInstalled = bitwardenInstalled,
+            passkeysSupportedByOs = passkeysSupported
         )
     }
 

@@ -78,12 +78,12 @@
     <!-- Einstellungen -->
     <string name="settings_search_placeholder">Einstellungen suchen</string>
     <string name="settings_test_placeholder">Hier Tastatur testen…</string>
-    <string name="nav_quick_bar">Schnellleiste</string>
-    <string name="nav_writing_tools">Schreibhilfe und KI</string>
-    <string name="nav_api_keys">API-Schlüssel</string>
+    <string name="nav_quick_bar">Leiste oben anpassen</string>
+    <string name="nav_writing_tools">Text-Assistent (KI)</string>
+    <string name="nav_api_keys">Eigene Anbieter-Schlüssel</string>
     <string name="nav_about">Über Tapwing</string>
-    <string name="nav_privacy">Datenschutz &amp; Cloud-Einwilligung</string>
-    <string name="nav_licenses">Open-Source- &amp; Modell-Lizenzen</string>
+    <string name="nav_privacy">Datenschutz</string>
+    <string name="nav_licenses">Lizenzen</string>
     <string name="setup_enable_tapwing">Tapwing im System aktivieren</string>
     <string name="setup_select_tapwing">Zu Tapwing wechseln</string>
     <string name="clipboard_paste_suggestion">Kopierten Text einfügen</string>
@@ -98,8 +98,8 @@
     <string name="settings_select">Tapwing auswählen</string>
     <string name="settings_no_results">Keine passenden Einstellungen gefunden.</string>
     <string name="nav_quick_search">Schnellsuche</string>
-    <string name="nav_autofill">Profil &amp; Autofill</string>
-    <string name="nav_typing_stats">Schreibstatistik</string>
+    <string name="nav_autofill">Passwörter &amp; Ausfüllen</string>
+    <string name="nav_typing_stats">Tipp-Statistik</string>
     <string name="search_query_label">Mit %1$s suchen</string>
     <string name="search_insert_link">Link einfügen</string>
     <string name="search_clear">Suchbegriff löschen</string>
@@ -123,19 +123,19 @@
     <string name="ai_model_copied">Modell-ID kopiert</string>
     <string name="settings_link_unavailable">Der Link konnte nicht geöffnet werden.</string>
     <string name="nav_languages_short">Sprachen</string>
-    <string name="nav_preferences">Einstellungen</string>
-    <string name="nav_theme_short">Design</string>
-    <string name="nav_text_correction">Textkorrektur</string>
-    <string name="nav_glide_typing">Glide Typing</string>
-    <string name="nav_voice_typing">Spracheingabe</string>
-    <string name="nav_dictionary_short">Wörterbuch</string>
-    <string name="nav_clipboard_short">Zwischenablage</string>
+    <string name="nav_preferences">Bedienung &amp; Tasten</string>
+    <string name="nav_theme_short">Aussehen &amp; Farben</string>
+    <string name="nav_text_correction">Schreibhilfe &amp; Korrektur</string>
+    <string name="nav_glide_typing">Wisch-Schreiben</string>
+    <string name="nav_voice_typing">Sprechen statt Tippen</string>
+    <string name="nav_dictionary_short">Eigene Wörter &amp; Kürzel</string>
+    <string name="nav_clipboard_short">Kopierte Texte</string>
     <string name="nav_emojis_short">Emojis</string>
-    <string name="settings_section_basics">Tastatur</string>
-    <string name="settings_section_typing">Eingabe &amp; Korrektur</string>
-    <string name="settings_section_content">Inhalte &amp; Leiste</string>
-    <string name="settings_section_ai">KI &amp; Dienste</string>
-    <string name="settings_section_system">Statistik &amp; System</string>
+    <string name="settings_section_basics">Tastatur &amp; Aussehen</string>
+    <string name="settings_section_typing">Schreiben &amp; Sprache</string>
+    <string name="settings_section_content">Alltag &amp; Komfort</string>
+    <string name="settings_section_ai">KI &amp; Extras</string>
+    <string name="settings_section_system">Datenschutz &amp; System</string>
     <string name="cd_close">Schließen</string>
     <string name="cd_pin">Anpinnen</string>
     <string name="cd_unpin">Lösen</string>
@@ -543,14 +543,14 @@
     <string name="summary_quickbar_fmt">%1$d Aktionen in der Leiste</string>
     <string name="summary_local_ai_fmt">Lokal-KI · %1$s</string>
     <string name="summary_cloud_fmt">%1$s · Cloud</string>
-    <string name="summary_apikeys">Verschlüsselter Schlüssel-Tresor</string>
+    <string name="summary_apikeys">Für optionale Cloud-Dienste</string>
     <string name="summary_autofill_profile_fmt">Profil aktiv (%1$d Felder) · Smart-Fill</string>
     <string name="summary_autofill_autodetect">Auto-Erkennung aktiv</string>
     <string name="summary_autofill_pwman">Passwortmanager aktiv</string>
     <string name="summary_autofill_setup">Profil &amp; Passwörter einrichten</string>
     <string name="summary_stats_wpm_fmt">%1$d WPM · %2$d Wörter</string>
     <string name="summary_stats_default" formatted="false">100% lokal auf deinem Gerät</string>
-    <string name="summary_privacy_offline" formatted="false">100 % lokal · Keine Cloud-Freigaben</string>
+    <string name="summary_privacy_offline" formatted="false">100 % lokal · Nichts geht ins Netz</string>
     <string name="summary_privacy_cloud_fmt">%1$d Cloud-Anbieter freigegeben</string>
     <string name="summary_licenses">Bibliotheken, Modelle &amp; Wörterbücher</string>
     <string name="setup_step_enable">Aktivieren</string>

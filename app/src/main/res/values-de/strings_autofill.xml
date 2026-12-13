@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="autofill_diag_passkeys_label">Passkeys &amp; Entsperren</string>
+    <string name="autofill_diag_passkeys_ready">Über den Android Credential Manager aktiv</string>
+    <string name="autofill_diag_passkeys_choose_provider">Oben einen Passwort-Manager auswählen</string>
+    <string name="autofill_diag_passkeys_needs_android_14">Passkey-Anbieter benötigen Android 14 oder neuer</string>
+    <string name="autofill_browser_tip_title">Tipp für Brave, Chrome &amp; Passkeys</string>
+    <string name="autofill_browser_tip_body">1. Tippe oben auf „Passwortmanager in Android auswählen“ und wähle Bitwarden, Google Passwortmanager oder deinen Tresor.\n2. Öffne in Brave oder Chrome: Einstellungen → Autofill-Dienste → „Mit einem anderen Dienst automatisch ausfüllen“ aktivieren.\n3. Gespeicherte Passkeys erscheinen automatisch im Android-Anmeldefenster, sobald dein Passwort-Manager aktiv ist.</string>
+</resources>
