@@ -26,6 +26,7 @@ import com.tapwing.keyboard.ai.LocalModelManager
 import com.tapwing.keyboard.data.KeyboardLocales
 import com.tapwing.keyboard.data.SecureKeyStorage
 import com.tapwing.keyboard.data.TapwingPreferencesRepository
+import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.data.TypingStatsStore
 import com.tapwing.keyboard.dictionary.AdaptiveDictionaryStore
 import com.tapwing.keyboard.dictionary.OfflineDictionaryPackManager

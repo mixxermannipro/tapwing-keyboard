@@ -167,7 +167,6 @@ object SettingsBackupCodec {
             put("bavarianTypingEnabled", prefs.bavarianTypingEnabled)
 
             put("aiWritingToolsEnabled", prefs.aiWritingToolsEnabled)
-            put("aiSupportAllKeyboards", prefs.aiSupportAllKeyboards)
             put("selectedLlmModelId", prefs.selectedLlmModelId)
             put("aiProvider", prefs.aiProvider.name)
             put("aiModel", prefs.aiModel)
@@ -239,9 +238,9 @@ object SettingsBackupCodec {
             }.distinct().ifEmpty { base.quickBarActions }
         } else if (obj.has("showWritingToolsIcon") || obj.has("showClipboardIcon") || obj.has("showScanTextIcon")) {
             QuickBarAction.fromLegacyToggles(
-                showWritingTools = obj.optBoolean("showWritingToolsIcon", base.showWritingToolsIcon),
-                showClipboard = obj.optBoolean("showClipboardIcon", base.showClipboardIcon),
-                showScanText = obj.optBoolean("showScanTextIcon", base.showScanTextIcon)
+                showWritingTools = obj.optBoolean("showWritingToolsIcon", QuickBarAction.WRITING_TOOLS in base.quickBarActions),
+                showClipboard = obj.optBoolean("showClipboardIcon", QuickBarAction.CLIPBOARD in base.quickBarActions),
+                showScanText = obj.optBoolean("showScanTextIcon", QuickBarAction.SCAN_TEXT in base.quickBarActions)
             )
         } else {
             base.quickBarActions
@@ -303,9 +302,6 @@ object SettingsBackupCodec {
             snippetUserEmail = base.snippetUserEmail,
             inlineMathEnabled = obj.optBoolean("inlineMathEnabled", base.inlineMathEnabled),
             swipeBackspaceDeleteWord = obj.optBoolean("swipeBackspaceDeleteWord", base.swipeBackspaceDeleteWord),
-            showWritingToolsIcon = QuickBarAction.WRITING_TOOLS in quickBarActions,
-            showClipboardIcon = QuickBarAction.CLIPBOARD in quickBarActions,
-            showScanTextIcon = QuickBarAction.SCAN_TEXT in quickBarActions,
             quickBarActions = quickBarActions,
             quickSearchEngine = parseEnum(obj.optString("quickSearchEngine"), base.quickSearchEngine),
             quickSearchAppPackage = if (obj.has("quickSearchAppPackage")) obj.optString("quickSearchAppPackage", "") else base.quickSearchAppPackage,
@@ -340,7 +336,6 @@ object SettingsBackupCodec {
             bavarianTypingEnabled = obj.optBoolean("bavarianTypingEnabled", base.bavarianTypingEnabled),
 
             aiWritingToolsEnabled = obj.optBoolean("aiWritingToolsEnabled", base.aiWritingToolsEnabled),
-            aiSupportAllKeyboards = obj.optBoolean("aiSupportAllKeyboards", base.aiSupportAllKeyboards),
             selectedLlmModelId = obj.optString("selectedLlmModelId", base.selectedLlmModelId).ifBlank { base.selectedLlmModelId },
             aiProvider = parseEnum(obj.optString("aiProvider"), base.aiProvider),
             aiModel = if (obj.has("aiModel")) obj.optString("aiModel", base.aiModel) else base.aiModel,
