@@ -1401,10 +1401,11 @@ private fun StickerTileCard(
                 onClick()
             }
     ) {
-        if (customBitmap != null) {
+        val loadedCustomBitmap = customBitmap
+        if (loadedCustomBitmap != null) {
             Box {
                 Image(
-                    bitmap = customBitmap!!,
+                    bitmap = loadedCustomBitmap,
                     contentDescription = sticker.titleDe,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxWidth().height(cardHeight)

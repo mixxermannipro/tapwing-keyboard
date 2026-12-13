@@ -171,9 +171,11 @@ object SwipeGestureDecoder {
 
             val nativeDtw = if (idealNative != null) bandedDtwDistance(resampled, idealNative) / avgKeyGap else Double.MAX_VALUE
             val foldedDtw = if (idealFolded != null) bandedDtwDistance(resampled, idealFolded) / avgKeyGap else Double.MAX_VALUE
-            val useFolded = foldedDtw < nativeDtw
-            val dtwDist = if (useFolded) foldedDtw else nativeDtw
-            val idealPoints = if (useFolded) idealFolded!! else idealNative!!
+            val (dtwDist, idealPoints) = when {
+                idealFolded != null && foldedDtw < nativeDtw -> foldedDtw to idealFolded
+                idealNative != null -> nativeDtw to idealNative
+                else -> continue
+            }
             if (dtwDist > 1.75) continue
 
             val idealLen = computePathLength(idealPoints)
