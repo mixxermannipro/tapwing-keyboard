@@ -2,7 +2,8 @@
 
 Repository guidelines for autonomous coding agents and contributors working in `/home/manuelblasaditsch/Documents/Codex/Tapwing`.
 
-- **Repository Map:** See [docs/REPO_STRUCTURE.md](docs/REPO_STRUCTURE.md) for directory layout, module roles, and key files.
+- **Repository Map:** See [docs/REPO_STRUCTURE.md](docs/REPO_STRUCTURE.md) for directory layout, module roles, quick navigation ("Where to Change What"), and key files.
+- **Architecture & Code Review:** See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for state ownership and invariants, and [docs/CODE_REVIEW.md](docs/CODE_REVIEW.md) for the codebase review and refactoring roadmap.
 
 ## Build & Toolchain
 
@@ -45,3 +46,11 @@ Repository guidelines for autonomous coding agents and contributors working in `
 - **Battery Efficiency (`docs/battery.md`, `BatteryEfficiencyTest.kt`):**
   - Never call `warmInstalledLocalModel` or `prepareOfflineSpeech` inside `TapwingInputMethodService.kt` (warm models strictly when the user presses the microphone).
   - Keep `Lifecycle.Event.ON_STOP` on `onFinishInputView()` and unload all native speech/LLM/Audio-LLM engines immediately on `Intent.ACTION_SCREEN_OFF`.
+
+## Clean Code & Agent Guardrails
+
+- **No unsafe `!!` assertions:** Never use `!!` in `app/src/main/`; prefer local smart-cast `val`, `?.let`, `checkNotNull`, or early returns.
+- **Cancellation-safe coroutines:** Inside `suspend` functions, use `runCatchingCancellable` (`util/CoroutineUtils.kt`) instead of `kotlin.runCatching`, and use `delay(...)` instead of `Thread.sleep(...)`.
+- **Testable UI logic:** Keep layout math, state transitions, and geometry helpers as pure `internal` functions (e.g., `KeyboardGridMetrics.kt`, `KeyboardOverlays.kt`) covered by JVM unit tests.
+- **Compose touch stability:** In `KeyCap.kt`, `pointerInput` must key strictly on `keyIdentity` (read dynamic state via `rememberUpdatedState`); keep overlays isolated from key caps.
+- **Modular files:** Prefer small, single-responsibility files (`<= 500–600` lines for new/refactored components) over expanding existing large coordinators.
