@@ -132,6 +132,7 @@ object SettingsBackupCodec {
             put("profileAutoLearnNoticeSeen", prefs.profileAutoLearnNoticeSeen)
             put("incognitoMode", prefs.incognitoMode)
             put("inlineMathEnabled", prefs.inlineMathEnabled)
+            put("naturalShortcutsEnabled", prefs.naturalShortcutsEnabled)
             put("swipeBackspaceDeleteWord", prefs.swipeBackspaceDeleteWord)
             put("showWritingToolsIcon", QuickBarAction.WRITING_TOOLS in quickActions)
             put("showClipboardIcon", QuickBarAction.CLIPBOARD in quickActions)
@@ -301,6 +302,7 @@ object SettingsBackupCodec {
             snippetUserName = base.snippetUserName,
             snippetUserEmail = base.snippetUserEmail,
             inlineMathEnabled = obj.optBoolean("inlineMathEnabled", base.inlineMathEnabled),
+            naturalShortcutsEnabled = obj.optBoolean("naturalShortcutsEnabled", base.naturalShortcutsEnabled),
             swipeBackspaceDeleteWord = obj.optBoolean("swipeBackspaceDeleteWord", base.swipeBackspaceDeleteWord),
             quickBarActions = quickBarActions,
             quickSearchEngine = parseEnum(obj.optString("quickSearchEngine"), base.quickSearchEngine),

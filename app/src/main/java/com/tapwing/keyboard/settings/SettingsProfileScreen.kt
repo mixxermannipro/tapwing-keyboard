@@ -100,6 +100,7 @@ internal fun AutofillSettingsScreen(
     var addressExpanded by rememberSaveable {
         mutableStateOf(profile.street.isNotBlank() || profile.postalCode.isNotBlank() || profile.city.isNotBlank() || profile.company.isNotBlank())
     }
+    var browserTipExpanded by rememberSaveable { mutableStateOf(false) }
     var learnedRevision by remember { mutableIntStateOf(0) }
     val learnedValues = remember(learnedRevision) { dictionaryStore.listLearnedProfileValues() }
     var showAutoLearnOptInDialog by remember { mutableStateOf(false) }
@@ -241,7 +242,136 @@ internal fun AutofillSettingsScreen(
             }
         }
 
-        // 1. Smart-Fill & Dynamic Auto-Detection controls
+        // 1. Android Password Manager, Passkeys & Inline Autofill
+        item {
+            val activeProvider = autofillEnv.activeProvider
+            val sectionTitle = when {
+                activeProvider != null -> stringResource(R.string.autofill_active_provider_fmt, activeProvider.displayName)
+                hasAutofillProvider -> stringResource(R.string.autofill_active)
+                else -> stringResource(R.string.autofill_inactive)
+            }
+            Column {
+                AppleSectionHeader(sectionTitle)
+                AppleGroupedSurface {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        MinimalToggleRow(stringResource(R.string.autofill_inline_toggle), prefs.inlineAutofillEnabled) { enabled ->
+                            onUpdatePrefs { it.copy(inlineAutofillEnabled = enabled) }
+                        }
+                        AppleHairlineDivider(startIndent = 16.dp)
+                    }
+
+                    // Live Diagnostic Checklist (zero PII)
+                    val osOk = autofillEnv.inlineSupportedByOs
+                    val providerOk = autofillEnv.hasActiveProvider
+                    val imeInlineOk = osOk && prefs.inlineAutofillEnabled
+                    val passkeysOk = autofillEnv.passkeysSupportedByOs && providerOk
+                    val runtimeText = when (runtimeDiag.status) {
+                        InlineAutofillStatus.DISPLAYING -> stringResource(
+                            R.string.autofill_diag_runtime_showing,
+                            runtimeDiag.lastInflatedCount,
+                            runtimeDiag.lastPinnedCount
+                        )
+                        InlineAutofillStatus.REQUESTED -> stringResource(R.string.autofill_diag_runtime_requested)
+                        InlineAutofillStatus.EMPTY_RESPONSE -> stringResource(R.string.autofill_diag_runtime_empty)
+                        InlineAutofillStatus.INFLATE_FAILED -> stringResource(R.string.autofill_diag_runtime_failed)
+                        InlineAutofillStatus.DISABLED -> stringResource(R.string.autofill_diag_runtime_disabled)
+                        InlineAutofillStatus.UNSUPPORTED -> stringResource(R.string.autofill_requires_android_11)
+                        InlineAutofillStatus.IDLE -> stringResource(R.string.autofill_diag_runtime_idle)
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.autofill_diag_title),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        AutofillDiagnosticRow(
+                            ok = osOk,
+                            label = stringResource(R.string.autofill_diag_os_support),
+                            detail = if (osOk) stringResource(R.string.autofill_diag_ok) else stringResource(R.string.autofill_requires_android_11)
+                        )
+                        AutofillDiagnosticRow(
+                            ok = providerOk,
+                            label = stringResource(R.string.autofill_diag_system_provider),
+                            detail = activeProvider?.displayName
+                                ?: if (providerOk) stringResource(R.string.autofill_diag_ok)
+                                else stringResource(R.string.autofill_diag_none_selected)
+                        )
+                        AutofillDiagnosticRow(
+                            ok = imeInlineOk,
+                            label = stringResource(R.string.autofill_diag_ime_channel),
+                            detail = runtimeText
+                        )
+                        AutofillDiagnosticRow(
+                            ok = passkeysOk,
+                            label = stringResource(R.string.autofill_diag_passkeys_label),
+                            detail = when {
+                                !autofillEnv.passkeysSupportedByOs -> stringResource(R.string.autofill_diag_passkeys_needs_android_14)
+                                providerOk -> stringResource(R.string.autofill_diag_passkeys_ready)
+                                else -> stringResource(R.string.autofill_diag_passkeys_choose_provider)
+                            }
+                        )
+                        if (autofillEnv.installedProviders.isNotEmpty()) {
+                            Text(
+                                text = stringResource(
+                                    R.string.autofill_diag_detected_apps,
+                                    autofillEnv.installedProviders.joinToString(", ") { it.displayName }
+                                ),
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    AppleHairlineDivider(startIndent = 16.dp)
+                    SettingsDisclosure(
+                        title = stringResource(R.string.autofill_browser_tip_title),
+                        expanded = browserTipExpanded
+                    ) {
+                        browserTipExpanded = !browserTipExpanded
+                    }
+                    AnimatedVisibility(
+                        visible = browserTipExpanded,
+                        enter = fadeIn(TapwingMotion.fastEffects()) + expandVertically(TapwingMotion.defaultSpatial()),
+                        exit = fadeOut(TapwingMotion.fastEffects()) + shrinkVertically(TapwingMotion.fastSpatial())
+                    ) {
+                        Text(
+                            text = stringResource(R.string.autofill_browser_tip_body),
+                            fontSize = 12.5.sp,
+                            lineHeight = 18.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+                        )
+                    }
+
+                    AppleHairlineDivider(startIndent = 16.dp)
+                    MinimalActionRow(stringResource(R.string.autofill_android_settings), MaterialTheme.colorScheme.primary) {
+                        AutofillProviderInspector.openSystemAutofillSettings(context, autofillEnv.installedProviders)
+                    }
+                    if (autofillEnv.bitwardenInstalled) {
+                        AppleHairlineDivider(startIndent = 16.dp)
+                        MinimalActionRow(stringResource(R.string.autofill_open_bitwarden), MaterialTheme.colorScheme.primary) {
+                            AutofillProviderInspector.launchInstalledBitwarden(context)
+                        }
+                    }
+                    AppleHairlineDivider(startIndent = 16.dp)
+                    MinimalActionRow(stringResource(R.string.autofill_bitwarden_help), MaterialTheme.colorScheme.primary) {
+                        context.openSettingsLink("https://bitwarden.com/help/auto-fill-android/")
+                    }
+                }
+                AppleSectionFooter(stringResource(
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) R.string.autofill_help else R.string.autofill_requires_android_11
+                ))
+            }
+        }
+
+        // 2. Smart-Fill & Dynamic Auto-Detection controls
         item {
             Column {
                 AppleSectionHeader(stringResource(R.string.profile_smartfill_header))
@@ -268,7 +398,7 @@ internal fun AutofillSettingsScreen(
             }
         }
 
-        // 2. Core Personal Profile (Name, Birthday + live Age, Emails, Phones)
+        // 3. Core Personal Profile (Name, Birthday + live Age, Emails, Phones)
         item {
             Column {
                 AppleSectionHeader(stringResource(R.string.profile_personal_header))
@@ -473,7 +603,7 @@ internal fun AutofillSettingsScreen(
             }
         }
 
-        // 3. Collapsible Address, Company & Website section (keeps screen sleek & uncluttered)
+        // 4. Collapsible Address, Company & Website section (keeps screen sleek & uncluttered)
         item {
             AppleGroupedSurface {
                 SettingsDisclosure(
@@ -549,7 +679,7 @@ internal fun AutofillSettingsScreen(
             }
         }
 
-        // 4. Dynamically auto-detected values (1-tap promote into profile or delete)
+        // 5. Dynamically auto-detected values (1-tap promote into profile or delete)
         if (learnedValues.isNotEmpty()) {
             item {
                 Column {
@@ -637,104 +767,6 @@ internal fun AutofillSettingsScreen(
                     }
                     AppleSectionFooter(stringResource(R.string.profile_learned_footer))
                 }
-            }
-        }
-
-        // 5. Android Password Manager & Inline Autofill
-        item {
-            val activeProvider = autofillEnv.activeProvider
-            val sectionTitle = when {
-                activeProvider != null -> stringResource(R.string.autofill_active_provider_fmt, activeProvider.displayName)
-                hasAutofillProvider -> stringResource(R.string.autofill_active)
-                else -> stringResource(R.string.autofill_inactive)
-            }
-            Column {
-                AppleSectionHeader(sectionTitle)
-                AppleGroupedSurface {
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                        MinimalToggleRow(stringResource(R.string.autofill_inline_toggle), prefs.inlineAutofillEnabled) { enabled ->
-                            onUpdatePrefs { it.copy(inlineAutofillEnabled = enabled) }
-                        }
-                        AppleHairlineDivider(startIndent = 16.dp)
-                    }
-
-                    // Live Diagnostic Checklist (zero PII)
-                    val osOk = autofillEnv.inlineSupportedByOs
-                    val providerOk = autofillEnv.hasActiveProvider
-                    val imeInlineOk = osOk && prefs.inlineAutofillEnabled
-                    val runtimeText = when (runtimeDiag.status) {
-                        InlineAutofillStatus.DISPLAYING -> stringResource(
-                            R.string.autofill_diag_runtime_showing,
-                            runtimeDiag.lastInflatedCount,
-                            runtimeDiag.lastPinnedCount
-                        )
-                        InlineAutofillStatus.REQUESTED -> stringResource(R.string.autofill_diag_runtime_requested)
-                        InlineAutofillStatus.EMPTY_RESPONSE -> stringResource(R.string.autofill_diag_runtime_empty)
-                        InlineAutofillStatus.INFLATE_FAILED -> stringResource(R.string.autofill_diag_runtime_failed)
-                        InlineAutofillStatus.DISABLED -> stringResource(R.string.autofill_diag_runtime_disabled)
-                        InlineAutofillStatus.UNSUPPORTED -> stringResource(R.string.autofill_requires_android_11)
-                        InlineAutofillStatus.IDLE -> stringResource(R.string.autofill_diag_runtime_idle)
-                    }
-
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.autofill_diag_title),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        AutofillDiagnosticRow(
-                            ok = osOk,
-                            label = stringResource(R.string.autofill_diag_os_support),
-                            detail = if (osOk) stringResource(R.string.autofill_diag_ok) else stringResource(R.string.autofill_requires_android_11)
-                        )
-                        AutofillDiagnosticRow(
-                            ok = providerOk,
-                            label = stringResource(R.string.autofill_diag_system_provider),
-                            detail = activeProvider?.displayName
-                                ?: if (providerOk) stringResource(R.string.autofill_diag_ok)
-                                else stringResource(R.string.autofill_diag_none_selected)
-                        )
-                        AutofillDiagnosticRow(
-                            ok = imeInlineOk,
-                            label = stringResource(R.string.autofill_diag_ime_channel),
-                            detail = runtimeText
-                        )
-                        if (autofillEnv.installedProviders.isNotEmpty()) {
-                            Text(
-                                text = stringResource(
-                                    R.string.autofill_diag_detected_apps,
-                                    autofillEnv.installedProviders.joinToString(", ") { it.displayName }
-                                ),
-                                fontSize = 12.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    AppleHairlineDivider(startIndent = 16.dp)
-                    MinimalActionRow(stringResource(R.string.autofill_android_settings), MaterialTheme.colorScheme.primary) {
-                        AutofillProviderInspector.openSystemAutofillSettings(context, autofillEnv.installedProviders)
-                    }
-                    if (autofillEnv.bitwardenInstalled) {
-                        AppleHairlineDivider(startIndent = 16.dp)
-                        MinimalActionRow(stringResource(R.string.autofill_open_bitwarden), MaterialTheme.colorScheme.primary) {
-                            AutofillProviderInspector.launchInstalledBitwarden(context)
-                        }
-                    }
-                    AppleHairlineDivider(startIndent = 16.dp)
-                    MinimalActionRow(stringResource(R.string.autofill_bitwarden_help), MaterialTheme.colorScheme.primary) {
-                        context.openSettingsLink("https://bitwarden.com/help/auto-fill-android/")
-                    }
-                }
-                AppleSectionFooter(stringResource(
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) R.string.autofill_help else R.string.autofill_requires_android_11
-                ))
             }
         }
     }

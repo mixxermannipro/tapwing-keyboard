@@ -1655,7 +1655,8 @@ class TextInputCoordinator(
                     personalProfile = prefs.personalProfile,
                     smartFillEnabled = prefs.smartFillEnabled,
                     blockOffensiveWords = prefs.blockOffensiveWords,
-                    bavarianEnabled = prefs.bavarianTypingEnabled
+                    bavarianEnabled = prefs.bavarianTypingEnabled,
+                    includeNaturalShortcuts = prefs.naturalShortcutsEnabled && !editor.privateEditor && !prefs.incognitoMode
                 )
             }
             if (suggestionGeneration.get() == gen) {

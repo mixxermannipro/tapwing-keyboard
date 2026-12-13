@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="autofill_diag_passkeys_label">Passkeys &amp; biometrics</string>
+    <string name="autofill_diag_passkeys_ready">Active via Android Credential Manager</string>
+    <string name="autofill_diag_passkeys_choose_provider">Select a password manager above</string>
+    <string name="autofill_diag_passkeys_needs_android_14">Passkey provider integration requires Android 14+</string>
+    <string name="autofill_browser_tip_title">Setup tip for Brave, Chrome &amp; Passkeys</string>
+    <string name="autofill_browser_tip_body">1. Tap “Choose password manager in Android” above and pick Bitwarden, Google Password Manager, or your vault.\n2. In Brave or Chrome open Settings → Autofill services → choose “Autofill using another service”.\n3. Saved Passkeys appear automatically in Android’s sign-in sheet once your manager is active.</string>
+</resources>
