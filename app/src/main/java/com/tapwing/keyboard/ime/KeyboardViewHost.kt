@@ -39,6 +39,7 @@ import com.tapwing.keyboard.dictionary.AdaptiveDictionaryStore
 import com.tapwing.keyboard.dictionary.KeyCenter
 import com.tapwing.keyboard.dictionary.SwipePoint
 import com.tapwing.keyboard.dictionary.TextSnippet
+import com.tapwing.keyboard.emoji.StickerRenderer
 import com.tapwing.keyboard.ocr.ScanTextActivity
 import com.tapwing.keyboard.settings.SettingsActivity
 import com.tapwing.keyboard.ui.keyboard.KeySpec
@@ -47,6 +48,9 @@ import com.tapwing.keyboard.ui.keyboard.TapwingKeyboardRoot
 import com.tapwing.keyboard.ui.keyboard.TextEditAction
 import com.tapwing.keyboard.undo.UndoReason
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal interface KeyboardServiceBridge {
     val context: Context
@@ -147,6 +151,46 @@ internal fun createKeyboardComposeView(
 
         LaunchedEffect(ui.panelMode) {
             bridge.syncBackCallback(ui.panelMode)
+        }
+
+        suspend fun runInlineTranslationNow(targetLocale: String) {
+            val snapshot = bridge.editorController.snapshot
+            if (snapshot.privateEditor || bridge.prefs.incognitoMode || snapshot.isPasswordField || !snapshot.languageToolsAllowed) {
+                bridge.updateUiState { it.copy(inlineTranslatePreview = "", inlineTranslateLoading = false) }
+                return
+            }
+            val beforeRaw = bridge.currentInputConnection()?.safeGetSurroundingSnapshot(240, 0)?.before.orEmpty()
+            val trailingLine = beforeRaw.substringAfterLast('\n').trim()
+            if (trailingLine.length < 2) {
+                bridge.updateUiState { it.copy(inlineTranslatePreview = "", inlineTranslateLoading = false) }
+                return
+            }
+            bridge.updateUiState { it.copy(inlineTranslateLoading = true) }
+            val safePrimary = WritingToolsCoordinator.sanitizeProviderForPrivacy(bridge.prefs.aiProvider, bridge.prefs, snapshot.privateEditor)
+            val safeFallback = WritingToolsCoordinator.sanitizeProviderForPrivacy(bridge.prefs.aiFallbackProvider, bridge.prefs, snapshot.privateEditor)
+            val translatePrefs = bridge.prefs.copy(activeLocale = targetLocale, aiProvider = safePrimary, aiFallbackProvider = safeFallback)
+            val appPkg = if (bridge.prefs.perAppLearningEnabled) snapshot.packageName else null
+            val out = withContext(Dispatchers.IO) {
+                bridge.writingToolsEngine.runAction(
+                    sourceText = trailingLine,
+                    action = WritingAction.TRANSLATE,
+                    prefs = translatePrefs,
+                    appPackage = appPkg
+                )
+            }
+            bridge.updateUiState {
+                it.copy(
+                    inlineTranslateLoading = false,
+                    inlineTranslatePreview = out.rewrittenText.trim()
+                )
+            }
+        }
+
+        LaunchedEffect(ui.inlineTranslateEnabled, ui.inlineTranslateTargetLocale, ui.isTyping, ui.suggestions, ui.panelMode) {
+            if (ui.inlineTranslateEnabled && ui.panelMode == KeyboardPanelMode.KEYS) {
+                kotlinx.coroutines.delay(600L)
+                runInlineTranslationNow(ui.inlineTranslateTargetLocale)
+            }
         }
 
         fun safeRunPanelAction(block: () -> Unit) {
@@ -659,6 +703,30 @@ internal fun createKeyboardComposeView(
             onInsertEmoji = { emoji ->
                 bridge.textCoordinator.insertEmoji(bridge.textInputHost, bridge.currentTarget(), emoji)
             },
+            onInsertSticker = { sticker ->
+                val targetIc = bridge.currentInputConnection()
+                val targetInfo = bridge.currentInputEditorInfo()
+                bridge.scope.launch(Dispatchers.IO) {
+                    val rendered = StickerRenderer.ensureRenderedFile(bridge.context, sticker)
+                    withContext(Dispatchers.Main) {
+                        val committedImage = rendered != null && bridge.clipboardController.commitImageToEditor(
+                            context = bridge.context,
+                            ic = targetIc,
+                            info = targetInfo,
+                            localPath = rendered.first.absolutePath,
+                            contentUri = StickerRenderer.fileProviderUri(bridge.context, rendered.first),
+                            mimeType = rendered.second
+                        )
+                        if (!committedImage) {
+                            bridge.textCoordinator.commitTextWithUndo(
+                                bridge.textInputHost,
+                                bridge.currentTarget(),
+                                "${sticker.artwork} ${sticker.badgeText}"
+                            )
+                        }
+                    }
+                }
+            },
             onBackspace = {
                 bridge.currentTarget()?.let { bridge.textCoordinator.handleBackspaceKey(bridge.textInputHost, it) }
             },
@@ -699,6 +767,63 @@ internal fun createKeyboardComposeView(
             onShowRawTranscript = bridge.voiceCoordinator::applyRawTranscriptSwap,
             onDismissVoiceError = { bridge.voiceCoordinator.voiceController.clearError() },
             onRetryVoice = bridge.voiceCoordinator::retryLastVoice,
+            onOpenVoiceModelDownload = {
+                bridge.voiceCoordinator.cancel(keepRotationResume = false)
+                val intent = Intent(bridge.context, SettingsActivity::class.java)
+                    .putExtra(SettingsActivity.EXTRA_INITIAL_ROUTE, com.tapwing.keyboard.settings.SettingsRoute.VOICE.name)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                bridge.context.startActivity(intent)
+            },
+            inlineTranslateEnabled = ui.inlineTranslateEnabled,
+            inlineTranslateTargetLocale = ui.inlineTranslateTargetLocale,
+            inlineTranslatePreview = ui.inlineTranslatePreview,
+            inlineTranslateLoading = ui.inlineTranslateLoading,
+            onEnableInlineTranslate = { targetLocale ->
+                bridge.updateUiState {
+                    it.copy(
+                        panelMode = KeyboardPanelMode.KEYS,
+                        inlineTranslateEnabled = true,
+                        inlineTranslateTargetLocale = targetLocale,
+                        inlineTranslatePreview = ""
+                    )
+                }
+            },
+            onTriggerInlineTranslate = {
+                bridge.scope.launch {
+                    runInlineTranslationNow(bridge.uiState.inlineTranslateTargetLocale)
+                }
+            },
+            onApplyInlineTranslation = {
+                val translated = bridge.uiState.inlineTranslatePreview
+                if (translated.isNotBlank()) {
+                    val ic = bridge.currentInputConnection()
+                    val beforeRaw = ic?.safeGetSurroundingSnapshot(240, 0)?.before.orEmpty()
+                    val trailingLine = beforeRaw.substringAfterLast('\n')
+                    val charsToReplace = trailingLine.length
+                    if (ic != null && charsToReplace > 0) {
+                        ic.beginBatchEdit()
+                        ic.deleteSurroundingText(charsToReplace, 0)
+                        ic.commitText(translated, 1)
+                        ic.endBatchEdit()
+                    } else {
+                        bridge.textCoordinator.commitTextWithUndo(
+                            bridge.textInputHost,
+                            bridge.currentTarget(),
+                            translated
+                        )
+                    }
+                    bridge.updateUiState { it.copy(inlineTranslatePreview = "") }
+                }
+            },
+            onCloseInlineTranslate = {
+                bridge.updateUiState {
+                    it.copy(
+                        inlineTranslateEnabled = false,
+                        inlineTranslatePreview = "",
+                        inlineTranslateLoading = false
+                    )
+                }
+            },
             onHideKeyboard = bridge::hideKeyboard
         )
     }

@@ -613,6 +613,25 @@ internal class VoiceSessionCoordinator(
                 else -> null
             }
         )
+        val recommendedStt = com.tapwing.keyboard.voice.DictationSetupAdvisor.recommendedLocalStt(
+            locale = prefs.activeLocale,
+            multilingual = isMultilingual,
+            totalRamGb = VoicePipelinePolicy.queryTotalRamGb(context)
+        )
+        val hasInstalledSpeech = modelManager.bestInstalledSpeechModel(
+            preferredId = prefs.selectedWhisperModelId,
+            locale = prefs.activeLocale,
+            preferMultilingual = isMultilingual
+        ) != null
+        val honestyStatus = com.tapwing.keyboard.voice.DictationHonestyPolicy.evaluate(
+            isLocalModelActive = false,
+            isAndroidOffline = false,
+            isExplicitCloud = cloud != null || live != null,
+            isSystemSpeechFallback = true,
+            prefs = prefs,
+            recommendedModel = recommendedStt,
+            hasInstalledLocalModel = hasInstalledSpeech
+        )
         voiceController.startListening(
             locale = prefs.activeLocale,
             strictLanguageLock = prefs.voiceStrictLanguageLock && !isMultilingual,
@@ -633,7 +652,8 @@ internal class VoiceSessionCoordinator(
             dialectProfile = prefs.dialectProfile,
             customVocabulary = contextBundle.customVocabulary,
             cursorContextForLocal = contextBundle.surroundingBeforeForLocal,
-            sessionPlan = sessionPlan
+            sessionPlan = sessionPlan,
+            missingModelNotice = honestyStatus.missingModelNotice
         )
         activeSessionId = voiceController.currentSessionId()
     }

@@ -37,6 +37,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -190,6 +191,14 @@ fun SuggestionStrip(
     onShowRawTranscript: () -> Unit = {},
     onDismissVoiceError: () -> Unit = {},
     onRetryVoice: () -> Unit = {},
+    onOpenVoiceModelDownload: () -> Unit = {},
+    inlineTranslateEnabled: Boolean = false,
+    inlineTranslateTargetLocale: String = "en",
+    inlineTranslatePreview: String = "",
+    inlineTranslateLoading: Boolean = false,
+    onApplyInlineTranslation: () -> Unit = {},
+    onTriggerInlineTranslate: () -> Unit = {},
+    onCloseInlineTranslate: () -> Unit = {},
     reduceAnimations: Boolean = false
 ) {
     val kbColors = LocalTapwingKeyboardColors.current
@@ -226,7 +235,9 @@ fun SuggestionStrip(
     val showSuggestions = !showCloudStatus && !showVoiceError && !showVoiceDraft && !showUndo && !showShot &&
         !showAutofill && !showPasswordFallback && suggestions.isNotEmpty() &&
         (isTyping || showNextWords || hasSmartFill || suggestions.any { it.isMath || it.isShortcut || it.isGrammarFix })
+    val showInlineTranslate = inlineTranslateEnabled && !voiceActive && !showAutofill && !isPasswordField && !showVoiceError && !showCloudStatus
     val middleKind = when {
+        showInlineTranslate -> 5
         showCloudStatus || showVoiceError || showVoiceDraft || showUndo || showShot || showPasswordFallback -> 1
         showClipboard -> 4
         showAutofill -> 3
@@ -242,17 +253,67 @@ fun SuggestionStrip(
     // Avoid wrapping InlineAutofillStripHost in AnimatedContent/scaleIn(graphicsLayer), which
     // misaligns remote SurfaceView bounds & touch routing for third-party password managers.
     if (voiceActive) {
-        VoiceToolbarRow(
-            prefs = prefs,
-            voiceState = voiceState,
-            activeCloudLabel = activeCloudLabel,
-            reduceAnimations = reduceAnimations,
-            onFinishVoice = onFinishVoice,
-            onCancelVoice = onCancelVoice,
-            onToggleMinimize = onToggleVoiceMinimize,
-            onTogglePause = onToggleVoicePause,
-            onToggleMultilingual = onToggleVoiceMultilingual
-        )
+        Column(modifier = Modifier.fillMaxWidth()) {
+            VoiceToolbarRow(
+                prefs = prefs,
+                voiceState = voiceState,
+                activeCloudLabel = activeCloudLabel,
+                reduceAnimations = reduceAnimations,
+                onFinishVoice = onFinishVoice,
+                onCancelVoice = onCancelVoice,
+                onToggleMinimize = onToggleVoiceMinimize,
+                onTogglePause = onToggleVoicePause,
+                onToggleMultilingual = onToggleVoiceMultilingual
+            )
+            voiceState.missingModelNotice?.let { notice ->
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = stringResource(
+                                R.string.voice_strip_missing_model_fmt,
+                                notice.displayName.substringBefore(" ("),
+                                notice.approxSizeMb
+                            ),
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable(role = Role.Button) {
+                                    view.tapHaptic(prefs.hapticFeedback)
+                                    onOpenVoiceModelDownload()
+                                }
+                        ) {
+                            Text(
+                                text = stringResource(R.string.voice_strip_download_btn),
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+                }
+            }
+        }
     } else {
         Row(
             modifier = Modifier
@@ -347,6 +408,58 @@ fun SuggestionStrip(
                     label = "stripMiddle"
                 ) { kind ->
                     when (kind) {
+                        5 -> Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = kbColors.actionSurface.copy(alpha = 0.24f)
+                            ) {
+                                Text(
+                                    text = "→ ${inlineTranslateTargetLocale.uppercase()}",
+                                    color = kbColors.keyText,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = kbColors.cardSurface,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .clickable(enabled = !inlineTranslateLoading, role = Role.Button) {
+                                        view.tapHaptic(prefs.hapticFeedback)
+                                        if (inlineTranslatePreview.isNotBlank()) {
+                                            onApplyInlineTranslation()
+                                        } else {
+                                            onTriggerInlineTranslate()
+                                        }
+                                    }
+                            ) {
+                                Text(
+                                    text = when {
+                                        inlineTranslateLoading -> stringResource(R.string.translate_inline_loading)
+                                        inlineTranslatePreview.isNotBlank() -> inlineTranslatePreview
+                                        else -> stringResource(R.string.translate_inline_tap_hint)
+                                    },
+                                    color = if (inlineTranslatePreview.isNotBlank()) kbColors.keyText else kbColors.keyHintText,
+                                    fontSize = 12.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                            FlatStripButton(
+                                icon = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.cd_close),
+                                hapticEnabled = prefs.hapticFeedback,
+                                onClick = onCloseInlineTranslate
+                            )
+                        }
                         4 -> if (clipboardPreview != null && clipboardTimestamp != null) {
                             val isProtectedChip = clipboardSensitive || clipboardVerificationCode
                             val chipIcon = when {
@@ -1338,26 +1451,31 @@ private fun VoiceToolbarRow(
             } else {
                 badgeText
             }
+            val usesCloudTransport = voiceState.isCloud || voiceState.isSystemCloudFallback || !activeCloudLabel.isNullOrBlank()
             Surface(
                 shape = RoundedCornerShape(10.dp),
-                color = kbColors.actionSurface.copy(alpha = 0.22f)
+                color = if (voiceState.isSystemCloudFallback) {
+                    MaterialTheme.colorScheme.tertiaryContainer
+                } else {
+                    kbColors.actionSurface.copy(alpha = 0.22f)
+                }
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    if (voiceState.isCloud || !activeCloudLabel.isNullOrBlank()) {
+                    if (usesCloudTransport) {
                         Icon(
                             imageVector = Icons.Rounded.CloudUpload,
                             contentDescription = null,
-                            tint = kbColors.keyText,
+                            tint = if (voiceState.isSystemCloudFallback) MaterialTheme.colorScheme.onTertiaryContainer else kbColors.keyText,
                             modifier = Modifier.size(11.dp)
                         )
                     }
                     Text(
                         text = resolvedBadge,
-                        color = kbColors.keyText,
+                        color = if (voiceState.isSystemCloudFallback) MaterialTheme.colorScheme.onTertiaryContainer else kbColors.keyText,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1

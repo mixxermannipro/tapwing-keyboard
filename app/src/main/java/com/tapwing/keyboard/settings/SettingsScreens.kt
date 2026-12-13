@@ -78,6 +78,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -162,6 +163,7 @@ fun TapwingSettingsApp(
     modelManager: LocalModelManager,
     packManager: OfflineDictionaryPackManager,
     statsStore: TypingStatsStore,
+    initialRoute: SettingsRoute = SettingsRoute.HOME,
     onUpdatePrefs: ((TapwingPrefs) -> TapwingPrefs) -> Unit
 ) {
     val context = LocalContext.current
@@ -173,9 +175,14 @@ fun TapwingSettingsApp(
             val restored = saved.mapNotNull { name ->
                 runCatching { SettingsRoute.valueOf(name) }.getOrNull()
             }
-            if (restored.isEmpty()) listOf(SettingsRoute.HOME) else restored
+            if (restored.isEmpty()) listOf(initialRoute) else restored
         }
-    )) { mutableStateOf(listOf(SettingsRoute.HOME)) }
+    )) { mutableStateOf(listOf(initialRoute)) }
+    LaunchedEffect(initialRoute) {
+        if (initialRoute != SettingsRoute.HOME && backStack.lastOrNull() != initialRoute) {
+            backStack = listOf(SettingsRoute.HOME, initialRoute)
+        }
+    }
     val stateHolder = rememberSaveableStateHolder()
     val route = backStack.last()
     val density = LocalDensity.current
@@ -307,7 +314,25 @@ fun TapwingSettingsApp(
                 label = "settingsNavigation"
             ) { activeRoute ->
                 stateHolder.SaveableStateProvider(activeRoute.name) {
-                    if (activeRoute == SettingsRoute.HOME) {
+                    if (activeRoute == SettingsRoute.HOME && !prefs.initialOnboardingCompleted) {
+                        OnboardingWizardScreen(
+                            prefs = prefs,
+                            imeEnabled = imeEnabled,
+                            imeSelected = imeSelected,
+                            modelManager = modelManager,
+                            onOpenImeSystemSettings = {
+                                context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+                            },
+                            onShowImePicker = {
+                                val imm = context.getSystemService(InputMethodManager::class.java)
+                                imm?.showInputMethodPicker()
+                            },
+                            onUpdatePrefs = onUpdatePrefs,
+                            onFinish = {
+                                onUpdatePrefs { it.copy(initialOnboardingCompleted = true) }
+                            }
+                        )
+                    } else if (activeRoute == SettingsRoute.HOME) {
                         HomeSettingsScreen(
                             prefs = prefs,
                             stats = liveStats,
@@ -431,6 +456,10 @@ fun TapwingSettingsApp(
                                         onShowImePicker = {
                                             val imm = context.getSystemService(InputMethodManager::class.java)
                                             imm?.showInputMethodPicker()
+                                        },
+                                        onRestartOnboarding = {
+                                            onUpdatePrefs { it.copy(initialOnboardingCompleted = false) }
+                                            backStack = listOf(SettingsRoute.HOME)
                                         },
                                         onOpenPrivacy = { navigateTo(SettingsRoute.PRIVACY) },
                                         onOpenLicenses = { navigateTo(SettingsRoute.LICENSES) }

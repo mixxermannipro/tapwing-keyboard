@@ -39,6 +39,8 @@ object SettingsBackupCodec {
             put("themeMode", prefs.themeMode.name)
             put("darkMode", prefs.darkMode.name)
             put("appleModeEnabled", prefs.appleModeEnabled)
+            put("customBackgroundDimPercent", prefs.customBackgroundDimPercent)
+            put("initialOnboardingCompleted", prefs.initialOnboardingCompleted)
             put("highContrastKeys", prefs.highContrastKeys)
             put("largeKeyLabels", prefs.largeKeyLabels)
             put("autoCorrect", prefs.autoCorrect)
@@ -122,6 +124,8 @@ object SettingsBackupCodec {
             themeMode = parseEnum(obj.optString("themeMode"), base.themeMode),
             darkMode = parseEnum(obj.optString("darkMode"), base.darkMode),
             appleModeEnabled = obj.optBoolean("appleModeEnabled", base.appleModeEnabled),
+            customBackgroundDimPercent = obj.optInt("customBackgroundDimPercent", base.customBackgroundDimPercent).coerceIn(30, 85),
+            initialOnboardingCompleted = obj.optBoolean("initialOnboardingCompleted", base.initialOnboardingCompleted),
             highContrastKeys = obj.optBoolean("highContrastKeys", base.highContrastKeys),
             largeKeyLabels = obj.optBoolean("largeKeyLabels", base.largeKeyLabels),
             autoCorrect = obj.optBoolean("autoCorrect", base.autoCorrect),

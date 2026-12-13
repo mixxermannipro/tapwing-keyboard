@@ -44,6 +44,7 @@ import com.tapwing.keyboard.data.TypingStats
 internal fun AboutSettingsScreen(
     onOpenImeSystemSettings: () -> Unit,
     onShowImePicker: () -> Unit,
+    onRestartOnboarding: () -> Unit = {},
     onOpenPrivacy: () -> Unit,
     onOpenLicenses: () -> Unit
 ) {
@@ -125,6 +126,12 @@ internal fun AboutSettingsScreen(
                         title = stringResource(R.string.about_choose_ime),
                         textColor = MaterialTheme.colorScheme.primary,
                         onClick = onShowImePicker
+                    )
+                    AppleHairlineDivider(startIndent = 16.dp)
+                    MinimalActionRow(
+                        title = stringResource(R.string.about_restart_onboarding),
+                        textColor = MaterialTheme.colorScheme.primary,
+                        onClick = onRestartOnboarding
                     )
                 }
             }

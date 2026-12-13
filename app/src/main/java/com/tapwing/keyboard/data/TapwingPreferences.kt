@@ -158,6 +158,9 @@ data class TapwingPrefs(
     val themeMode: ThemeMode = ThemeMode.SLATE,
     val darkMode: DarkModePreference = DarkModePreference.SYSTEM,
     val appleModeEnabled: Boolean = false,
+    val customBackgroundImagePath: String = "",
+    val customBackgroundDimPercent: Int = 55,
+    val initialOnboardingCompleted: Boolean = false,
 
     val autoCorrect: Boolean = true,
     val autoCapitalize: Boolean = true,
@@ -295,6 +298,9 @@ class TapwingPreferencesRepository private constructor(
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val DARK_MODE = stringPreferencesKey("dark_mode")
         val APPLE_MODE_ENABLED = booleanPreferencesKey("apple_mode_enabled")
+        val CUSTOM_BACKGROUND_IMAGE_PATH = stringPreferencesKey("custom_background_image_path")
+        val CUSTOM_BACKGROUND_DIM_PERCENT = intPreferencesKey("custom_background_dim_percent")
+        val INITIAL_ONBOARDING_COMPLETED = booleanPreferencesKey("initial_onboarding_completed")
         val HIGH_CONTRAST_KEYS = booleanPreferencesKey("high_contrast_keys")
         val LARGE_KEY_LABELS = booleanPreferencesKey("large_key_labels")
 
@@ -527,6 +533,9 @@ class TapwingPreferencesRepository private constructor(
             themeMode = parseThemeMode(p[Keys.THEME_MODE]),
             darkMode = parseEnum(p[Keys.DARK_MODE], DarkModePreference.SYSTEM),
             appleModeEnabled = p[Keys.APPLE_MODE_ENABLED] ?: false,
+            customBackgroundImagePath = p[Keys.CUSTOM_BACKGROUND_IMAGE_PATH].orEmpty(),
+            customBackgroundDimPercent = (p[Keys.CUSTOM_BACKGROUND_DIM_PERCENT] ?: 55).coerceIn(30, 85),
+            initialOnboardingCompleted = p[Keys.INITIAL_ONBOARDING_COMPLETED] ?: false,
 
             autoCorrect = p[Keys.AUTO_CORRECT] ?: true,
             autoCapitalize = p[Keys.AUTO_CAPITALIZE] ?: true,
@@ -703,6 +712,9 @@ class TapwingPreferencesRepository private constructor(
         mutable[Keys.THEME_MODE] = next.themeMode.name
         mutable[Keys.DARK_MODE] = next.darkMode.name
         mutable[Keys.APPLE_MODE_ENABLED] = next.appleModeEnabled
+        mutable[Keys.CUSTOM_BACKGROUND_IMAGE_PATH] = next.customBackgroundImagePath
+        mutable[Keys.CUSTOM_BACKGROUND_DIM_PERCENT] = next.customBackgroundDimPercent.coerceIn(30, 85)
+        mutable[Keys.INITIAL_ONBOARDING_COMPLETED] = next.initialOnboardingCompleted
         mutable[Keys.HIGH_CONTRAST_KEYS] = next.highContrastKeys
         mutable[Keys.LARGE_KEY_LABELS] = next.largeKeyLabels
         mutable[Keys.AUTO_CORRECT] = next.autoCorrect
