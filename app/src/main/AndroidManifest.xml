@@ -84,6 +84,12 @@
             android:theme="@style/Theme.Tapwing" />
 
         <activity
+            android:name=".sync.SyncQrScannerActivity"
+            android:exported="false"
+            android:label="@string/sync_qr_scan_title"
+            android:theme="@style/Theme.Tapwing" />
+
+        <activity
             android:name=".ime.PermissionBridgeActivity"
             android:excludeFromRecents="true"
             android:exported="false"

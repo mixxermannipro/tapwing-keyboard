@@ -216,6 +216,7 @@ dependencies {
     }
     implementation(libs.commons.compress)
     implementation(libs.okhttp)
+    implementation(libs.zxing.core)
     implementation(libs.mlkit.genai.proofreading)
     implementation(libs.mlkit.genai.rewriting)
     implementation(libs.mlkit.genai.prompt)

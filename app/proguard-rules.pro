@@ -2,6 +2,7 @@
 -keep class com.tapwing.keyboard.ime.TapwingInputMethodService { *; }
 -keep class com.tapwing.keyboard.settings.SettingsActivity { *; }
 -keep class com.tapwing.keyboard.ocr.ScanTextActivity { *; }
+-keep class com.tapwing.keyboard.sync.SyncQrScannerActivity { *; }
 -keep class com.tapwing.keyboard.ime.PermissionBridgeActivity { *; }
 
 # Keep Room databases (e.g. WorkDatabase_Impl), Startup initializers & WorkManager workers under R8 full mode

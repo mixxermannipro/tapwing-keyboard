@@ -60,6 +60,7 @@ internal fun PrivacySettingsScreen(
     dictionaryStore: AdaptiveDictionaryStore? = null,
     statsStore: TypingStatsStore? = null,
     onUpdatePrefs: ((TapwingPrefs) -> TapwingPrefs) -> Unit,
+    onOpenProfilesSync: () -> Unit = {},
     onOpenDictionary: () -> Unit,
     onOpenLicenses: () -> Unit
 ) {
@@ -224,6 +225,12 @@ internal fun PrivacySettingsScreen(
                     ) {
                         importLauncher.launch(arrayOf("application/json", "text/plain", "*/*"))
                     }
+                    AppleHairlineDivider(startIndent = 16.dp)
+                    MinimalActionRow(
+                        title = stringResource(R.string.privacy_open_profiles_sync),
+                        textColor = MaterialTheme.colorScheme.primary,
+                        onClick = onOpenProfilesSync
+                    )
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalToggleRow(
                         title = stringResource(R.string.backup_settings_only_toggle),
