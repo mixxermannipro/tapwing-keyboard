@@ -18,6 +18,7 @@ import com.k2fsa.sherpa.onnx.OnlineRecognizerConfig
 import com.k2fsa.sherpa.onnx.OnlineStream
 import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
 import com.tapwing.keyboard.data.KeyboardLocales
+import com.tapwing.keyboard.util.runCatchingCancellable
 import com.tapwing.keyboard.voice.AudioSignalProcessor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -140,7 +141,7 @@ object SherpaOnnxEngine {
         languageCode: String? = null,
         hotwords: Set<String> = emptySet()
     ): Result<Unit> = withContext(Dispatchers.Default) {
-        runCatching {
+        runCatchingCancellable {
             val useBeamHotwords = if (hotwords.isNotEmpty() &&
                 (spec.kind == LocalModelKind.SHERPA_TRANSDUCER || spec.kind == LocalModelKind.SHERPA_STREAMING)
             ) {
@@ -183,7 +184,7 @@ object SherpaOnnxEngine {
         languageCode: String? = null,
         hotwords: Set<String> = emptySet()
     ): Result<String> = withContext(Dispatchers.Default) {
-        runCatching {
+        runCatchingCancellable {
             val tokensFile = File(modelDir, "tokens.txt")
             val hotwordsStr = if (hotwords.isNotEmpty() &&
                 (spec.kind == LocalModelKind.SHERPA_TRANSDUCER || spec.kind == LocalModelKind.SHERPA_STREAMING)
@@ -260,7 +261,7 @@ object SherpaOnnxEngine {
         hotwords: Set<String> = emptySet(),
         onPreview: (String) -> Unit
     ): Result<SherpaStreamingSession> = withContext(Dispatchers.Default) {
-        runCatching {
+        runCatchingCancellable {
             require(spec.kind == LocalModelKind.SHERPA_STREAMING) {
                 "Model ${spec.id} is not a streaming model"
             }

@@ -15,6 +15,7 @@ import com.google.mlkit.genai.rewriting.RewriterOptions
 import com.google.mlkit.genai.rewriting.Rewriting
 import com.google.mlkit.genai.rewriting.RewritingRequest
 import com.tapwing.keyboard.data.KeyboardLocales
+import com.tapwing.keyboard.util.runCatchingCancellable
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.guava.await
@@ -57,7 +58,7 @@ object GeminiNanoClient {
 
     suspend fun checkPromptAvailability(): NanoAvailability =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 promptMutex.withLock {
                     val model = getOrCreatePromptClientLocked()
                     val status = withTimeoutOrNull(CHECK_TIMEOUT_MS) {
@@ -74,7 +75,7 @@ object GeminiNanoClient {
 
     suspend fun warmupPrompt(): Boolean =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 promptMutex.withLock {
                     val model = getOrCreatePromptClientLocked()
                     val status = withTimeoutOrNull(CHECK_TIMEOUT_MS) {
@@ -94,7 +95,7 @@ object GeminiNanoClient {
 
     suspend fun runPrompt(prompt: String): Result<String> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 require(prompt.isNotBlank()) { "Prompt is empty" }
                 promptMutex.withLock {
                     val model = getOrCreatePromptClientLocked()
@@ -121,7 +122,7 @@ object GeminiNanoClient {
     suspend fun checkAvailability(context: Context, locale: String): NanoAvailability =
         withContext(Dispatchers.IO) {
             val lang = proofreaderLanguage(locale) ?: return@withContext NanoAvailability.UNAVAILABLE
-            runCatching {
+            runCatchingCancellable {
                 val options = ProofreaderOptions.builder(context.applicationContext)
                     .setInputType(ProofreaderOptions.InputType.VOICE)
                     .setLanguage(lang)
@@ -141,7 +142,7 @@ object GeminiNanoClient {
     suspend fun requestDownload(context: Context, locale: String): Boolean =
         withContext(Dispatchers.IO) {
             val lang = proofreaderLanguage(locale) ?: return@withContext false
-            runCatching {
+            runCatchingCancellable {
                 val options = ProofreaderOptions.builder(context.applicationContext)
                     .setInputType(ProofreaderOptions.InputType.VOICE)
                     .setLanguage(lang)
@@ -189,7 +190,7 @@ object GeminiNanoClient {
         text: String,
         fromVoice: Boolean,
         locale: String
-    ): Result<String> = runCatching {
+    ): Result<String> = runCatchingCancellable {
         val lang = proofreaderLanguage(locale) ?: error("Unsupported Gemini Nano language")
         val options = ProofreaderOptions.builder(context)
             .setInputType(if (fromVoice) ProofreaderOptions.InputType.VOICE else ProofreaderOptions.InputType.KEYBOARD)
@@ -217,7 +218,7 @@ object GeminiNanoClient {
         text: String,
         action: WritingAction,
         locale: String
-    ): Result<String> = runCatching {
+    ): Result<String> = runCatchingCancellable {
         val lang = rewriterLanguage(locale) ?: error("Unsupported Gemini Nano language")
         val outputType = when (action) {
             WritingAction.PROFESSIONAL -> RewriterOptions.OutputType.PROFESSIONAL

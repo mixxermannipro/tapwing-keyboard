@@ -10,9 +10,12 @@ import com.tapwing.keyboard.stt.AppStyleProfiles
 import com.tapwing.keyboard.stt.CloudModelDirectory
 import com.tapwing.keyboard.stt.CloudRateLimitTracker
 import com.tapwing.keyboard.stt.RateLimitCooldownTracker
+import com.tapwing.keyboard.util.runCatchingCancellable
 import com.tapwing.keyboard.voice.DictationFieldCategory
 import com.tapwing.keyboard.voice.PromptInjectionGuard
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -348,9 +351,9 @@ object CloudAiClient {
         }
     }
 
-    private fun executeWithTransientRetry(
+    private suspend fun executeWithTransientRetry(
         retryAfterMsProvider: () -> Long? = { null },
-        block: () -> Pair<Int, CloudAiResult>
+        block: suspend () -> Pair<Int, CloudAiResult>
     ): CloudAiResult {
         var attempt = 0
         while (true) {
@@ -361,11 +364,11 @@ object CloudAiClient {
             attempt++
             // Honor the server's Retry-After hint (bounded) instead of a fixed guess.
             val sleepMs = retryAfterMsProvider()?.coerceIn(RETRY_DELAY_MS, 10_000L) ?: RETRY_DELAY_MS
-            runCatching { Thread.sleep(sleepMs) }
+            delay(sleepMs)
         }
     }
 
-    private fun callGemini(apiKey: String, model: String, parts: CloudPromptParts, fastMode: Boolean): CloudAiResult {
+    private suspend fun callGemini(apiKey: String, model: String, parts: CloudPromptParts, fastMode: Boolean): CloudAiResult {
         val cleanModel = model.trim().ifEmpty { AiModelCatalog.defaultTextModelFor(AiProviderType.GEMINI_API) }
         if (!isValidGeminiModel(cleanModel)) {
             return CloudAiResult.Failure("Invalid Gemini model identifier")
@@ -379,7 +382,7 @@ object CloudAiClient {
         return primaryResult
     }
 
-    private fun callGeminiSingleModel(
+    private suspend fun callGeminiSingleModel(
         apiKey: String,
         cleanModel: String,
         parts: CloudPromptParts,
@@ -427,6 +430,8 @@ object CloudAiClient {
                 } else {
                     code to CloudAiResult.Success(CleanupPromptBuilder.sanitizeModelOutput(out), "Gemini ($cleanModel)")
                 }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (ex: Exception) {
                 val status = if (ex is java.io.IOException) -1 else 0
                 lastStatus = status
@@ -438,7 +443,7 @@ object CloudAiClient {
         return lastStatus to result
     }
 
-    private fun callGroq(apiKey: String, model: String, parts: CloudPromptParts, fastMode: Boolean): CloudAiResult {
+    private suspend fun callGroq(apiKey: String, model: String, parts: CloudPromptParts, fastMode: Boolean): CloudAiResult {
         val cleanModel = model.trim().ifEmpty { DEFAULT_GROQ_MODEL }
         val (primaryStatus, primaryResult) = callOpenAiCompatibleWithStatus(
             apiKey = apiKey,
@@ -465,7 +470,7 @@ object CloudAiClient {
         return primaryResult
     }
 
-    private fun callOpenRouter(apiKey: String, model: String, parts: CloudPromptParts, fastMode: Boolean): CloudAiResult {
+    private suspend fun callOpenRouter(apiKey: String, model: String, parts: CloudPromptParts, fastMode: Boolean): CloudAiResult {
         val cleanModel = model.trim().ifEmpty { AiModelCatalog.defaultTextModelFor(AiProviderType.OPENROUTER_API) }
         return callOpenAiCompatible(
             apiKey = apiKey,
@@ -482,7 +487,7 @@ object CloudAiClient {
         )
     }
 
-    private fun callXai(apiKey: String, model: String, parts: CloudPromptParts, fastMode: Boolean): CloudAiResult {
+    private suspend fun callXai(apiKey: String, model: String, parts: CloudPromptParts, fastMode: Boolean): CloudAiResult {
         val cleanModel = model.trim().ifEmpty { AiModelCatalog.defaultTextModelFor(AiProviderType.XAI_API) }
         return callOpenAiCompatible(
             apiKey = apiKey,
@@ -495,7 +500,7 @@ object CloudAiClient {
         )
     }
 
-    private fun callOpenAi(
+    private suspend fun callOpenAi(
         apiKey: String,
         model: String,
         customEndpoint: String,
@@ -518,7 +523,7 @@ object CloudAiClient {
         )
     }
 
-    private fun callOpenAiCompatible(
+    private suspend fun callOpenAiCompatible(
         apiKey: String,
         model: String,
         endpoint: String,
@@ -538,7 +543,7 @@ object CloudAiClient {
         rateLimitKey = rateLimitKey
     ).second
 
-    private fun callOpenAiCompatibleWithStatus(
+    private suspend fun callOpenAiCompatibleWithStatus(
         apiKey: String,
         model: String,
         endpoint: String,
@@ -590,6 +595,8 @@ object CloudAiClient {
                 } else {
                     code to CloudAiResult.Success(CleanupPromptBuilder.sanitizeModelOutput(out), label)
                 }
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (ex: Exception) {
                 val status = if (ex is java.io.IOException) -1 else 0
                 lastStatus = status
@@ -611,7 +618,7 @@ object CloudAiClient {
         apiKey: String,
         baseUrl: String = CloudModelDirectory.DEFAULT_GROQ_BASE_URL
     ): Result<List<String>> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             val request = okhttp3.Request.Builder()
                 .url(CloudModelDirectory.groqModelsUrl(baseUrl))
                 .header("Authorization", "Bearer $apiKey")
@@ -627,7 +634,7 @@ object CloudAiClient {
     /** Dynamic model list from Gemini (`GET /v1beta/models`). */
     suspend fun fetchGeminiModelIds(apiKey: String): Result<List<String>> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 val request = okhttp3.Request.Builder()
                     .url(CloudModelDirectory.geminiModelsUrl())
                     .header("x-goog-api-key", apiKey)

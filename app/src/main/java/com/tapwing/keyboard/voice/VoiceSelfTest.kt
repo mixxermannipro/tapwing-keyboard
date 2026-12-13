@@ -5,6 +5,7 @@ package com.tapwing.keyboard.voice
 import android.content.Context
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import com.tapwing.keyboard.util.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -26,7 +27,7 @@ object VoiceSelfTest {
         dest16kWav: File,
         locale: Locale = Locale.getDefault()
     ): Result<Pair<File, String>> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             val rawFile = File(context.cacheDir, "tapwing_tts_raw.wav")
             if (rawFile.exists()) rawFile.delete()
             if (dest16kWav.exists()) dest16kWav.delete()

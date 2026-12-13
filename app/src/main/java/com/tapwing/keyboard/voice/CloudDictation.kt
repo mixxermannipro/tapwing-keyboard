@@ -19,8 +19,11 @@ import com.tapwing.keyboard.stt.DirectTranscription
 import com.tapwing.keyboard.stt.RateLimitCooldownTracker
 import com.tapwing.keyboard.stt.SttAction
 import com.tapwing.keyboard.ai.SttHttpClient
+import com.tapwing.keyboard.util.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.Request
@@ -132,8 +135,8 @@ internal class CloudDictation(
     }
 
     suspend fun transcribe(wav: File, language: String?): Result<String> =
-        runInterruptible(Dispatchers.IO) {
-            runCatching {
+        withContext(Dispatchers.IO) {
+            runCatchingCancellable {
                 val requiredProvider = provider.toAiProviderType()
                 if (!CloudProviderPolicy.isConsentValid(consent, requiredProvider)) {
                     throw CloudConsentRequiredException(requiredProvider)
@@ -164,22 +167,24 @@ internal class CloudDictation(
                     var previousTail = ""
                     for (part in parts) {
                         val segment = withTransientRetry {
-                            when (provider) {
-                                CloudSpeechProvider.GEMINI -> requestGemini(part, language, previousTail)
-                                CloudSpeechProvider.GROQ -> requestMultipartAudio(
-                                    url = GROQ_AUDIO_URL,
-                                    model = model.trim().ifEmpty { GROQ_MODEL },
-                                    wav = part,
-                                    language = language,
-                                    previousContext = previousTail
-                                )
-                                CloudSpeechProvider.OPENAI -> requestMultipartAudio(
-                                    url = customAudioUrl.trim().ifEmpty { OPENAI_AUDIO_URL },
-                                    model = model.trim().ifEmpty { OPENAI_MODEL },
-                                    wav = part,
-                                    language = language,
-                                    previousContext = previousTail
-                                )
+                            runInterruptible {
+                                when (provider) {
+                                    CloudSpeechProvider.GEMINI -> requestGemini(part, language, previousTail)
+                                    CloudSpeechProvider.GROQ -> requestMultipartAudio(
+                                        url = GROQ_AUDIO_URL,
+                                        model = model.trim().ifEmpty { GROQ_MODEL },
+                                        wav = part,
+                                        language = language,
+                                        previousContext = previousTail
+                                    )
+                                    CloudSpeechProvider.OPENAI -> requestMultipartAudio(
+                                        url = customAudioUrl.trim().ifEmpty { OPENAI_AUDIO_URL },
+                                        model = model.trim().ifEmpty { OPENAI_MODEL },
+                                        wav = part,
+                                        language = language,
+                                        previousContext = previousTail
+                                    )
+                                }
                             }
                         }
                         if (segment.isNotBlank()) {
@@ -203,8 +208,8 @@ internal class CloudDictation(
      * Result so the caller can fall back to [transcribe] + local cleanup.
      */
     suspend fun transcribeDirect(audio: File, language: String?): Result<DirectTranscription> =
-        runInterruptible(Dispatchers.IO) {
-            runCatching {
+        withContext(Dispatchers.IO) {
+            runCatchingCancellable {
                 require(provider == CloudSpeechProvider.GEMINI) { "Direct audio requires Gemini" }
                 val requiredProvider = provider.toAiProviderType()
                 if (!CloudProviderPolicy.isConsentValid(consent, requiredProvider)) {
@@ -243,11 +248,13 @@ internal class CloudDictation(
                         audioBase64 = audioBase64,
                         mimeType = mimeType
                     ).toString().toByteArray(Charsets.UTF_8)
-                    val response = postJson(
-                        "https://generativelanguage.googleapis.com/v1beta/models/$directModel:generateContent",
-                        "x-goog-api-key" to apiKey,
-                        body
-                    )
+                    val response = runInterruptible {
+                        postJson(
+                            "https://generativelanguage.googleapis.com/v1beta/models/$directModel:generateContent",
+                            "x-goog-api-key" to apiKey,
+                            body
+                        )
+                    }
                     val candidate = response.optJSONArray("candidates")?.optJSONObject(0)
                     check(candidate?.optString("finishReason") == "STOP") { "Incomplete Gemini response" }
                     val parts = candidate.optJSONObject("content")?.optJSONArray("parts")
@@ -285,7 +292,7 @@ internal class CloudDictation(
             .takeIf { it.isFile } ?: source
     }
 
-    private fun <T> withTransientRetry(block: () -> T): T {
+    private suspend fun <T> withTransientRetry(block: suspend () -> T): T {
         var attempt = 0
         while (true) {
             try {
@@ -297,13 +304,13 @@ internal class CloudDictation(
                 if (attempt >= 1 || (ex.statusCode != 429 && ex.statusCode !in 500..599)) throw ex
                 val sleepMs = ex.retryAfterMs?.coerceIn(RETRY_DELAY_MS, 5_000L) ?: RETRY_DELAY_MS
                 attempt++
-                Thread.sleep(sleepMs)
+                delay(sleepMs)
                 continue
             } catch (ex: IOException) {
                 if (attempt >= 1) throw ex
             }
             attempt++
-            Thread.sleep(RETRY_DELAY_MS)
+            delay(RETRY_DELAY_MS)
         }
     }
 

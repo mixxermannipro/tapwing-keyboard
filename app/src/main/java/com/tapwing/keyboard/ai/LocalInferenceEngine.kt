@@ -4,6 +4,7 @@ package com.tapwing.keyboard.ai
 
 import android.util.Log
 import com.llamatik.library.platform.WhisperBridge
+import com.tapwing.keyboard.util.runCatchingCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -105,7 +106,7 @@ object LocalInferenceEngine {
         translateToEnglish: Boolean = false,
         spec: LocalModelSpec? = null
     ): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             if (spec != null) {
                 NativeModelMemoryGuard.requireSufficientRam(spec)
             }
@@ -156,7 +157,7 @@ object LocalInferenceEngine {
     }
 
     suspend fun warmWhisper(modelFile: File, spec: LocalModelSpec? = null): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             if (spec != null) {
                 NativeModelMemoryGuard.requireSufficientRam(spec)
             }
