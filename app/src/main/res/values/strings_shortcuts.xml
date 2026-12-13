@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="shortcuts_natural_toggle">Natural everyday shortcuts</string>
+    <string name="shortcuts_natural_footer">Short words like “omw”, “brb”, “date”, “time”, or “mail” appear as 1-tap suggestions without needing a slash.</string>
+</resources>
