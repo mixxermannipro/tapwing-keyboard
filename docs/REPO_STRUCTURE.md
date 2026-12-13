@@ -1,6 +1,11 @@
 # Repository Structure / Aufbau des Repositories
 
-Kurze Orientierungshilfe für Mitwirkende und Agenten im Tapwing-Repository (`com.tapwing.keyboard`).
+Kurze Orientierungshilfe für Mitwirkende und Coding-Agenten im Tapwing-Repository (`com.tapwing.keyboard`).
+
+Weitere Leitfäden:
+- [docs/ARCHITECTURE.md](ARCHITECTURE.md) — Datenfluss, State-Ownership und kritische Invarianten
+- [docs/CODE_REVIEW.md](CODE_REVIEW.md) — Vollständiger Code-Review-Bericht und Refactoring-Roadmap
+- [AGENTS.md](../AGENTS.md) — Verbindliche Build-, Lizenz-, Git-, Privacy-, Akku- und Clean-Code-Regeln
 
 ---
 
@@ -9,14 +14,14 @@ Kurze Orientierungshilfe für Mitwirkende und Agenten im Tapwing-Repository (`co
 | Pfad | Zweck / Purpose |
 |---|---|
 | `app/` | Android-App-Modul (Kotlin, Jetpack Compose, JNI/native Libs) |
-| `docs/` | Architektur-, Lizenz-, Provenienz-, Benchmark- und Play-Store-Dokumentation |
+| `docs/` | Architektur-, Code-Review-, Lizenz-, Provenienz-, Benchmark- und Play-Store-Dokumentation |
 | `docs/play-store/` | Store-Texte (`DE`/`EN`), Data-Safety-Deklaration und Release-Setup (`RELEASE_SETUP.md`) |
 | `scripts/` | Build-, Lizenzheader-, Doku-Sync-, Benchmark- und Evaluations-Skripte |
 | `site/` | Statische Cloudflare-Workers-Website (`site/public/`) inklusive Online-Datenschutzerklärung |
 | `.github/workflows/` | CI, CodeQL, Dependabot, Site-Deploy, Doku-Sync und Play-Store-Release |
 | `PRIVACY_POLICY.md` | Kanonische Datenschutzerklärung (DE + EN), synchronisiert mit `site/public/privacy.html` |
 | `PLAY_STORE_GUIDE.md` | Lokaler Release-Ablauf und Play-Console-Checkliste |
-| `AGENTS.md` | Verbindliche Toolchain-, Lizenz-, Git-, Privacy- und Akku-Regeln |
+| `AGENTS.md` | Verbindliche Toolchain-, Lizenz-, Git-, Privacy-, Akku- und Clean-Code-Regeln |
 | `version.properties` | Aktuelle `versionName` und `versionCode` |
 
 ---
@@ -25,18 +30,38 @@ Kurze Orientierungshilfe für Mitwirkende und Agenten im Tapwing-Repository (`co
 
 | Paket | Aufgabenbereich |
 |---|---|
-| `ai/` | Lokale & optionale Cloud-KI-Clients (`LocalInferenceEngine`, `LocalLlmEngine`, `LocalAudioLlmEngine`, `SherpaOnnxEngine`, `CloudAiClient`, `WritingToolsEngine`, `LocalModelCatalog`, `DownloadIntegrityVerifier`) |
+| `ai/` | Lokale & optionale Cloud-KI-Clients (`LocalInferenceEngine`, `LocalLlmEngine`, `LocalAudioLlmEngine`, `SherpaOnnxEngine`, `CloudAiClient`, `WritingToolsEngine`, `LocalModelCatalog`, `DownloadIntegrityVerifier`, `NativeModelLifecycle`) |
 | `clipboard/` | Zwischenablage-Verlauf mit Klassifikation, OTP-Maskierung und Keystore-Verschlüsselung (`ClipboardStore`, `ClipboardClassifier`, `ScreenshotMonitor`) |
 | `data/` | Preferences (`TapwingPreferences`), verschlüsselte Ablagen (`EncryptedFileStore`, `PersonalProfileStorage`, `SecureKeyStorage`, `TypingStatsStore`, `CloudTransparencyLog`), Auto-Backup-Agent (`TapwingBackupAgent`), Löschhelfer (`LocalDataWiper`), JSON-Backup (`SettingsBackupCodec`) und Suchanbieter (`QuickSearch`) |
-| `dictionary/` | Adaptives Wörterbuch (`AdaptiveDictionaryStore`), Vorschläge (`SuggestionEngine`), Swipe-Decoder (`SwipeGestureDecoder`), Sprachvokabulare (`LanguageVocabularies`) und Offline-Sprachpakete |
-| `emoji/` | Offline-Emoji- und Kaomoji-Kataloge |
-| `ime/` | Input-Method-Service (`TapwingInputMethodService`), View-Host (`KeyboardViewHost`), Sitzungs-, Diktat-, Schreibhilfe- und Datenschutz-Koordinatoren |
-| `ocr/` | Kamera- und Einzelbild-OCR auf dem Gerät (`ScanTextActivity`, ML Kit / PickVisualMedia) |
-| `settings/` | Jetpack-Compose-Einstellungsscreens (`SettingsActivity`, `SettingsScreens`, `SettingsPrivacyScreen`, `SettingsApiKeysScreen`, `SettingsDictationScreen`, etc.) |
-| `stt/` | Multi-Tier-Spracherkennung, Audio-Vorverarbeitung, Guardrails und Failover-Routing |
-| `ui/` | Tastatur-UI, Pillen-Tastenfeld, Toolbar, Panels und Themes (`KeyboardGrid`, `SuggestionStrip`, `TapwingKeyboardRoot`, `QuickSearchPanel`, `TapwingTheme`) |
+| `dictionary/` | Adaptives Wörterbuch (`AdaptiveDictionaryStore`), Vorschläge (`SuggestionEngine`), Swipe-Decoder (`SwipeGestureDecoder`), Sprachvokabulare (`LanguageVocabularies`) und Offline-Sprachpakete (`OfflineDictionaryPackManager`) |
+| `emoji/` | Offline-Emoji-, Kaomoji- und lokale Sticker-Kataloge (`EmojiCatalog`, `KaomojiCatalog`, `StickerCatalog`, `StickerRenderer`) |
+| `ime/` | Input-Method-Service (`TapwingInputMethodService`), View-Host (`KeyboardViewHost`), `ImeUiState`, Sitzungs-, Diktat-, Schreibhilfe-, Autofill- und Datenschutz-Koordinatoren |
+| `ocr/` | Kamera- und Einzelbild-OCR auf dem Gerät (`ScanTextActivity`, `OcrResultBus`, ML Kit / PickVisualMedia) |
+| `settings/` | Jetpack-Compose-Einstellungsscreens (`SettingsActivity`, `SettingsScreens`, `SettingsPrivacyScreen`, `SettingsApiKeysScreen`, `SettingsDictationScreen`, `SettingsSyncScreen`, `OnboardingWizardScreen`, etc.) |
+| `stt/` | Multi-Tier-Spracherkennung, Audio-Vorverarbeitung, Guardrails, Rate-Limit-Tracking und Failover-Routing |
+| `sync/` | Verschlüsselter Cloud-freier Profil-Sync per QR-Code im lokalen Netzwerk (`LanSyncManager`, `LanSyncTransport`, `SyncCrypto`, `SyncStateEngine`, `QrCodeCodec`, `SyncQrScannerActivity`) |
+| `ui/` | Tastatur-UI, Pillen-Tastenfeld, Overlays, Toolbar, Panels und Themes (`TapwingKeyboardRoot`, `KeyboardModels`, `KeyboardGrid`, `KeyCap`, `KeyboardGridMetrics`, `KeyboardOverlays`, `SuggestionStrip`, `SuggestionStripVoice`, `BoardTouchCoordinator`, `TapwingTheme`) |
 | `undo/` | Feldwechsel-sicheres Rückgängig-System (`UndoManager`) |
-| `voice/` | Diktat-Aufnahme, `DictationContextPolicy`, lokales & optionales Cloud-Diktat |
+| `util/` | Gemeinsame Core-Hilfsfunktionen (`CoroutineUtils` mit `runCatchingCancellable`) |
+| `voice/` | Diktat-Aufnahme (`WavAudioRecorder`), `DictationContextPolicy`, lokales & optionales Cloud-Diktat (`CloudDictation`, `GeminiLiveDictation`, `TapwingVoiceController`, `NaturalVoiceCleaner`) |
+
+---
+
+## Where to Change What (Schnellnavigation für Coding-Agenten)
+
+| Aufgabe / Bereich | Primäre Datei(en) | Zugehörige Tests |
+|---|---|---|
+| Tasten-Layouts, Sprachen, `?123` / `=\<` / Numpad | `ui/keyboard/KeyboardModels.kt`, `data/KeyboardLocales.kt` | `KeyboardLayoutsTest.kt`, `KeyboardLocalesTest.kt` |
+| Tastenhöhe, Abstände, Shift-Icon, Corner-Radius, Split-Logik | `ui/keyboard/KeyboardGridMetrics.kt`, `ui/keyboard/KeyCap.kt`, `ui/keyboard/KeyboardGrid.kt` | `KeyboardGridMetricsTest.kt`, `SplitKeyboardTest.kt`, `ExpressiveUiAndFeaturesTest.kt` |
+| Touch-Hitboxen, Rollover, Shift-Tap/Caps-Lock, Glide-Trail, Popups | `ui/keyboard/BoardTouchCoordinator.kt`, `ui/keyboard/KeyboardOverlays.kt`, `ui/keyboard/KeyCap.kt` | `BoardTouchCoordinatorTest.kt`, `PopupAndAlternatesTest.kt`, `SpacebarTrackpadTest.kt` |
+| Vorschlagsleiste, QuickBar, Sprach-Toolbar | `ui/keyboard/SuggestionStrip.kt`, `ui/keyboard/SuggestionStripVoice.kt`, `data/QuickBarAction.kt` | `BatteryEfficiencyTest.kt`, `QuickBarActionTest.kt` |
+| Texteingabe, Auto-Caps, Auto-Correct, Swipe-Commit, Undo | `ime/TextInputCoordinator.kt`, `undo/UndoManager.kt` | `ime/TextInputCoordinatorTest.kt`, `SuggestionEngineTest.kt`, `SwipeGestureDecoderTest.kt` |
+| Wörterbuch, Vorschläge, Grammatik-Hints | `dictionary/SuggestionEngine.kt`, `dictionary/AdaptiveDictionaryStore.kt` | `AdaptiveDictionaryTest.kt`, `SuggestionEngineTest.kt`, `prediction/` |
+| Diktat-Pipeline, STT-Tiers, Bereinigung, Voice-Befehle | `voice/TapwingVoiceController.kt`, `ime/VoiceSessionCoordinator.kt`, `voice/NaturalVoiceCleaner.kt`, `stt/` | `voice/VoicePipelinePolicyTest.kt`, `stt/SttCoreTest.kt`, `DictationErrorAndFidelityTest.kt` |
+| Cloud-AI, Einwilligung (Consent), Modelle, Integrität | `ai/CloudProviderPolicy.kt`, `ai/CloudAiClient.kt`, `ai/LocalModelCatalog.kt`, `ai/LocalModelManager.kt` | `CloudConsentEnforcementTest.kt`, `LocalModelCatalogAndArchiveTest.kt`, `ModelIntegrityAndArchiveSecurityTest.kt` |
+| Zwischenablage, Inline-Autofill, Datenschutz-Schutz | `clipboard/ClipboardStore.kt`, `ime/SensitiveEditorGuard.kt`, `ime/InlineAutofillCoordinator.kt` | `ClipboardStoreTest.kt`, `SensitiveEditorGuardTest.kt`, `PrivacyHardeningTest.kt`, `InlineAutofillUpgradeTest.kt` |
+| Einstellungen, Onboarding, Backup & LAN-Sync | `settings/SettingsScreens.kt`, `data/TapwingPreferences.kt`, `data/SettingsBackupCodec.kt`, `sync/LanSyncManager.kt` | `settings/`, `ProfileAndLanSyncTest.kt`, `StorageMigrationAndDirectBootTest.kt` |
+| Themes, Farben, Motion-Tokens | `ui/theme/TapwingTheme.kt` | `StabilityPerformanceAndA11yTest.kt` |
 
 ---
 
