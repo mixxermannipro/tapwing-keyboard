@@ -66,6 +66,7 @@ import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Spellcheck
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -423,6 +424,7 @@ fun TapwingSettingsApp(
                                         dictionaryStore = dictionaryStore,
                                         statsStore = statsStore,
                                         onUpdatePrefs = onUpdatePrefs,
+                                        onOpenDictionary = { navigateTo(SettingsRoute.DICTIONARY) },
                                         onOpenLicenses = { navigateTo(SettingsRoute.LICENSES) }
                                     )
                                     SettingsRoute.LICENSES -> LicensesScreen()
@@ -575,25 +577,23 @@ private fun SettingsRoute.liveSummary(
         "${prefs.keyboardScalePercent}% · $haptic"
     }
     SettingsRoute.APPEARANCE -> {
-        val themeName = when (prefs.themeMode) {
-            ThemeMode.SLATE -> stringResource(R.string.theme_slate)
-            ThemeMode.EXPRESSIVE_LAVENDER -> stringResource(R.string.theme_lavender)
-            ThemeMode.DYNAMIC -> "Material You"
-            ThemeMode.COBALT -> stringResource(R.string.theme_cobalt)
-            ThemeMode.AMOLED_DARK -> "AMOLED Dark"
+        val preset = AppearancePreset.fromPrefs(prefs)
+        val presetName = stringResource(preset.labelRes())
+        if (!preset.supportsDarkModeSwitch || preset == AppearancePreset.LIQUID_GLASS || preset == AppearancePreset.HIGH_CONTRAST) {
+            presetName
+        } else {
+            val mode = when (prefs.darkMode) {
+                DarkModePreference.SYSTEM -> stringResource(R.string.summary_mode_auto)
+                DarkModePreference.LIGHT -> stringResource(R.string.appearance_dark_light)
+                DarkModePreference.DARK -> stringResource(R.string.appearance_dark_dark)
+            }
+            "$presetName · $mode"
         }
-        val mode = when (prefs.darkMode) {
-            DarkModePreference.SYSTEM -> stringResource(R.string.summary_mode_auto)
-            DarkModePreference.LIGHT -> stringResource(R.string.appearance_dark_light)
-            DarkModePreference.DARK -> stringResource(R.string.appearance_dark_dark)
-        }
-        if (prefs.appleModeEnabled) "$themeName · ${stringResource(R.string.summary_glass)}" else "$themeName · $mode"
     }
     SettingsRoute.CORRECTIONS -> {
         val parts = buildList {
             if (prefs.autoCorrect) add(stringResource(R.string.summary_autocorrect))
-            if (prefs.smartBackspaceUndo) add(stringResource(R.string.summary_undo))
-            if (prefs.incognitoMode) add(stringResource(R.string.summary_incognito))
+            if (prefs.smartBackspaceUndo || prefs.proactiveUndo) add(stringResource(R.string.summary_undo))
         }
         if (parts.isEmpty()) stringResource(R.string.summary_manual) else parts.joinToString(" · ")
     }
@@ -667,10 +667,15 @@ private fun SettingsRoute.liveSummary(
     }
     SettingsRoute.PRIVACY -> {
         val cloudCount = prefs.consentedCloudProviders.size
-        if (cloudCount == 0) {
+        val base = if (cloudCount == 0) {
             stringResource(R.string.summary_privacy_offline)
         } else {
             stringResource(R.string.summary_privacy_cloud_fmt, cloudCount)
+        }
+        if (prefs.incognitoMode) {
+            "${stringResource(R.string.summary_incognito_active)} · $base"
+        } else {
+            base
         }
     }
     SettingsRoute.LICENSES -> stringResource(R.string.summary_licenses)
@@ -907,6 +912,48 @@ private fun HomeSettingsScreen(
                                     ) {
                                         Text(stringResource(if (!enabled) R.string.settings_enable else R.string.settings_select))
                                     }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Active Incognito status banner (jumps directly to the single toggle in Privacy)
+                if (prefs.incognitoMode) {
+                    item(key = "incognito_banner") {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(20.dp))
+                                .clickable { onNavigate(SettingsRoute.PRIVACY) }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.VisibilityOff,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = stringResource(R.string.summary_incognito_active),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.home_incognito_tap_privacy),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
+                                    )
                                 }
                             }
                         }

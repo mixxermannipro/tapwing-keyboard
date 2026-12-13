@@ -10,10 +10,11 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,8 +23,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -35,14 +34,12 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -52,7 +49,7 @@ import com.tapwing.keyboard.clipboard.ScreenshotMonitor
 import com.tapwing.keyboard.data.ClipboardRetention
 import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.ocr.ScanTextActivity
-import com.tapwing.keyboard.ui.keyboard.title
+import com.tapwing.keyboard.ui.theme.TapwingMotion
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
@@ -66,6 +63,7 @@ internal fun ClipboardSettingsScreen(
     val scope = rememberCoroutineScope()
     var ocrResultNotice by remember { mutableStateOf<String?>(null) }
     var showClearDialog by remember { mutableStateOf(false) }
+    var advancedExpanded by rememberSaveable { mutableStateOf(false) }
 
     val photoOcrLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
@@ -102,24 +100,6 @@ internal fun ClipboardSettingsScreen(
                 ) { v ->
                     onUpdatePrefs { it.copy(screenshotSuggestionChip = v) }
                 }
-                AppleHairlineDivider(startIndent = 16.dp)
-                MinimalToggleRow(
-                    title = stringResource(R.string.clip_sensitive_masked_toggle),
-                    checked = prefs.clipboardSensitiveMaskedChip,
-                    enabled = prefs.clipboardEnabled
-                ) { v ->
-                    onUpdatePrefs { it.copy(clipboardSensitiveMaskedChip = v) }
-                }
-                if (prefs.clipboardSensitiveMaskedChip) {
-                    AppleHairlineDivider(startIndent = 16.dp)
-                    MinimalToggleRow(
-                        title = stringResource(R.string.clip_autoclear_system_toggle),
-                        checked = prefs.clipboardAutoClearSystemSensitive,
-                        enabled = prefs.clipboardEnabled
-                    ) { v ->
-                        onUpdatePrefs { it.copy(clipboardAutoClearSystemSensitive = v) }
-                    }
-                }
             }
             AppleSectionFooter(stringResource(R.string.clip_strip_footer))
         }
@@ -141,49 +121,6 @@ internal fun ClipboardSettingsScreen(
                         options = retentionOptions,
                         onSelect = { ret -> onUpdatePrefs { it.copy(clipboardRetention = ret) } }
                     )
-                }
-            }
-        }
-
-        item {
-            Column {
-                AppleSectionHeader(stringResource(R.string.clip_limits_header))
-                AppleGroupedSurface {
-                    var maxItemsSlider by remember(prefs.clipboardMaxItems) {
-                        mutableFloatStateOf(prefs.clipboardMaxItems.toFloat())
-                    }
-                    Column(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = stringResource(R.string.clip_max_clips),
-                                fontSize = 15.sp,
-                                color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (prefs.clipboardEnabled) 1f else 0.42f)
-                            )
-                            Text(
-                                text = "${maxItemsSlider.roundToInt()}",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (prefs.clipboardEnabled) 1f else 0.42f),
-                                fontSize = 15.sp
-                            )
-                        }
-                        Slider(
-                            value = maxItemsSlider,
-                            onValueChange = { maxItemsSlider = it },
-                            onValueChangeFinished = {
-                                val next = maxItemsSlider.roundToInt()
-                                if (next != prefs.clipboardMaxItems) {
-                                    onUpdatePrefs { it.copy(clipboardMaxItems = next) }
-                                }
-                            },
-                            enabled = prefs.clipboardEnabled,
-                            valueRange = 20f..200f
-                        )
-                    }
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalActionRow(
                         title = stringResource(R.string.clip_scan_photo),
@@ -220,6 +157,81 @@ internal fun ClipboardSettingsScreen(
                     }
                 }
                 AppleSectionFooter(stringResource(R.string.clip_picker_footer))
+            }
+        }
+
+        item {
+            AppleGroupedSurface {
+                SettingsDisclosure(
+                    title = stringResource(R.string.settings_advanced),
+                    expanded = advancedExpanded
+                ) {
+                    advancedExpanded = !advancedExpanded
+                }
+                AnimatedVisibility(
+                    visible = advancedExpanded,
+                    enter = expandVertically(TapwingMotion.defaultSpatial()) +
+                        fadeIn(TapwingMotion.fastEffects()),
+                    exit = shrinkVertically(TapwingMotion.fastSpatial()) +
+                        fadeOut(TapwingMotion.fastEffects())
+                ) {
+                    Column {
+                        AppleHairlineDivider(startIndent = 16.dp)
+                        var maxItemsSlider by remember(prefs.clipboardMaxItems) {
+                            mutableFloatStateOf(prefs.clipboardMaxItems.toFloat())
+                        }
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.clip_max_clips),
+                                    fontSize = 15.sp,
+                                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (prefs.clipboardEnabled) 1f else 0.42f)
+                                )
+                                Text(
+                                    text = "${maxItemsSlider.roundToInt()}",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (prefs.clipboardEnabled) 1f else 0.42f),
+                                    fontSize = 15.sp
+                                )
+                            }
+                            Slider(
+                                value = maxItemsSlider,
+                                onValueChange = { maxItemsSlider = it },
+                                onValueChangeFinished = {
+                                    val next = maxItemsSlider.roundToInt()
+                                    if (next != prefs.clipboardMaxItems) {
+                                        onUpdatePrefs { it.copy(clipboardMaxItems = next) }
+                                    }
+                                },
+                                enabled = prefs.clipboardEnabled,
+                                valueRange = 20f..200f
+                            )
+                        }
+                        AppleHairlineDivider(startIndent = 16.dp)
+                        MinimalToggleRow(
+                            title = stringResource(R.string.clip_sensitive_masked_toggle),
+                            checked = prefs.clipboardSensitiveMaskedChip,
+                            enabled = prefs.clipboardEnabled
+                        ) { v ->
+                            onUpdatePrefs { it.copy(clipboardSensitiveMaskedChip = v) }
+                        }
+                        if (prefs.clipboardSensitiveMaskedChip) {
+                            AppleHairlineDivider(startIndent = 16.dp)
+                            MinimalToggleRow(
+                                title = stringResource(R.string.clip_autoclear_system_toggle),
+                                checked = prefs.clipboardAutoClearSystemSensitive,
+                                enabled = prefs.clipboardEnabled
+                            ) { v ->
+                                onUpdatePrefs { it.copy(clipboardAutoClearSystemSensitive = v) }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

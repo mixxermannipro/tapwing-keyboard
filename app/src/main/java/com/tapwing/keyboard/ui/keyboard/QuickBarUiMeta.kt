@@ -4,7 +4,7 @@ package com.tapwing.keyboard.ui.keyboard
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Undo
-import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DocumentScanner
@@ -27,7 +27,7 @@ import com.tapwing.keyboard.data.QuickBarAction
 import com.tapwing.keyboard.data.TapwingPrefs
 
 fun QuickBarAction.icon(): ImageVector = when (this) {
-    QuickBarAction.WRITING_TOOLS -> Icons.Rounded.AutoAwesome
+    QuickBarAction.WRITING_TOOLS -> Icons.Rounded.AutoFixHigh
     QuickBarAction.CLIPBOARD -> Icons.Rounded.ContentPaste
     QuickBarAction.TEXT_EDIT -> Icons.Rounded.OpenWith
     QuickBarAction.SCAN_TEXT -> Icons.Rounded.DocumentScanner

@@ -877,4 +877,37 @@
     <string name="apikeys_endpoint_warn_title">¿Usar servidor personalizado?</string>
     <string name="apikeys_endpoint_warn_body">Tu texto y clave API se enviarán a %1$s. Usa solo servidores de confianza.</string>
     <string name="apikeys_endpoint_saved">Punto final personalizado guardado.</string>
+    <!-- Branch 1: Pixelboard Design & Simplified Settings -->
+    <string name="theme_material_you">Material You</string>
+    <string name="theme_amoled_dark">AMOLED Oscuro</string>
+    <string name="settings_advanced">Avanzado</string>
+    <string name="settings_advanced_finetuning">Avanzado (Ajuste fino)</string>
+    <string name="settings_saved_short">Guardado</string>
+    <string name="settings_fallback_provider">Proveedor alternativo</string>
+    <string name="basics_height_compact">Compacto</string>
+    <string name="basics_height_normal">Normal</string>
+    <string name="basics_height_tall">Alto</string>
+    <string name="corr_undo_combined">Deshacer autocorrecciones</string>
+    <string name="corr_block_offensive">Bloquear palabras ofensivas</string>
+    <string name="dict_learning_header">Aprendizaje y personalización</string>
+    <string name="dict_learning_footer">Todo el aprendizaje permanece 100 % local en tu dispositivo y se pausa automáticamente en campos de contraseña y modo incógnito.</string>
+    <string name="dict_snippets_profile_ready">Los marcadores {NAME} y {EMAIL} se rellenan automáticamente desde Autocompletar y Perfil.</string>
+    <string name="dict_snippets_profile_hint">Opcional: añade tu nombre y correo en Autocompletar y Perfil para usar {NAME} y {EMAIL} en fragmentos.</string>
+    <string name="privacy_learning_nav">Diccionario y aprendizaje</string>
+    <string name="privacy_status_on">Activo</string>
+    <string name="summary_incognito_active">Incógnito activo</string>
+    <string name="home_incognito_tap_privacy">El aprendizaje y el portapapeles están en pausa. Toca para gestionar en Privacidad.</string>
+    <string name="apikeys_save_endpoint">Guardar endpoint</string>
+    <string name="voice_dictation_fallback">Proveedor alternativo (voz)</string>
+    <string name="voice_cleanup_fallback">Proveedor alternativo (limpieza)</string>
+    <string name="err_endpoint_whitespace">La URL del endpoint no puede contener espacios ni saltos de línea.</string>
+    <string name="err_endpoint_invalid_url">Introduce una URL válida (por ejemplo https://api.example.com/v1/chat/completions).</string>
+    <string name="err_endpoint_https_required">Usa https:// (http:// solo se permite para dispositivos locales como localhost o 192.168.x.x).</string>
+    <string name="err_model_whitespace">El ID del modelo no puede contener espacios ni saltos de línea.</string>
+    <string name="err_model_length">El ID del modelo debe tener entre 2 y 128 caracteres.</string>
+    <string name="err_model_invalid_chars">El ID del modelo contiene caracteres no válidos. Usa letras, números, ., _, -, :, / o @.</string>
+    <string name="err_model_deprecated">Este ID de modelo está obsoleto y el proveedor ya no lo admite.</string>
+    <string name="err_prompt_too_short">El prompt personalizado es demasiado corto (mínimo 10 caracteres), o déjalo vacío para usar el predeterminado.</string>
+    <string name="err_prompt_too_long">El prompt personalizado es demasiado largo (máximo 4.000 caracteres).</string>
+    <string name="err_prompt_no_words">El prompt personalizado debe contener palabras legibles, no solo puntuación o números.</string>
 </resources>

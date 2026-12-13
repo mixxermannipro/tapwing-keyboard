@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Book
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -58,6 +60,7 @@ internal fun PrivacySettingsScreen(
     dictionaryStore: AdaptiveDictionaryStore? = null,
     statsStore: TypingStatsStore? = null,
     onUpdatePrefs: ((TapwingPrefs) -> TapwingPrefs) -> Unit,
+    onOpenDictionary: () -> Unit,
     onOpenLicenses: () -> Unit
 ) {
     val context = LocalContext.current
@@ -191,6 +194,14 @@ internal fun PrivacySettingsScreen(
                         title = stringResource(R.string.privacy_clipboard_toggle),
                         checked = prefs.clipboardEnabled
                     ) { v -> onUpdatePrefs { it.copy(clipboardEnabled = v) } }
+                    AppleHairlineDivider(startIndent = 16.dp)
+                    MinimalNavRow(
+                        icon = Icons.Rounded.Book,
+                        badgeColor = MaterialTheme.colorScheme.tertiary,
+                        title = stringResource(R.string.privacy_learning_nav),
+                        value = stringResource(if (prefs.learningEnabled) R.string.privacy_status_on else R.string.basics_off),
+                        onClick = onOpenDictionary
+                    )
                 }
                 AppleSectionFooter(stringResource(R.string.privacy_protection_footer))
             }

@@ -891,4 +891,37 @@
     <string name="apikeys_endpoint_warn_title">Use custom server endpoint?</string>
     <string name="apikeys_endpoint_warn_body">Your dictated or edited text and API key will be sent to %1$s. Only use servers you trust.</string>
     <string name="apikeys_endpoint_saved">Custom endpoint saved.</string>
+    <!-- Branch 1: Pixelboard Design & Simplified Settings -->
+    <string name="theme_material_you">Material You</string>
+    <string name="theme_amoled_dark">AMOLED Dark</string>
+    <string name="settings_advanced">Advanced</string>
+    <string name="settings_advanced_finetuning">Advanced (Fine-tuning)</string>
+    <string name="settings_saved_short">Saved</string>
+    <string name="settings_fallback_provider">Fallback provider</string>
+    <string name="basics_height_compact">Compact</string>
+    <string name="basics_height_normal">Normal</string>
+    <string name="basics_height_tall">Tall</string>
+    <string name="corr_undo_combined">Undo auto-corrections</string>
+    <string name="corr_block_offensive">Block offensive words</string>
+    <string name="dict_learning_header">Learning &amp; personalization</string>
+    <string name="dict_learning_footer">All learning stays 100% on your device and automatically pauses in password fields and incognito mode.</string>
+    <string name="dict_snippets_profile_ready">Placeholders {NAME} and {EMAIL} are filled automatically from Autofill &amp; Profile.</string>
+    <string name="dict_snippets_profile_hint">Optional: set your name and email under Autofill &amp; Profile to use {NAME} and {EMAIL} in snippets.</string>
+    <string name="privacy_learning_nav">Dictionary &amp; learning</string>
+    <string name="privacy_status_on">Active</string>
+    <string name="summary_incognito_active">Incognito active</string>
+    <string name="home_incognito_tap_privacy">Learning and clipboard history are paused. Tap to manage in Privacy.</string>
+    <string name="apikeys_save_endpoint">Save endpoint</string>
+    <string name="voice_dictation_fallback">Fallback speech provider</string>
+    <string name="voice_cleanup_fallback">Fallback cleanup provider</string>
+    <string name="err_endpoint_whitespace">Endpoint URL must not contain spaces or line breaks.</string>
+    <string name="err_endpoint_invalid_url">Enter a valid URL (for example https://api.example.com/v1/chat/completions).</string>
+    <string name="err_endpoint_https_required">Use https:// (http:// is only allowed for local devices such as localhost or 192.168.x.x).</string>
+    <string name="err_model_whitespace">Model ID must not contain spaces or line breaks.</string>
+    <string name="err_model_length">Model ID must be between 2 and 128 characters.</string>
+    <string name="err_model_invalid_chars">Model ID contains unsupported characters. Use letters, digits, ., _, -, :, /, or @.</string>
+    <string name="err_model_deprecated">This model ID is deprecated and no longer supported by the provider.</string>
+    <string name="err_prompt_too_short">Custom prompt is too short (at least 10 characters) or leave it empty for the default.</string>
+    <string name="err_prompt_too_long">Custom prompt is too long (maximum 4,000 characters).</string>
+    <string name="err_prompt_no_words">Custom prompt must contain readable words, not just punctuation or numbers.</string>
 </resources>

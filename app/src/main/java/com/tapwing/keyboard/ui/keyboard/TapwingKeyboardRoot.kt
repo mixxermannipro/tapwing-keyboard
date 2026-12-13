@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ripple
@@ -188,7 +187,7 @@ fun TapwingKeyboardRoot(
     onShowRawTranscript: () -> Unit = {},
     onDismissVoiceError: () -> Unit = {},
     onRetryVoice: () -> Unit = {},
-    onHideKeyboard: () -> Unit
+    @Suppress("UNUSED_PARAMETER") onHideKeyboard: () -> Unit
 ) {
     val baseCtx = LocalContext.current
     val localizedCtx = remember(baseCtx, prefs.appUiLocale) {
@@ -539,14 +538,13 @@ fun TapwingKeyboardRoot(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(footerHeight)
+                            .height(footerHeight),
+                        contentAlignment = Alignment.Center
                     ) {
                         Box(
                             modifier = Modifier
-                                .align(Alignment.CenterStart)
-                                .padding(start = 22.dp, top = 4.dp)
-                                .width(52.dp)
-                                .height(40.dp)
+                                .width(64.dp)
+                                .height(38.dp)
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = ripple(bounded = false, radius = 24.dp),
@@ -564,31 +562,6 @@ fun TapwingKeyboardRoot(
                                 contentDescription = stringResource(R.string.cd_switch_language),
                                 tint = kbColors.keyHintText,
                                 modifier = Modifier.size(22.dp)
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.CenterEnd)
-                                .padding(end = 30.dp, top = 4.dp)
-                                .width(52.dp)
-                                .height(40.dp)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = ripple(bounded = false, radius = 24.dp),
-                                    onClick = {
-                                        if (prefs.hapticFeedback) {
-                                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                        }
-                                        onHideKeyboard()
-                                    }
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = stringResource(R.string.cd_hide_keyboard),
-                                tint = kbColors.keyHintText,
-                                modifier = Modifier.size(28.dp)
                             )
                         }
                     }

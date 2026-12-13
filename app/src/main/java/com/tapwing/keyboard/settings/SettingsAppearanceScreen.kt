@@ -2,6 +2,11 @@
 
 package com.tapwing.keyboard.settings
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -17,6 +22,10 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -27,8 +36,7 @@ import androidx.compose.ui.unit.sp
 import com.tapwing.keyboard.R
 import com.tapwing.keyboard.data.DarkModePreference
 import com.tapwing.keyboard.data.TapwingPrefs
-import com.tapwing.keyboard.data.ThemeMode
-import com.tapwing.keyboard.ui.keyboard.title
+import com.tapwing.keyboard.ui.theme.TapwingMotion
 
 @Composable
 internal fun AppearanceScreen(
@@ -36,32 +44,17 @@ internal fun AppearanceScreen(
     onUpdatePrefs: ((TapwingPrefs) -> TapwingPrefs) -> Unit
 ) {
     val scheme = MaterialTheme.colorScheme
-    val themeCards = listOf(
-        Triple(
-            ThemeMode.SLATE,
-            stringResource(R.string.theme_slate),
-            Triple(Color(0xFF16161E), Color(0xFF282A34), Color(0xFFB0BEE6))
-        ),
-        Triple(
-            ThemeMode.DYNAMIC,
-            "Material You",
-            Triple(scheme.surfaceContainerLowest, scheme.surfaceContainerHigh, scheme.primary)
-        ),
-        Triple(
-            ThemeMode.COBALT,
-            stringResource(R.string.theme_cobalt),
-            Triple(Color(0xFF11151C), Color(0xFF232934), Color(0xFF8AB4F8))
-        ),
-        Triple(
-            ThemeMode.EXPRESSIVE_LAVENDER,
-            stringResource(R.string.theme_lavender),
-            Triple(Color(0xFF1E1A26), Color(0xFF302A3C), Color(0xFFD0BCFF))
-        ),
-        Triple(
-            ThemeMode.AMOLED_DARK,
-            "AMOLED Dark",
-            Triple(Color(0xFF000000), Color(0xFF191920), Color(0xFF9A82DB))
-        )
+    val activePreset = AppearancePreset.fromPrefs(prefs)
+    var advancedExpanded by rememberSaveable { mutableStateOf(false) }
+
+    val presetTiles = listOf(
+        AppearancePreset.PIXELBOARD to Triple(Color(0xFF18191E), Color(0xFF292C33), Color(0xFF353B4B)),
+        AppearancePreset.MATERIAL_YOU to Triple(scheme.surfaceContainerLowest, scheme.surfaceContainerHigh, scheme.primary),
+        AppearancePreset.COBALT to Triple(Color(0xFF11151C), Color(0xFF232934), Color(0xFF8AB4F8)),
+        AppearancePreset.LAVENDER to Triple(Color(0xFF1E1A26), Color(0xFF302A3C), Color(0xFFD0BCFF)),
+        AppearancePreset.AMOLED_DARK to Triple(Color(0xFF000000), Color(0xFF18181D), Color(0xFFD0BCFF)),
+        AppearancePreset.LIQUID_GLASS to Triple(Color(0xFF151822), Color(0xFF323644), Color(0xFF0A84FF)),
+        AppearancePreset.HIGH_CONTRAST to Triple(Color(0xFF000000), Color(0xFF171717), Color(0xFF4DA3FF))
     )
 
     LazyColumn(
@@ -69,24 +62,23 @@ internal fun AppearanceScreen(
         contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        // Visual Gboard-inspired Theme Gallery
         item {
             Column {
                 AppleSectionHeader(stringResource(R.string.appearance_colors))
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    themeCards.chunked(2).forEach { rowItems ->
+                    presetTiles.chunked(2).forEach { rowItems ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            rowItems.forEach { (mode, label, palette) ->
+                            rowItems.forEach { (preset, palette) ->
                                 ExpressiveThemeTile(
-                                    title = label,
+                                    title = stringResource(preset.labelRes()),
                                     boardColor = palette.first,
                                     keyColor = palette.second,
                                     accentColor = palette.third,
-                                    selected = prefs.themeMode == mode,
-                                    onClick = { onUpdatePrefs { it.copy(themeMode = mode) } },
+                                    selected = activePreset == preset,
+                                    onClick = { onUpdatePrefs { preset.applyTo(it) } },
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -99,69 +91,77 @@ internal fun AppearanceScreen(
             }
         }
 
-        // Light / Dark / System (Material 3 Segmented Button Row)
-        item {
-            Column {
-                AppleSectionHeader(stringResource(R.string.appearance_header))
-                val darkOptions = listOf(
-                    DarkModePreference.SYSTEM to stringResource(R.string.appearance_dark_system),
-                    DarkModePreference.LIGHT to stringResource(R.string.appearance_dark_light),
-                    DarkModePreference.DARK to stringResource(R.string.appearance_dark_dark)
-                )
-                SingleChoiceSegmentedButtonRow(
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    darkOptions.forEachIndexed { index, (mode, label) ->
-                        val isSelected = prefs.darkMode == mode
-                        SegmentedButton(
-                            selected = isSelected,
-                            onClick = { onUpdatePrefs { it.copy(darkMode = mode) } },
-                            shape = SegmentedButtonDefaults.itemShape(index = index, count = darkOptions.size),
-                            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
-                            icon = {}
-                        ) {
-                            Text(
-                                text = label,
-                                fontSize = 12.5.sp,
-                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+        if (activePreset.supportsDarkModeSwitch) {
+            item {
+                Column {
+                    AppleSectionHeader(stringResource(R.string.appearance_header))
+                    val darkOptions = listOf(
+                        DarkModePreference.DARK to stringResource(R.string.appearance_dark_dark),
+                        DarkModePreference.SYSTEM to stringResource(R.string.appearance_dark_system),
+                        DarkModePreference.LIGHT to stringResource(R.string.appearance_dark_light)
+                    )
+                    SingleChoiceSegmentedButtonRow(
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        darkOptions.forEachIndexed { index, (mode, label) ->
+                            val isSelected = prefs.darkMode == mode
+                            SegmentedButton(
+                                selected = isSelected,
+                                onClick = { onUpdatePrefs { it.copy(darkMode = mode) } },
+                                shape = SegmentedButtonDefaults.itemShape(index = index, count = darkOptions.size),
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                                icon = {}
+                            ) {
+                                Text(
+                                    text = label,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }
             }
         }
 
-        // Key borders, Pill keys, Accessibility contrast, and Tapwing's signature Liquid Glass mode
         item {
             Column {
-                AppleSectionHeader(stringResource(R.string.appearance_key_style))
                 AppleGroupedSurface {
-                    MinimalToggleRow(
-                        title = stringResource(R.string.appearance_key_borders),
-                        checked = prefs.showKeyBorders
-                    ) { v -> onUpdatePrefs { it.copy(showKeyBorders = v) } }
-                    AppleHairlineDivider(startIndent = 16.dp)
-                    MinimalToggleRow(
-                        title = stringResource(R.string.appearance_pill_keys),
-                        checked = prefs.roundedExpressiveKeys
-                    ) { v -> onUpdatePrefs { it.copy(roundedExpressiveKeys = v) } }
-                    AppleHairlineDivider(startIndent = 16.dp)
-                    MinimalToggleRow(
-                        title = stringResource(R.string.qb_title_glass_mode),
-                        checked = prefs.appleModeEnabled
-                    ) { v -> onUpdatePrefs { it.copy(appleModeEnabled = v) } }
-                    AppleHairlineDivider(startIndent = 16.dp)
-                    MinimalToggleRow(
-                        title = stringResource(R.string.appearance_high_contrast),
-                        checked = prefs.highContrastKeys
-                    ) { v -> onUpdatePrefs { it.copy(highContrastKeys = v) } }
-                    AppleHairlineDivider(startIndent = 16.dp)
-                    MinimalToggleRow(
-                        title = stringResource(R.string.appearance_large_labels),
-                        checked = prefs.largeKeyLabels
-                    ) { v -> onUpdatePrefs { it.copy(largeKeyLabels = v) } }
+                    SettingsDisclosure(
+                        title = stringResource(R.string.settings_advanced),
+                        expanded = advancedExpanded
+                    ) {
+                        advancedExpanded = !advancedExpanded
+                    }
+                    AnimatedVisibility(
+                        visible = advancedExpanded,
+                        enter = expandVertically(TapwingMotion.defaultSpatial()) +
+                            fadeIn(TapwingMotion.fastEffects()),
+                        exit = shrinkVertically(TapwingMotion.fastSpatial()) +
+                            fadeOut(TapwingMotion.fastEffects())
+                    ) {
+                        Column {
+                            AppleHairlineDivider(startIndent = 16.dp)
+                            MinimalToggleRow(
+                                title = stringResource(R.string.appearance_pill_keys),
+                                checked = prefs.roundedExpressiveKeys
+                            ) { v -> onUpdatePrefs { it.copy(roundedExpressiveKeys = v) } }
+                            if (activePreset.supportsKeyBordersToggle) {
+                                AppleHairlineDivider(startIndent = 16.dp)
+                                MinimalToggleRow(
+                                    title = stringResource(R.string.appearance_key_borders),
+                                    checked = prefs.showKeyBorders
+                                ) { v -> onUpdatePrefs { it.copy(showKeyBorders = v) } }
+                            }
+                            AppleHairlineDivider(startIndent = 16.dp)
+                            MinimalToggleRow(
+                                title = stringResource(R.string.appearance_large_labels),
+                                checked = prefs.largeKeyLabels
+                            ) { v -> onUpdatePrefs { it.copy(largeKeyLabels = v) } }
+                        }
+                    }
                 }
                 AppleSectionFooter(stringResource(R.string.appearance_footer))
             }

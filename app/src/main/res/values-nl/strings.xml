@@ -877,4 +877,37 @@
     <string name="apikeys_endpoint_warn_title">Aangepaste server gebruiken?</string>
     <string name="apikeys_endpoint_warn_body">Je tekst en API-sleutel worden verzonden naar %1$s. Gebruik alleen servers die je vertrouwt.</string>
     <string name="apikeys_endpoint_saved">Aangepast endpoint opgeslagen.</string>
+    <!-- Branch 1: Pixelboard Design & Simplified Settings -->
+    <string name="theme_material_you">Material You</string>
+    <string name="theme_amoled_dark">AMOLED Donker</string>
+    <string name="settings_advanced">Geavanceerd</string>
+    <string name="settings_advanced_finetuning">Geavanceerd (Fijnafstelling)</string>
+    <string name="settings_saved_short">Opgeslagen</string>
+    <string name="settings_fallback_provider">Reserveprovider</string>
+    <string name="basics_height_compact">Compact</string>
+    <string name="basics_height_normal">Normaal</string>
+    <string name="basics_height_tall">Hoog</string>
+    <string name="corr_undo_combined">Autocorrecties ongedaan maken</string>
+    <string name="corr_block_offensive">Aanstootgevende woorden blokkeren</string>
+    <string name="dict_learning_header">Leren en personalisatie</string>
+    <string name="dict_learning_footer">Al het leren blijft 100% lokaal op je apparaat en pauzeert automatisch in wachtwoordvelden en de incognitomodus.</string>
+    <string name="dict_snippets_profile_ready">Tijdelijke aanduidingen {NAME} en {EMAIL} worden automatisch ingevuld vanuit Automatisch invullen en Profiel.</string>
+    <string name="dict_snippets_profile_hint">Optioneel: stel je naam en e-mail in bij Automatisch invullen en Profiel om {NAME} en {EMAIL} in fragmenten te gebruiken.</string>
+    <string name="privacy_learning_nav">Woordenboek en leren</string>
+    <string name="privacy_status_on">Actief</string>
+    <string name="summary_incognito_active">Incognito actief</string>
+    <string name="home_incognito_tap_privacy">Leren en klembordgeschiedenis zijn gepauzeerd. Tik om te beheren in Privacy.</string>
+    <string name="apikeys_save_endpoint">Eindpunt opslaan</string>
+    <string name="voice_dictation_fallback">Reserveprovider (spraak)</string>
+    <string name="voice_cleanup_fallback">Reserveprovider (opschonen)</string>
+    <string name="err_endpoint_whitespace">De eindpunt-URL mag geen spaties of regelafbrekingen bevatten.</string>
+    <string name="err_endpoint_invalid_url">Voer een geldige URL in (bijvoorbeeld https://api.example.com/v1/chat/completions).</string>
+    <string name="err_endpoint_https_required">Gebruik https:// (http:// is alleen toegestaan voor lokale apparaten zoals localhost of 192.168.x.x).</string>
+    <string name="err_model_whitespace">Model-ID mag geen spaties of regelafbrekingen bevatten.</string>
+    <string name="err_model_length">Model-ID moet tussen 2 en 128 tekens lang zijn.</string>
+    <string name="err_model_invalid_chars">Model-ID bevat ongeldige tekens. Gebruik letters, cijfers, ., _, -, :, / of @.</string>
+    <string name="err_model_deprecated">Deze model-ID is verouderd en wordt niet meer ondersteund door de provider.</string>
+    <string name="err_prompt_too_short">Aangepaste prompt is te kort (minimaal 10 tekens), of laat leeg voor de standaard.</string>
+    <string name="err_prompt_too_long">Aangepaste prompt is te lang (maximaal 4.000 tekens).</string>
+    <string name="err_prompt_no_words">Aangepaste prompt moet leesbare woorden bevatten, niet alleen leestekens of cijfers.</string>
 </resources>
