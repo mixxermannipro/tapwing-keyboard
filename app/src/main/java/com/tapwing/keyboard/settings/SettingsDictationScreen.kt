@@ -1317,10 +1317,11 @@ internal fun VoiceSettingsScreen(
                                     Text(stringResource(R.string.voice_tts_btn), fontSize = 13.sp, maxLines = 1)
                                 }
                             }
-                            if (!diagReport.isNullOrBlank()) {
+                            val reportText = diagReport
+                            if (!reportText.isNullOrBlank()) {
                                 AppleHairlineDivider(startIndent = 16.dp)
                                 Text(
-                                    text = diagReport!!,
+                                    text = reportText,
                                     fontSize = 13.sp,
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)

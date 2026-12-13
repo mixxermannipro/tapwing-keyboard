@@ -152,14 +152,14 @@ internal fun ApiKeysVaultScreen(
         contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        if (globalNotice != null) {
+        globalNotice?.let { noticeText ->
             item {
                 Surface(
                     shape = RoundedCornerShape(12.dp),
                     color = MaterialTheme.colorScheme.primaryContainer
                 ) {
                     Text(
-                        text = globalNotice!!,
+                        text = noticeText,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
@@ -371,15 +371,16 @@ internal fun ApiKeysVaultScreen(
                                     },
                                     placeholder = "https://api.openai.com/v1/chat/completions"
                                 )
+                                val currentEndpointNotice = endpointNotice
                                 if (endpointValidation is ValidationResult.Error) {
                                     Text(
                                         text = endpointValidation.reason.localizedMessage(),
                                         fontSize = 12.sp,
                                         color = MaterialTheme.colorScheme.error
                                     )
-                                } else if (endpointNotice != null) {
+                                } else if (currentEndpointNotice != null) {
                                     Text(
-                                        text = endpointNotice!!,
+                                        text = currentEndpointNotice,
                                         fontSize = 12.sp,
                                         color = MaterialTheme.colorScheme.primary
                                     )
@@ -490,11 +491,11 @@ internal fun ApiKeysVaultScreen(
                                 }
                             }
 
-                            if (testResult != null) {
+                            testResult?.let { resultText ->
                                 Text(
-                                    text = testResult!!,
+                                    text = resultText,
                                     fontSize = 12.sp,
-                                    color = if (testResult!!.startsWith("✗")) MaterialTheme.colorScheme.error
+                                    color = if (resultText.startsWith("✗")) MaterialTheme.colorScheme.error
                                     else MaterialTheme.colorScheme.primary
                                 )
                             }

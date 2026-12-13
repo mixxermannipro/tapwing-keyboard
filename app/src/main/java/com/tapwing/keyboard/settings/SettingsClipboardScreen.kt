@@ -144,10 +144,10 @@ internal fun ClipboardSettingsScreen(
                     ) {
                         showClearDialog = true
                     }
-                    if (ocrResultNotice != null) {
+                    ocrResultNotice?.let { noticeText ->
                         AppleHairlineDivider(startIndent = 16.dp)
                         Text(
-                            text = ocrResultNotice!!,
+                            text = noticeText,
                             fontSize = 13.sp,
                             color = MaterialTheme.colorScheme.primary,
                             maxLines = 2,

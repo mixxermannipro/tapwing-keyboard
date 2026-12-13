@@ -300,10 +300,10 @@ internal fun DictionaryLearningScreen(
                     ) {
                         exportJsonLauncher.launch("tapwing-dictionary.json")
                     }
-                    if (statusMessage != null) {
+                    statusMessage?.let { status ->
                         AppleHairlineDivider(startIndent = 16.dp)
                         Text(
-                            text = statusMessage!!,
+                            text = status,
                             color = MaterialTheme.colorScheme.primary,
                             fontSize = 13.sp,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
