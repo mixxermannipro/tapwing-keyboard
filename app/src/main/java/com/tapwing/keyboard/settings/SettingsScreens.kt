@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -56,6 +57,8 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Gesture
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.EmojiEmotions
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Keyboard
@@ -743,6 +746,7 @@ private fun HomeSettingsScreen(
         if (search.isEmpty()) emptyList()
         else SettingsCatalog.search(search) { r -> context.getString(r.label()) }
     }
+    var showMoreSettings by rememberSaveable { mutableStateOf(false) }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val canvasColor = pixelCanvasColor()
 
@@ -999,28 +1003,67 @@ private fun HomeSettingsScreen(
                     }
                 }
 
-                // Pixel / Android 16 Material 3 Expressive Grouped Sections
-                SettingsSection.entries.forEach { section ->
-                    item(key = "section_${section.name}") {
-                        Column {
-                            AppleSectionHeader(stringResource(section.titleRes))
-                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                section.routes.forEachIndexed { index, target ->
-                                    ExpressiveNavCard(
-                                        icon = target.icon(),
-                                        iconTint = target.iconTint(),
-                                        title = stringResource(target.label()),
-                                        subtitle = target.liveSummary(prefs, stats, hasAutofillProvider),
-                                        shape = expressiveItemShape(index, section.routes.size),
-                                        swatchColor = if (target == SettingsRoute.APPEARANCE) {
-                                            themePreviewAccent(prefs.themeMode, MaterialTheme.colorScheme.primary)
-                                        } else null,
-                                        onClick = { onNavigate(target) }
-                                    )
-                                }
-                            }
-                        }
+                // Beginner-friendly primary sections first; advanced AI & system tools expand on demand.
+                SettingsSection.primarySections.forEach { section ->
+                    settingsSectionGroup(
+                        section = section,
+                        prefs = prefs,
+                        stats = stats,
+                        hasAutofillProvider = hasAutofillProvider,
+                        onNavigate = onNavigate
+                    )
+                }
+
+                item(key = "more_settings_toggle") {
+                    ExpressiveNavCard(
+                        icon = if (showMoreSettings) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                        iconTint = MaterialTheme.colorScheme.secondary,
+                        title = stringResource(R.string.settings_more_title),
+                        subtitle = stringResource(R.string.settings_more_subtitle),
+                        shape = expressiveItemShape(0, 1),
+                        onClick = { showMoreSettings = !showMoreSettings }
+                    )
+                }
+
+                if (showMoreSettings) {
+                    SettingsSection.moreSections.forEach { section ->
+                        settingsSectionGroup(
+                            section = section,
+                            prefs = prefs,
+                            stats = stats,
+                            hasAutofillProvider = hasAutofillProvider,
+                            onNavigate = onNavigate
+                        )
                     }
+                }
+            }
+        }
+    }
+}
+
+private fun LazyListScope.settingsSectionGroup(
+    section: SettingsSection,
+    prefs: TapwingPrefs,
+    stats: TypingStats,
+    hasAutofillProvider: Boolean,
+    onNavigate: (SettingsRoute) -> Unit
+) {
+    item(key = "section_${section.name}") {
+        Column {
+            AppleSectionHeader(stringResource(section.titleRes))
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                section.routes.forEachIndexed { index, target ->
+                    ExpressiveNavCard(
+                        icon = target.icon(),
+                        iconTint = target.iconTint(),
+                        title = stringResource(target.label()),
+                        subtitle = target.liveSummary(prefs, stats, hasAutofillProvider),
+                        shape = expressiveItemShape(index, section.routes.size),
+                        swatchColor = if (target == SettingsRoute.APPEARANCE) {
+                            themePreviewAccent(prefs.themeMode, MaterialTheme.colorScheme.primary)
+                        } else null,
+                        onClick = { onNavigate(target) }
+                    )
                 }
             }
         }
