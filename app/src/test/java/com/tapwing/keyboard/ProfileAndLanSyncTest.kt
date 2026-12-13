@@ -122,7 +122,6 @@ class ProfileAndLanSyncTest {
             dialectProfile = DialectProfile.BAVARIAN,
             bavarianTypingEnabled = true,
             aiWritingToolsEnabled = false,
-            aiSupportAllKeyboards = false,
             selectedLlmModelId = "llm-qwen3.5-2b-q4km",
             aiProvider = AiProviderType.LOCAL_LLM,
             aiModel = "qwen3.5-2b",
@@ -184,7 +183,6 @@ class ProfileAndLanSyncTest {
         assertEquals(original.voiceAiPolish, restored.voiceAiPolish)
         assertEquals(original.sttPipelineMode, restored.sttPipelineMode)
         assertEquals(original.aiWritingToolsEnabled, restored.aiWritingToolsEnabled)
-        assertEquals(original.aiSupportAllKeyboards, restored.aiSupportAllKeyboards)
         assertEquals(original.selectedLlmModelId, restored.selectedLlmModelId)
         assertEquals(original.aiProvider, restored.aiProvider)
         assertEquals(original.aiModel, restored.aiModel)
@@ -202,7 +200,7 @@ class ProfileAndLanSyncTest {
         assertEquals(original.quickSearchAppPackage, restored.quickSearchAppPackage)
         assertEquals(original.clipboardSensitiveMaskedChip, restored.clipboardSensitiveMaskedChip)
         assertEquals(original.clipboardAutoClearSystemSensitive, restored.clipboardAutoClearSystemSensitive)
-        assertEquals(QuickBarAction.WRITING_TOOLS in original.quickBarActions, restored.showWritingToolsIcon)
+        assertEquals(original.quickBarActions, restored.quickBarActions)
 
         // Strict exclusion check: base device consents and PII stay untouched
         assertEquals("LocalOnly", restored.personalProfile.firstName)
