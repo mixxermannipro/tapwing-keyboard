@@ -2,6 +2,9 @@
 
 package com.tapwing.keyboard.settings
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -20,14 +23,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -36,14 +44,35 @@ import androidx.compose.ui.unit.sp
 import com.tapwing.keyboard.R
 import com.tapwing.keyboard.data.DarkModePreference
 import com.tapwing.keyboard.data.TapwingPrefs
+import com.tapwing.keyboard.ui.theme.CustomBackgroundStore
 import com.tapwing.keyboard.ui.theme.TapwingMotion
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 @Composable
 internal fun AppearanceScreen(
     prefs: TapwingPrefs,
     onUpdatePrefs: ((TapwingPrefs) -> TapwingPrefs) -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val scheme = MaterialTheme.colorScheme
+    val bgPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val path = withContext(Dispatchers.IO) {
+                    CustomBackgroundStore.saveBackgroundFromUri(context, uri)
+                }
+                if (!path.isNullOrBlank()) {
+                    onUpdatePrefs { it.copy(customBackgroundImagePath = path) }
+                }
+            }
+        }
+    }
     val activePreset = AppearancePreset.fromPrefs(prefs)
     var advancedExpanded by rememberSaveable { mutableStateOf(false) }
 
@@ -164,6 +193,62 @@ internal fun AppearanceScreen(
                     }
                 }
                 AppleSectionFooter(stringResource(R.string.appearance_footer))
+            }
+        }
+
+        // Custom Background Photo Theme (zero storage permissions via PickVisualMedia)
+        item {
+            Column {
+                AppleSectionHeader(stringResource(R.string.appearance_custom_bg_header))
+                AppleGroupedSurface {
+                    MinimalActionRow(
+                        title = stringResource(R.string.appearance_custom_bg_pick),
+                        textColor = MaterialTheme.colorScheme.primary
+                    ) {
+                        bgPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }
+                    if (prefs.customBackgroundImagePath.isNotBlank()) {
+                        AppleHairlineDivider(startIndent = 16.dp)
+                        var dimSlider by remember(prefs.customBackgroundDimPercent) {
+                            mutableFloatStateOf(prefs.customBackgroundDimPercent.toFloat())
+                        }
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(stringResource(R.string.appearance_custom_bg_dim), fontSize = 15.sp)
+                                Text(
+                                    text = "${dimSlider.roundToInt()}%",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 14.sp
+                                )
+                            }
+                            Slider(
+                                value = dimSlider,
+                                onValueChange = { dimSlider = it },
+                                onValueChangeFinished = {
+                                    val next = dimSlider.roundToInt().coerceIn(30, 85)
+                                    onUpdatePrefs { it.copy(customBackgroundDimPercent = next) }
+                                },
+                                valueRange = 30f..85f
+                            )
+                        }
+                        AppleHairlineDivider(startIndent = 16.dp)
+                        MinimalActionRow(
+                            title = stringResource(R.string.appearance_custom_bg_clear),
+                            textColor = MaterialTheme.colorScheme.error
+                        ) {
+                            val oldPath = prefs.customBackgroundImagePath
+                            onUpdatePrefs { it.copy(customBackgroundImagePath = "") }
+                            CustomBackgroundStore.clearBackground(oldPath)
+                        }
+                    }
+                }
+                AppleSectionFooter(stringResource(R.string.appearance_custom_bg_footer))
             }
         }
     }

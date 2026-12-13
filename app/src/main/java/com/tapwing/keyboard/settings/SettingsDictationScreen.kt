@@ -498,8 +498,8 @@ internal fun VoiceSettingsScreen(
                             text = when {
                                 !micGranted -> stringResource(R.string.voice_status_allow_mic)
                                 cloudNeedsKey -> stringResource(R.string.voice_status_cloud_key)
-                                bestInstalled == null && prefs.voiceEngine == VoiceEngineMode.LOCAL_WHISPER ->
-                                    stringResource(R.string.voice_status_download_model)
+                                bestInstalled == null && !prefs.voiceEngine.usesCloudAudio ->
+                                    stringResource(R.string.voice_missing_model_title_fmt, recommendedForLocale.displayName)
                                 else -> stringResource(R.string.voice_status_ready)
                             },
                             fontSize = 15.sp,
@@ -514,7 +514,7 @@ internal fun VoiceSettingsScreen(
                                     val speed = bestInstalled.first.localizedSpeedBadge()
                                     if (speed.isNotEmpty()) "$name · $speed" else name
                                 }
-                                else -> stringResource(R.string.voice_sub_download_recommended)
+                                else -> stringResource(R.string.voice_missing_model_desc_fmt, recommendedForLocale.approxSizeMb)
                             },
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant

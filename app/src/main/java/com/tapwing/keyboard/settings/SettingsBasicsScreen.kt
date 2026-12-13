@@ -2,6 +2,9 @@
 
 package com.tapwing.keyboard.settings
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -16,9 +19,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DashboardCustomize
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
@@ -28,13 +35,20 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import com.tapwing.keyboard.emoji.CustomStickerStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -446,6 +460,27 @@ internal fun EmojiSettingsScreen(
     prefs: TapwingPrefs,
     onUpdatePrefs: ((TapwingPrefs) -> TapwingPrefs) -> Unit
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var stickerTagInput by remember { mutableStateOf("") }
+    var stickerRevision by remember { mutableIntStateOf(0) }
+    val customStickers = remember(stickerRevision) { CustomStickerStore.listCustomStickers(context) }
+    val stickerPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            val tagsSnapshot = stickerTagInput
+            scope.launch {
+                val imported = withContext(Dispatchers.IO) {
+                    CustomStickerStore.importSticker(context, uri, tagsSnapshot)
+                }
+                if (imported != null) {
+                    stickerTagInput = ""
+                    stickerRevision++
+                }
+            }
+        }
+    }
     var advancedExpanded by rememberSaveable { mutableStateOf(false) }
 
     LazyColumn(
@@ -549,6 +584,63 @@ internal fun EmojiSettingsScreen(
                         )
                     }
                 }
+            }
+        }
+        item {
+            Column {
+                AppleSectionHeader(stringResource(R.string.sticker_custom_header))
+                AppleGroupedSurface {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        AppleInlineField(
+                            value = stickerTagInput,
+                            onValueChange = { stickerTagInput = it },
+                            placeholder = stringResource(R.string.sticker_custom_tag_hint)
+                        )
+                    }
+                    AppleHairlineDivider(startIndent = 16.dp)
+                    MinimalActionRow(
+                        title = stringResource(R.string.sticker_custom_add_btn),
+                        textColor = MaterialTheme.colorScheme.primary
+                    ) {
+                        stickerPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    }
+                    customStickers.forEach { stk ->
+                        AppleHairlineDivider(startIndent = 16.dp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "${stk.titleDe} (${stk.keywords.joinToString(", ")})",
+                                fontSize = 14.sp,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            IconButton(
+                                onClick = {
+                                    CustomStickerStore.deleteCustomSticker(context, stk.id)
+                                    stickerRevision++
+                                },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    contentDescription = stringResource(R.string.cd_delete),
+                                    tint = MaterialTheme.colorScheme.error,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+                AppleSectionFooter(stringResource(R.string.sticker_custom_footer))
             }
         }
     }

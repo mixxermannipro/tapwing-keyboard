@@ -2,12 +2,14 @@
 
 package com.tapwing.keyboard.ui.keyboard
 
+import android.graphics.BitmapFactory
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -57,9 +59,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -67,10 +71,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -92,18 +101,25 @@ import com.tapwing.keyboard.R
 import com.tapwing.keyboard.data.KeyboardLocales
 import com.tapwing.keyboard.data.OneHandedMode
 import com.tapwing.keyboard.data.TapwingPrefs
+import com.tapwing.keyboard.emoji.CustomStickerStore
 import com.tapwing.keyboard.emoji.EmojiCatalog
 import com.tapwing.keyboard.emoji.EmojiCategory
 import com.tapwing.keyboard.emoji.KaomojiCatalog
+import com.tapwing.keyboard.emoji.LocalSticker
+import com.tapwing.keyboard.emoji.StickerCatalog
+import com.tapwing.keyboard.emoji.StickerPackCategory
 import com.tapwing.keyboard.ui.theme.LocalTapwingKeyboardColors
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val MAX_EMOJI_QUERY_LENGTH = 64
 private val trailingEmojiSearchWord = Regex("""\s*\S+\s*$""")
 
 enum class EmojiPanelTab {
     EMOJI,
+    STICKERS,
     KAOMOJI,
     COMBOS,
     SYMBOLS
@@ -209,15 +225,21 @@ fun EmojiPanel(
     panelHeight: Dp = 270.dp,
     onBack: () -> Unit,
     onInsertEmoji: (String) -> Unit,
+    onInsertSticker: (LocalSticker) -> Unit = {},
     onBackspace: () -> Unit,
     onSwitchLanguage: () -> Unit = {}
 ) {
+    val context = LocalContext.current
     val kbColors = LocalTapwingKeyboardColors.current
     val view = LocalView.current
     val scope = rememberCoroutineScope()
     val isDe = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
 
     var activeTab by remember { mutableStateOf(EmojiPanelTab.EMOJI) }
+    var selectedStickerPack by remember { mutableStateOf<StickerPackCategory?>(null) }
+    val customStickers by produceState<List<LocalSticker>>(initialValue = emptyList(), key1 = context) {
+        value = withContext(Dispatchers.IO) { CustomStickerStore.listCustomStickers(context) }
+    }
     var searchMode by remember { mutableStateOf(false) }
     var searchField by remember { mutableStateOf(TextFieldValue("")) }
     val searchQuery = searchField.text
@@ -269,6 +291,12 @@ fun EmojiPanel(
             EmojiCatalog.search(q).take(80)
         }
     }
+    val stickerSearchResults = remember(searchQuery, customStickers) {
+        StickerCatalog.search(searchQuery, customStickers, packFilter = null)
+    }
+    val browseStickers = remember(customStickers, selectedStickerPack) {
+        StickerCatalog.search("", customStickers, packFilter = selectedStickerPack)
+    }
     val currentOnBackspace by rememberUpdatedState(onBackspace)
     val currentHaptic by rememberUpdatedState(prefs.hapticFeedback)
 
@@ -303,7 +331,10 @@ fun EmojiPanel(
                     )
                 }
                 Text(
-                    text = stringResource(R.string.emoji_search_title),
+                    text = stringResource(
+                        if (activeTab == EmojiPanelTab.STICKERS) R.string.sticker_search_title
+                        else R.string.emoji_search_title
+                    ),
                     color = kbColors.keyText,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Medium,
@@ -311,7 +342,7 @@ fun EmojiPanel(
                 )
             }
 
-            // Rounded 2-row horizontally scrollable emoji results card (#1E202B)
+            // Rounded 2-row horizontally scrollable results card (#1E202B)
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = if (kbColors.isDark && !kbColors.appleLiquidGlass) Color(0xFF1E202B) else kbColors.cardSurface,
@@ -320,7 +351,39 @@ fun EmojiPanel(
                     .padding(horizontal = 10.dp, vertical = 4.dp)
                     .height(104.dp)
             ) {
-                if (searchResults.isEmpty()) {
+                if (activeTab == EmojiPanelTab.STICKERS) {
+                    if (stickerSearchResults.isEmpty()) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = stringResource(R.string.sticker_no_results),
+                                color = kbColors.keyHintText,
+                                fontSize = 13.sp
+                            )
+                        }
+                    } else {
+                        LazyHorizontalGrid(
+                            rows = GridCells.Fixed(1),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            items(stickerSearchResults, key = { "stk_sr_${it.id}" }) { sticker ->
+                                StickerTileCard(
+                                    sticker = sticker,
+                                    isDe = isDe,
+                                    compact = true,
+                                    onClick = {
+                                        if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                        onInsertSticker(sticker)
+                                    }
+                                )
+                            }
+                        }
+                    }
+                } else if (searchResults.isEmpty()) {
                     Box(
                         modifier = Modifier.fillMaxWidth(),
                         contentAlignment = Alignment.Center
@@ -623,6 +686,106 @@ fun EmojiPanel(
                 }
             }
 
+            EmojiPanelTab.STICKERS -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp)
+                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    IconButton(onClick = onBack, modifier = Modifier.size(34.dp)) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.cd_back),
+                            tint = kbColors.keyText
+                        )
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = if (kbColors.isDark && !kbColors.appleLiquidGlass) Color(0xFF1C1D26) else kbColors.cardSurface,
+                        modifier = Modifier
+                            .height(34.dp)
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable(role = Role.Button) {
+                                if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                searchMode = true
+                            }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Search,
+                                contentDescription = null,
+                                tint = kbColors.keyHintText,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.emoji_search_button),
+                                color = kbColors.keyHintText,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val allSelected = selectedStickerPack == null
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = if (allSelected) kbColors.actionSurface else Color.Transparent,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(18.dp))
+                                .clickable(role = Role.Tab) {
+                                    if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                    selectedStickerPack = null
+                                }
+                        ) {
+                            Text(
+                                text = stringResource(R.string.sticker_pack_all),
+                                color = if (allSelected) kbColors.actionText else kbColors.keyHintText,
+                                fontSize = 13.sp,
+                                fontWeight = if (allSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                            )
+                        }
+                        StickerPackCategory.entries.forEach { pack ->
+                            if (pack == StickerPackCategory.CUSTOM && customStickers.isEmpty()) return@forEach
+                            val selected = selectedStickerPack == pack
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = if (selected) kbColors.actionSurface else Color.Transparent,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .clickable(role = Role.Tab) {
+                                        if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                        selectedStickerPack = pack
+                                    }
+                            ) {
+                                Text(
+                                    text = if (isDe) pack.titleDe else pack.titleEn,
+                                    color = if (selected) kbColors.actionText else kbColors.keyHintText,
+                                    fontSize = 13.sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             EmojiPanelTab.KAOMOJI -> {
                 Row(
                     modifier = Modifier
@@ -801,6 +964,30 @@ fun EmojiPanel(
                 }
             }
 
+            EmojiPanelTab.STICKERS -> {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                ) {
+                    items(browseStickers, key = { "stk_${it.id}" }) { sticker ->
+                        StickerTileCard(
+                            sticker = sticker,
+                            isDe = isDe,
+                            compact = false,
+                            onClick = {
+                                if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                onInsertSticker(sticker)
+                            }
+                        )
+                    }
+                }
+            }
+
             EmojiPanelTab.KAOMOJI -> {
                 val activeKaomojiCat = remember(selectedKaomojiCatId) {
                     KaomojiCatalog.categories.firstOrNull { it.id == selectedKaomojiCatId }
@@ -958,6 +1145,22 @@ fun EmojiPanel(
                         contentDescription = null,
                         tint = tint,
                         modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                ModePillButton(
+                    selected = activeTab == EmojiPanelTab.STICKERS,
+                    contentDescription = stringResource(R.string.sticker_tab_label),
+                    onClick = {
+                        if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        activeTab = EmojiPanelTab.STICKERS
+                    }
+                ) { tint ->
+                    Text(
+                        text = "GIF",
+                        color = tint,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.ExtraBold
                     )
                 }
 
@@ -1162,3 +1365,96 @@ private fun categoryDisplayName(catId: String): String = stringResource(
         else -> R.string.emoji_cat_smileys
     }
 )
+
+@Composable
+private fun StickerTileCard(
+    sticker: LocalSticker,
+    isDe: Boolean,
+    compact: Boolean,
+    onClick: () -> Unit
+) {
+    val customBitmap by produceState<ImageBitmap?>(initialValue = null, key1 = sticker.customImagePath) {
+        value = sticker.customImagePath?.let { path ->
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
+                    BitmapFactory.decodeFile(path, opts)?.asImageBitmap()
+                }.getOrNull()
+            }
+        }
+    }
+    val cardHeight = if (compact) 84.dp else 94.dp
+    val cardWidth = if (compact) Modifier.width(104.dp).height(cardHeight) else Modifier.fillMaxWidth().height(cardHeight)
+    val accent = Color(sticker.accentHex)
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.45f)),
+        color = Color.Transparent,
+        modifier = cardWidth
+            .clip(RoundedCornerShape(16.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(Color(sticker.bgStartHex), Color(sticker.bgEndHex))
+                )
+            )
+            .clickable(role = Role.Button, onClickLabel = if (isDe) sticker.titleDe else sticker.titleEn) {
+                onClick()
+            }
+    ) {
+        if (customBitmap != null) {
+            Box {
+                Image(
+                    bitmap = customBitmap!!,
+                    contentDescription = sticker.titleDe,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxWidth().height(cardHeight)
+                )
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = Color.Black.copy(alpha = 0.65f),
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(4.dp)
+                ) {
+                    Text(
+                        text = sticker.badgeText,
+                        color = Color.White,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                    )
+                }
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(cardHeight)
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = sticker.artwork,
+                    fontSize = if (compact) 28.sp else 32.sp
+                )
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = accent
+                ) {
+                    Text(
+                        text = sticker.badgeText,
+                        color = Color(0xFF14151B),
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    )
+                }
+            }
+        }
+    }
+}
