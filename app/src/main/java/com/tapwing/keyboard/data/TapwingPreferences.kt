@@ -181,6 +181,7 @@ data class TapwingPrefs(
     val snippetUserName: String = "",
     val snippetUserEmail: String = "",
     val inlineMathEnabled: Boolean = true,
+    val naturalShortcutsEnabled: Boolean = true,
     val swipeBackspaceDeleteWord: Boolean = true,
     val quickBarActions: List<QuickBarAction> = QuickBarAction.DEFAULT_ACTIONS,
     val quickSearchEngine: QuickSearchEngine = QuickSearchEngine.GOOGLE,
@@ -326,6 +327,7 @@ class TapwingPreferencesRepository private constructor(
         val SNIPPET_USER_NAME = stringPreferencesKey("snippet_user_name")
         val SNIPPET_USER_EMAIL = stringPreferencesKey("snippet_user_email")
         val INLINE_MATH_ENABLED = booleanPreferencesKey("inline_math_enabled")
+        val NATURAL_SHORTCUTS_ENABLED = booleanPreferencesKey("natural_shortcuts_enabled")
         val SWIPE_BACKSPACE_WORD = booleanPreferencesKey("swipe_backspace_word")
         val SHOW_WRITING_TOOLS_ICON = booleanPreferencesKey("show_writing_tools_icon")
         val SHOW_CLIPBOARD_ICON = booleanPreferencesKey("show_clipboard_icon")
@@ -562,6 +564,7 @@ class TapwingPreferencesRepository private constructor(
             snippetUserName = profile.fullName,
             snippetUserEmail = profile.primaryEmail,
             inlineMathEnabled = p[Keys.INLINE_MATH_ENABLED] ?: true,
+            naturalShortcutsEnabled = p[Keys.NATURAL_SHORTCUTS_ENABLED] ?: true,
             swipeBackspaceDeleteWord = p[Keys.SWIPE_BACKSPACE_WORD] ?: true,
             quickBarActions = resolvedQuickBar,
             quickSearchEngine = parseEnum(p[Keys.QUICK_SEARCH_ENGINE], QuickSearchEngine.GOOGLE),
@@ -743,6 +746,7 @@ class TapwingPreferencesRepository private constructor(
             mutable.remove(Keys.SNIPPET_USER_EMAIL)
         }
         mutable[Keys.INLINE_MATH_ENABLED] = next.inlineMathEnabled
+        mutable[Keys.NATURAL_SHORTCUTS_ENABLED] = next.naturalShortcutsEnabled
         mutable[Keys.SWIPE_BACKSPACE_WORD] = next.swipeBackspaceDeleteWord
         mutable[Keys.QUICK_SEARCH_ENGINE] = next.quickSearchEngine.name
         mutable[Keys.QUICK_SEARCH_ENGINE_CHOSEN] = next.quickSearchEngineChosen

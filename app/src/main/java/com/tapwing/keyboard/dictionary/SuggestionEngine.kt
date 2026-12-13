@@ -122,7 +122,8 @@ object SuggestionEngine {
         personalProfile: PersonalProfile? = null,
         smartFillEnabled: Boolean = true,
         blockOffensiveWords: Boolean = true,
-        bavarianEnabled: Boolean = false
+        bavarianEnabled: Boolean = false,
+        includeNaturalShortcuts: Boolean = true
     ): List<SuggestionChip> {
         val results = ArrayList<SuggestionChip>(4)
         val baseLocale = KeyboardLocales.baseLang(locale)
@@ -298,6 +299,23 @@ object SuggestionEngine {
                         replaceCharCount = trailingToken.length
                     )
                 }
+            }
+        }
+
+        // 1b. Built-in everyday natural shortcuts without '/' prefix (never overrides user-defined shortcuts)
+        if (includeNaturalShortcuts && trailingToken.isNotEmpty() && results.none { it.isShortcut }) {
+            NaturalShortcuts.resolve(
+                token = trailingToken,
+                locale = locale,
+                profile = personalProfile ?: PersonalProfile(),
+                userName = userName,
+                userEmail = userEmail
+            ).forEach { match ->
+                results += SuggestionChip(
+                    text = match.expansion,
+                    isShortcut = true,
+                    replaceCharCount = trailingToken.length
+                )
             }
         }
 

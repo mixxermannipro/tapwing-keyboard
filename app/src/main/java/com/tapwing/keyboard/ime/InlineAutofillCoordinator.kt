@@ -34,7 +34,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import java.util.Locale
 
 internal const val MAX_INLINE_SUGGESTIONS = 8
-internal const val RESTART_RESPONSE_GRACE_MS = 1_800L
+internal const val RESTART_RESPONSE_GRACE_MS = 3_200L
 
 enum class InlineAutofillStatus {
     IDLE,
@@ -443,7 +443,7 @@ class InlineAutofillCoordinator(
 
             val minW = (32f * safeDensity).toInt()
             val minH = (28f * safeDensity).toInt()
-            val maxW = ((safeScreenDp - 92).coerceIn(120, 320) * safeDensity).toInt()
+            val maxW = ((safeScreenDp - 64).coerceIn(140, 360) * safeDensity).toInt()
             val maxH = ((42f * safeFontScale).coerceAtMost(54f) * safeDensity).toInt()
 
             val tooltipMinW = (120f * safeDensity).toInt()

@@ -506,8 +506,12 @@ internal fun CorrectionsScreen(
                     MinimalToggleRow(stringResource(R.string.corr_inline_calc), prefs.inlineMathEnabled) { v ->
                         onUpdatePrefs { it.copy(inlineMathEnabled = v) }
                     }
+                    AppleHairlineDivider(startIndent = 16.dp)
+                    MinimalToggleRow(stringResource(R.string.shortcuts_natural_toggle), prefs.naturalShortcutsEnabled) { v ->
+                        onUpdatePrefs { it.copy(naturalShortcutsEnabled = v) }
+                    }
                 }
-                AppleSectionFooter(stringResource(R.string.corr_footer))
+                AppleSectionFooter(stringResource(R.string.corr_footer) + "\n" + stringResource(R.string.shortcuts_natural_footer))
             }
         }
     }

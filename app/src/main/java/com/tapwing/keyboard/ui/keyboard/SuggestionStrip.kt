@@ -78,6 +78,7 @@ import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -90,6 +91,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -192,6 +194,10 @@ fun SuggestionStrip(
     onDismissVoiceError: () -> Unit = {},
     onRetryVoice: () -> Unit = {},
     onOpenVoiceModelDownload: () -> Unit = {},
+    voiceDownloadBannerState: VoiceBannerDownloadState? = null,
+    onStartVoiceModelDownload: (String) -> Unit = {},
+    onCancelVoiceModelDownload: (String) -> Unit = {},
+    onDismissVoiceBanner: (String) -> Unit = {},
     inlineTranslateEnabled: Boolean = false,
     inlineTranslateTargetLocale: String = "en",
     inlineTranslatePreview: String = "",
@@ -250,6 +256,15 @@ fun SuggestionStrip(
         44.dp
     }
 
+    val resolvedBanner = voiceDownloadBannerState ?: resolveVoiceBannerDownloadState(
+        notice = voiceState.missingModelNotice,
+        trackedModelId = null,
+        dismissedModelId = null,
+        activeLocale = prefs.activeLocale,
+        multilingual = prefs.voiceMultilingualCodeSwitching,
+        installStates = emptyMap()
+    )
+
     // Avoid wrapping InlineAutofillStripHost in AnimatedContent/scaleIn(graphicsLayer), which
     // misaligns remote SurfaceView bounds & touch routing for third-party password managers.
     if (voiceActive) {
@@ -276,57 +291,30 @@ fun SuggestionStrip(
                 onTogglePause = onToggleVoicePause,
                 onToggleMultilingual = onToggleVoiceMultilingual
             )
-            voiceState.missingModelNotice?.let { notice ->
-                Surface(
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = stringResource(
-                                R.string.voice_strip_missing_model_fmt,
-                                notice.displayName.substringBefore(" ("),
-                                notice.approxSizeMb
-                            ),
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(999.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .clickable(role = Role.Button) {
-                                    view.tapHaptic(prefs.hapticFeedback)
-                                    onOpenVoiceModelDownload()
-                                }
-                        ) {
-                            Text(
-                                text = stringResource(R.string.voice_strip_download_btn),
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
-                }
+            if (resolvedBanner != null) {
+                VoiceOneClickDownloadBanner(
+                    bannerState = resolvedBanner,
+                    hapticEnabled = prefs.hapticFeedback,
+                    onStartDownload = onStartVoiceModelDownload,
+                    onCancelDownload = onCancelVoiceModelDownload,
+                    onDismiss = onDismissVoiceBanner,
+                    onOpenSettings = onOpenVoiceModelDownload
+                )
             }
         }
     } else {
-        Row(
+        Column(modifier = Modifier.fillMaxWidth()) {
+            if (resolvedBanner != null && resolvedBanner !is VoiceBannerDownloadState.Idle) {
+                VoiceOneClickDownloadBanner(
+                    bannerState = resolvedBanner,
+                    hapticEnabled = prefs.hapticFeedback,
+                    onStartDownload = onStartVoiceModelDownload,
+                    onCancelDownload = onCancelVoiceModelDownload,
+                    onDismiss = onDismissVoiceBanner,
+                    onOpenSettings = onOpenVoiceModelDownload
+                )
+            }
+            Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(stripHeight)
@@ -861,6 +849,228 @@ fun SuggestionStrip(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun VoiceOneClickDownloadBanner(
+    bannerState: VoiceBannerDownloadState,
+    hapticEnabled: Boolean,
+    onStartDownload: (String) -> Unit,
+    onCancelDownload: (String) -> Unit,
+    onDismiss: (String) -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    val view = LocalView.current
+    val containerColor = when (bannerState) {
+        is VoiceBannerDownloadState.Error -> MaterialTheme.colorScheme.errorContainer
+        is VoiceBannerDownloadState.Installed -> MaterialTheme.colorScheme.primaryContainer
+        else -> MaterialTheme.colorScheme.secondaryContainer
+    }
+    val contentColor = when (bannerState) {
+        is VoiceBannerDownloadState.Error -> MaterialTheme.colorScheme.onErrorContainer
+        is VoiceBannerDownloadState.Installed -> MaterialTheme.colorScheme.onPrimaryContainer
+        else -> MaterialTheme.colorScheme.onSecondaryContainer
+    }
+    Surface(
+        color = containerColor,
+        shape = RoundedCornerShape(14.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                when (bannerState) {
+                    is VoiceBannerDownloadState.Installed -> {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = null,
+                            tint = contentColor,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                    is VoiceBannerDownloadState.Error -> {
+                        Icon(
+                            imageVector = Icons.Rounded.WarningAmber,
+                            contentDescription = null,
+                            tint = contentColor,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                    else -> Unit
+                }
+                val labelText = when (bannerState) {
+                    is VoiceBannerDownloadState.Idle -> stringResource(
+                        R.string.voice_strip_missing_model_fmt,
+                        bannerState.displayName,
+                        bannerState.approxSizeMb
+                    )
+                    is VoiceBannerDownloadState.Downloading -> stringResource(
+                        R.string.voice_banner_downloading_fmt,
+                        bannerState.displayName,
+                        bannerState.percent
+                    )
+                    is VoiceBannerDownloadState.Extracting -> stringResource(
+                        R.string.voice_banner_extracting_fmt,
+                        bannerState.displayName
+                    )
+                    is VoiceBannerDownloadState.Installed -> stringResource(
+                        R.string.voice_banner_installed_fmt,
+                        bannerState.displayName
+                    )
+                    is VoiceBannerDownloadState.Error -> stringResource(
+                        R.string.voice_banner_error_fmt,
+                        bannerState.displayName
+                    )
+                }
+                Text(
+                    text = labelText,
+                    color = contentColor,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                when (bannerState) {
+                    is VoiceBannerDownloadState.Idle -> {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable(role = Role.Button) {
+                                    view.tapHaptic(hapticEnabled)
+                                    onStartDownload(bannerState.modelId)
+                                }
+                        ) {
+                            Text(
+                                text = stringResource(R.string.voice_strip_download_btn),
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Rounded.Tune,
+                            contentDescription = stringResource(R.string.nav_voice_typing),
+                            tint = contentColor,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clip(CircleShape)
+                                .clickable(role = Role.Button) {
+                                    view.tapHaptic(hapticEnabled)
+                                    onOpenSettings()
+                                }
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = stringResource(R.string.cd_close),
+                            tint = contentColor,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clip(CircleShape)
+                                .clickable(role = Role.Button) {
+                                    view.tapHaptic(hapticEnabled)
+                                    onDismiss(bannerState.modelId)
+                                }
+                        )
+                    }
+                    is VoiceBannerDownloadState.Downloading -> {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = contentColor.copy(alpha = 0.14f),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable(role = Role.Button) {
+                                    view.tapHaptic(hapticEnabled)
+                                    onCancelDownload(bannerState.modelId)
+                                }
+                        ) {
+                            Text(
+                                text = stringResource(R.string.voice_banner_cancel),
+                                color = contentColor,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                    is VoiceBannerDownloadState.Extracting -> Unit
+                    is VoiceBannerDownloadState.Installed -> {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = stringResource(R.string.cd_close),
+                            tint = contentColor,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clip(CircleShape)
+                                .clickable(role = Role.Button) {
+                                    view.tapHaptic(hapticEnabled)
+                                    onDismiss(bannerState.modelId)
+                                }
+                        )
+                    }
+                    is VoiceBannerDownloadState.Error -> {
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable(role = Role.Button) {
+                                    view.tapHaptic(hapticEnabled)
+                                    onStartDownload(bannerState.modelId)
+                                }
+                        ) {
+                            Text(
+                                text = stringResource(R.string.voice_banner_retry),
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp)
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = stringResource(R.string.cd_close),
+                            tint = contentColor,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clip(CircleShape)
+                                .clickable(role = Role.Button) {
+                                    view.tapHaptic(hapticEnabled)
+                                    onDismiss(bannerState.modelId)
+                                }
+                        )
+                    }
+                }
+            }
+            val activeProgress = when (bannerState) {
+                is VoiceBannerDownloadState.Downloading -> bannerState.progress
+                is VoiceBannerDownloadState.Extracting -> bannerState.progress
+                else -> null
+            }
+            if (activeProgress != null) {
+                LinearProgressIndicator(
+                    progress = { activeProgress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp),
+                    strokeCap = StrokeCap.Round
+                )
+            }
+        }
+    }
 }
 
 @Composable

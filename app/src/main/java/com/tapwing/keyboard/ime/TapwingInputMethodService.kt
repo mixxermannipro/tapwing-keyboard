@@ -170,6 +170,7 @@ class TapwingInputMethodService :
         override val autofillCoordinator get() = this@TapwingInputMethodService.autofillCoordinator
         override val textInputHost get() = this@TapwingInputMethodService.textInputHost
         override val writingToolsEngine get() = this@TapwingInputMethodService.writingToolsEngine
+        override val modelManager get() = this@TapwingInputMethodService.modelManager
         override fun activeDictionaryStore(): AdaptiveDictionaryStore = getOrCreateDictionaryStore()
         override fun activeStatsStore(): TypingStatsStore = getOrCreateStatsStore()
         override fun currentInputConnection(): InputConnection? = getCurrentInputConnection()

@@ -78,12 +78,12 @@
     <!-- Settings Titles & Sections -->
     <string name="settings_search_placeholder">Search settings</string>
     <string name="settings_test_placeholder">Test keyboard here…</string>
-    <string name="nav_quick_bar">Quick Bar</string>
-    <string name="nav_writing_tools">Writing and AI</string>
-    <string name="nav_api_keys">API keys</string>
+    <string name="nav_quick_bar">Top bar shortcuts</string>
+    <string name="nav_writing_tools">Writing assistant (AI)</string>
+    <string name="nav_api_keys">Provider keys</string>
     <string name="nav_about">About Tapwing</string>
-    <string name="nav_privacy">Privacy &amp; Cloud Consent</string>
-    <string name="nav_licenses">Open-source &amp; Model Licenses</string>
+    <string name="nav_privacy">Privacy</string>
+    <string name="nav_licenses">Open-source licenses</string>
     <string name="setup_enable_tapwing">Enable Tapwing in System</string>
     <string name="setup_select_tapwing">Switch to Tapwing</string>
     <string name="clipboard_paste_suggestion">Paste copied text</string>
@@ -98,8 +98,8 @@
     <string name="settings_select">Choose Tapwing</string>
     <string name="settings_no_results">No settings match your search.</string>
     <string name="nav_quick_search">Quick search</string>
-    <string name="nav_autofill">Profile &amp; autofill</string>
-    <string name="nav_typing_stats">Typing statistics</string>
+    <string name="nav_autofill">Passwords &amp; autofill</string>
+    <string name="nav_typing_stats">Typing stats</string>
     <string name="search_query_label">Search with %1$s</string>
     <string name="search_insert_link">Insert link</string>
     <string name="search_clear">Clear search</string>
@@ -123,19 +123,19 @@
     <string name="ai_model_copied">Model ID copied</string>
     <string name="settings_link_unavailable">This link could not be opened.</string>
     <string name="nav_languages_short">Languages</string>
-    <string name="nav_preferences">Preferences</string>
-    <string name="nav_theme_short">Theme</string>
-    <string name="nav_text_correction">Text correction</string>
-    <string name="nav_glide_typing">Glide typing</string>
+    <string name="nav_preferences">Keys &amp; behavior</string>
+    <string name="nav_theme_short">Look &amp; colors</string>
+    <string name="nav_text_correction">Typing &amp; corrections</string>
+    <string name="nav_glide_typing">Swipe typing</string>
     <string name="nav_voice_typing">Voice typing</string>
-    <string name="nav_dictionary_short">Dictionary</string>
+    <string name="nav_dictionary_short">Words &amp; shortcuts</string>
     <string name="nav_clipboard_short">Clipboard</string>
     <string name="nav_emojis_short">Emojis</string>
-    <string name="settings_section_basics">Keyboard</string>
-    <string name="settings_section_typing">Typing &amp; input</string>
-    <string name="settings_section_content">Content &amp; toolbar</string>
-    <string name="settings_section_ai">AI &amp; smart services</string>
-    <string name="settings_section_system">Insights &amp; system</string>
+    <string name="settings_section_basics">Keyboard &amp; look</string>
+    <string name="settings_section_typing">Typing &amp; voice</string>
+    <string name="settings_section_content">Everyday helpers</string>
+    <string name="settings_section_ai">AI &amp; extras</string>
+    <string name="settings_section_system">Privacy &amp; system</string>
     <string name="cd_close">Close</string>
     <string name="cd_pin">Pin</string>
     <string name="cd_unpin">Unpin</string>
@@ -547,14 +547,14 @@
     <string name="summary_quickbar_fmt">%1$d toolbar shortcuts</string>
     <string name="summary_local_ai_fmt">Local AI · %1$s</string>
     <string name="summary_cloud_fmt">%1$s · Cloud</string>
-    <string name="summary_apikeys">Encrypted provider vault</string>
+    <string name="summary_apikeys">For optional cloud services</string>
     <string name="summary_autofill_profile_fmt">Profile active (%1$d fields) · Smart Fill</string>
     <string name="summary_autofill_autodetect">Auto-detect active</string>
     <string name="summary_autofill_pwman">Password manager on</string>
     <string name="summary_autofill_setup">Set up profile &amp; passwords</string>
     <string name="summary_stats_wpm_fmt">%1$d WPM · %2$d words</string>
     <string name="summary_stats_default" formatted="false">100% on-device insights</string>
-    <string name="summary_privacy_offline" formatted="false">100% offline · No cloud consents</string>
+    <string name="summary_privacy_offline" formatted="false">100% local · Nothing sent online</string>
     <string name="summary_privacy_cloud_fmt">%1$d cloud provider(s) consented</string>
     <string name="summary_licenses">Libraries, models &amp; dictionaries</string>
     <string name="setup_step_enable">Enable</string>
