@@ -336,11 +336,44 @@ internal fun ApiKeysVaultScreen(
                             }
 
                             if (provider == AiProviderType.OPENAI_COMPATIBLE) {
+                                var endpointDraft by remember(prefs.aiCustomEndpoint) { mutableStateOf(prefs.aiCustomEndpoint) }
+                                var endpointNotice by remember { mutableStateOf<String?>(null) }
+                                val endpointValidation = SettingsInputValidator.validateCustomEndpoint(endpointDraft)
                                 AppleInlineField(
-                                    value = prefs.aiCustomEndpoint,
-                                    onValueChange = { ep -> onUpdatePrefs { it.copy(aiCustomEndpoint = ep) } },
+                                    value = endpointDraft,
+                                    onValueChange = {
+                                        endpointDraft = it
+                                        endpointNotice = null
+                                    },
                                     placeholder = "https://api.openai.com/v1/chat/completions"
                                 )
+                                if (endpointValidation is ValidationResult.Error) {
+                                    Text(
+                                        text = endpointValidation.reason.localizedMessage(),
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.error
+                                    )
+                                } else if (endpointNotice != null) {
+                                    Text(
+                                        text = endpointNotice!!,
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                if (endpointDraft.trim() != prefs.aiCustomEndpoint) {
+                                    FilledTonalButton(
+                                        onClick = {
+                                            val clean = endpointDraft.trim()
+                                            onUpdatePrefs { it.copy(aiCustomEndpoint = clean) }
+                                            endpointNotice = resources.getString(R.string.settings_saved_short)
+                                        },
+                                        enabled = endpointValidation.isValid,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(stringResource(R.string.apikeys_save_endpoint), fontSize = 13.sp)
+                                    }
+                                }
                             }
 
                             AppleInlineField(

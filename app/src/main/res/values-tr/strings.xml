@@ -850,4 +850,38 @@
     <string name="translate_detect_language">Dili algıla</string>
     <string name="translate_input_placeholder">Çevirmek için buraya yazın</string>
     <string name="translate_swap_languages">Dilleri değiştir</string>
+
+    <!-- Branch 1: Pixelboard Design & Simplified Settings -->
+    <string name="theme_material_you">Material You</string>
+    <string name="theme_amoled_dark">AMOLED Koyu</string>
+    <string name="settings_advanced">Gelişmiş</string>
+    <string name="settings_advanced_finetuning">Gelişmiş (İnce ayar)</string>
+    <string name="settings_saved_short">Kaydedildi</string>
+    <string name="settings_fallback_provider">Yedek sağlayıcı</string>
+    <string name="basics_height_compact">Kompakt</string>
+    <string name="basics_height_normal">Normal</string>
+    <string name="basics_height_tall">Yüksek</string>
+    <string name="corr_undo_combined">Otomatik düzeltmeleri geri al</string>
+    <string name="corr_block_offensive">Rahatsız edici kelimeleri engelle</string>
+    <string name="dict_learning_header">Öğrenme ve kişiselleştirme</string>
+    <string name="dict_learning_footer">Tüm öğrenme %100 cihazınızda yerel kalır; şifre alanlarında ve gizli modda otomatik olarak duraklatılır.</string>
+    <string name="dict_snippets_profile_ready">{NAME} ve {EMAIL} yer tutucuları Otomatik Doldurma ve Profil üzerinden otomatik doldurulur.</string>
+    <string name="dict_snippets_profile_hint">İsteğe bağlı: Parçacıklarda {NAME} ve {EMAIL} kullanmak için Otomatik Doldurma ve Profil altında adınızı ve e-postanızı ayarlayın.</string>
+    <string name="privacy_learning_nav">Sözlük ve öğrenme</string>
+    <string name="privacy_status_on">Etkin</string>
+    <string name="summary_incognito_active">Gizli mod etkin</string>
+    <string name="home_incognito_tap_privacy">Öğrenme ve pano geçmişi duraklatıldı. Gizlilik altında yönetmek için dokunun.</string>
+    <string name="apikeys_save_endpoint">Uç noktayı kaydet</string>
+    <string name="voice_dictation_fallback">Yedek sağlayıcı (ses)</string>
+    <string name="voice_cleanup_fallback">Yedek sağlayıcı (düzenleme)</string>
+    <string name="err_endpoint_whitespace">Uç nokta URL’si boşluk veya satır sonu içeremez.</string>
+    <string name="err_endpoint_invalid_url">Geçerli bir URL girin (örneğin https://api.example.com/v1/chat/completions).</string>
+    <string name="err_endpoint_https_required">https:// kullanın (http:// yalnızca localhost veya 192.168.x.x gibi yerel cihazlar için izinlidir).</string>
+    <string name="err_model_whitespace">Model kimliği boşluk veya satır sonu içeremez.</string>
+    <string name="err_model_length">Model kimliği 2 ile 128 karakter arasında olmalıdır.</string>
+    <string name="err_model_invalid_chars">Model kimliği geçersiz karakterler içeriyor. Harf, rakam, ., _, -, :, / veya @ kullanın.</string>
+    <string name="err_model_deprecated">Bu model kimliği kullanım dışı ve sağlayıcı tarafından artık desteklenmiyor.</string>
+    <string name="err_prompt_too_short">Özel istem çok kısa (en az 10 karakter) veya varsayılan için boş bırakın.</string>
+    <string name="err_prompt_too_long">Özel istem çok uzun (en fazla 4.000 karakter).</string>
+    <string name="err_prompt_no_words">Özel istem yalnızca noktalama işaretleri veya sayılar değil, okunabilir kelimeler içermelidir.</string>
 </resources>

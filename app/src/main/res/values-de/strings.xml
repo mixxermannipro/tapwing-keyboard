@@ -860,4 +860,38 @@
     <string name="translate_detect_language">Sprache erkennen</string>
     <string name="translate_input_placeholder">Zum Übersetzen hier tippen</string>
     <string name="translate_swap_languages">Sprachen tauschen</string>
+
+    <!-- Branch 1: Pixelboard Design & Simplified Settings -->
+    <string name="theme_material_you">Material You</string>
+    <string name="theme_amoled_dark">AMOLED Dunkel</string>
+    <string name="settings_advanced">Erweitert</string>
+    <string name="settings_advanced_finetuning">Erweitert (Feintuning)</string>
+    <string name="settings_saved_short">Gespeichert</string>
+    <string name="settings_fallback_provider">Ausweich-Anbieter (Fallback)</string>
+    <string name="basics_height_compact">Kompakt</string>
+    <string name="basics_height_normal">Normal</string>
+    <string name="basics_height_tall">Groß</string>
+    <string name="corr_undo_combined">Korrekturen rückgängig machen</string>
+    <string name="corr_block_offensive">Anstößige Wörter blockieren</string>
+    <string name="dict_learning_header">Lernen &amp; Anpassung</string>
+    <string name="dict_learning_footer">Alles Lernen bleibt zu 100 % lokal auf dem Gerät und pausiert automatisch in Passwortfeldern und im Inkognito-Modus.</string>
+    <string name="dict_snippets_profile_ready">Die Platzhalter {NAME} und {EMAIL} werden automatisch aus Autofill &amp; Profil übernommen.</string>
+    <string name="dict_snippets_profile_hint">Optional: Name und E-Mail unter Autofill &amp; Profil eintragen, um {NAME} und {EMAIL} in Textbausteinen zu nutzen.</string>
+    <string name="privacy_learning_nav">Wörterbuch &amp; Lernen</string>
+    <string name="privacy_status_on">Aktiv</string>
+    <string name="summary_incognito_active">Inkognito aktiv</string>
+    <string name="home_incognito_tap_privacy">Lernen und Zwischenablage pausieren. Tippen zum Öffnen unter Datenschutz.</string>
+    <string name="apikeys_save_endpoint">Endpunkt speichern</string>
+    <string name="voice_dictation_fallback">Ausweich-Anbieter (Sprache)</string>
+    <string name="voice_cleanup_fallback">Ausweich-Anbieter (Bereinigung)</string>
+    <string name="err_endpoint_whitespace">Die Adresse darf keine Leerzeichen oder Zeilenumbrüche enthalten.</string>
+    <string name="err_endpoint_invalid_url">Bitte eine gültige URL eingeben (z. B. https://api.beispiel.de/v1/chat/completions).</string>
+    <string name="err_endpoint_https_required">Bitte https:// verwenden (http:// ist nur lokal erlaubt, z. B. localhost oder 192.168.x.x).</string>
+    <string name="err_model_whitespace">Die Modell-ID darf keine Leerzeichen oder Zeilenumbrüche enthalten.</string>
+    <string name="err_model_length">Die Modell-ID muss zwischen 2 und 128 Zeichen lang sein.</string>
+    <string name="err_model_invalid_chars">Die Modell-ID enthält ungültige Zeichen. Erlaubt sind Buchstaben, Zahlen sowie ., _, -, :, /, @.</string>
+    <string name="err_model_deprecated">Diese Modell-ID ist veraltet und wird vom Anbieter nicht mehr unterstützt.</string>
+    <string name="err_prompt_too_short">Der eigene Prompt ist zu kurz (mindestens 10 Zeichen) — oder leer lassen für den Standard.</string>
+    <string name="err_prompt_too_long">Der eigene Prompt ist zu lang (maximal 4.000 Zeichen).</string>
+    <string name="err_prompt_no_words">Der eigene Prompt muss lesbare Wörter enthalten, nicht nur Satzzeichen oder Zahlen.</string>
 </resources>

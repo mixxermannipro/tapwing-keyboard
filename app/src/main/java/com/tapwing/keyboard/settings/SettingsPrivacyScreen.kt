@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Book
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,6 +47,7 @@ internal fun PrivacySettingsScreen(
     prefs: TapwingPrefs,
     secureKeyStorage: com.tapwing.keyboard.data.SecureKeyStorage,
     onUpdatePrefs: ((TapwingPrefs) -> TapwingPrefs) -> Unit,
+    onOpenDictionary: () -> Unit,
     onOpenLicenses: () -> Unit
 ) {
     val context = LocalContext.current
@@ -121,10 +124,13 @@ internal fun PrivacySettingsScreen(
                         checked = prefs.incognitoMode
                     ) { v -> onUpdatePrefs { it.copy(incognitoMode = v) } }
                     AppleHairlineDivider(startIndent = 16.dp)
-                    MinimalToggleRow(
-                        title = stringResource(R.string.privacy_learning_toggle),
-                        checked = prefs.learningEnabled
-                    ) { v -> onUpdatePrefs { it.copy(learningEnabled = v) } }
+                    MinimalNavRow(
+                        icon = Icons.Rounded.Book,
+                        badgeColor = MaterialTheme.colorScheme.tertiary,
+                        title = stringResource(R.string.privacy_learning_nav),
+                        value = stringResource(if (prefs.learningEnabled) R.string.privacy_status_on else R.string.basics_off),
+                        onClick = onOpenDictionary
+                    )
                 }
                 AppleSectionFooter(stringResource(R.string.privacy_protection_footer))
             }

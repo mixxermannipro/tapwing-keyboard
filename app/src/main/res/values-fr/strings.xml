@@ -850,4 +850,38 @@
     <string name="translate_detect_language">Détecter la langue</string>
     <string name="translate_input_placeholder">Tapez ici pour traduire</string>
     <string name="translate_swap_languages">Inverser les langues</string>
+
+    <!-- Branch 1: Pixelboard Design & Simplified Settings -->
+    <string name="theme_material_you">Material You</string>
+    <string name="theme_amoled_dark">AMOLED Sombre</string>
+    <string name="settings_advanced">Avancé</string>
+    <string name="settings_advanced_finetuning">Avancé (Réglages fins)</string>
+    <string name="settings_saved_short">Enregistré</string>
+    <string name="settings_fallback_provider">Fournisseur de secours</string>
+    <string name="basics_height_compact">Compact</string>
+    <string name="basics_height_normal">Normal</string>
+    <string name="basics_height_tall">Grand</string>
+    <string name="corr_undo_combined">Annuler les autocorrections</string>
+    <string name="corr_block_offensive">Bloquer les mots offensants</string>
+    <string name="dict_learning_header">Apprentissage et personnalisation</string>
+    <string name="dict_learning_footer">Tout apprentissage reste 100 % local sur votre appareil et se met en pause automatiquement dans les champs de mot de passe et en mode incognito.</string>
+    <string name="dict_snippets_profile_ready">Les variables {NAME} et {EMAIL} sont remplies automatiquement depuis Saisie auto et Profil.</string>
+    <string name="dict_snippets_profile_hint">Facultatif : renseignez votre nom et e-mail dans Saisie auto et Profil pour utiliser {NAME} et {EMAIL} dans les extraits.</string>
+    <string name="privacy_learning_nav">Dictionnaire et apprentissage</string>
+    <string name="privacy_status_on">Actif</string>
+    <string name="summary_incognito_active">Incognito actif</string>
+    <string name="home_incognito_tap_privacy">L’apprentissage et le presse-papiers sont en pause. Touchez pour gérer dans Confidentialité.</string>
+    <string name="apikeys_save_endpoint">Enregistrer le point de terminaison</string>
+    <string name="voice_dictation_fallback">Fournisseur de secours (voix)</string>
+    <string name="voice_cleanup_fallback">Fournisseur de secours (nettoyage)</string>
+    <string name="err_endpoint_whitespace">L’URL ne doit contenir ni espaces ni sauts de ligne.</string>
+    <string name="err_endpoint_invalid_url">Saisissez une URL valide (par exemple https://api.example.com/v1/chat/completions).</string>
+    <string name="err_endpoint_https_required">Utilisez https:// (http:// est autorisé uniquement en local, ex. localhost ou 192.168.x.x).</string>
+    <string name="err_model_whitespace">L’ID du modèle ne doit contenir ni espaces ni sauts de ligne.</string>
+    <string name="err_model_length">L’ID du modèle doit contenir entre 2 et 128 caractères.</string>
+    <string name="err_model_invalid_chars">L’ID du modèle contient des caractères non valides. Utilisez lettres, chiffres, ., _, -, :, / ou @.</string>
+    <string name="err_model_deprecated">Cet ID de modèle est obsolète et n’est plus pris en charge par le fournisseur.</string>
+    <string name="err_prompt_too_short">Le prompt personnalisé est trop court (10 caractères minimum), ou laissez vide pour le prompt par défaut.</string>
+    <string name="err_prompt_too_long">Le prompt personnalisé est trop long (4 000 caractères maximum).</string>
+    <string name="err_prompt_no_words">Le prompt personnalisé doit contenir des mots lisibles, pas seulement de la ponctuation ou des chiffres.</string>
 </resources>

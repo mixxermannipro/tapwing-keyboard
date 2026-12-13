@@ -93,8 +93,6 @@ internal fun DictionaryLearningScreen(
     var newSnippetTrigger by remember { mutableStateOf("") }
     var newSnippetTitle by remember { mutableStateOf("") }
     var newSnippetBody by remember { mutableStateOf("") }
-    var profileName by remember(prefs.personalProfile.fullName) { mutableStateOf(prefs.personalProfile.fullName) }
-    var profileEmail by remember(prefs.personalProfile.primaryEmail) { mutableStateOf(prefs.personalProfile.primaryEmail) }
 
     val stats = remember(effectiveRevision) { dictionaryStore.stats() }
     val allCustomWords = remember(effectiveRevision) { dictionaryStore.listCustomWords() }
@@ -217,6 +215,25 @@ internal fun DictionaryLearningScreen(
         contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
+        item {
+            Column {
+                AppleSectionHeader(stringResource(R.string.dict_learning_header))
+                AppleGroupedSurface {
+                    MinimalToggleRow(
+                        title = stringResource(R.string.privacy_learning_toggle),
+                        checked = prefs.learningEnabled
+                    ) { v -> onUpdatePrefs { it.copy(learningEnabled = v) } }
+                    AppleHairlineDivider(startIndent = 16.dp)
+                    MinimalToggleRow(
+                        title = stringResource(R.string.corr_learn_per_app),
+                        checked = prefs.perAppLearningEnabled,
+                        enabled = prefs.learningEnabled
+                    ) { v -> onUpdatePrefs { it.copy(perAppLearningEnabled = v) } }
+                }
+                AppleSectionFooter(stringResource(R.string.dict_learning_footer))
+            }
+        }
+
         item {
             Column {
                 AppleSectionHeader(stringResource(R.string.dict_stats_header))
@@ -567,26 +584,16 @@ internal fun DictionaryLearningScreen(
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            AppleInlineField(
-                                value = profileName,
-                                onValueChange = {
-                                    profileName = it
-                                    onUpdatePrefs { p -> p.copy(personalProfile = p.personalProfile.withFullName(it)) }
-                                },
-                                placeholder = "{NAME}",
-                                modifier = Modifier.weight(1f)
-                            )
-                            AppleInlineField(
-                                value = profileEmail,
-                                onValueChange = {
-                                    profileEmail = it
-                                    onUpdatePrefs { p -> p.copy(personalProfile = p.personalProfile.withPrimaryEmail(it)) }
-                                },
-                                placeholder = "{EMAIL}",
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
+                        val hasProfilePlaceholders = prefs.personalProfile.fullName.isNotBlank() ||
+                            prefs.personalProfile.primaryEmail.isNotBlank()
+                        Text(
+                            text = stringResource(
+                                if (hasProfilePlaceholders) R.string.dict_snippets_profile_ready
+                                else R.string.dict_snippets_profile_hint
+                            ),
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             AppleInlineField(
                                 value = newSnippetTrigger,
