@@ -8,7 +8,7 @@
 
 *Privacy-first open-source Android keyboard (`GPL-3.0`) with on-device offline voice dictation, Material 3 UI, and zero ads or telemetry ([English README](docs/README.en.md)).*
 
-![Version 2.9.9](https://img.shields.io/badge/Version-2.9.9-6750A4?style=flat-square)
+![Version 2.9.10](https://img.shields.io/badge/Version-2.9.10-6750A4?style=flat-square)
 ![Android 10+](https://img.shields.io/badge/Android-10%2B-307D5D?style=flat-square&logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7451BD?style=flat-square&logo=kotlin&logoColor=white)
 ![Lizenz Open Source (GPL-3.0-or-later)](https://img.shields.io/badge/Lizenz-Open%20Source%20(GPL--3.0--or--later)-307D5D?style=flat-square)
@@ -20,17 +20,12 @@
 
 ---
 
-> Tapwing `2.9.9` (`versionCode = 27`) unterstützt Android 10 bis Android 16+ (`arm64-v8a`) inklusive verifiziertem 16-KB-ELF-Alignment für Google Play.
+> Tapwing `2.9.10` (`versionCode = 28`) unterstützt Android 10 bis Android 16+ (`arm64-v8a`) inklusive verifiziertem 16-KB-ELF-Alignment für Google Play.
 
 <!-- auto:latest-changes:start -->
 ### Letzte Änderungen
 
-**2.9.9** · 2026-12-11 · [Vollständiges Changelog](CHANGELOG.md)
-
-- Daten überleben die Neuinstallation + Leertaste nur noch Cursor
-- PixelBoard-Anmutung & weichere Animationen
-- Einfachere Diktat-Einstellungen (Spracherkennung & Bereinigung)
-- Website-Branding an das App-Symbol angepasst
+**2.9.10** · 2026-12-13 · [Vollständiges Changelog](CHANGELOG.md)
 <!-- auto:latest-changes:end -->
 
 ## Screenshots

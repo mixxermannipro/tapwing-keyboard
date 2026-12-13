@@ -4,6 +4,8 @@ All notable changes to Tapwing are documented in this file.
 
 ## [Unreleased]
 
+## [2.9.10] — `versionCode = 28` (2026-12-13)
+
 ## [2.9.9] — `versionCode = 27` (2026-12-11)
 
 ### Daten überleben die Neuinstallation + Leertaste nur noch Cursor
