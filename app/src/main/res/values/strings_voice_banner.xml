@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="voice_banner_downloading_fmt">Downloading %1$s… %2$d%%</string>
+    <string name="voice_banner_extracting_fmt">Preparing %1$s…</string>
+    <string name="voice_banner_installed_fmt">Offline dictation ready: %1$s</string>
+    <string name="voice_banner_error_fmt">Download failed: %1$s</string>
+    <string name="voice_banner_retry">Retry</string>
+    <string name="voice_banner_cancel">Cancel</string>
+</resources>
