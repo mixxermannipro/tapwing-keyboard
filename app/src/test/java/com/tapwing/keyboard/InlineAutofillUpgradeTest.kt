@@ -2,11 +2,13 @@
 
 package com.tapwing.keyboard
 
+import com.tapwing.keyboard.ime.AutofillEnvironmentState
 import com.tapwing.keyboard.ime.AutofillProviderInfo
 import com.tapwing.keyboard.ime.AutofillProviderInspector
 import com.tapwing.keyboard.ime.InlineAutofillCoordinator
 import com.tapwing.keyboard.ime.InlineAutofillStatus
 import com.tapwing.keyboard.ime.MAX_INLINE_SUGGESTIONS
+import com.tapwing.keyboard.ime.RESTART_RESPONSE_GRACE_MS
 import com.tapwing.keyboard.ui.keyboard.InlineAutofillStripContainer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -44,6 +46,8 @@ class InlineAutofillUpgradeTest {
         assertTrue(normal.tooltipMaxHeightPx > normal.maxHeightPx)
         assertTrue(largeFont.tooltipMaxHeightPx > normal.tooltipMaxHeightPx)
         assertEquals(8, MAX_INLINE_SUGGESTIONS)
+        assertEquals(3_200L, RESTART_RESPONSE_GRACE_MS)
+        assertEquals(((412 - 64).coerceIn(140, 360) * 3.0f).toInt(), normal.maxWidthPx)
     }
 
     @Test
@@ -66,7 +70,7 @@ class InlineAutofillUpgradeTest {
 
     @Test
     fun restartGuardPreservesFreshResponseDuringTransientFocusRestart() {
-        // Returning from Bitwarden biometric unlock or Chrome WebView restart within 1800ms
+        // Returning from Bitwarden biometric unlock or Passkey prompt within 3200ms
         assertTrue(
             InlineAutofillCoordinator.shouldPreserveResponseOnRestart(
                 hasActiveViews = true,
@@ -74,7 +78,7 @@ class InlineAutofillUpgradeTest {
                 previousEditorKey = "com.chrome:101:129",
                 newEditorKey = "com.chrome:101:129",
                 lastResponseElapsedMs = 10_000L,
-                nowElapsedMs = 11_200L
+                nowElapsedMs = 12_500L
             )
         )
 
@@ -86,7 +90,7 @@ class InlineAutofillUpgradeTest {
                 previousEditorKey = "com.chrome:101:129",
                 newEditorKey = "com.chrome:101:129",
                 lastResponseElapsedMs = 10_000L,
-                nowElapsedMs = 11_400L
+                nowElapsedMs = 12_900L
             )
         )
 
@@ -102,7 +106,7 @@ class InlineAutofillUpgradeTest {
             )
         )
 
-        // Expired grace window (> 1800ms) must clear
+        // Expired grace window (> 3200ms) must clear
         assertFalse(
             InlineAutofillCoordinator.shouldPreserveResponseOnRestart(
                 hasActiveViews = true,
@@ -110,7 +114,7 @@ class InlineAutofillUpgradeTest {
                 previousEditorKey = "com.chrome:101:129",
                 newEditorKey = "com.chrome:101:129",
                 lastResponseElapsedMs = 10_000L,
-                nowElapsedMs = 12_000L
+                nowElapsedMs = 13_500L
             )
         )
 
@@ -266,5 +270,19 @@ class InlineAutofillUpgradeTest {
         assertEquals(3, diag.lastInflatedCount)
         assertEquals(1, diag.lastPinnedCount)
         InlineAutofillCoordinator.resetDiagnosticsForTesting()
+    }
+
+    @Test
+    fun environmentStateTracksPasskeySupportDefaultAndFlag() {
+        val env = AutofillEnvironmentState(
+            inlineSupportedByOs = true,
+            systemAutofillEnabled = true,
+            activeProvider = null,
+            installedProviders = emptyList(),
+            bitwardenInstalled = true,
+            passkeysSupportedByOs = true
+        )
+        assertTrue(env.hasActiveProvider)
+        assertTrue(env.passkeysSupportedByOs)
     }
 }
