@@ -477,8 +477,11 @@ internal fun CorrectionsScreen(
                         onUpdatePrefs { it.copy(autoCorrect = v) }
                     }
                     AppleHairlineDivider(startIndent = 16.dp)
-                    MinimalToggleRow(stringResource(R.string.corr_undo_backspace), prefs.smartBackspaceUndo) { v ->
-                        onUpdatePrefs { it.copy(smartBackspaceUndo = v) }
+                    MinimalToggleRow(
+                        stringResource(R.string.corr_undo_combined),
+                        prefs.smartBackspaceUndo || prefs.proactiveUndo
+                    ) { v ->
+                        onUpdatePrefs { it.copy(smartBackspaceUndo = v, proactiveUndo = v) }
                     }
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalToggleRow(stringResource(R.string.corr_double_space_period), prefs.doubleSpacePeriod) { v ->
@@ -488,10 +491,6 @@ internal fun CorrectionsScreen(
                     MinimalToggleRow(stringResource(R.string.corr_spell_chips), prefs.spellGrammarChips) { v ->
                         onUpdatePrefs { it.copy(spellGrammarChips = v) }
                     }
-                    AppleHairlineDivider(startIndent = 16.dp)
-                    MinimalToggleRow(stringResource(R.string.corr_undo_shortcut), prefs.proactiveUndo) { v ->
-                        onUpdatePrefs { it.copy(proactiveUndo = v) }
-                    }
                 }
             }
         }
@@ -500,8 +499,8 @@ internal fun CorrectionsScreen(
             Column {
                 AppleSectionHeader(stringResource(R.string.corr_suggestions_header))
                 AppleGroupedSurface {
-                    MinimalToggleRow(stringResource(R.string.corr_learn_per_app), prefs.perAppLearningEnabled) { v ->
-                        onUpdatePrefs { it.copy(perAppLearningEnabled = v) }
+                    MinimalToggleRow(stringResource(R.string.corr_block_offensive), prefs.blockOffensiveWords) { v ->
+                        onUpdatePrefs { it.copy(blockOffensiveWords = v) }
                     }
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalToggleRow(stringResource(R.string.corr_inline_calc), prefs.inlineMathEnabled) { v ->

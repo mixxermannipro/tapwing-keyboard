@@ -67,6 +67,65 @@ object CloudAiClient {
         dialectProfile: DialectProfile = DialectProfile.STANDARD,
         voiceMode: VoiceDictationMode = VoiceDictationMode.NATURAL_CLEANUP,
         fieldCategory: DictationFieldCategory = DictationFieldCategory.GENERAL
+    ): CloudAiResult = executeRewrite(
+        text = text,
+        action = action,
+        locale = locale,
+        provider = provider,
+        apiKey = apiKey,
+        model = model,
+        customEndpoint = customEndpoint,
+        customCleanupPrompt = customCleanupPrompt,
+        useSystemLanguageForCleanup = useSystemLanguageForCleanup,
+        customVocabulary = customVocabulary,
+        autoBulletLists = autoBulletLists,
+        consent = consent,
+        dialectProfile = dialectProfile,
+        voiceMode = voiceMode,
+        fieldCategory = fieldCategory,
+        logRequestKind = if (action == WritingAction.VOICE_CLEANUP) "voice_cleanup" else "writing_aid"
+    )
+
+    suspend fun testConnection(
+        provider: AiProviderType,
+        apiKey: String,
+        model: String,
+        customEndpoint: String,
+        locale: String,
+        consent: CloudConsent? = null
+    ): CloudAiResult {
+        val sample = if (KeyboardLocales.baseLang(locale) == "de") "Hallo Welt" else "Hello world"
+        val effectiveModel = model.trim().ifEmpty { AiModelCatalog.defaultTextModelFor(provider) }
+        return executeRewrite(
+            text = sample,
+            action = WritingAction.PROOFREAD,
+            locale = locale,
+            provider = provider,
+            apiKey = apiKey,
+            model = effectiveModel,
+            customEndpoint = customEndpoint,
+            consent = consent,
+            logRequestKind = "connection_test"
+        )
+    }
+
+    private suspend fun executeRewrite(
+        text: String,
+        action: WritingAction,
+        locale: String,
+        provider: AiProviderType,
+        apiKey: String,
+        model: String,
+        customEndpoint: String,
+        customCleanupPrompt: String = "",
+        useSystemLanguageForCleanup: Boolean = true,
+        customVocabulary: Set<String> = emptySet(),
+        autoBulletLists: Boolean = true,
+        consent: CloudConsent? = null,
+        dialectProfile: DialectProfile = DialectProfile.STANDARD,
+        voiceMode: VoiceDictationMode = VoiceDictationMode.NATURAL_CLEANUP,
+        fieldCategory: DictationFieldCategory = DictationFieldCategory.GENERAL,
+        logRequestKind: String
     ): CloudAiResult = withContext(Dispatchers.IO) {
         if (provider == AiProviderType.LOCAL_RULES ||
             provider == AiProviderType.GEMINI_NANO ||
@@ -85,6 +144,10 @@ object CloudAiClient {
         if (apiKey.isBlank()) {
             return@withContext CloudAiResult.Failure("No API key configured")
         }
+        com.tapwing.keyboard.data.CloudTransparencyLog.recordGlobal(
+            providerLabel = CloudProviderPolicy.disclosureFor(provider)?.displayName ?: provider.name,
+            requestKind = logRequestKind
+        )
         val promptParts = buildPromptParts(
             text = text,
             action = action,
@@ -111,28 +174,6 @@ object CloudAiClient {
                 "On-Device"
             )
         }
-    }
-
-    suspend fun testConnection(
-        provider: AiProviderType,
-        apiKey: String,
-        model: String,
-        customEndpoint: String,
-        locale: String,
-        consent: CloudConsent? = null
-    ): CloudAiResult {
-        val sample = if (KeyboardLocales.baseLang(locale) == "de") "Hallo Welt" else "Hello world"
-        val effectiveModel = model.trim().ifEmpty { AiModelCatalog.defaultTextModelFor(provider) }
-        return rewrite(
-            text = sample,
-            action = WritingAction.PROOFREAD,
-            locale = locale,
-            provider = provider,
-            apiKey = apiKey,
-            model = effectiveModel,
-            customEndpoint = customEndpoint,
-            consent = consent
-        )
     }
 
     internal fun buildPromptParts(

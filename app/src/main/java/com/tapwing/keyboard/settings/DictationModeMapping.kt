@@ -186,4 +186,44 @@ internal object DictationModeMapping {
             )
         }
     }
+
+    /**
+     * Synchronizes expert speech engine / pipeline choices with [voiceProcessingMode],
+     * [sttPipelineMode], and [voiceEngineTier] so Simple and Expert levels never contradict
+     * or overwrite each other.
+     */
+    fun applyExpertEngine(
+        prefs: TapwingPrefs,
+        engine: VoiceEngineMode,
+        pipelineMode: SttPipelineMode? = null
+    ): TapwingPrefs {
+        val nextPipeline = when {
+            engine.usesCloudAudio -> {
+                val chosen = pipelineMode ?: prefs.sttPipelineMode
+                if (chosen == SttPipelineMode.LOCAL_ONLY) SttPipelineMode.TURBO_FREE_CASCADE else chosen
+            }
+            engine == VoiceEngineMode.ON_DEVICE_SPEECH ||
+                engine == VoiceEngineMode.SYSTEM_SPEECH ||
+                engine == VoiceEngineMode.LOCAL_WHISPER -> SttPipelineMode.LOCAL_ONLY
+            else -> SttPipelineMode.TURBO_FREE_CASCADE
+        }
+        val nextProcessing = if (engine.usesCloudAudio || nextPipeline == SttPipelineMode.RAMBLER_DIRECT_AUDIO || nextPipeline == SttPipelineMode.CUSTOM_BYOK) {
+            VoiceProcessingMode.BEST_QUALITY
+        } else if (nextPipeline == SttPipelineMode.LOCAL_ONLY) {
+            VoiceProcessingMode.OFFLINE_ONLY
+        } else {
+            VoiceProcessingMode.AUTOMATIC
+        }
+        val nextTier = when {
+            engine.usesCloudAudio || nextProcessing == VoiceProcessingMode.BEST_QUALITY -> VoiceEngineTierPreference.CLOUD
+            prefs.voiceEngineTier == VoiceEngineTierPreference.CLOUD -> VoiceEngineTierPreference.AUTO
+            else -> prefs.voiceEngineTier
+        }
+        return prefs.copy(
+            voiceEngine = engine,
+            sttPipelineMode = nextPipeline,
+            voiceProcessingMode = nextProcessing,
+            voiceEngineTier = nextTier
+        )
+    }
 }

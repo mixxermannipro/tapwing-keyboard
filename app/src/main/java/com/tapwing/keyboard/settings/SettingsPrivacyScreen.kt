@@ -2,6 +2,8 @@
 
 package com.tapwing.keyboard.settings
 
+import android.content.Intent
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -12,6 +14,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Book
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,26 +37,40 @@ import androidx.compose.ui.unit.sp
 import com.tapwing.keyboard.R
 import com.tapwing.keyboard.ai.CloudProviderPolicy
 import com.tapwing.keyboard.data.AiProviderType
+import com.tapwing.keyboard.data.CloudTransparencyLog
+import com.tapwing.keyboard.data.LocalDataWiper
+import com.tapwing.keyboard.data.PassphraseStrength
+import com.tapwing.keyboard.data.SecureKeyStorage
 import com.tapwing.keyboard.data.SettingsBackupCodec
 import com.tapwing.keyboard.data.TapwingPrefs
+import com.tapwing.keyboard.data.TypingStatsStore
+import com.tapwing.keyboard.dictionary.AdaptiveDictionaryStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.DateFormat
+import java.util.Date
 
-private const val ONLINE_PRIVACY_URL = "https://github.com/mixxermannipro/tapwing-keyboard/blob/main/PRIVACY_POLICY.md"
+private const val ONLINE_PRIVACY_URL = "https://tapwing-keyboard.mixxermannipropvp.workers.dev/privacy"
 
 @Composable
 internal fun PrivacySettingsScreen(
     prefs: TapwingPrefs,
-    secureKeyStorage: com.tapwing.keyboard.data.SecureKeyStorage,
+    secureKeyStorage: SecureKeyStorage,
+    dictionaryStore: AdaptiveDictionaryStore? = null,
+    statsStore: TypingStatsStore? = null,
     onUpdatePrefs: ((TapwingPrefs) -> TapwingPrefs) -> Unit,
     onOpenProfilesSync: () -> Unit = {},
+    onOpenDictionary: () -> Unit,
     onOpenLicenses: () -> Unit
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     var backupStatus by remember { mutableStateOf<String?>(null) }
+    var wipeStatus by remember { mutableStateOf<String?>(null) }
+    var showWipeConfirmDialog by remember { mutableStateOf(false) }
+
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
@@ -105,6 +124,46 @@ internal fun PrivacySettingsScreen(
         mutableStateOf(secureKeyStorage.isBackupEscrowConfigured())
     }
     var escrowStatus by remember { mutableStateOf<String?>(null) }
+    var showCloudLog by remember { mutableStateOf(false) }
+    var logEntries by remember {
+        mutableStateOf(CloudTransparencyLog.instanceOrNull()?.entries().orEmpty())
+    }
+
+    if (showWipeConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showWipeConfirmDialog = false },
+            title = { Text(stringResource(R.string.privacy_wipe_confirm_title)) },
+            text = { Text(stringResource(R.string.privacy_wipe_confirm_body)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showWipeConfirmDialog = false
+                        scope.launch {
+                            withContext(Dispatchers.IO) {
+                                LocalDataWiper.wipeAllLocalData(
+                                    context = context,
+                                    dictionaryStore = dictionaryStore,
+                                    statsStore = statsStore,
+                                    secureKeyStorage = secureKeyStorage,
+                                    onUpdatePrefs = onUpdatePrefs
+                                )
+                            }
+                            escrowConfigured = secureKeyStorage.isBackupEscrowConfigured()
+                            logEntries = CloudTransparencyLog.instanceOrNull()?.entries().orEmpty()
+                            wipeStatus = resources.getString(R.string.privacy_wipe_done)
+                        }
+                    }
+                ) {
+                    Text(stringResource(R.string.cd_delete), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showWipeConfirmDialog = false }) {
+                    Text(stringResource(R.string.btn_cancel))
+                }
+            }
+        )
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -126,6 +185,24 @@ internal fun PrivacySettingsScreen(
                         title = stringResource(R.string.privacy_learning_toggle),
                         checked = prefs.learningEnabled
                     ) { v -> onUpdatePrefs { it.copy(learningEnabled = v) } }
+                    AppleHairlineDivider(startIndent = 16.dp)
+                    MinimalToggleRow(
+                        title = stringResource(R.string.privacy_per_app_learning_toggle),
+                        checked = prefs.perAppLearningEnabled
+                    ) { v -> onUpdatePrefs { it.copy(perAppLearningEnabled = v) } }
+                    AppleHairlineDivider(startIndent = 16.dp)
+                    MinimalToggleRow(
+                        title = stringResource(R.string.privacy_clipboard_toggle),
+                        checked = prefs.clipboardEnabled
+                    ) { v -> onUpdatePrefs { it.copy(clipboardEnabled = v) } }
+                    AppleHairlineDivider(startIndent = 16.dp)
+                    MinimalNavRow(
+                        icon = Icons.Rounded.Book,
+                        badgeColor = MaterialTheme.colorScheme.tertiary,
+                        title = stringResource(R.string.privacy_learning_nav),
+                        value = stringResource(if (prefs.learningEnabled) R.string.privacy_status_on else R.string.basics_off),
+                        onClick = onOpenDictionary
+                    )
                 }
                 AppleSectionFooter(stringResource(R.string.privacy_protection_footer))
             }
@@ -154,6 +231,30 @@ internal fun PrivacySettingsScreen(
                         textColor = MaterialTheme.colorScheme.primary,
                         onClick = onOpenProfilesSync
                     )
+                    AppleHairlineDivider(startIndent = 16.dp)
+                    MinimalToggleRow(
+                        title = stringResource(R.string.backup_settings_only_toggle),
+                        checked = prefs.backupSettingsOnly
+                    ) { v -> onUpdatePrefs { it.copy(backupSettingsOnly = v) } }
+                    AppleHairlineDivider(startIndent = 16.dp)
+                    MinimalActionRow(
+                        title = stringResource(R.string.backup_open_android_settings),
+                        textColor = MaterialTheme.colorScheme.primary
+                    ) {
+                        val started = runCatching {
+                            context.startActivity(
+                                Intent(Settings.ACTION_PRIVACY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                            true
+                        }.getOrDefault(false)
+                        if (!started) {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            }
+                        }
+                    }
                 }
                 AppleSectionFooter(backupStatus ?: stringResource(R.string.privacy_backup_footer))
             }
@@ -178,6 +279,27 @@ internal fun PrivacySettingsScreen(
                             placeholder = stringResource(R.string.backup_escrow_pass_label),
                             isPassword = true
                         )
+                        if (escrowPassphrase.isNotEmpty()) {
+                            val strength = SecureKeyStorage.evaluatePassphraseStrength(escrowPassphrase)
+                            val strengthRes = when (strength) {
+                                PassphraseStrength.TOO_SHORT -> R.string.backup_escrow_strength_too_short
+                                PassphraseStrength.WEAK -> R.string.backup_escrow_strength_weak
+                                PassphraseStrength.FAIR -> R.string.backup_escrow_strength_fair
+                                PassphraseStrength.STRONG -> R.string.backup_escrow_strength_strong
+                            }
+                            val strengthColor = if (
+                                strength == PassphraseStrength.TOO_SHORT || strength == PassphraseStrength.WEAK
+                            ) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            }
+                            Text(
+                                text = stringResource(strengthRes),
+                                fontSize = 12.sp,
+                                color = strengthColor
+                            )
+                        }
                         TextButton(
                             onClick = {
                                 val pass = escrowPassphrase
@@ -189,7 +311,8 @@ internal fun PrivacySettingsScreen(
                                     escrowConfigured = secureKeyStorage.isBackupEscrowConfigured()
                                     escrowStatus = resources.getString(
                                         when {
-                                            !ok && pass.trim().length < 8 -> R.string.backup_escrow_too_short
+                                            !ok && pass.trim().length < SecureKeyStorage.MIN_BACKUP_PASSPHRASE_LENGTH ->
+                                                R.string.backup_escrow_too_short
                                             ok -> R.string.backup_escrow_set_ok
                                             else -> R.string.backup_escrow_failed
                                         }
@@ -279,6 +402,69 @@ internal fun PrivacySettingsScreen(
                     }
                 }
                 AppleSectionFooter(stringResource(R.string.privacy_consents_footer))
+            }
+        }
+
+        item {
+            Column {
+                AppleSectionHeader(stringResource(R.string.privacy_cloud_log_header))
+                AppleGroupedSurface {
+                    MinimalActionRow(
+                        title = if (showCloudLog) {
+                            stringResource(R.string.privacy_cloud_log_hide)
+                        } else {
+                            stringResource(R.string.privacy_cloud_log_show, logEntries.size)
+                        },
+                        textColor = MaterialTheme.colorScheme.primary
+                    ) {
+                        logEntries = CloudTransparencyLog.instanceOrNull()?.entries().orEmpty()
+                        showCloudLog = !showCloudLog
+                    }
+                    if (showCloudLog) {
+                        AppleHairlineDivider(startIndent = 16.dp)
+                        if (logEntries.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.privacy_cloud_log_empty),
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+                            )
+                        } else {
+                            val dateFmt = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) }
+                            logEntries.forEachIndexed { idx, entry ->
+                                if (idx > 0) AppleHairlineDivider(startIndent = 16.dp)
+                                MinimalValueRow(
+                                    title = "${entry.providerLabel} · ${entry.requestKind}",
+                                    value = dateFmt.format(Date(entry.timestampMs))
+                                )
+                            }
+                            AppleHairlineDivider(startIndent = 16.dp)
+                            MinimalActionRow(
+                                title = stringResource(R.string.privacy_cloud_log_clear),
+                                textColor = MaterialTheme.colorScheme.error
+                            ) {
+                                CloudTransparencyLog.instanceOrNull()?.clear()
+                                logEntries = emptyList()
+                            }
+                        }
+                    }
+                }
+                AppleSectionFooter(stringResource(R.string.privacy_cloud_log_footer))
+            }
+        }
+
+        item {
+            Column {
+                AppleSectionHeader(stringResource(R.string.privacy_wipe_header))
+                AppleGroupedSurface {
+                    MinimalActionRow(
+                        title = stringResource(R.string.privacy_wipe_all_btn),
+                        textColor = MaterialTheme.colorScheme.error
+                    ) {
+                        showWipeConfirmDialog = true
+                    }
+                }
+                AppleSectionFooter(wipeStatus ?: stringResource(R.string.privacy_wipe_footer))
             }
         }
 

@@ -111,6 +111,8 @@ object SettingsBackupCodec {
             put("themeMode", prefs.themeMode.name)
             put("darkMode", prefs.darkMode.name)
             put("appleModeEnabled", prefs.appleModeEnabled)
+            put("customBackgroundDimPercent", prefs.customBackgroundDimPercent)
+            put("initialOnboardingCompleted", prefs.initialOnboardingCompleted)
             put("highContrastKeys", prefs.highContrastKeys)
             put("largeKeyLabels", prefs.largeKeyLabels)
 
@@ -144,6 +146,9 @@ object SettingsBackupCodec {
             put("voiceEngine", prefs.voiceEngine.name)
             put("voiceEngineTier", prefs.voiceEngineTier.name)
             put("selectedWhisperModelId", prefs.selectedWhisperModelId)
+            put("voiceCloudSendVocabulary", prefs.voiceCloudSendVocabulary)
+            put("backupSettingsOnly", prefs.backupSettingsOnly)
+            put("quickSearchEngineChosen", prefs.quickSearchEngineChosen)
             put("selectedAudioLlmModelId", prefs.selectedAudioLlmModelId)
             put("voiceCleanupPrompt", prefs.voiceCleanupPrompt)
             put("voiceCleanupUseSystemLanguage", prefs.voiceCleanupUseSystemLanguage)
@@ -272,6 +277,8 @@ object SettingsBackupCodec {
             themeMode = if (obj.has("themeMode")) TapwingPreferencesRepository.parseThemeMode(obj.optString("themeMode")) else base.themeMode,
             darkMode = parseEnum(obj.optString("darkMode"), base.darkMode),
             appleModeEnabled = obj.optBoolean("appleModeEnabled", base.appleModeEnabled),
+            customBackgroundDimPercent = obj.optInt("customBackgroundDimPercent", base.customBackgroundDimPercent).coerceIn(30, 85),
+            initialOnboardingCompleted = obj.optBoolean("initialOnboardingCompleted", base.initialOnboardingCompleted),
             highContrastKeys = obj.optBoolean("highContrastKeys", base.highContrastKeys),
             largeKeyLabels = obj.optBoolean("largeKeyLabels", base.largeKeyLabels),
 
@@ -360,7 +367,10 @@ object SettingsBackupCodec {
             clipboardAutoClearSystemSensitive = obj.optBoolean("clipboardAutoClearSystemSensitive", base.clipboardAutoClearSystemSensitive),
 
             emojiScale = obj.optInt("emojiScale", base.emojiScale).coerceIn(20, 34),
-            candidateEmojiSuggestions = obj.optBoolean("candidateEmojiSuggestions", base.candidateEmojiSuggestions)
+            candidateEmojiSuggestions = obj.optBoolean("candidateEmojiSuggestions", base.candidateEmojiSuggestions),
+            voiceCloudSendVocabulary = obj.optBoolean("voiceCloudSendVocabulary", base.voiceCloudSendVocabulary),
+            backupSettingsOnly = obj.optBoolean("backupSettingsOnly", base.backupSettingsOnly),
+            quickSearchEngineChosen = obj.optBoolean("quickSearchEngineChosen", base.quickSearchEngineChosen)
         )
     }
 

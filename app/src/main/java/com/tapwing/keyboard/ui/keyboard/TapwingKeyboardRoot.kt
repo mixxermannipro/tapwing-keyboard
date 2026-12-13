@@ -2,7 +2,9 @@
 
 package com.tapwing.keyboard.ui.keyboard
 
+import android.graphics.BitmapFactory
 import android.view.HapticFeedbackConstants
+import androidx.compose.foundation.Image
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.snap
@@ -27,7 +29,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ripple
@@ -36,12 +37,19 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
@@ -55,11 +63,13 @@ import com.tapwing.keyboard.clipboard.ClipboardClip
 import com.tapwing.keyboard.clipboard.RecentScreenshot
 import com.tapwing.keyboard.data.KeyboardLocales
 import com.tapwing.keyboard.data.QuickBarAction
+import com.tapwing.keyboard.data.QuickSearchEngine
 import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.dictionary.KeyCenter
 import com.tapwing.keyboard.dictionary.SuggestionChip
 import com.tapwing.keyboard.dictionary.SwipePoint
 import com.tapwing.keyboard.dictionary.TextSnippet
+import com.tapwing.keyboard.emoji.LocalSticker
 import com.tapwing.keyboard.ime.InlineAutofillStripState
 import com.tapwing.keyboard.ui.theme.LocalTapwingKeyboardColors
 import com.tapwing.keyboard.ui.theme.TapwingMotion
@@ -167,12 +177,14 @@ fun TapwingKeyboardRoot(
     onOpenScanText: () -> Unit,
     onOpenEmoji: () -> Unit,
     onInsertEmoji: (String) -> Unit,
+    onInsertSticker: (LocalSticker) -> Unit = {},
     onBackspace: () -> Unit,
     onCycleOneHanded: () -> Unit,
     onToggleIncognito: () -> Unit,
     onOpenQuickSearch: () -> Unit,
     onInsertSearchLink: (String) -> Unit,
     onOpenSearch: (String) -> Unit,
+    onChooseSearchEngine: (QuickSearchEngine) -> Unit = {},
     onToggleAppleMode: () -> Unit,
     onOpenSettings: () -> Unit,
     onStartVoice: () -> Unit,
@@ -186,7 +198,16 @@ fun TapwingKeyboardRoot(
     onShowRawTranscript: () -> Unit = {},
     onDismissVoiceError: () -> Unit = {},
     onRetryVoice: () -> Unit = {},
-    onHideKeyboard: () -> Unit
+    onOpenVoiceModelDownload: () -> Unit = {},
+    inlineTranslateEnabled: Boolean = false,
+    inlineTranslateTargetLocale: String = "en",
+    inlineTranslatePreview: String = "",
+    inlineTranslateLoading: Boolean = false,
+    onEnableInlineTranslate: (String) -> Unit = {},
+    onApplyInlineTranslation: () -> Unit = {},
+    onTriggerInlineTranslate: () -> Unit = {},
+    onCloseInlineTranslate: () -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onHideKeyboard: () -> Unit
 ) {
     val baseCtx = LocalContext.current
     val localizedCtx = remember(baseCtx, prefs.appUiLocale) {
@@ -208,22 +229,55 @@ fun TapwingKeyboardRoot(
             var keysHeightPx by remember { mutableIntStateOf(0) }
             val panelHeight = if (keysHeightPx > 0) with(density) { keysHeightPx.toDp() } else 270.dp
 
-            val backgroundModifier = if (kbColors.appleLiquidGlass) {
-                Modifier.background(
+            val customBgBitmap by produceState<ImageBitmap?>(
+                initialValue = null,
+                key1 = prefs.customBackgroundImagePath
+            ) {
+                value = if (prefs.customBackgroundImagePath.isBlank()) {
+                    null
+                } else {
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            BitmapFactory.decodeFile(prefs.customBackgroundImagePath)?.asImageBitmap()
+                        }.getOrNull()
+                    }
+                }
+            }
+
+            val backgroundModifier = when {
+                customBgBitmap != null -> Modifier.background(Color.Transparent)
+                kbColors.appleLiquidGlass -> Modifier.background(
                     Brush.verticalGradient(
                         listOf(kbColors.boardBackground, kbColors.boardGradientBottom)
                     )
                 )
-            } else {
-                Modifier.background(kbColors.boardBackground)
+                else -> Modifier.background(kbColors.boardBackground)
             }
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(backgroundModifier)
-                    .padding(bottom = navBarBottom)
-            ) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                val bgBmp = customBgBitmap
+                if (bgBmp != null) {
+                    Image(
+                        bitmap = bgBmp,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.matchParentSize()
+                    )
+                    val scrimBase = if (kbColors.isDark) Color.Black else Color.White
+                    val scrimAlpha = (prefs.customBackgroundDimPercent.coerceIn(30, 85) / 100f)
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(scrimBase.copy(alpha = scrimAlpha))
+                    )
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(backgroundModifier)
+                        .padding(bottom = navBarBottom)
+                ) {
                 if (kbColors.appleLiquidGlass) {
                     Box(
                         modifier = Modifier
@@ -366,6 +420,7 @@ fun TapwingKeyboardRoot(
                                     panelHeight = panelHeight,
                                     onBack = onCloseSubPanel,
                                     onInsertEmoji = onInsertEmoji,
+                                    onInsertSticker = onInsertSticker,
                                     onBackspace = onBackspace,
                                     onSwitchLanguage = onSwitchLanguage
                                 )
@@ -399,6 +454,7 @@ fun TapwingKeyboardRoot(
                                     onBack = onCloseSubPanel,
                                     onInsertSearchLink = onInsertSearchLink,
                                     onOpenSearch = onOpenSearch,
+                                    onChooseSearchEngine = onChooseSearchEngine,
                                     onSwitchLanguage = onSwitchLanguage
                                 )
                             }
@@ -408,6 +464,7 @@ fun TapwingKeyboardRoot(
                                     onBack = onCloseSubPanel,
                                     onTranslateText = onTranslateText,
                                     onCommitTranslatedText = onCommitTranslatedText,
+                                    onEnableInlineTranslate = onEnableInlineTranslate,
                                     onSwitchLanguage = onSwitchLanguage
                                 )
                             }
@@ -490,6 +547,14 @@ fun TapwingKeyboardRoot(
                                         onShowRawTranscript = onShowRawTranscript,
                                         onDismissVoiceError = onDismissVoiceError,
                                         onRetryVoice = onRetryVoice,
+                                        onOpenVoiceModelDownload = onOpenVoiceModelDownload,
+                                        inlineTranslateEnabled = inlineTranslateEnabled,
+                                        inlineTranslateTargetLocale = inlineTranslateTargetLocale,
+                                        inlineTranslatePreview = inlineTranslatePreview,
+                                        inlineTranslateLoading = inlineTranslateLoading,
+                                        onApplyInlineTranslation = onApplyInlineTranslation,
+                                        onTriggerInlineTranslate = onTriggerInlineTranslate,
+                                        onCloseInlineTranslate = onCloseInlineTranslate,
                                         reduceAnimations = reduceAnimations
                                     )
 
@@ -536,14 +601,13 @@ fun TapwingKeyboardRoot(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(footerHeight)
+                            .height(footerHeight),
+                        contentAlignment = Alignment.Center
                     ) {
                         Box(
                             modifier = Modifier
-                                .align(Alignment.CenterStart)
-                                .padding(start = 22.dp, top = 4.dp)
-                                .width(52.dp)
-                                .height(40.dp)
+                                .width(64.dp)
+                                .height(38.dp)
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = ripple(bounded = false, radius = 24.dp),
@@ -563,33 +627,9 @@ fun TapwingKeyboardRoot(
                                 modifier = Modifier.size(22.dp)
                             )
                         }
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.CenterEnd)
-                                .padding(end = 30.dp, top = 4.dp)
-                                .width(52.dp)
-                                .height(40.dp)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = ripple(bounded = false, radius = 24.dp),
-                                    onClick = {
-                                        if (prefs.hapticFeedback) {
-                                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                        }
-                                        onHideKeyboard()
-                                    }
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = stringResource(R.string.cd_hide_keyboard),
-                                tint = kbColors.keyHintText,
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
                     }
                 }
+            }
             }
         }
     }

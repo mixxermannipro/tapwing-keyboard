@@ -83,7 +83,11 @@ internal val TRANSLATE_LANGUAGES: List<TranslateLanguageOption> = listOf(
     TranslateLanguageOption("pt", "Portugiesisch", "Portuguese"),
     TranslateLanguageOption("nl", "Niederländisch", "Dutch"),
     TranslateLanguageOption("pl", "Polnisch", "Polish"),
-    TranslateLanguageOption("tr", "Türkisch", "Turkish")
+    TranslateLanguageOption("tr", "Türkisch", "Turkish"),
+    TranslateLanguageOption("ru", "Russisch", "Russian"),
+    TranslateLanguageOption("uk", "Ukrainisch", "Ukrainian"),
+    TranslateLanguageOption("ar", "Arabisch", "Arabic"),
+    TranslateLanguageOption("el", "Griechisch", "Greek")
 )
 
 internal fun defaultTargetLocaleFor(activeLocale: String): String {
@@ -132,6 +136,7 @@ fun TranslatePanel(
     onBack: () -> Unit,
     onTranslateText: suspend (sourceText: String, targetLocale: String) -> WritingToolsOutput,
     onCommitTranslatedText: (String) -> Unit,
+    onEnableInlineTranslate: (targetLocale: String) -> Unit = {},
     onSwitchLanguage: () -> Unit = {}
 ) {
     val kbColors = LocalTapwingKeyboardColors.current
@@ -320,6 +325,39 @@ fun TranslatePanel(
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            // Enable Inline Live Translation Pill
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = kbColors.actionSurface.copy(alpha = 0.22f),
+                modifier = Modifier
+                    .height(34.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable(role = Role.Button) {
+                        if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        onEnableInlineTranslate(targetLang)
+                    }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Translate,
+                        contentDescription = null,
+                        tint = kbColors.keyText,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = stringResource(R.string.translate_inline_btn),
+                        color = kbColors.keyText,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
                     )
                 }
             }
