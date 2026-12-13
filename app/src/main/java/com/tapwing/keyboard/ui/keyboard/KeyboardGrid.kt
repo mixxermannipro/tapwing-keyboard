@@ -225,18 +225,15 @@ fun KeyboardGrid(
     val screenWidthDp = config.screenWidthDp
     val screenHeightDp = config.screenHeightDp
     val smallestScreenWidthDp = config.smallestScreenWidthDp
-    val rowGap = if (prefs.showNumberRow && !isNumpadPage) 5.dp else 6.dp
-    val halfRowGap = rowGap / 2
-    val rowHeight = computeScaledRowHeightDp(
+    val gridMetrics = computeKeyboardGridMetrics(
         presetRowHeightDp = prefs.keyboardHeight.rowHeightDp,
         scalePercent = prefs.keyboardScalePercent,
         showNumberRow = prefs.showNumberRow,
-        isNumpadPage = isNumpadPage,
+        roundedExpressiveKeys = prefs.roundedExpressiveKeys,
+        activeRowCount = rows.size,
         screenWidthDp = screenWidthDp,
-        screenHeightDp = screenHeightDp,
-        rowCount = rows.size,
-        rowGapDp = rowGap.value
-    ).dp
+        screenHeightDp = screenHeightDp
+    )
 
     val isSplitActive = shouldUseSplitKeyboard(
         mode = prefs.splitKeyboardMode,
@@ -275,12 +272,6 @@ fun KeyboardGrid(
             ) {
                 rows.forEachIndexed { rowIndex, row ->
                     val isNumberRow = rowIndex == 0 && prefs.showNumberRow && effectiveLayoutPage == KeyboardLayoutPage.LETTERS
-                    val thisRowHeight = computeRowHeightForIndexDp(
-                        rowHeightDp = rowHeight.value,
-                        rowIndex = rowIndex,
-                        showNumberRow = prefs.showNumberRow,
-                        layoutPage = effectiveLayoutPage
-                    ).dp
                     val isIndentedAlphaRow = !isSplitActive && !isNumpadPage && row.size == 9 && row.first().type == KeyActionType.CHAR
                     val renderRowKeys = remember(row, isSplitActive) {
                         if (isSplitActive) splitKeyboardRow(row) else listOf(row)
@@ -369,9 +360,9 @@ fun KeyboardGrid(
                                     ExpressiveKeyCap(
                                         modifier = Modifier
                                             .weight(effectiveKeyWeight)
-                                            .height(thisRowHeight + rowGap),
+                                            .height(gridMetrics.rowSlotHeightDp.dp),
                                         innerPaddingHorizontal = 2.dp,
-                                        innerPaddingVertical = if (prefs.roundedExpressiveKeys) 2.5.dp else halfRowGap,
+                                        innerPaddingVertical = gridMetrics.keyInnerPaddingVerticalDp.dp,
                                         extraStartPadding = if (isLeftIndentedEdge) 16.dp else 0.dp,
                                         extraEndPadding = if (isRightIndentedEdge) 16.dp else 0.dp,
                                         gestureScope = gestureScope,
@@ -1630,15 +1621,26 @@ private fun ExpressiveKeyCap(
     }
 }
 
+internal data class ShiftGlyphVisual(
+    val filled: Boolean,
+    val showCapsLockBar: Boolean
+)
+
+internal fun resolveShiftGlyphVisual(shiftState: ShiftState): ShiftGlyphVisual = when (shiftState) {
+    ShiftState.OFF -> ShiftGlyphVisual(filled = false, showCapsLockBar = false)
+    ShiftState.ONCE -> ShiftGlyphVisual(filled = true, showCapsLockBar = false)
+    ShiftState.CAPS_LOCK -> ShiftGlyphVisual(filled = true, showCapsLockBar = true)
+}
+
 @Composable
 private fun ShiftArrowGlyph(
     shiftState: ShiftState,
     tint: Color,
     size: androidx.compose.ui.unit.Dp
 ) {
-    // PixelBoard-style: single-shift stays an outline arrow; only Caps Lock fills it.
-    val filled = shiftState == ShiftState.CAPS_LOCK
-    val capsLock = shiftState == ShiftState.CAPS_LOCK
+    val visual = resolveShiftGlyphVisual(shiftState)
+    val filled = visual.filled
+    val capsLock = visual.showCapsLockBar
     Canvas(modifier = Modifier.size(size)) {
         val w = this.size.width
         val h = this.size.height
@@ -1707,6 +1709,53 @@ internal fun computeRowHeightForIndexDp(
     // PixelBoard/Gboard-style: every row has the same height, including the
     // number row (no shrunken first row).
     return rowHeightDp
+}
+
+internal data class KeyboardGridMetrics(
+    val totalGridHeightDp: Float,
+    val rowSlotHeightDp: Float,
+    val keyInnerPaddingVerticalDp: Float,
+    val keyVisualHeightDp: Float
+)
+
+internal fun computeKeyboardGridMetrics(
+    presetRowHeightDp: Int,
+    scalePercent: Int,
+    showNumberRow: Boolean,
+    roundedExpressiveKeys: Boolean,
+    activeRowCount: Int,
+    screenWidthDp: Int = 400,
+    screenHeightDp: Int = 800
+): KeyboardGridMetrics {
+    val referenceRowCount = if (showNumberRow) 5 else 4
+    val referenceRowGapDp = if (showNumberRow) 5f else 6f
+    val referenceRowHeightDp = computeScaledRowHeightDp(
+        presetRowHeightDp = presetRowHeightDp,
+        scalePercent = scalePercent,
+        showNumberRow = showNumberRow,
+        isNumpadPage = false,
+        screenWidthDp = screenWidthDp,
+        screenHeightDp = screenHeightDp,
+        rowCount = referenceRowCount,
+        rowGapDp = referenceRowGapDp
+    )
+    val referenceSlotHeightDp = referenceRowHeightDp + referenceRowGapDp
+    val totalGridHeightDp = referenceRowCount * referenceSlotHeightDp
+    val safeActiveRows = activeRowCount.coerceAtLeast(1)
+    val rowSlotHeightDp = totalGridHeightDp / safeActiveRows
+    val baseInnerPaddingVerticalDp = if (roundedExpressiveKeys) 2.5f else referenceRowGapDp / 2f
+    val extraSlotPerRowDp = (rowSlotHeightDp - referenceSlotHeightDp).coerceAtLeast(0f)
+    // Pixelboard-style: keep total height identical when switching from 5-row LETTERS
+    // to 4-row ?123 / =\< / NUMPAD by turning ~85% of the extra slot height into
+    // larger vertical spacing (Abstände) while keeping key pills balanced and natural.
+    val keyInnerPaddingVerticalDp = baseInnerPaddingVerticalDp + (extraSlotPerRowDp * 0.85f) / 2f
+    val keyVisualHeightDp = (rowSlotHeightDp - 2f * keyInnerPaddingVerticalDp).coerceAtLeast(24f)
+    return KeyboardGridMetrics(
+        totalGridHeightDp = totalGridHeightDp,
+        rowSlotHeightDp = rowSlotHeightDp,
+        keyInnerPaddingVerticalDp = keyInnerPaddingVerticalDp,
+        keyVisualHeightDp = keyVisualHeightDp
+    )
 }
 
 internal fun computeScaledRowHeightDp(
