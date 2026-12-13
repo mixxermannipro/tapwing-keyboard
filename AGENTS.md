@@ -2,6 +2,8 @@
 
 Repository guidelines for autonomous coding agents and contributors working in `/home/manuelblasaditsch/Documents/Codex/Tapwing`.
 
+- **Repository Map:** See [docs/REPO_STRUCTURE.md](docs/REPO_STRUCTURE.md) for directory layout, module roles, and key files.
+
 ## Build & Toolchain
 
 - **JDK 21 is required** for all Gradle tasks (`compileSdk = 37`, `buildToolsVersion = "37.0.0"`, Gradle `9.9.3`, AGP `9.5.3`).

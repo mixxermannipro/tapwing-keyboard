@@ -145,6 +145,10 @@ internal class CloudDictation(
                 if (cooldownRemaining > 0) {
                     throw TransientHttpException(429, cooldownRemaining)
                 }
+                com.tapwing.keyboard.data.CloudTransparencyLog.recordGlobal(
+                    providerLabel = CloudProviderPolicy.disclosureFor(requiredProvider)?.displayName ?: provider.name,
+                    requestKind = "cloud_dictation"
+                )
                 val uploadSource = prepareUploadFile(wav)
                 val preparedTemp = uploadSource.takeIf { it != wav }
                 val isWavUpload = uploadSource.extension.equals("wav", ignoreCase = true)
@@ -214,6 +218,10 @@ internal class CloudDictation(
                 val directModel = model.trim().takeIf { it.startsWith("gemini-", ignoreCase = true) }
                     ?: GEMINI_INTERACTIONS_FALLBACK_MODEL
                 require(CloudAiClient.isValidGeminiModel(directModel)) { "Invalid Gemini model identifier" }
+                com.tapwing.keyboard.data.CloudTransparencyLog.recordGlobal(
+                    providerLabel = CloudProviderPolicy.disclosureFor(requiredProvider)?.displayName ?: provider.name,
+                    requestKind = "cloud_dictation_direct"
+                )
 
                 val prepared = prepareUploadFile(audio)
                 try {

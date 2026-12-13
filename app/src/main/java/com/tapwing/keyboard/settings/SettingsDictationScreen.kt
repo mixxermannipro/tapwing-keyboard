@@ -1488,6 +1488,11 @@ internal fun VoiceSettingsScreen(
                         ) { v -> onUpdatePrefs { it.copy(voiceCloudSendContext = v) } }
                         AppleHairlineDivider(startIndent = 16.dp)
                         MinimalToggleRow(
+                            stringResource(R.string.voice_cloud_send_vocab),
+                            prefs.voiceCloudSendVocabulary
+                        ) { v -> onUpdatePrefs { it.copy(voiceCloudSendVocabulary = v) } }
+                        AppleHairlineDivider(startIndent = 16.dp)
+                        MinimalToggleRow(
                             stringResource(R.string.voice_ai_polish),
                             prefs.voiceAiPolish
                         ) { v -> onUpdatePrefs { it.copy(voiceAiPolish = v) } }

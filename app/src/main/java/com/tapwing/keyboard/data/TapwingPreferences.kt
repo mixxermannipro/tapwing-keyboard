@@ -184,6 +184,7 @@ data class TapwingPrefs(
     val showScanTextIcon: Boolean = true,
     val quickBarActions: List<QuickBarAction> = QuickBarAction.DEFAULT_ACTIONS,
     val quickSearchEngine: QuickSearchEngine = QuickSearchEngine.GOOGLE,
+    val quickSearchEngineChosen: Boolean = false,
     val quickSearchAppPackage: String = "",
 
     val voiceMode: VoiceDictationMode = VoiceDictationMode.NATURAL_CLEANUP,
@@ -201,6 +202,8 @@ data class TapwingPrefs(
     val voiceMultilingualCodeSwitching: Boolean = true,
     val voiceStrictLanguageLock: Boolean = false,
     val voiceCloudSendContext: Boolean = false,
+    val voiceCloudSendVocabulary: Boolean = false,
+    val backupSettingsOnly: Boolean = false,
     val voiceMinimizeButton: Boolean = true,
     val voiceRotationGraceMs: Long = 1500L,
     val voiceAiPolish: Boolean = true,
@@ -250,14 +253,18 @@ private val Context.tapwingDataStore: DataStore<Preferences> by preferencesDataS
 class TapwingPreferencesRepository private constructor(
     private val dataStore: DataStore<Preferences>,
     private val profileStorage: PersonalProfileStorage,
-    private val isUserUnlockedProvider: () -> Boolean
+    private val isUserUnlockedProvider: () -> Boolean,
+    private val onBackupPolicyChanged: (Boolean) -> Unit = {}
 ) {
 
     constructor(context: Context) : this(
         dataStore = (ContextCompat.createDeviceProtectedStorageContext(context.applicationContext)
             ?: context.applicationContext).tapwingDataStore,
         profileStorage = PersonalProfileStorage.getInstance(context.applicationContext),
-        isUserUnlockedProvider = { isUserUnlocked(context.applicationContext) }
+        isUserUnlockedProvider = { isUserUnlocked(context.applicationContext) },
+        onBackupPolicyChanged = { settingsOnly ->
+            TapwingBackupAgent.setSettingsOnlyMode(context.applicationContext, settingsOnly)
+        }
     )
 
     internal constructor(
@@ -265,7 +272,7 @@ class TapwingPreferencesRepository private constructor(
         profileStorage: PersonalProfileStorage,
         isUserUnlockedProvider: () -> Boolean,
         @Suppress("UNUSED_PARAMETER") forTesting: Unit = Unit
-    ) : this(dataStore, profileStorage, isUserUnlockedProvider)
+    ) : this(dataStore, profileStorage, isUserUnlockedProvider, onBackupPolicyChanged = {})
 
     @Volatile
     private var legacyDeCleanedUp = false
@@ -322,6 +329,7 @@ class TapwingPreferencesRepository private constructor(
         val SHOW_CLIPBOARD_ICON = booleanPreferencesKey("show_clipboard_icon")
         val SHOW_SCAN_TEXT_ICON = booleanPreferencesKey("show_scan_text_icon")
         val QUICK_SEARCH_ENGINE = stringPreferencesKey("quick_search_engine")
+        val QUICK_SEARCH_ENGINE_CHOSEN = booleanPreferencesKey("quick_search_engine_chosen")
         val QUICK_SEARCH_APP = stringPreferencesKey("quick_search_app")
         val QUICK_BAR_ACTIONS = stringPreferencesKey("quick_bar_actions")
 
@@ -340,6 +348,8 @@ class TapwingPreferencesRepository private constructor(
         val VOICE_MULTILINGUAL_CODE_SWITCHING = booleanPreferencesKey("voice_multilingual_code_switching")
         val VOICE_STRICT_LANGUAGE_LOCK = booleanPreferencesKey("voice_strict_language_lock")
         val VOICE_CLOUD_SEND_CONTEXT = booleanPreferencesKey("voice_cloud_send_context")
+        val VOICE_CLOUD_SEND_VOCABULARY = booleanPreferencesKey("voice_cloud_send_vocabulary")
+        val BACKUP_SETTINGS_ONLY = booleanPreferencesKey("backup_settings_only")
         val VOICE_MINIMIZE_BUTTON = booleanPreferencesKey("voice_minimize_button")
         val VOICE_ROTATION_GRACE_MS = longPreferencesKey("voice_rotation_grace_ms")
         val VOICE_AI_POLISH = booleanPreferencesKey("voice_ai_polish")
@@ -427,6 +437,7 @@ class TapwingPreferencesRepository private constructor(
                 profileStorage.save(next.personalProfile)
             }
             writePreferences(mutable, next, stripLegacyPersonalKeys = unlocked)
+            onBackupPolicyChanged(next.backupSettingsOnly)
         }
     }
 
@@ -553,6 +564,7 @@ class TapwingPreferencesRepository private constructor(
             showScanTextIcon = QuickBarAction.SCAN_TEXT in resolvedQuickBar,
             quickBarActions = resolvedQuickBar,
             quickSearchEngine = parseEnum(p[Keys.QUICK_SEARCH_ENGINE], QuickSearchEngine.GOOGLE),
+            quickSearchEngineChosen = p[Keys.QUICK_SEARCH_ENGINE_CHOSEN] ?: false,
             quickSearchAppPackage = p[Keys.QUICK_SEARCH_APP].orEmpty(),
 
             voiceMode = parseVoiceDictationMode(p[Keys.VOICE_MODE]),
@@ -578,6 +590,8 @@ class TapwingPreferencesRepository private constructor(
             voiceMultilingualCodeSwitching = p[Keys.VOICE_MULTILINGUAL_CODE_SWITCHING] ?: true,
             voiceStrictLanguageLock = p[Keys.VOICE_STRICT_LANGUAGE_LOCK] ?: false,
             voiceCloudSendContext = p[Keys.VOICE_CLOUD_SEND_CONTEXT] ?: false,
+            voiceCloudSendVocabulary = p[Keys.VOICE_CLOUD_SEND_VOCABULARY] ?: false,
+            backupSettingsOnly = p[Keys.BACKUP_SETTINGS_ONLY] ?: false,
             voiceMinimizeButton = p[Keys.VOICE_MINIMIZE_BUTTON] ?: true,
             voiceRotationGraceMs = (p[Keys.VOICE_ROTATION_GRACE_MS] ?: 1500L).coerceIn(500L, 4000L),
             voiceAiPolish = p[Keys.VOICE_AI_POLISH] ?: true,
@@ -728,6 +742,7 @@ class TapwingPreferencesRepository private constructor(
         mutable[Keys.INLINE_MATH_ENABLED] = next.inlineMathEnabled
         mutable[Keys.SWIPE_BACKSPACE_WORD] = next.swipeBackspaceDeleteWord
         mutable[Keys.QUICK_SEARCH_ENGINE] = next.quickSearchEngine.name
+        mutable[Keys.QUICK_SEARCH_ENGINE_CHOSEN] = next.quickSearchEngineChosen
         mutable[Keys.QUICK_SEARCH_APP] = next.quickSearchEngine.selectedApp(next.quickSearchAppPackage)?.packageName.orEmpty()
         mutable[Keys.QUICK_BAR_ACTIONS] = QuickBarAction.serialize(next.quickBarActions)
         mutable[Keys.SHOW_WRITING_TOOLS_ICON] = QuickBarAction.WRITING_TOOLS in next.quickBarActions
@@ -748,6 +763,8 @@ class TapwingPreferencesRepository private constructor(
         mutable[Keys.VOICE_MULTILINGUAL_CODE_SWITCHING] = next.voiceMultilingualCodeSwitching
         mutable[Keys.VOICE_STRICT_LANGUAGE_LOCK] = next.voiceStrictLanguageLock
         mutable[Keys.VOICE_CLOUD_SEND_CONTEXT] = next.voiceCloudSendContext
+        mutable[Keys.VOICE_CLOUD_SEND_VOCABULARY] = next.voiceCloudSendVocabulary
+        mutable[Keys.BACKUP_SETTINGS_ONLY] = next.backupSettingsOnly
         mutable[Keys.VOICE_MINIMIZE_BUTTON] = next.voiceMinimizeButton
         mutable[Keys.VOICE_ROTATION_GRACE_MS] = next.voiceRotationGraceMs.coerceIn(500L, 4000L)
         mutable[Keys.VOICE_AI_POLISH] = next.voiceAiPolish

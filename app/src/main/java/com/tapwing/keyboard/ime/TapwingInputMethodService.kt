@@ -246,6 +246,7 @@ class TapwingInputMethodService :
 
         prefsRepo = TapwingPreferencesRepository.getInstance(this)
         secureKeyStorage = SecureKeyStorage.getInstance(this)
+        com.tapwing.keyboard.data.CloudTransparencyLog.init(this)
         offlinePackManager = OfflineDictionaryPackManager(this)
         modelManager = LocalModelManager.getInstance(this)
         writingToolsEngine = WritingToolsEngine(
@@ -386,6 +387,9 @@ class TapwingInputMethodService :
                     voiceCoordinator.cancel(keepRotationResume = false)
                 }
                 clipboardController.clearSensitiveVolatile()
+                if (::secureKeyStorage.isInitialized) {
+                    secureKeyStorage.clearMemoryCache()
+                }
                 LocalInferenceEngine.unloadAll()
                 LocalLlmEngine.unloadAll()
                 LocalAudioLlmEngine.unloadAll()
@@ -427,6 +431,7 @@ class TapwingInputMethodService :
     private fun handleUserUnlocked() {
         if (!unlockHandled.compareAndSet(false, true)) return
         val epoch = unlockEpoch.incrementAndGet()
+        com.tapwing.keyboard.data.CloudTransparencyLog.init(this)
         prefsRepo.reloadAfterUnlock()
         offlinePackManager.onUserUnlocked()
         modelManager.onUserUnlocked()
@@ -709,6 +714,9 @@ class TapwingInputMethodService :
         LocalLlmEngine.unloadAll()
         LocalAudioLlmEngine.unloadAll()
         SherpaOnnxEngine.unloadAll()
+        if (::secureKeyStorage.isInitialized) {
+            secureKeyStorage.clearMemoryCache()
+        }
         if (::voiceCoordinator.isInitialized) voiceCoordinator.voiceController.destroy()
         serviceScope.cancel()
         if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.STARTED)) {

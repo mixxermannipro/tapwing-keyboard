@@ -408,10 +408,6 @@ internal class VoiceSessionCoordinator(
             customVocabulary = customVocab
         )
         activeCustomVocabForSession = contextBundle.customVocabulary
-        val collectedVocab = CloudDictation.collectCustomVocabularyTerms(
-            customVocabulary = contextBundle.customVocabulary,
-            dialectProfile = prefs.dialectProfile
-        )
         // Top-N relevant terms only (cursor-context hits first): bounds the
         // Whisper prompt / LLM token budget per spec §2.5.
         val selectedVocabTerms = SttVocabularySelector.selectRelevant(
@@ -421,6 +417,14 @@ internal class VoiceSessionCoordinator(
         val vocabHint = selectedVocabTerms
             .joinToString(", ")
             .takeIf { it.isNotEmpty() }
+        val collectedCloudVocab = CloudDictation.collectCustomVocabularyTerms(
+            customVocabulary = contextBundle.customVocabularyForCloud,
+            dialectProfile = prefs.dialectProfile
+        )
+        val selectedCloudVocabTerms = SttVocabularySelector.selectRelevant(
+            terms = contextBundle.customVocabularyForCloud,
+            contextText = contextBundle.surroundingBeforeForCloud
+        )
         val conciseMode = prefs.voiceMode == VoiceDictationMode.CONCISE
 
         fun buildCloudDictation(
@@ -454,7 +458,7 @@ internal class VoiceSessionCoordinator(
                 natural = natural,
                 removeFillers = prefs.voiceRemoveFillers,
                 autoPunctuate = prefs.voiceAutoPunctuate,
-                customVocabulary = selectedVocabTerms.toSet(),
+                customVocabulary = selectedCloudVocabTerms.toSet(),
                 model = effectiveModel,
                 multilingualLanguages = if (isMultilingual) multilingualTags else emptyList(),
                 autoBulletLists = prefs.voiceAutoBulletLists,
@@ -513,7 +517,7 @@ internal class VoiceSessionCoordinator(
                 languageCodes = if (isMultilingual) multilingualTags else emptyList(),
                 consent = geminiConsent,
                 dialectProfile = prefs.dialectProfile,
-                customVocabulary = collectedVocab
+                customVocabulary = collectedCloudVocab
             )
         } else null
         val explicitFallbackCloud = if (sttMode != SttPipelineMode.LOCAL_ONLY &&
@@ -529,7 +533,7 @@ internal class VoiceSessionCoordinator(
                 natural = natural,
                 removeFillers = prefs.voiceRemoveFillers,
                 autoPunctuate = prefs.voiceAutoPunctuate,
-                customVocabulary = selectedVocabTerms.toSet(),
+                customVocabulary = selectedCloudVocabTerms.toSet(),
                 model = prefs.dictationModel.trim().takeIf {
                     prefs.dictationProvider == AiProviderType.GEMINI_API && it.isNotEmpty()
                 } ?: CloudDictation.GEMINI_MODEL,

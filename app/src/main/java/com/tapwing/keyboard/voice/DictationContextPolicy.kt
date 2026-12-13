@@ -34,13 +34,15 @@ internal data class DictationContextBundle(
     val fieldCategory: DictationFieldCategory,
     val surroundingBeforeForLocal: String,
     val surroundingBeforeForCloud: String,
-    val customVocabulary: Set<String>
+    val customVocabulary: Set<String>,
+    val customVocabularyForCloud: Set<String> = emptySet()
 )
 
 /**
  * Classifies the active editor by field type & app package and enforces strict privacy boundaries:
  * - Private/incognito/no-personalized-learning editors NEVER expose surrounding text or vocabulary.
  * - Cloud providers NEVER receive cursor context unless `prefs.voiceCloudSendContext` is explicitly ON.
+ * - Cloud providers NEVER receive learned words/profile names unless `prefs.voiceCloudSendVocabulary` is ON.
  */
 internal object DictationContextPolicy {
 
@@ -130,7 +132,8 @@ internal object DictationContextPolicy {
                 fieldCategory = category,
                 surroundingBeforeForLocal = "",
                 surroundingBeforeForCloud = "",
-                customVocabulary = emptySet()
+                customVocabulary = emptySet(),
+                customVocabularyForCloud = emptySet()
             )
         }
         val cleanBefore = rawSurroundingBefore.takeLast(240)
@@ -138,7 +141,8 @@ internal object DictationContextPolicy {
             fieldCategory = category,
             surroundingBeforeForLocal = cleanBefore,
             surroundingBeforeForCloud = if (prefs.voiceCloudSendContext) cleanBefore else "",
-            customVocabulary = customVocabulary
+            customVocabulary = customVocabulary,
+            customVocabularyForCloud = if (prefs.voiceCloudSendVocabulary) customVocabulary else emptySet()
         )
     }
 }

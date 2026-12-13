@@ -39,6 +39,7 @@ data class ClipboardClip(
 class ClipboardStore(
     private val storageFile: File?,
     private val synchronousPersistence: Boolean = true,
+    private val codec: com.tapwing.keyboard.data.TextEncryptionCodec = com.tapwing.keyboard.data.PlaintextPassThroughCodec,
     private val clockMs: () -> Long = { System.currentTimeMillis() }
 ) {
     private val _items = MutableStateFlow<List<ClipboardClip>>(emptyList())
@@ -491,9 +492,14 @@ class ClipboardStore(
             return
         }
         runCatching {
-            val arr = JSONArray(file.readText())
+            val decoded = com.tapwing.keyboard.data.EncryptedFileStore.readDecrypted(file, codec)
+            if (decoded == null) {
+                sweepOrphanImages(emptyList())
+                return
+            }
+            val arr = JSONArray(decoded.plaintext)
             val list = ArrayList<ClipboardClip>(arr.length())
-            var needsMigration = false
+            var needsMigration = decoded.wasLegacyPlaintext
             for (i in 0 until arr.length()) {
                 val obj = arr.optJSONObject(i) ?: continue
                 val id = obj.optString("id").takeIf { it.isNotEmpty() } ?: continue
@@ -572,9 +578,10 @@ class ClipboardStore(
                     }
                 )
             }
-            return com.tapwing.keyboard.data.AtomicFileWriter.writeTextAtomically(
-                target = file,
-                content = arr.toString(),
+            return com.tapwing.keyboard.data.EncryptedFileStore.writeEncryptedAtomically(
+                file = file,
+                plaintext = arr.toString(),
+                codec = codec,
                 tempPrefix = "clipboard-"
             )
         }.getOrDefault(false)
@@ -600,12 +607,8 @@ class ClipboardStore(
             }
             runCatching {
                 val ceFile = File(appCtx.filesDir, CLIPBOARD_FILE_NAME)
-                if (ceFile.parentFile != null) {
-                    com.tapwing.keyboard.data.AtomicFileWriter.writeTextAtomically(
-                        target = ceFile,
-                        content = "[]",
-                        tempPrefix = "clipboard-"
-                    )
+                if (ceFile.exists()) {
+                    com.tapwing.keyboard.data.StorageMigration.secureDelete(ceFile)
                 }
                 val imagesDir = File(appCtx.filesDir, IMAGES_DIR_NAME)
                 if (imagesDir.isDirectory) {
@@ -647,7 +650,11 @@ class ClipboardStore(
                     }
                 }
             }
-            return ClipboardStore(ceFile, synchronousPersistence = false)
+            return ClipboardStore(
+                storageFile = ceFile,
+                synchronousPersistence = false,
+                codec = com.tapwing.keyboard.data.AndroidKeyStoreFileCodec("tapwing_clipboard_v1")
+            )
         }
     }
 }
