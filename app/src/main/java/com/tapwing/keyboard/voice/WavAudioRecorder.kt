@@ -18,6 +18,8 @@ import android.media.audiofx.NoiseSuppressor
 import android.os.Build
 import android.os.Process
 import android.util.Log
+import com.tapwing.keyboard.util.runCatchingCancellable
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -122,6 +124,10 @@ class WavAudioRecorder(
                         )
                     }
                 }
+            } catch (ce: CancellationException) {
+                if (current === capture) current = null
+                runCatching { capture.file.delete() }
+                throw ce
             } catch (ex: Exception) {
                 Log.w(TAG, "Microphone capture failed", ex)
                 if (current === capture) current = null
@@ -185,7 +191,7 @@ class WavAudioRecorder(
         val pcmWorker = if (pcmChannel != null && onPcm != null) {
             scope.launch(Dispatchers.IO) {
                 for (frame in pcmChannel) {
-                    runCatching { onPcm.invoke(frame, frame.size) }
+                    runCatchingCancellable { onPcm.invoke(frame, frame.size) }
                 }
             }
         } else null
@@ -196,7 +202,7 @@ class WavAudioRecorder(
         val chunkWorker = if (chunkChannel != null && onSpeechChunk != null) {
             scope.launch(Dispatchers.IO) {
                 for (range in chunkChannel) {
-                    runCatching {
+                    runCatchingCancellable {
                         val part = copySpeechChunkFromFile(capture.file, range)
                         onSpeechChunk.invoke(part)
                     }.onFailure { err ->

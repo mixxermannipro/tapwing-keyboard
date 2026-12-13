@@ -7,6 +7,7 @@ import android.util.Log
 import com.llamatik.library.platform.LlamaBridge
 import com.tapwing.keyboard.data.DialectProfile
 import com.tapwing.keyboard.data.VoiceDictationMode
+import com.tapwing.keyboard.util.runCatchingCancellable
 import com.tapwing.keyboard.voice.DictationFieldCategory
 import com.tapwing.keyboard.voice.PromptInjectionGuard
 import kotlinx.coroutines.CancellationException
@@ -77,7 +78,7 @@ object LocalLlmEngine {
     }
 
     suspend fun warmModel(modelFile: File, spec: LocalModelSpec? = null): Result<Unit> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             if (spec != null) {
                 NativeModelMemoryGuard.requireSufficientRam(spec)
             }
@@ -112,7 +113,7 @@ object LocalLlmEngine {
         fieldCategory: DictationFieldCategory = DictationFieldCategory.GENERAL
     ): Result<String> = withContext(Dispatchers.IO) {
         if (text.isBlank()) return@withContext Result.success("")
-        runCatching {
+        runCatchingCancellable {
             NativeModelMemoryGuard.requireSufficientRam(spec)
             evictOtherHeavyModelsIfNeeded(modelFile)
             llmMutex.withLock {

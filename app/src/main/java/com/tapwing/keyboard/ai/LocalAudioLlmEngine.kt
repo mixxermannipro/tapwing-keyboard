@@ -13,6 +13,7 @@ import com.google.ai.edge.litertlm.EngineConfig
 import com.tapwing.keyboard.data.DialectProfile
 import com.tapwing.keyboard.data.VoiceDictationMode
 import com.tapwing.keyboard.dictionary.BavarianVocabulary
+import com.tapwing.keyboard.util.runCatchingCancellable
 import com.tapwing.keyboard.voice.IncrementalWhisper
 import com.tapwing.keyboard.voice.PromptInjectionGuard
 import com.tapwing.keyboard.voice.WavChunker
@@ -77,7 +78,7 @@ object LocalAudioLlmEngine {
 
     suspend fun warmModel(modelFile: File, spec: LocalModelSpec? = null): Result<Unit> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 if (spec != null) {
                     NativeModelMemoryGuard.requireSufficientRam(spec)
                 }
@@ -113,7 +114,7 @@ object LocalAudioLlmEngine {
         cursorContext: String = "",
         onPartialToken: ((String) -> Unit)? = null
     ): Result<String> = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             val audioFile = File(wavPath)
             require(audioFile.isFile && audioFile.length() > 44L) { "Audio capture is empty" }
             if (spec != null) {

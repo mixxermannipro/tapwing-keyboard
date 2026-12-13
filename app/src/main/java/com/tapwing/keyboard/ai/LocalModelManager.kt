@@ -5,6 +5,7 @@ package com.tapwing.keyboard.ai
 import android.content.Context
 import android.net.Uri
 import com.tapwing.keyboard.data.TapwingPreferencesRepository
+import com.tapwing.keyboard.util.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -495,7 +496,7 @@ class LocalModelManager(
             val archivePart = File(parentDir, "${spec.id}.tar.bz2.part")
             val extractTmpDir = File(parentDir, "${spec.id}.tmp")
             updateState(spec.id, ModelInstallState.Downloading(0.15f, 0L, spec.approxSizeMb * 1_000_000L))
-            return@withContext runCatching {
+            return@withContext runCatchingCancellable {
                 copyUriWithSizeLimit(uri, archivePart, MAX_IMPORT_BYTES)
 
                 updateState(spec.id, ModelInstallState.Extracting(0.86f))
@@ -525,7 +526,6 @@ class LocalModelManager(
             }.getOrElse { ex ->
                 archivePart.delete()
                 extractTmpDir.deleteRecursively()
-                if (ex is CancellationException) throw ex
                 updateState(spec.id, ModelInstallState.Error(ex.localizedMessage ?: "Import failed"))
                 false
             }
@@ -534,7 +534,7 @@ class LocalModelManager(
         val target = modelFileFor(spec)
         val part = File(target.parentFile, "${spec.fileName}.part")
         updateState(spec.id, ModelInstallState.Downloading(0.1f, 0L, spec.approxSizeMb * 1_000_000L))
-        return@withContext runCatching {
+        return@withContext runCatchingCancellable {
             copyUriWithSizeLimit(uri, part, MAX_IMPORT_BYTES)
 
             if (!part.isFile || part.length() <= MIN_VALID_MODEL_BYTES || !hasValidModelHeader(part, spec.kind)) {
@@ -563,7 +563,6 @@ class LocalModelManager(
             true
         }.getOrElse { ex ->
             part.delete()
-            if (ex is CancellationException) throw ex
             updateState(spec.id, ModelInstallState.Error(ex.localizedMessage ?: "Import failed"))
             false
         }

@@ -13,6 +13,7 @@ import androidx.core.content.FileProvider
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import com.tapwing.keyboard.util.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -52,7 +53,7 @@ object ScreenshotMonitor {
 
     suspend fun cacheImageLocally(context: Context, sourceUri: Uri): CachedImage? =
         withContext(Dispatchers.IO) {
-            runCatching {
+            runCatchingCancellable {
                 val dir = File(context.filesDir, "clipboard_images")
                 dir.mkdirs()
                 val resolver = context.contentResolver
@@ -117,7 +118,7 @@ object ScreenshotMonitor {
     }
 
     suspend fun extractTextFromImageUri(context: Context, uri: Uri): String = withContext(Dispatchers.IO) {
-        runCatching {
+        runCatchingCancellable {
             val image = InputImage.fromFilePath(context, uri)
             val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
             suspendCancellableCoroutine<String> { cont ->
