@@ -64,6 +64,44 @@
                 android:resource="@xml/method" />
         </service>
 
+        <service
+            android:name=".voice.TapwingVoiceInputMethodService"
+            android:exported="true"
+            android:label="@string/voice_ime_service_label"
+            android:permission="android.permission.BIND_INPUT_METHOD">
+            <intent-filter>
+                <action android:name="android.view.InputMethod" />
+            </intent-filter>
+            <meta-data
+                android:name="android.view.im"
+                android:resource="@xml/voice_method" />
+        </service>
+
+        <service
+            android:name=".voice.TapwingRecognitionService"
+            android:exported="true"
+            android:label="@string/voice_recognition_service_label"
+            android:permission="android.permission.RECORD_AUDIO">
+            <intent-filter>
+                <action android:name="android.speech.RecognitionService" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <meta-data
+                android:name="android.speech"
+                android:resource="@xml/recognition_service" />
+        </service>
+
+        <activity
+            android:name=".voice.TapwingVoiceRecognitionActivity"
+            android:exported="true"
+            android:label="@string/voice_recognition_activity_label"
+            android:theme="@style/Theme.Tapwing.Translucent">
+            <intent-filter>
+                <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".settings.SettingsActivity"
             android:exported="true"

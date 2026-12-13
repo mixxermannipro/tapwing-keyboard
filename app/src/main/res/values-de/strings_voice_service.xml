@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="voice_recognition_service_label">Tapwing Spracherkennung</string>
+    <string name="voice_recognition_activity_label">Tapwing Spracheingabe</string>
+    <string name="voice_ime_service_label">Tapwing Spracheingabe</string>
+    <string name="voice_ime_subtype_label">Spracheingabe (Automatisch)</string>
+    <string name="voice_ime_tap_to_speak">Zum Sprechen auf das Mikrofon tippen</string>
+    <string name="voice_ime_start_btn">Sprechen starten</string>
+    <string name="voice_ime_stop_btn">Fertig</string>
+    <string name="voice_ime_switch_keyboard">Tastatur</string>
+    <string name="voice_ime_nothing_heard">Keine Sprache erkannt</string>
+    <string name="voice_service_perm_needed">Bitte erlaube das Mikrofon in Tapwing.</string>
+    <string name="voice_service_listening">Höre zu…</string>
+    <string name="voice_service_processing">Erkenne Text…</string>
+    <string name="voice_service_no_model">Bitte lade zuerst ein Offline-Sprachmodell in Tapwing herunter.</string>
+    <string name="voice_service_error_generic">Spracherkennung fehlgeschlagen</string>
+    <string name="voice_service_grant_mic">Mikrofon erlauben</string>
+    <string name="voice_service_stop_insert">Fertig &amp; einfügen</string>
+    <string name="voice_service_open_models">Sprachmodelle öffnen</string>
+    <string name="voice_service_retry">Erneut versuchen</string>
+</resources>
