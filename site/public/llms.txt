@@ -35,6 +35,8 @@
 ## Wichtige Links
 
 - [Website](https://tapwing-keyboard.mixxermannipropvp.workers.dev/)
+- [Gboard Alternative Vergleich (Tapwing vs. Gboard / HeliBoard / FUTO)](https://tapwing-keyboard.mixxermannipropvp.workers.dev/gboard-alternative)
+- [Offline-Diktat auf Android (Modelle & Datenschutz)](https://tapwing-keyboard.mixxermannipropvp.workers.dev/offline-diktat)
 - [Google Play Geschlossener Test (Opt-in)](https://play.google.com/apps/testing/com.tapwing.keyboard)
 - [Google Play Store Eintrag](https://play.google.com/store/apps/details?id=com.tapwing.keyboard)
 - [GitHub Repository](https://github.com/mixxermannipro/tapwing-keyboard)

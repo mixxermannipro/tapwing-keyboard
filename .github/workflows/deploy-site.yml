@@ -28,12 +28,13 @@ jobs:
         with:
           node-version: 22
 
-      - name: Validate website JavaScript
+      - name: Validate website JavaScript and sitemap
         run: |
           set -euo pipefail
           node --check site/public/js/app.js
           node --check site/public/js/site-config.js
           node site/public/js/demo-engine.test.mjs
+          node scripts/generate-sitemap.mjs --check
 
       - name: Check Cloudflare credentials
         env:
@@ -64,7 +65,7 @@ jobs:
         run: |
           set -euo pipefail
           base="https://tapwing-keyboard.mixxermannipropvp.workers.dev"
-          for path in / /privacy /impressum /kontakt /robots.txt /sitemap.xml /llms.txt; do
+          for path in / /gboard-alternative /offline-diktat /privacy /impressum /kontakt /robots.txt /sitemap.xml /llms.txt /tapwing-indexnow-9f4c2a8e7b1d4063a5e2c9f1087d3b64.txt; do
             code=$(curl -sS -o /dev/null -w '%{http_code}' \
               --retry 5 --retry-delay 6 --retry-all-errors \
               "$base$path?deploy=$GITHUB_RUN_ID")
@@ -74,3 +75,9 @@ jobs:
               exit 1
             fi
           done
+
+      - name: Notify IndexNow (Bing / Yandex / Seznam)
+        run: |
+          curl -sS -X POST "https://api.indexnow.org/indexnow" \
+            -H "Content-Type: application/json; charset=utf-8" \
+            -d '{"host":"tapwing-keyboard.mixxermannipropvp.workers.dev","key":"tapwing-indexnow-9f4c2a8e7b1d4063a5e2c9f1087d3b64","keyLocation":"https://tapwing-keyboard.mixxermannipropvp.workers.dev/tapwing-indexnow-9f4c2a8e7b1d4063a5e2c9f1087d3b64.txt","urlList":["https://tapwing-keyboard.mixxermannipropvp.workers.dev/","https://tapwing-keyboard.mixxermannipropvp.workers.dev/gboard-alternative","https://tapwing-keyboard.mixxermannipropvp.workers.dev/offline-diktat","https://tapwing-keyboard.mixxermannipropvp.workers.dev/privacy"]}' || true

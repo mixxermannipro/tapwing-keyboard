@@ -1,63 +1,62 @@
 # Google Play Store Listing — Deutsch (`de-DE`)
 
-> Bereit für Copy & Paste in die Google Play Console (markenrechtlich sauber, innerhalb der Google-Play-Zeichenlimits).
+> Bereit für Copy & Paste in die Google Play Console (markenrechtlich sauber, innerhalb der Google-Play-Zeichenlimits). Aktuelle Serie: `2.9.x`.
 
 ---
 
-## App-Name (max. 30 Zeichen — aktuell: 16)
+## App-Name (max. 30 Zeichen — aktuell: 25)
 ```text
-Tapwing Tastatur
+Tapwing: Offline-Tastatur
 ```
 
-## Kurzbeschreibung (max. 80 Zeichen — aktuell: 76)
+## Kurzbeschreibung (max. 80 Zeichen — aktuell: 59)
 ```text
-Präzise Expressive-Tastatur mit .zip-Wörterbuch, KI-Hilfe, Diktat & Glas-UI.
+Private QWERTZ-Tastatur mit Offline-Diktat – ohne Tracking.
 ```
 
 ## Vollständige Beschreibung (max. 4000 Zeichen)
 ```text
-Tapwing ist eine moderne, schnelle und datenschutzfreundliche Android-Tastatur (Deutsch QWERTZ & Englisch QWERTY), entwickelt für flüssiges Tippen ohne Werbung und ohne Tracking.
+Tapwing ist eine private Open-Source-Tastatur für Android (Deutsch QWERTZ, Schweiz, Englisch QWERTY & mehr) mit 100 % lokalem Offline-Diktat, ohne Werbung und ohne Tracking.
 
-HIGHLIGHTS
+OFFLINE-DIKTAT & PRIVATSPHÄRE ZUERST
 
-• Klassisches Kapsel-Layout & Glas-Modus
-Klare Tasten mit eigener 1–0 Zahlenreihe, Zweitbelegungen direkt über den Buchstaben, anpassbarer Größe per Live-Schieberegler (75 %–135 %) sowie optionalem Glas-Modus mit durchscheinenden Tasten und geschmeidigen Feder-Animationen.
+• Echtes Offline-Diktat direkt auf dem Gerät
+Diktiere Texte auch im Flugmodus mit lokal geladenen Modellen (Sherpa-ONNX, Whisper oder Gemma-4-Audio-LLM über LiteRT-LM). Füllwörter („ähm“), Stottern und Selbstkorrekturen („am Dienstag – nein Mittwoch“) werden lokal bereinigt, auf Wunsch auch für Bairisch, Österreichisch, Schweizerdeutsch, Schwäbisch oder Fränkisch.
 
-• Frei anpassbare Schnellleiste
-Entscheide selbst, welche Kurzbefehle über deiner Tastatur erscheinen und in welcher Reihenfolge – wahlweise direkt per langem Druck in der Tastaturleiste oder minimalistisch in den Einstellungen.
+• Kein Tracking, keine Werbung, volle Kontrolle
+Tippen, Wortvorschläge, Autokorrektur, Zwischenablage und Kamera-OCR laufen 100 % lokal auf deinem Smartphone. Optionale Cloud-Funktionen (mit eigenem API-Key) bleiben deaktiviert, bis du pro Anbieter ausdrücklich zustimmst. In Passwort-, Karten- und OTP-Feldern lernt Tapwing niemals mit.
 
-• Persönliches Wörterbuch (.zip-Import & -Export) & adaptives Lernen
-Importiere bestehende Wörterbücher nahtlos per .zip (dictionary.txt / tab-getrennt), .txt, .csv/.tsv oder .json und exportiere dein Backup jederzeit wieder als .zip oder .json. Tapwing lernt häufige Wörter sowie Wortpaare lokal auf deinem Gerät und respektiert sofort, wenn du eine Autokorrektur über Proactive Undo zurücknimmst.
+NAHTLOSER WECHSEL VON DEINER ALTEN TASTATUR
 
-• Produktive Power-Tools direkt in der Tastatur
-- Präzises Cursor- & Text-Edit-Steuerkreuz (Markieren, Kopieren, Ausschneiden, Einfügen)
-- Inline-Taschenrechner direkt im Schreibfeld (z. B. 24*7= → 168)
-- Textkürzel wie /datum, /zeit oder eigene Bausteine
-- Wischen über die Löschtaste entfernt ganze Wörter (mit 1-Tap-Wiederherstellen)
-- Einhandmodus (Links / Rechts) & Inkognito-Modus
+• Gboard-Wörterbuch direkt importieren (.zip)
+Nimm deine persönlichen Wörter und Kürzel einfach mit: Tapwing importiert bestehende Wörterbücher lokal aus .zip (dictionary.txt), .tsv, .csv, .txt und .json.
 
-• Natürliche Spracheingabe
-Nutzt den Android-Sprachdienst und bereinigt Füllwörter („ähm“, „um“), Selbstkorrekturen sowie Satzzeichen automatisch lokal – mit minimierbarer Sprachleiste und Drehungs-Schonfrist.
+ALLTAGS-FUNKTIONEN & LAYOUT
 
-• KI-Schreibhilfe (Offline + optionaler eigener API-Key)
-Korrekturlesen, Umformulieren oder Tonfall anpassen (Professionell, Locker, Kürzer). Funktioniert direkt offline über integrierte Regeln – oder optional mit deinem eigenen API-Schlüssel (verschlüsselt im Android Keystore gespeichert).
+• Deutsch QWERTZ im klaren Kapsel-Design
+Optional mit eigener 1–0 Zahlenreihe, direkten Umlauten (Ä/Ö/Ü), Zweitbelegungen, stufenloser Höhenanpassung (75 %–135 %), dunklem und hellem Design sowie Einhandmodus.
 
-• Erweiterte Zwischenablage & Text scannen (OCR)
-Speichert Text-Clips mit konfigurierbarer Aufbewahrungsdauer (1 Stunde bis Nie) und liest Text per Kamera oder einzeln gewähltem Foto offline per ML Kit – komplett ohne pauschale Speicher- oder Galerieberechtigung.
+• Produktive Werkzeuge direkt über der Tastatur
+- Anpassbare Schnellleiste mit Zwischenablage, Text-Scan (Kamera-OCR offline ohne Galerieberechtigung), Schreibhilfe, Textkürzeln (/datum, /zeit), Übersetzung und Steuerkreuz
+- Inline-Taschenrechner direkt beim Tippen (z. B. 24*7= → 168)
+- Wisch-Tippen (Glide), Leertasten-Cursor und 1-Tap Proactive Undo nach Autokorrekturen
 
-DATENSCHUTZ IM FOKUS
-Tippen, Lernen, Wörterbücher, Zwischenablage und Kamera-OCR arbeiten direkt auf deinem Gerät. Keine Werbung, keine Analyse-Tracker, volle Kontrolle.
+AKTIVIERUNG IN 3 SCHRITTEN
+
+1. Tapwing installieren und öffnen – der geführte Assistent begleitet dich Schritt für Schritt.
+2. In Android unter „Bildschirmtastatur“ Tapwing aktivieren.
+3. Tapwing als aktive Tastatur auswählen und loslegen (auf Wunsch direkt ein lokales Diktiermodell laden).
 ```
 
-## Versionshinweise (`v2.9.0` — max. 500 Zeichen)
+## Versionshinweise (`2.9.x` — max. 500 Zeichen)
 ```text
-Neu in Tapwing 2.9.0:
-• Datenschutz & Speicher-Trennung: Geschützter Gerätespeicher nach Entsperrung (CE-Storage, Android-Dateiverschlüsselung) mit zusätzlicher Android-Keystore-Verschlüsselung für Profil & API-Keys, Opt-in-Einwilligung für Cloud-KI und neuer Datenschutz- & Lizenzbereich
-• Noch sicherere Zwischenablage: Automatischer Schutz für Passwort-, Karten- und OTP-Felder sowie Entfernung aller Medien-Berechtigungen (OCR via System-Auswahl)
-• Verifizierte Modell- & Wörterbuch-Downloads per SHA-256-Prüfsumme sowie automatische Speicher-Entlastung
+Neu in der 2.9.x-Reihe:
+• Datenschutz & Speicher-Trennung: Geschützter CE-Gerätespeicher nach Entsperrung plus Android-Keystore-AES-256-GCM-Verschlüsselung für Profil & API-Schlüssel
+• Noch sicherere Zwischenablage: Automatischer Schutz für Passwort-, Karten- und OTP-Felder sowie 0 Galerie-Berechtigungen (OCR via System-Auswahl)
+• SHA-256-geprüfte lokale Diktat-Modelle und Wörterbücher sowie verbesserte Akkuschonung
 ```
 
 ## Store-Kategorie & Tags
 - **Typ:** App
-- **Kategorie:** Tools (`Tools`)
-- **Tags (max. 5):** `Tastatur`, `Produktivität`, `Werkzeuge`, `Wörterbuch`, `OCR`
+- **Kategorie:** Tools (`Tools` — alternativ `Productivity`, vor Veröffentlichung mit HeliBoard / FUTO im DE-Play-Store gegenchecken)
+- **Tags (max. 5):** `Tastatur`, `Offline-Diktat`, `Datenschutz`, `QWERTZ`, `OCR`

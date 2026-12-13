@@ -4,7 +4,9 @@
 
 # Tapwing
 
-**Schnelle, datenschutzfreundliche Android-Tastatur mit absichtsbasiertem Offline-Diktat, freier Sprachbearbeitung, Audio-LLM und Text-Scan.**
+**Private Offline-Android-Tastatur (`QWERTZ`/`QWERTY`) mit lokalem Offline-Diktat, freier Sprachbearbeitung, Kamera-OCR und null Tracking.**
+
+*Privacy-first open-source Android keyboard (`GPL-3.0`) with on-device offline voice dictation, Material 3 UI, and zero ads or telemetry ([English README](docs/README.en.md)).*
 
 ![Version 2.9.9](https://img.shields.io/badge/Version-2.9.9-6750A4?style=flat-square)
 ![Android 10+](https://img.shields.io/badge/Android-10%2B-307D5D?style=flat-square&logo=android&logoColor=white)
@@ -12,7 +14,7 @@
 ![Lizenz Open Source (GPL-3.0-or-later)](https://img.shields.io/badge/Lizenz-Open%20Source%20(GPL--3.0--or--later)-307D5D?style=flat-square)
 [![Website](https://img.shields.io/badge/Website-live-307D5D?style=flat-square&logo=cloudflare&logoColor=white)](https://tapwing-keyboard.mixxermannipropvp.workers.dev)
 
-[Website](https://tapwing-keyboard.mixxermannipropvp.workers.dev) · [Google Play · Geschlossener Test](https://play.google.com/apps/testing/com.tapwing.keyboard) · [Screenshots](#screenshots) · [Funktionen](#funktionen) · [Diktat vs. Rambler](docs/dictation-vs-rambler.md) · [Datenschutz](#verarbeitung-und-datenschutz) · [Build](#lokal-bauen) · [English](docs/README.en.md)
+[Website](https://tapwing-keyboard.mixxermannipropvp.workers.dev) · [Google Play · Geschlossener Test](https://play.google.com/apps/testing/com.tapwing.keyboard) · [Gboard Alternative](https://tapwing-keyboard.mixxermannipropvp.workers.dev/gboard-alternative) · [Offline-Diktat](https://tapwing-keyboard.mixxermannipropvp.workers.dev/offline-diktat) · [Screenshots](#screenshots) · [Diktat vs. Rambler](docs/dictation-vs-rambler.md) · [English](docs/README.en.md)
 
 </div>
 
@@ -86,7 +88,7 @@ Release-APK & signiertes Play-Store-AAB bauen:
 ./scripts/build-release.sh
 ```
 
-Weitere Details: [docs/dictation-vs-rambler.md](docs/dictation-vs-rambler.md), [docs/dictation-benchmark.md](docs/dictation-benchmark.md), [docs/provenance.md](docs/provenance.md), [docs/licensing.md](docs/licensing.md) und [PLAY_STORE_GUIDE.md](PLAY_STORE_GUIDE.md).
+Weitere Details: [docs/seo-and-visibility.md](docs/seo-and-visibility.md), [docs/dictation-vs-rambler.md](docs/dictation-vs-rambler.md), [docs/dictation-benchmark.md](docs/dictation-benchmark.md), [docs/provenance.md](docs/provenance.md), [docs/licensing.md](docs/licensing.md) und [PLAY_STORE_GUIDE.md](PLAY_STORE_GUIDE.md).
 
 > Versions-Badge, Release-Link und der Block „Nächste Änderungen“ werden automatisch aus `version.properties`, `PRIVACY_POLICY.md` und `CHANGELOG.md` erzeugt. Nach Änderungen genügt `./scripts/sync-docs-version.sh`; CI und GitHub Actions prüfen bzw. aktualisieren den Stand.
 

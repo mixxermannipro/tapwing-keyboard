@@ -70,3 +70,11 @@ Trete zuerst der Tapwing-Google-Gruppe bei, aktiviere dann die Teilnahme über `
 
 **Unterstützt Tapwing Bairisch und deutschsprachige Dialekte?**
 Ja. Tapwing bietet ein zuschaltbares Bairisch-Vokabular fürs Tippen sowie regionale Dialekt-Profile (Bairisch, Österreichisch, Schweizerdeutsch, Schwäbisch, Fränkisch) für die lokale Diktat-Normalisierung.
+
+---
+
+## 7. Weiterführende Themenseiten
+
+- **Gboard Alternative (ehrlicher Vergleich vs. Gboard / HeliBoard / FUTO):** `https://tapwing-keyboard.mixxermannipropvp.workers.dev/gboard-alternative`
+- **Offline-Diktat auf Android (Sherpa-ONNX, Whisper & Gemma 4 ohne Cloud):** `https://tapwing-keyboard.mixxermannipropvp.workers.dev/offline-diktat`
+- Hinweis zur Distribution: Tapwing ist nicht auf F-Droid gelistet (aufgrund der optionalen ML-Kit-/Play-Services-Integration über die GPLv3 Section-7-Ausnahme), sondern wird über Google Play und signierte GitHub-Release-APKs bereitgestellt.
