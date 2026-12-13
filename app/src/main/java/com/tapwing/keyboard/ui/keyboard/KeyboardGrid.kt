@@ -225,7 +225,7 @@ fun KeyboardGrid(
     val screenWidthDp = config.screenWidthDp
     val screenHeightDp = config.screenHeightDp
     val smallestScreenWidthDp = config.smallestScreenWidthDp
-    val rowGap = if (prefs.showNumberRow && !isNumpadPage) 6.dp else 8.dp
+    val rowGap = if (prefs.showNumberRow && !isNumpadPage) 5.dp else 6.dp
     val halfRowGap = rowGap / 2
     val rowHeight = computeScaledRowHeightDp(
         presetRowHeightDp = prefs.keyboardHeight.rowHeightDp,
@@ -271,7 +271,7 @@ fun KeyboardGrid(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 2.5.dp, vertical = 1.dp)
+                    .padding(horizontal = 3.dp, vertical = 2.dp)
             ) {
                 rows.forEachIndexed { rowIndex, row ->
                     val isNumberRow = rowIndex == 0 && prefs.showNumberRow && effectiveLayoutPage == KeyboardLayoutPage.LETTERS
@@ -370,8 +370,8 @@ fun KeyboardGrid(
                                         modifier = Modifier
                                             .weight(effectiveKeyWeight)
                                             .height(thisRowHeight + rowGap),
-                                        innerPaddingHorizontal = 2.5.dp,
-                                        innerPaddingVertical = if (prefs.roundedExpressiveKeys) 3.dp else halfRowGap,
+                                        innerPaddingHorizontal = 2.dp,
+                                        innerPaddingVertical = if (prefs.roundedExpressiveKeys) 2.5.dp else halfRowGap,
                                         extraStartPadding = if (isLeftIndentedEdge) 16.dp else 0.dp,
                                         extraEndPadding = if (isRightIndentedEdge) 16.dp else 0.dp,
                                         gestureScope = gestureScope,
@@ -1068,7 +1068,7 @@ private fun ExpressiveKeyCap(
         else -> kbColors.keyText
     }
 
-    val border: BorderStroke? = remember(prefs.highContrastKeys, kbColors.appleLiquidGlass, kbColors.keyGlassHighlight, kbColors.keyBorder, prefs.showKeyBorders, isActionKey) {
+    val border: BorderStroke? = remember(prefs.highContrastKeys, kbColors.appleLiquidGlass, kbColors.keyGlassHighlight, kbColors.keyBorder, kbColors.isDark, prefs.showKeyBorders, isActionKey) {
         when {
             prefs.highContrastKeys -> BorderStroke(1.25.dp, kbColors.keyBorder)
             kbColors.appleLiquidGlass -> BorderStroke(
@@ -1077,7 +1077,16 @@ private fun ExpressiveKeyCap(
                     listOf(kbColors.keyGlassHighlight, kbColors.keyBorder)
                 )
             )
-            prefs.showKeyBorders && !isActionKey -> BorderStroke(0.5.dp, kbColors.keyBorder)
+            prefs.showKeyBorders && !isActionKey -> {
+                val borderColor = if (kbColors.keyBorder.alpha > 0f) {
+                    kbColors.keyBorder
+                } else if (kbColors.isDark) {
+                    Color(0x1FFFFFFF)
+                } else {
+                    Color(0x18000000)
+                }
+                BorderStroke(0.5.dp, borderColor)
+            }
             else -> null
         }
     }
@@ -1605,10 +1614,10 @@ private fun ExpressiveKeyCap(
                         fontSize = when {
                             isNumpadKey && largeLabels -> 27.sp
                             isNumpadKey -> 24.sp
-                            isNumberRowKey && largeLabels -> 20.sp
-                            isNumberRowKey -> 18.sp
+                            isNumberRowKey && largeLabels -> 22.sp
+                            isNumberRowKey -> 20.sp
                             largeLabels -> 24.sp
-                            else -> 21.5.sp
+                            else -> 22.sp
                         },
                         fontWeight = if (isNumpadKey || largeLabels) FontWeight.Medium else FontWeight.Normal,
                         modifier = Modifier.padding(
@@ -1681,11 +1690,11 @@ internal fun computeKeyCornerRadiusDp(
     roundedExpressiveKeys: Boolean,
     appleLiquidGlass: Boolean
 ): Float = when {
-    isNumpadKey -> if (pressed) 7f else 11f
     appleLiquidGlass -> if (pressed) 12f else 22f
-    // PixelBoard/Gboard-style rounded rectangle (not a pill): ~11dp at rest,
-    // easing to 7dp while pressed instead of morphing into a small square.
-    roundedExpressiveKeys -> if (pressed) 7f else 11f
+    // Pixelboard Material 3 Expressive: every key is a full stadium/pill at rest,
+    // easing smoothly to 14dp on press.
+    roundedExpressiveKeys -> if (pressed) 14f else 28f
+    isNumpadKey -> if (pressed) 7f else 11f
     else -> if (pressed) 3.5f else 6f
 }
 
@@ -1708,7 +1717,7 @@ internal fun computeScaledRowHeightDp(
     screenWidthDp: Int = 400,
     screenHeightDp: Int = 800,
     rowCount: Int = if (showNumberRow && !isNumpadPage) 5 else 4,
-    rowGapDp: Float = if (showNumberRow && !isNumpadPage) 6f else 8f
+    rowGapDp: Float = if (showNumberRow && !isNumpadPage) 5f else 6f
 ): Float {
     // Same base height with and without the number row: all rows equal,
     // exactly like PixelBoard/Gboard (the number row is a full row).

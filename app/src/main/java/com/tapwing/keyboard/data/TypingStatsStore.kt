@@ -41,7 +41,8 @@ data class TypingStats(
 class TypingStatsStore(
     private val storageFile: File?,
     private val clockMs: () -> Long = { System.currentTimeMillis() },
-    private val synchronousPersistence: Boolean = true
+    private val synchronousPersistence: Boolean = true,
+    private val codec: TextEncryptionCodec = PlaintextPassThroughCodec
 ) {
     private val _stats = MutableStateFlow(TypingStats())
     val stats: StateFlow<TypingStats> = _stats.asStateFlow()
@@ -217,7 +218,7 @@ class TypingStatsStore(
     }
 
     private fun writeSnapshot(file: File, json: String) {
-        if (AtomicFileWriter.writeTextAtomically(file, json, tempPrefix = "stats-")) {
+        if (EncryptedFileStore.writeEncryptedAtomically(file, json, codec, tempPrefix = "stats-")) {
             synchronized(this) {
                 lastLoadedModMs = file.lastModified()
             }
@@ -228,7 +229,8 @@ class TypingStatsStore(
         val file = storageFile ?: return
         if (!file.isFile) return
         runCatching {
-            val obj = JSONObject(file.readText())
+            val decoded = EncryptedFileStore.readDecrypted(file, codec) ?: return
+            val obj = JSONObject(decoded.plaintext)
             _stats.value = TypingStats(
                 wordsTyped = obj.optLong("wordsTyped", 0L),
                 charactersTyped = obj.optLong("charactersTyped", 0L),
@@ -241,6 +243,10 @@ class TypingStatsStore(
                 activeTypingMs = obj.optLong("activeTypingMs", 0L)
             )
             lastLoadedModMs = file.lastModified()
+            if (decoded.wasLegacyPlaintext) {
+                dirty = true
+                scheduleSave()
+            }
         }
     }
 
@@ -268,7 +274,11 @@ class TypingStatsStore(
                 }
             }
             return stores.getOrPut(ceFile.absolutePath) {
-                TypingStatsStore(ceFile, synchronousPersistence = false)
+                TypingStatsStore(
+                    storageFile = ceFile,
+                    synchronousPersistence = false,
+                    codec = AndroidKeyStoreFileCodec("tapwing_stats_v1")
+                )
             }
         }
 

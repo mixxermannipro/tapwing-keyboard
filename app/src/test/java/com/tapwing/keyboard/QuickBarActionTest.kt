@@ -64,7 +64,7 @@ class QuickBarActionTest {
             showScanText = false
         )
         assertEquals(
-            listOf(QuickBarAction.CLIPBOARD, QuickBarAction.TEXT_EDIT, QuickBarAction.SETTINGS),
+            listOf(QuickBarAction.SETTINGS, QuickBarAction.TRANSLATE, QuickBarAction.CLIPBOARD),
             migrated
         )
     }

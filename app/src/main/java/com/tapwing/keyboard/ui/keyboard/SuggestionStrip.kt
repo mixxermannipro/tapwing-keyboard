@@ -979,7 +979,7 @@ private fun VoiceMicStripButton(
         modifier = Modifier
             .size(40.dp)
             .clip(CircleShape)
-            .background(kbColors.modifierSurface)
+            .background(kbColors.keySurface)
             .pointerInput(hapticEnabled) {
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false)
@@ -1068,8 +1068,8 @@ private fun FlatStripButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = kbColors.modifierText,
-            modifier = Modifier.size(21.dp)
+            tint = kbColors.keyText,
+            modifier = Modifier.size(22.dp)
         )
     }
 }
@@ -1661,7 +1661,7 @@ private fun QuickIconPill(
             imageVector = icon,
             contentDescription = contentDescription,
             tint = if (highlighted) kbColors.actionSurface else kbColors.keyText,
-            modifier = Modifier.size(21.dp)
+            modifier = Modifier.size(22.dp)
         )
     }
 }

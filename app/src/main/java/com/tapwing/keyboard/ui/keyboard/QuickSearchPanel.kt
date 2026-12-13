@@ -4,9 +4,12 @@ package com.tapwing.keyboard.ui.keyboard
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -14,6 +17,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -26,15 +30,27 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.tapwing.keyboard.R
 import com.tapwing.keyboard.data.OneHandedMode
+import com.tapwing.keyboard.data.QuickSearchEngine
 import com.tapwing.keyboard.data.TapwingPrefs
 
 private const val MAX_QUERY_LENGTH = 512
 private val trailingQueryWord = Regex("""\s*\S+\s*$""")
+private val FIRST_USE_ENGINE_ORDER = listOf(
+    QuickSearchEngine.DUCKDUCKGO,
+    QuickSearchEngine.STARTPAGE,
+    QuickSearchEngine.BRAVE,
+    QuickSearchEngine.ECOSIA,
+    QuickSearchEngine.BING,
+    QuickSearchEngine.GOOGLE
+)
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun QuickSearchPanel(
     prefs: TapwingPrefs,
@@ -42,6 +58,7 @@ fun QuickSearchPanel(
     onBack: () -> Unit,
     onInsertSearchLink: (String) -> Unit,
     onOpenSearch: (String) -> Unit,
+    onChooseSearchEngine: (QuickSearchEngine) -> Unit = {},
     onSwitchLanguage: () -> Unit
 ) {
     var query by remember(initialQuery) {
@@ -59,6 +76,48 @@ fun QuickSearchPanel(
         val cursor = query.selection.min
         val from = if (query.selection.collapsed && cursor > 0) query.text.offsetByCodePoints(cursor, -1) else cursor
         replaceSelection("", from)
+    }
+
+    if (!prefs.quickSearchEngineChosen) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = stringResource(R.string.cd_back))
+                }
+                Text(
+                    text = stringResource(R.string.search_choose_engine_title),
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            Text(
+                text = stringResource(R.string.search_choose_engine_hint),
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 6.dp)
+            )
+            FlowRow(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FIRST_USE_ENGINE_ORDER.forEach { engine ->
+                    OutlinedButton(
+                        onClick = { onChooseSearchEngine(engine) },
+                        shape = RoundedCornerShape(999.dp)
+                    ) {
+                        Text(engine.label, fontSize = 13.sp)
+                    }
+                }
+            }
+        }
+        return
     }
 
     Column(Modifier.fillMaxWidth()) {

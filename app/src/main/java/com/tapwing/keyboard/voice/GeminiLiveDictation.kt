@@ -106,6 +106,10 @@ internal class GeminiLiveDictation(
             Request.Builder().url(ENDPOINT).header("x-goog-api-key", config.apiKey).build(),
             object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) {
+                    com.tapwing.keyboard.data.CloudTransparencyLog.recordGlobal(
+                        providerLabel = "Gemini Live",
+                        requestKind = "cloud_dictation_live"
+                    )
                     if (!webSocket.send(config.setup())) fail()
                 }
 

@@ -67,6 +67,9 @@ object SettingsBackupCodec {
             put("voiceProcessingMode", prefs.voiceProcessingMode.name)
             put("voiceEngineTier", prefs.voiceEngineTier.name)
             put("voiceCloudSendContext", prefs.voiceCloudSendContext)
+            put("voiceCloudSendVocabulary", prefs.voiceCloudSendVocabulary)
+            put("backupSettingsOnly", prefs.backupSettingsOnly)
+            put("quickSearchEngineChosen", prefs.quickSearchEngineChosen)
             put("selectedAudioLlmModelId", prefs.selectedAudioLlmModelId)
             put("quickBarActions", JSONArray(prefs.quickBarActions.map { it.name }))
         }
@@ -158,6 +161,9 @@ object SettingsBackupCodec {
             ),
             voiceEngineTier = parseEnum(obj.optString("voiceEngineTier"), base.voiceEngineTier),
             voiceCloudSendContext = obj.optBoolean("voiceCloudSendContext", base.voiceCloudSendContext),
+            voiceCloudSendVocabulary = obj.optBoolean("voiceCloudSendVocabulary", base.voiceCloudSendVocabulary),
+            backupSettingsOnly = obj.optBoolean("backupSettingsOnly", base.backupSettingsOnly),
+            quickSearchEngineChosen = obj.optBoolean("quickSearchEngineChosen", base.quickSearchEngineChosen),
             selectedAudioLlmModelId = obj.optString("selectedAudioLlmModelId", base.selectedAudioLlmModelId).ifBlank { base.selectedAudioLlmModelId },
             quickBarActions = quickBarActions
         )

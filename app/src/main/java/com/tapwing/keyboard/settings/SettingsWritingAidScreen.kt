@@ -36,18 +36,20 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,8 +60,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.res.stringResource
 import com.tapwing.keyboard.R
 import com.tapwing.keyboard.ui.theme.TapwingMotion
@@ -106,9 +106,7 @@ internal fun WritingToolsSettingsScreen(
                         it.copy(
                             selectedLlmModelId = targetSpec.id,
                             aiProvider = AiProviderType.LOCAL_LLM,
-                            aiModel = targetSpec.id,
-                            cleanupProvider = AiProviderType.LOCAL_LLM,
-                            cleanupModel = targetSpec.id
+                            aiModel = targetSpec.id
                         )
                     }
                 }
@@ -169,9 +167,7 @@ internal fun WritingToolsSettingsScreen(
             WritingAidMode.RULES -> onUpdatePrefs {
                 it.copy(
                     aiProvider = AiProviderType.LOCAL_RULES,
-                    aiModel = "",
-                    cleanupProvider = AiProviderType.LOCAL_RULES,
-                    cleanupModel = ""
+                    aiModel = ""
                 )
             }
             WritingAidMode.LOCAL_LLM -> {
@@ -180,9 +176,7 @@ internal fun WritingToolsSettingsScreen(
                     it.copy(
                         selectedLlmModelId = llmId,
                         aiProvider = AiProviderType.LOCAL_LLM,
-                        aiModel = llmId,
-                        cleanupProvider = AiProviderType.LOCAL_LLM,
-                        cleanupModel = llmId
+                        aiModel = llmId
                     )
                 }
             }
@@ -195,8 +189,6 @@ internal fun WritingToolsSettingsScreen(
                         it.copy(
                             aiProvider = targetCloud,
                             aiModel = defaultModel,
-                            cleanupProvider = targetCloud,
-                            cleanupModel = defaultModel,
                             consentedCloudProviders = it.consentedCloudProviders + targetCloud.name
                         )
                     }
@@ -303,7 +295,7 @@ internal fun WritingToolsSettingsScreen(
                                     checked = prefs.aiProvider == AiProviderType.GEMINI_NANO
                                 ) { enabled ->
                                     val next = if (enabled) AiProviderType.GEMINI_NANO else AiProviderType.LOCAL_RULES
-                                    onUpdatePrefs { it.copy(aiProvider = next, cleanupProvider = next) }
+                                    onUpdatePrefs { it.copy(aiProvider = next) }
                                 }
                                 if (nanoStatus == NanoAvailability.DOWNLOADABLE) {
                                     AppleHairlineDivider(startIndent = 16.dp)
@@ -344,9 +336,7 @@ internal fun WritingToolsSettingsScreen(
                                         it.copy(
                                             selectedLlmModelId = spec.id,
                                             aiProvider = AiProviderType.LOCAL_LLM,
-                                            aiModel = spec.id,
-                                            cleanupProvider = AiProviderType.LOCAL_LLM,
-                                            cleanupModel = spec.id
+                                            aiModel = spec.id
                                         )
                                     }
                                 },
@@ -355,9 +345,7 @@ internal fun WritingToolsSettingsScreen(
                                         it.copy(
                                             selectedLlmModelId = spec.id,
                                             aiProvider = AiProviderType.LOCAL_LLM,
-                                            aiModel = spec.id,
-                                            cleanupProvider = AiProviderType.LOCAL_LLM,
-                                            cleanupModel = spec.id
+                                            aiModel = spec.id
                                         )
                                     }
                                     modelManager.startDownload(spec)
@@ -396,9 +384,7 @@ internal fun WritingToolsSettingsScreen(
                                                         it.copy(
                                                             selectedLlmModelId = spec.id,
                                                             aiProvider = AiProviderType.LOCAL_LLM,
-                                                            aiModel = spec.id,
-                                                            cleanupProvider = AiProviderType.LOCAL_LLM,
-                                                            cleanupModel = spec.id
+                                                            aiModel = spec.id
                                                         )
                                                     }
                                                 },
@@ -446,8 +432,6 @@ internal fun WritingToolsSettingsScreen(
                                                 it.copy(
                                                     aiProvider = prov,
                                                     aiModel = defModel,
-                                                    cleanupProvider = prov,
-                                                    cleanupModel = defModel,
                                                     consentedCloudProviders = it.consentedCloudProviders + prov.name
                                                 )
                                             }
@@ -473,7 +457,7 @@ internal fun WritingToolsSettingsScreen(
                                         title = stringResource(R.string.wa_model),
                                         selectedValue = currentModel,
                                         options = modelOptions,
-                                        onSelect = { id -> onUpdatePrefs { it.copy(aiModel = id, cleanupModel = id) } }
+                                        onSelect = { id -> onUpdatePrefs { it.copy(aiModel = id) } }
                                     )
                                 }
                                 AppleHairlineDivider(startIndent = 16.dp)
@@ -506,28 +490,25 @@ internal fun WritingToolsSettingsScreen(
                     ) {
                         Column {
                             AppleHairlineDivider(startIndent = 16.dp)
-                            MinimalToggleRow(
-                                title = stringResource(R.string.wa_support_all_keyboards),
-                                checked = prefs.aiSupportAllKeyboards
-                            ) { enabled -> onUpdatePrefs { it.copy(aiSupportAllKeyboards = enabled) } }
-                            AppleHairlineDivider(startIndent = 16.dp)
-                            val cleanupOptions = listOf(
+                            val fallbackOptions = listOf(
                                 DropdownOption(AiProviderType.LOCAL_RULES, stringResource(R.string.wa_mode_instant)),
                                 DropdownOption(AiProviderType.LOCAL_LLM, stringResource(R.string.wa_mode_local_ai))
-                            ) + cloudProviders.filter { secureKeyStorage.hasKey(it) || it == prefs.cleanupProvider }.map {
+                            ) + cloudProviders.filter { secureKeyStorage.hasKey(it) || it == prefs.aiFallbackProvider }.map {
                                 DropdownOption(it, it.localizedLabel())
                             }
                             MinimalDropdownRow(
-                                title = stringResource(R.string.wa_dictation_cleanup),
-                                selectedValue = prefs.cleanupProvider,
-                                options = cleanupOptions.distinctBy { it.value },
+                                title = stringResource(R.string.settings_fallback_provider),
+                                selectedValue = prefs.aiFallbackProvider,
+                                options = fallbackOptions.distinctBy { it.value },
                                 onSelect = { prov ->
-                                    val defModel = if (prov == AiProviderType.LOCAL_LLM) {
+                                    val defFallbackModel = if (prov == AiProviderType.LOCAL_LLM) {
                                         bestInstalledLlm?.first?.id ?: prefs.selectedLlmModelId
-                                    } else {
+                                    } else if (CloudProviderPolicy.isCloudProvider(prov)) {
                                         AiModelCatalog.defaultTextModelFor(prov)
+                                    } else {
+                                        ""
                                     }
-                                    val applyCleanup = {
+                                    val applyFallback = {
                                         onUpdatePrefs {
                                             val updatedConsent = if (CloudProviderPolicy.isCloudProvider(prov)) {
                                                 it.consentedCloudProviders + prov.name
@@ -535,8 +516,8 @@ internal fun WritingToolsSettingsScreen(
                                                 it.consentedCloudProviders
                                             }
                                             it.copy(
-                                                cleanupProvider = prov,
-                                                cleanupModel = defModel,
+                                                aiFallbackProvider = prov,
+                                                aiFallbackModel = defFallbackModel,
                                                 consentedCloudProviders = updatedConsent
                                             )
                                         }
@@ -544,26 +525,60 @@ internal fun WritingToolsSettingsScreen(
                                     if (!CloudProviderPolicy.isCloudProvider(prov) ||
                                         CloudProviderPolicy.hasConsent(prefs.consentedCloudProviders, prov)
                                     ) {
-                                        applyCleanup()
+                                        applyFallback()
                                     } else {
-                                        pendingConsentAction = prov to applyCleanup
+                                        pendingConsentAction = prov to applyFallback
                                     }
                                 }
                             )
                             if (activeMode == WritingAidMode.CLOUD) {
                                 AppleHairlineDivider(startIndent = 16.dp)
-                                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
+                                var customModelDraft by remember(prefs.aiModel) { mutableStateOf(prefs.aiModel) }
+                                var customModelSaved by remember { mutableStateOf(false) }
+                                val modelValidation = SettingsInputValidator.validateCustomModelId(customModelDraft)
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
                                     Text(
                                         text = stringResource(R.string.wa_custom_model_id),
                                         fontSize = 12.sp,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(bottom = 4.dp)
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                     AppleInlineField(
-                                        value = prefs.aiModel,
-                                        onValueChange = { m -> onUpdatePrefs { it.copy(aiModel = m, cleanupModel = m) } },
+                                        value = customModelDraft,
+                                        onValueChange = {
+                                            customModelDraft = it
+                                            customModelSaved = false
+                                        },
                                         placeholder = AiModelCatalog.defaultTextModelFor(prefs.aiProvider)
                                     )
+                                    if (modelValidation is ValidationResult.Error) {
+                                        Text(
+                                            text = modelValidation.reason.localizedMessage(),
+                                            fontSize = 12.sp,
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    } else if (customModelSaved) {
+                                        Text(
+                                            text = stringResource(R.string.settings_saved_short),
+                                            fontSize = 12.sp,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    Button(
+                                        onClick = {
+                                            val resolved = customModelDraft.trim()
+                                                .ifBlank { AiModelCatalog.defaultTextModelFor(prefs.aiProvider) }
+                                            onUpdatePrefs { it.copy(aiModel = resolved) }
+                                            customModelSaved = true
+                                        },
+                                        enabled = modelValidation.isValid && customModelDraft.trim() != prefs.aiModel,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(stringResource(R.string.btn_save), fontSize = 13.sp)
+                                    }
                                 }
                             }
                         }

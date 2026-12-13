@@ -47,6 +47,7 @@ class SettingsActivity : ComponentActivity() {
 
         val prefsRepo = TapwingPreferencesRepository.getInstance(this)
         val secureKeyStorage = SecureKeyStorage.getInstance(this)
+        com.tapwing.keyboard.data.CloudTransparencyLog.init(this)
         val dictionaryStore = AdaptiveDictionaryStore.createForContext(this)
         modelManager = LocalModelManager.getInstance(this)
         packManager = OfflineDictionaryPackManager(this)

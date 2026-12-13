@@ -750,6 +750,15 @@ internal fun createKeyboardComposeView(
                     Toast.makeText(bridge.context, R.string.search_no_browser, Toast.LENGTH_SHORT).show()
                 }
             },
+            onChooseSearchEngine = { engine ->
+                bridge.updatePref {
+                    it.copy(
+                        quickSearchEngine = engine,
+                        quickSearchEngineChosen = true,
+                        quickSearchAppPackage = ""
+                    )
+                }
+            },
             onToggleAppleMode = { bridge.updatePref { it.copy(appleModeEnabled = !it.appleModeEnabled) } },
             onOpenSettings = ::launchSettings,
             onStartVoice = bridge.voiceCoordinator::handleMicClicked,

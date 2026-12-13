@@ -422,7 +422,7 @@ class WritingToolsEngine(
                     customEndpoint = prefs.aiCustomEndpoint,
                     customCleanupPrompt = prefs.voiceCleanupPrompt,
                     useSystemLanguageForCleanup = prefs.voiceCleanupUseSystemLanguage,
-                    customVocabulary = personalVocabulary,
+                    customVocabulary = if (prefs.voiceCloudSendVocabulary) personalVocabulary else emptySet(),
                     autoBulletLists = prefs.voiceAutoBulletLists,
                     consent = consent,
                     dialectProfile = prefs.dialectProfile,

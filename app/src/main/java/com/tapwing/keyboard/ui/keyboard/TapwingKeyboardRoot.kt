@@ -29,7 +29,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ripple
@@ -64,6 +63,7 @@ import com.tapwing.keyboard.clipboard.ClipboardClip
 import com.tapwing.keyboard.clipboard.RecentScreenshot
 import com.tapwing.keyboard.data.KeyboardLocales
 import com.tapwing.keyboard.data.QuickBarAction
+import com.tapwing.keyboard.data.QuickSearchEngine
 import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.dictionary.KeyCenter
 import com.tapwing.keyboard.dictionary.SuggestionChip
@@ -184,6 +184,7 @@ fun TapwingKeyboardRoot(
     onOpenQuickSearch: () -> Unit,
     onInsertSearchLink: (String) -> Unit,
     onOpenSearch: (String) -> Unit,
+    onChooseSearchEngine: (QuickSearchEngine) -> Unit = {},
     onToggleAppleMode: () -> Unit,
     onOpenSettings: () -> Unit,
     onStartVoice: () -> Unit,
@@ -206,7 +207,7 @@ fun TapwingKeyboardRoot(
     onApplyInlineTranslation: () -> Unit = {},
     onTriggerInlineTranslate: () -> Unit = {},
     onCloseInlineTranslate: () -> Unit = {},
-    onHideKeyboard: () -> Unit
+    @Suppress("UNUSED_PARAMETER") onHideKeyboard: () -> Unit
 ) {
     val baseCtx = LocalContext.current
     val localizedCtx = remember(baseCtx, prefs.appUiLocale) {
@@ -453,6 +454,7 @@ fun TapwingKeyboardRoot(
                                     onBack = onCloseSubPanel,
                                     onInsertSearchLink = onInsertSearchLink,
                                     onOpenSearch = onOpenSearch,
+                                    onChooseSearchEngine = onChooseSearchEngine,
                                     onSwitchLanguage = onSwitchLanguage
                                 )
                             }
@@ -599,14 +601,13 @@ fun TapwingKeyboardRoot(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(footerHeight)
+                            .height(footerHeight),
+                        contentAlignment = Alignment.Center
                     ) {
                         Box(
                             modifier = Modifier
-                                .align(Alignment.CenterStart)
-                                .padding(start = 22.dp, top = 4.dp)
-                                .width(52.dp)
-                                .height(40.dp)
+                                .width(64.dp)
+                                .height(38.dp)
                                 .clickable(
                                     interactionSource = remember { MutableInteractionSource() },
                                     indication = ripple(bounded = false, radius = 24.dp),
@@ -624,31 +625,6 @@ fun TapwingKeyboardRoot(
                                 contentDescription = stringResource(R.string.cd_switch_language),
                                 tint = kbColors.keyHintText,
                                 modifier = Modifier.size(22.dp)
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.CenterEnd)
-                                .padding(end = 30.dp, top = 4.dp)
-                                .width(52.dp)
-                                .height(40.dp)
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = ripple(bounded = false, radius = 24.dp),
-                                    onClick = {
-                                        if (prefs.hapticFeedback) {
-                                            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                        }
-                                        onHideKeyboard()
-                                    }
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.KeyboardArrowDown,
-                                contentDescription = stringResource(R.string.cd_hide_keyboard),
-                                tint = kbColors.keyHintText,
-                                modifier = Modifier.size(28.dp)
                             )
                         }
                     }
