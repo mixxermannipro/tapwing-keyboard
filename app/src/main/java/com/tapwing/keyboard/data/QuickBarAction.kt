@@ -24,11 +24,10 @@ enum class QuickBarAction {
 
     companion object {
         val DEFAULT_ACTIONS: List<QuickBarAction> = listOf(
+            SETTINGS,
             WRITING_TOOLS,
-            CLIPBOARD,
-            TEXT_EDIT,
-            SCAN_TEXT,
-            SETTINGS
+            TRANSLATE,
+            CLIPBOARD
         )
 
         const val MAX_PINNED_ACTIONS: Int = 8
@@ -63,12 +62,11 @@ enum class QuickBarAction {
         fun fromLegacyToggles(
             showWritingTools: Boolean,
             showClipboard: Boolean,
-            showScanText: Boolean
+            @Suppress("UNUSED_PARAMETER") showScanText: Boolean
         ): List<QuickBarAction> = DEFAULT_ACTIONS.filter { action ->
             when (action) {
                 WRITING_TOOLS -> showWritingTools
                 CLIPBOARD -> showClipboard
-                SCAN_TEXT -> showScanText
                 else -> true
             }
         }

@@ -850,4 +850,38 @@
     <string name="translate_detect_language">Wykryj język</string>
     <string name="translate_input_placeholder">Wpisz tutaj, aby przetłumaczyć</string>
     <string name="translate_swap_languages">Zamień języki</string>
+
+    <!-- Branch 1: Pixelboard Design & Simplified Settings -->
+    <string name="theme_material_you">Material You</string>
+    <string name="theme_amoled_dark">AMOLED Ciemny</string>
+    <string name="settings_advanced">Zaawansowane</string>
+    <string name="settings_advanced_finetuning">Zaawansowane (Dostrajanie)</string>
+    <string name="settings_saved_short">Zapisano</string>
+    <string name="settings_fallback_provider">Dostawca zapasowy</string>
+    <string name="basics_height_compact">Kompaktowa</string>
+    <string name="basics_height_normal">Normalna</string>
+    <string name="basics_height_tall">Wysoka</string>
+    <string name="corr_undo_combined">Cofnij autokorekty</string>
+    <string name="corr_block_offensive">Blokuj obraźliwe słowa</string>
+    <string name="dict_learning_header">Uczenie i personalizacja</string>
+    <string name="dict_learning_footer">Całe uczenie pozostaje w 100% lokalne na urządzeniu i automatycznie wstrzymuje się w polach haseł oraz w trybie incognito.</string>
+    <string name="dict_snippets_profile_ready">Znaczniki {NAME} i {EMAIL} są automatycznie uzupełniane z Autouzupełniania i Profilu.</string>
+    <string name="dict_snippets_profile_hint">Opcjonalnie: ustaw imię i e-mail w Autouzupełnianiu i Profilu, aby używać {NAME} i {EMAIL} we fragmentach.</string>
+    <string name="privacy_learning_nav">Słownik i uczenie</string>
+    <string name="privacy_status_on">Aktywne</string>
+    <string name="summary_incognito_active">Incognito aktywne</string>
+    <string name="home_incognito_tap_privacy">Uczenie i historia schowka są wstrzymane. Dotknij, aby zarządzać w Prywatności.</string>
+    <string name="apikeys_save_endpoint">Zapisz punkt końcowy</string>
+    <string name="voice_dictation_fallback">Dostawca zapasowy (mowa)</string>
+    <string name="voice_cleanup_fallback">Dostawca zapasowy (czyszczenie)</string>
+    <string name="err_endpoint_whitespace">Adres URL punktu końcowego nie może zawierać spacji ani podziałów wiersza.</string>
+    <string name="err_endpoint_invalid_url">Wpisz prawidłowy adres URL (np. https://api.example.com/v1/chat/completions).</string>
+    <string name="err_endpoint_https_required">Użyj https:// (http:// jest dozwolone tylko lokalnie, np. localhost lub 192.168.x.x).</string>
+    <string name="err_model_whitespace">ID modelu nie może zawierać spacji ani podziałów wiersza.</string>
+    <string name="err_model_length">ID modelu musi mieć od 2 do 128 znaków.</string>
+    <string name="err_model_invalid_chars">ID modelu zawiera niedozwolone znaki. Użyj liter, cyfr, ., _, -, :, / lub @.</string>
+    <string name="err_model_deprecated">To ID modelu jest przestarzałe i nie jest już obsługiwane przez dostawcę.</string>
+    <string name="err_prompt_too_short">Własny prompt jest za krótki (minimum 10 znaków) — lub zostaw puste dla domyślnego.</string>
+    <string name="err_prompt_too_long">Własny prompt jest za długi (maksymalnie 4000 znaków).</string>
+    <string name="err_prompt_no_words">Własny prompt musi zawierać czytelne słowa, a nie tylko znaki interpunkcyjne lub cyfry.</string>
 </resources>

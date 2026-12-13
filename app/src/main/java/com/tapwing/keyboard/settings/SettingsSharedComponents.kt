@@ -910,3 +910,17 @@ internal fun MinimalActionRow(
         )
     }
 }
+
+@Composable
+internal fun ValidationErrorReason.localizedMessage(): String = when (this) {
+    ValidationErrorReason.ENDPOINT_WHITESPACE -> stringResource(R.string.err_endpoint_whitespace)
+    ValidationErrorReason.ENDPOINT_INVALID_URL -> stringResource(R.string.err_endpoint_invalid_url)
+    ValidationErrorReason.ENDPOINT_HTTPS_REQUIRED -> stringResource(R.string.err_endpoint_https_required)
+    ValidationErrorReason.MODEL_WHITESPACE -> stringResource(R.string.err_model_whitespace)
+    ValidationErrorReason.MODEL_INVALID_CHARS -> stringResource(R.string.err_model_invalid_chars)
+    ValidationErrorReason.MODEL_LENGTH -> stringResource(R.string.err_model_length)
+    ValidationErrorReason.MODEL_DEPRECATED -> stringResource(R.string.err_model_deprecated)
+    ValidationErrorReason.PROMPT_TOO_SHORT -> stringResource(R.string.err_prompt_too_short)
+    ValidationErrorReason.PROMPT_TOO_LONG -> stringResource(R.string.err_prompt_too_long)
+    ValidationErrorReason.PROMPT_NO_WORDS -> stringResource(R.string.err_prompt_no_words)
+}

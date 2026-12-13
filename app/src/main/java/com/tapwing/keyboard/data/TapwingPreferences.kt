@@ -156,7 +156,7 @@ data class TapwingPrefs(
     val soundOnKeypress: Boolean = false,
 
     val themeMode: ThemeMode = ThemeMode.SLATE,
-    val darkMode: DarkModePreference = DarkModePreference.SYSTEM,
+    val darkMode: DarkModePreference = DarkModePreference.DARK,
     val appleModeEnabled: Boolean = false,
 
     val autoCorrect: Boolean = true,
@@ -179,9 +179,6 @@ data class TapwingPrefs(
     val snippetUserEmail: String = "",
     val inlineMathEnabled: Boolean = true,
     val swipeBackspaceDeleteWord: Boolean = true,
-    val showWritingToolsIcon: Boolean = true,
-    val showClipboardIcon: Boolean = true,
-    val showScanTextIcon: Boolean = true,
     val quickBarActions: List<QuickBarAction> = QuickBarAction.DEFAULT_ACTIONS,
     val quickSearchEngine: QuickSearchEngine = QuickSearchEngine.GOOGLE,
     val quickSearchAppPackage: String = "",
@@ -211,7 +208,6 @@ data class TapwingPrefs(
     val bavarianTypingEnabled: Boolean = false,
 
     val aiWritingToolsEnabled: Boolean = true,
-    val aiSupportAllKeyboards: Boolean = true,
     val selectedLlmModelId: String = "llm-lfm2.5-1.2b-q4km",
     val aiProvider: AiProviderType = AiProviderType.LOCAL_RULES,
     val aiModel: String = "gemini-3.8-flash",
@@ -349,7 +345,6 @@ class TapwingPreferencesRepository private constructor(
         val BAVARIAN_TYPING_ENABLED = booleanPreferencesKey("bavarian_typing_enabled")
 
         val AI_WRITING_TOOLS_ENABLED = booleanPreferencesKey("ai_writing_tools_enabled")
-        val AI_SUPPORT_ALL_KEYBOARDS = booleanPreferencesKey("ai_support_all_keyboards")
         val SELECTED_LLM_MODEL_ID = stringPreferencesKey("selected_llm_model_id")
         val AI_PROVIDER = stringPreferencesKey("ai_provider")
         val AI_MODEL = stringPreferencesKey("ai_model")
@@ -525,7 +520,7 @@ class TapwingPreferencesRepository private constructor(
             soundOnKeypress = p[Keys.SOUND_ON_KEYPRESS] ?: false,
 
             themeMode = parseThemeMode(p[Keys.THEME_MODE]),
-            darkMode = parseEnum(p[Keys.DARK_MODE], DarkModePreference.SYSTEM),
+            darkMode = parseEnum(p[Keys.DARK_MODE], DarkModePreference.DARK),
             appleModeEnabled = p[Keys.APPLE_MODE_ENABLED] ?: false,
 
             autoCorrect = p[Keys.AUTO_CORRECT] ?: true,
@@ -548,9 +543,6 @@ class TapwingPreferencesRepository private constructor(
             snippetUserEmail = profile.primaryEmail,
             inlineMathEnabled = p[Keys.INLINE_MATH_ENABLED] ?: true,
             swipeBackspaceDeleteWord = p[Keys.SWIPE_BACKSPACE_WORD] ?: true,
-            showWritingToolsIcon = QuickBarAction.WRITING_TOOLS in resolvedQuickBar,
-            showClipboardIcon = QuickBarAction.CLIPBOARD in resolvedQuickBar,
-            showScanTextIcon = QuickBarAction.SCAN_TEXT in resolvedQuickBar,
             quickBarActions = resolvedQuickBar,
             quickSearchEngine = parseEnum(p[Keys.QUICK_SEARCH_ENGINE], QuickSearchEngine.GOOGLE),
             quickSearchAppPackage = p[Keys.QUICK_SEARCH_APP].orEmpty(),
@@ -590,7 +582,6 @@ class TapwingPreferencesRepository private constructor(
             bavarianTypingEnabled = p[Keys.BAVARIAN_TYPING_ENABLED] ?: false,
 
             aiWritingToolsEnabled = p[Keys.AI_WRITING_TOOLS_ENABLED] ?: true,
-            aiSupportAllKeyboards = p[Keys.AI_SUPPORT_ALL_KEYBOARDS] ?: true,
             selectedLlmModelId = p[Keys.SELECTED_LLM_MODEL_ID] ?: "llm-lfm2.5-1.2b-q4km",
             aiProvider = parseEnum(p[Keys.AI_PROVIDER], AiProviderType.LOCAL_RULES),
             aiModel = AiModelCatalog.migrateDeprecatedModelId(
@@ -730,9 +721,9 @@ class TapwingPreferencesRepository private constructor(
         mutable[Keys.QUICK_SEARCH_ENGINE] = next.quickSearchEngine.name
         mutable[Keys.QUICK_SEARCH_APP] = next.quickSearchEngine.selectedApp(next.quickSearchAppPackage)?.packageName.orEmpty()
         mutable[Keys.QUICK_BAR_ACTIONS] = QuickBarAction.serialize(next.quickBarActions)
-        mutable[Keys.SHOW_WRITING_TOOLS_ICON] = QuickBarAction.WRITING_TOOLS in next.quickBarActions
-        mutable[Keys.SHOW_CLIPBOARD_ICON] = QuickBarAction.CLIPBOARD in next.quickBarActions
-        mutable[Keys.SHOW_SCAN_TEXT_ICON] = QuickBarAction.SCAN_TEXT in next.quickBarActions
+        mutable.remove(Keys.SHOW_WRITING_TOOLS_ICON)
+        mutable.remove(Keys.SHOW_CLIPBOARD_ICON)
+        mutable.remove(Keys.SHOW_SCAN_TEXT_ICON)
         mutable[Keys.VOICE_MODE] = next.voiceMode.name
         mutable[Keys.VOICE_PROCESSING_MODE] = next.voiceProcessingMode.name
         mutable[Keys.VOICE_TWO_PASS_PIPELINE_ENABLED] = next.voiceTwoPassPipelineEnabled
@@ -756,7 +747,7 @@ class TapwingPreferencesRepository private constructor(
         mutable[Keys.DIALECT_PROFILE] = next.dialectProfile.name
         mutable[Keys.BAVARIAN_TYPING_ENABLED] = next.bavarianTypingEnabled
         mutable[Keys.AI_WRITING_TOOLS_ENABLED] = next.aiWritingToolsEnabled
-        mutable[Keys.AI_SUPPORT_ALL_KEYBOARDS] = next.aiSupportAllKeyboards
+        mutable.remove(booleanPreferencesKey("ai_support_all_keyboards"))
         mutable[Keys.SELECTED_LLM_MODEL_ID] = next.selectedLlmModelId
         mutable[Keys.AI_PROVIDER] = next.aiProvider.name
         mutable[Keys.AI_MODEL] = next.aiModel

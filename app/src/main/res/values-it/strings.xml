@@ -850,4 +850,38 @@
     <string name="translate_detect_language">Rileva lingua</string>
     <string name="translate_input_placeholder">Scrivi qui per tradurre</string>
     <string name="translate_swap_languages">Scambia lingue</string>
+
+    <!-- Branch 1: Pixelboard Design & Simplified Settings -->
+    <string name="theme_material_you">Material You</string>
+    <string name="theme_amoled_dark">AMOLED Scuro</string>
+    <string name="settings_advanced">Avanzate</string>
+    <string name="settings_advanced_finetuning">Avanzate (Regolazione fine)</string>
+    <string name="settings_saved_short">Salvato</string>
+    <string name="settings_fallback_provider">Provider di riserva</string>
+    <string name="basics_height_compact">Compatto</string>
+    <string name="basics_height_normal">Normale</string>
+    <string name="basics_height_tall">Alto</string>
+    <string name="corr_undo_combined">Annulla correzioni automatiche</string>
+    <string name="corr_block_offensive">Blocca parole offensive</string>
+    <string name="dict_learning_header">Apprendimento e personalizzazione</string>
+    <string name="dict_learning_footer">Tutto l’apprendimento resta al 100 % locale sul dispositivo e si mette in pausa automaticamente nei campi password e in modalità incognito.</string>
+    <string name="dict_snippets_profile_ready">I segnaposto {NAME} e {EMAIL} vengono compilati automaticamente da Compilazione automatica e Profilo.</string>
+    <string name="dict_snippets_profile_hint">Facoltativo: imposta nome ed e-mail in Compilazione automatica e Profilo per usare {NAME} e {EMAIL} negli snippet.</string>
+    <string name="privacy_learning_nav">Dizionario e apprendimento</string>
+    <string name="privacy_status_on">Attivo</string>
+    <string name="summary_incognito_active">Incognito attivo</string>
+    <string name="home_incognito_tap_privacy">Apprendimento e appunti sono in pausa. Tocca per gestire in Privacy.</string>
+    <string name="apikeys_save_endpoint">Salva endpoint</string>
+    <string name="voice_dictation_fallback">Provider di riserva (voce)</string>
+    <string name="voice_cleanup_fallback">Provider di riserva (pulizia)</string>
+    <string name="err_endpoint_whitespace">L’URL dell’endpoint non può contenere spazi o interruzioni di riga.</string>
+    <string name="err_endpoint_invalid_url">Inserisci un URL valido (ad es. https://api.example.com/v1/chat/completions).</string>
+    <string name="err_endpoint_https_required">Usa https:// (http:// è consentito solo per dispositivi locali come localhost o 192.168.x.x).</string>
+    <string name="err_model_whitespace">L’ID modello non può contenere spazi o interruzioni di riga.</string>
+    <string name="err_model_length">L’ID modello deve essere lungo tra 2 e 128 caratteri.</string>
+    <string name="err_model_invalid_chars">L’ID modello contiene caratteri non validi. Usa lettere, numeri, ., _, -, :, / o @.</string>
+    <string name="err_model_deprecated">Questo ID modello è obsoleto e non è più supportato dal provider.</string>
+    <string name="err_prompt_too_short">Il prompt personalizzato è troppo corto (almeno 10 caratteri), oppure lascialo vuoto per quello predefinito.</string>
+    <string name="err_prompt_too_long">Il prompt personalizzato è troppo lungo (massimo 4.000 caratteri).</string>
+    <string name="err_prompt_no_words">Il prompt personalizzato deve contenere parole leggibili, non solo punteggiatura o numeri.</string>
 </resources>
