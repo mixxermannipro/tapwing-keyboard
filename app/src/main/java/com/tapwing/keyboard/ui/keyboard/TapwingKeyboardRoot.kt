@@ -63,7 +63,6 @@ import com.tapwing.keyboard.clipboard.ClipboardClip
 import com.tapwing.keyboard.clipboard.RecentScreenshot
 import com.tapwing.keyboard.data.KeyboardLocales
 import com.tapwing.keyboard.data.QuickBarAction
-import com.tapwing.keyboard.data.QuickSearchEngine
 import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.dictionary.KeyCenter
 import com.tapwing.keyboard.dictionary.SuggestionChip
@@ -109,7 +108,6 @@ fun TapwingKeyboardRoot(
     activeCloudLabel: String? = null,
     clips: List<ClipboardClip>,
     textEditSelectionActive: Boolean,
-    quickSearchInitial: String,
     reduceAnimations: Boolean = false,
     onKeyPress: (KeySpec, String) -> Unit,
     onSwipeWord: (List<SwipePoint>, List<KeyCenter>) -> Unit,
@@ -180,10 +178,6 @@ fun TapwingKeyboardRoot(
     onBackspace: () -> Unit,
     onCycleOneHanded: () -> Unit,
     onToggleIncognito: () -> Unit,
-    onOpenQuickSearch: () -> Unit,
-    onInsertSearchLink: (String) -> Unit,
-    onOpenSearch: (String) -> Unit,
-    onChooseSearchEngine: (QuickSearchEngine) -> Unit = {},
     onToggleAppleMode: () -> Unit,
     onOpenSettings: () -> Unit,
     onStartVoice: () -> Unit,
@@ -318,7 +312,6 @@ fun TapwingKeyboardRoot(
                         mode == KeyboardPanelMode.VOICE_ONBOARDING ||
                         mode == KeyboardPanelMode.WRITING_ONBOARDING ||
                         mode == KeyboardPanelMode.RESIZE ||
-                        mode == KeyboardPanelMode.QUICK_SEARCH ||
                         mode == KeyboardPanelMode.CLIPBOARD ||
                         mode == KeyboardPanelMode.EMOJI ||
                         mode == KeyboardPanelMode.TRANSLATE
@@ -367,7 +360,6 @@ fun TapwingKeyboardRoot(
                                     onOpenEmoji = onOpenEmoji,
                                     onCycleOneHanded = onCycleOneHanded,
                                     onToggleIncognito = onToggleIncognito,
-                                    onOpenQuickSearch = onOpenQuickSearch,
                                     onToggleAppleMode = onToggleAppleMode,
                                     onOpenSettings = onOpenSettings,
                                     onSwitchLanguage = onSwitchLanguage,
@@ -447,17 +439,6 @@ fun TapwingKeyboardRoot(
                                     onToggleSelection = onToggleTextEditSelection,
                                     onAction = onTextEditAction,
                                     onUndo = onEditorUndo
-                                )
-                            }
-                            KeyboardPanelMode.QUICK_SEARCH -> {
-                                QuickSearchPanel(
-                                    prefs = prefs,
-                                    initialQuery = quickSearchInitial,
-                                    onBack = onCloseSubPanel,
-                                    onInsertSearchLink = onInsertSearchLink,
-                                    onOpenSearch = onOpenSearch,
-                                    onChooseSearchEngine = onChooseSearchEngine,
-                                    onSwitchLanguage = onSwitchLanguage
                                 )
                             }
                             KeyboardPanelMode.TRANSLATE -> {

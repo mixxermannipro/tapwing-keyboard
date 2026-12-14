@@ -55,12 +55,11 @@ Tapwing bundles **no** custom fonts, **no** bundled audio files (key press audio
 
 | Category | Component | License | Origin / Notes | In `OpenSourceLicensesCatalog.kt`? |
 |---|---|---|---|---|
-| **Android / Kotlin** | AndroidX Core, Lifecycle, Activity-Compose, Compose BOM, DataStore, Autofill, CameraX | Apache-2.0 | Google / AOSP (`gradle/libs.versions.toml`) | Yes |
+| **Android / Kotlin** | AndroidX Core, Lifecycle, Activity-Compose, Compose BOM, DataStore, Autofill | Apache-2.0 | Google / AOSP (`gradle/libs.versions.toml`) | Yes |
 | **Kotlin Runtime** | Kotlin stdlib, `kotlinx-coroutines` | Apache-2.0 | JetBrains s.r.o. | Yes |
 | **Speech Recognition** | Sherpa-ONNX (`com.k2fsa.sherpa:sherpa-onnx-static-link-onnxruntime`) | Apache-2.0 + MIT (ONNX Runtime) | k2-fsa / Xiaomi / Microsoft | Yes |
 | **Local LLM Runtime** | Llamatik (`com.llamatik:library-android`, `llama.cpp`) & LiteRT-LM (`com.google.ai.edge.litertlm:litertlm-android`) | MIT / Apache-2.0 | Llamatik, llama.cpp & Google LiteRT-LM contributors | Yes |
 | **Networking & Archives** | OkHttp (`com.squareup.okhttp3:okhttp`), Apache Commons Compress, `org.json:json` | Apache-2.0 / JSON License | Square, ASF, JSON.org | OkHttp & Commons Compress listed |
-| **QR Pairing** | ZXing Core (`com.google.zxing:core`, pure Java QR generation & local scanning) | Apache-2.0 | ZXing Contributors | Yes |
 | **OCR & GenAI** | Google Play Services ML Kit (`play-services-mlkit-text-recognition`, `genai-prompt`, `genai-proofreading`, `genai-rewriting`) | Google APIs / Android SDK Terms | Google LLC (covered by GPLv3 Sec. 7 exception in `LICENSE-EXCEPTION.md`) | Yes |
 | **Downloadable Dictionaries** | FrequencyWords (9 languages, SHA-256 verified on demand) | MIT / CC-BY-SA-4.0 | Hermit Dave / OpenSubtitles (`OfflineDictionaryPackManager.kt`) | Yes |
 | **Downloadable Models** | NeMo FastConformer/Nemotron/Parakeet, Sherpa Whisper/Kroko/Canary, Gemma 4 E2B/E4B (LiteRT-LM), LFM2.5, Qwen3.5 | CC-BY-4.0 / Apache-2.0 / MIT / LFM 1.0 | Hugging Face / k2-fsa / litert-community pinned commits (`LocalModelCatalog.kt`) | Yes |

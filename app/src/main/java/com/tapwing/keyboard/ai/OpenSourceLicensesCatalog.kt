@@ -24,7 +24,7 @@ object OpenSourceLicensesCatalog {
             license = "Apache-2.0",
             copyrightOrAuthor = "The Android Open Source Project",
             url = "https://developer.android.com/jetpack",
-            note = "Core-KTX, Lifecycle, Activity-Compose, DataStore, Autofill, CameraX, Material 3"
+            note = "Core-KTX, Lifecycle, Activity-Compose, DataStore, Autofill, Material 3"
         ),
         OpenSourceNotice(
             name = "Kotlin Standard Library & Coroutines",
@@ -56,12 +56,6 @@ object OpenSourceLicensesCatalog {
             license = "Apache-2.0",
             copyrightOrAuthor = "The Apache Software Foundation",
             url = "https://commons.apache.org/proper/commons-compress/"
-        ),
-        OpenSourceNotice(
-            name = "ZXing Core (QR Code Encode/Decode)",
-            license = "Apache-2.0",
-            copyrightOrAuthor = "ZXing Contributors",
-            url = "https://github.com/zxing/zxing"
         ),
         OpenSourceNotice(
             name = "Google Play Services ML Kit (Text Recognition & GenAI Prompt)",

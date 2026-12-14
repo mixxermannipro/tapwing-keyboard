@@ -44,7 +44,6 @@ data class ImeUiState(
     val clipboardVerificationCode: Boolean = false,
     val snippets: List<TextSnippet> = emptyList(),
     val recentEmojis: List<String> = emptyList(),
-    val quickSearchInitial: String = "",
     val isPowerSaveMode: Boolean = false,
     val pendingVoiceDraft: String? = null,
     val inlineTranslateEnabled: Boolean = false,

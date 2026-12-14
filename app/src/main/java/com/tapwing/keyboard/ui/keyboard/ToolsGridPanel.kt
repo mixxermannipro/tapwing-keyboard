@@ -39,7 +39,6 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.Height
@@ -47,7 +46,6 @@ import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Translate
@@ -127,7 +125,6 @@ fun ToolsHubPanel(
     onOpenEmoji: () -> Unit,
     onCycleOneHanded: () -> Unit,
     onToggleIncognito: () -> Unit,
-    onOpenQuickSearch: () -> Unit,
     onToggleAppleMode: () -> Unit,
     onOpenSettings: () -> Unit,
     onSwitchLanguage: () -> Unit,
@@ -155,7 +152,6 @@ fun ToolsHubPanel(
         ToolTileSpec(stringResource(R.string.qb_short_incognito), Icons.Rounded.VisibilityOff, active = prefs.incognitoMode, onClick = onToggleIncognito),
         // Page 2 (extended Tapwing power tools)
         ToolTileSpec(stringResource(R.string.qb_short_snippets), Icons.Rounded.Description, onClick = onOpenSnippets),
-        ToolTileSpec(stringResource(R.string.qb_short_search), Icons.Rounded.Search, onClick = onOpenQuickSearch),
         ToolTileSpec(stringResource(R.string.tools_short_voice), Icons.Rounded.Mic, onClick = onStartVoice),
         ToolTileSpec("Emoji", Icons.Rounded.EmojiEmotions, onClick = onOpenEmoji),
         ToolTileSpec(stringResource(R.string.qb_short_glass), Icons.Rounded.Smartphone, active = prefs.appleModeEnabled, onClick = onToggleAppleMode),

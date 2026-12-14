@@ -184,9 +184,6 @@ data class TapwingPrefs(
     val naturalShortcutsEnabled: Boolean = true,
     val swipeBackspaceDeleteWord: Boolean = true,
     val quickBarActions: List<QuickBarAction> = QuickBarAction.DEFAULT_ACTIONS,
-    val quickSearchEngine: QuickSearchEngine = QuickSearchEngine.GOOGLE,
-    val quickSearchEngineChosen: Boolean = false,
-    val quickSearchAppPackage: String = "",
 
     val voiceMode: VoiceDictationMode = VoiceDictationMode.NATURAL_CLEANUP,
     val voiceProcessingMode: VoiceProcessingMode = VoiceProcessingMode.AUTOMATIC,
@@ -332,9 +329,6 @@ class TapwingPreferencesRepository private constructor(
         val SHOW_WRITING_TOOLS_ICON = booleanPreferencesKey("show_writing_tools_icon")
         val SHOW_CLIPBOARD_ICON = booleanPreferencesKey("show_clipboard_icon")
         val SHOW_SCAN_TEXT_ICON = booleanPreferencesKey("show_scan_text_icon")
-        val QUICK_SEARCH_ENGINE = stringPreferencesKey("quick_search_engine")
-        val QUICK_SEARCH_ENGINE_CHOSEN = booleanPreferencesKey("quick_search_engine_chosen")
-        val QUICK_SEARCH_APP = stringPreferencesKey("quick_search_app")
         val QUICK_BAR_ACTIONS = stringPreferencesKey("quick_bar_actions")
 
         val VOICE_MODE = stringPreferencesKey("voice_mode")
@@ -567,9 +561,6 @@ class TapwingPreferencesRepository private constructor(
             naturalShortcutsEnabled = p[Keys.NATURAL_SHORTCUTS_ENABLED] ?: true,
             swipeBackspaceDeleteWord = p[Keys.SWIPE_BACKSPACE_WORD] ?: true,
             quickBarActions = resolvedQuickBar,
-            quickSearchEngine = parseEnum(p[Keys.QUICK_SEARCH_ENGINE], QuickSearchEngine.GOOGLE),
-            quickSearchEngineChosen = p[Keys.QUICK_SEARCH_ENGINE_CHOSEN] ?: false,
-            quickSearchAppPackage = p[Keys.QUICK_SEARCH_APP].orEmpty(),
 
             voiceMode = parseVoiceDictationMode(p[Keys.VOICE_MODE]),
             voiceProcessingMode = migrateVoiceProcessingMode(
@@ -748,9 +739,6 @@ class TapwingPreferencesRepository private constructor(
         mutable[Keys.INLINE_MATH_ENABLED] = next.inlineMathEnabled
         mutable[Keys.NATURAL_SHORTCUTS_ENABLED] = next.naturalShortcutsEnabled
         mutable[Keys.SWIPE_BACKSPACE_WORD] = next.swipeBackspaceDeleteWord
-        mutable[Keys.QUICK_SEARCH_ENGINE] = next.quickSearchEngine.name
-        mutable[Keys.QUICK_SEARCH_ENGINE_CHOSEN] = next.quickSearchEngineChosen
-        mutable[Keys.QUICK_SEARCH_APP] = next.quickSearchEngine.selectedApp(next.quickSearchAppPackage)?.packageName.orEmpty()
         mutable[Keys.QUICK_BAR_ACTIONS] = QuickBarAction.serialize(next.quickBarActions)
         mutable.remove(Keys.SHOW_WRITING_TOOLS_ICON)
         mutable.remove(Keys.SHOW_CLIPBOARD_ICON)

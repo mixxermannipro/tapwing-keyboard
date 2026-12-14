@@ -137,8 +137,6 @@ object SettingsBackupCodec {
             put("showWritingToolsIcon", QuickBarAction.WRITING_TOOLS in quickActions)
             put("showClipboardIcon", QuickBarAction.CLIPBOARD in quickActions)
             put("quickBarActions", JSONArray(quickActions.map { it.name }))
-            put("quickSearchEngine", prefs.quickSearchEngine.name)
-            put("quickSearchAppPackage", prefs.quickSearchAppPackage)
 
             put("voiceMode", prefs.voiceMode.name)
             put("voiceProcessingMode", prefs.voiceProcessingMode.name)
@@ -148,7 +146,6 @@ object SettingsBackupCodec {
             put("selectedWhisperModelId", prefs.selectedWhisperModelId)
             put("voiceCloudSendVocabulary", prefs.voiceCloudSendVocabulary)
             put("backupSettingsOnly", prefs.backupSettingsOnly)
-            put("quickSearchEngineChosen", prefs.quickSearchEngineChosen)
             put("selectedAudioLlmModelId", prefs.selectedAudioLlmModelId)
             put("voiceCleanupPrompt", prefs.voiceCleanupPrompt)
             put("voiceCleanupUseSystemLanguage", prefs.voiceCleanupUseSystemLanguage)
@@ -304,8 +301,6 @@ object SettingsBackupCodec {
             naturalShortcutsEnabled = obj.optBoolean("naturalShortcutsEnabled", base.naturalShortcutsEnabled),
             swipeBackspaceDeleteWord = obj.optBoolean("swipeBackspaceDeleteWord", base.swipeBackspaceDeleteWord),
             quickBarActions = quickBarActions,
-            quickSearchEngine = parseEnum(obj.optString("quickSearchEngine"), base.quickSearchEngine),
-            quickSearchAppPackage = if (obj.has("quickSearchAppPackage")) obj.optString("quickSearchAppPackage", "") else base.quickSearchAppPackage,
 
             voiceMode = if (obj.has("voiceMode")) TapwingPreferencesRepository.parseVoiceDictationMode(obj.optString("voiceMode")) else base.voiceMode,
             voiceProcessingMode = TapwingPreferencesRepository.migrateVoiceProcessingMode(
@@ -365,8 +360,7 @@ object SettingsBackupCodec {
             emojiScale = obj.optInt("emojiScale", base.emojiScale).coerceIn(20, 34),
             candidateEmojiSuggestions = obj.optBoolean("candidateEmojiSuggestions", base.candidateEmojiSuggestions),
             voiceCloudSendVocabulary = obj.optBoolean("voiceCloudSendVocabulary", base.voiceCloudSendVocabulary),
-            backupSettingsOnly = obj.optBoolean("backupSettingsOnly", base.backupSettingsOnly),
-            quickSearchEngineChosen = obj.optBoolean("quickSearchEngineChosen", base.quickSearchEngineChosen)
+            backupSettingsOnly = obj.optBoolean("backupSettingsOnly", base.backupSettingsOnly)
         )
     }
 
