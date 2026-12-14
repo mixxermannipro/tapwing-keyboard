@@ -920,6 +920,8 @@
     <string name="onboarding_skip_step">Adımı atla</string>
     <string name="onboarding_next">İleri</string>
     <string name="onboarding_finish">Bitir ve başla</string>
+    <string name="onboarding_select_title">Tapwing klavyeyi seçin</string>
+    <string name="onboarding_ready_title">Başlamaya hazır!</string>
     <string name="onboarding_step1_title">Tapwing Klavyeyi Etkinleştir</string>
     <string name="onboarding_step1_desc">Android ayarlarında Tapwing klavyesini aç ve etkin klavye olarak seç.</string>
     <string name="onboarding_ime_enabled_done">Tapwing etkin ✓</string>

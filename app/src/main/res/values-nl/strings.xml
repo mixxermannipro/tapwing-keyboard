@@ -920,6 +920,8 @@
     <string name="onboarding_skip_step">Stap overslaan</string>
     <string name="onboarding_next">Volgende</string>
     <string name="onboarding_finish">Voltooien</string>
+    <string name="onboarding_select_title">Kies Tapwing als toetsenbord</string>
+    <string name="onboarding_ready_title">Klaar om te starten!</string>
     <string name="onboarding_step1_title">Tapwing activeren</string>
     <string name="onboarding_step1_desc">Schakel Tapwing in bij Android-instellingen en kies het als actief toetsenbord.</string>
     <string name="onboarding_ime_enabled_done">Tapwing ingeschakeld ✓</string>

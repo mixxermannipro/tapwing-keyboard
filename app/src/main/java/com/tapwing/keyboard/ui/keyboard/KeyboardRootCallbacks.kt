@@ -7,6 +7,7 @@ import com.tapwing.keyboard.ai.WritingAction
 import com.tapwing.keyboard.ai.WritingToolsOutput
 import com.tapwing.keyboard.clipboard.ClipboardClip
 import com.tapwing.keyboard.clipboard.RecentScreenshot
+import com.tapwing.keyboard.data.OneHandedMode
 import com.tapwing.keyboard.data.QuickBarAction
 import com.tapwing.keyboard.dictionary.KeyCenter
 import com.tapwing.keyboard.dictionary.SuggestionChip
@@ -119,6 +120,7 @@ data class PanelNavigationCallbacks(
     val onOpenTextEdit: () -> Unit,
     val onOpenEmoji: () -> Unit,
     val onCycleOneHanded: () -> Unit,
+    val onSetOneHandedMode: (OneHandedMode) -> Unit = {},
     val onToggleOneHandedSide: () -> Unit,
     val onExitOneHanded: () -> Unit,
     val onToggleIncognito: () -> Unit,

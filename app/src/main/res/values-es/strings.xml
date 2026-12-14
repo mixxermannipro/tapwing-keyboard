@@ -920,6 +920,8 @@
     <string name="onboarding_skip_step">Omitir paso</string>
     <string name="onboarding_next">Siguiente</string>
     <string name="onboarding_finish">Finalizar</string>
+    <string name="onboarding_select_title">Seleccionar Tapwing</string>
+    <string name="onboarding_ready_title">¡Todo listo!</string>
     <string name="onboarding_step1_title">Activar teclado Tapwing</string>
     <string name="onboarding_step1_desc">Activa Tapwing en Ajustes de Android y selecciónalo como teclado activo.</string>
     <string name="onboarding_ime_enabled_done">Tapwing activado en Android ✓</string>
