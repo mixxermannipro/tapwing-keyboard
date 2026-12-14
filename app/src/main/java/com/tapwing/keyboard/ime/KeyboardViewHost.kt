@@ -864,6 +864,7 @@ internal fun createKeyboardComposeView(
             inlineAutofillState = bridge.autofillCoordinator.stripState,
             snippets = ui.snippets,
             recentEmojis = ui.recentEmojis,
+            emojiSkinTones = ui.emojiSkinTones,
             voiceState = voiceUiState,
             writingSourceText = ui.writingSourceText,
             writingOutput = ui.writingOutput,

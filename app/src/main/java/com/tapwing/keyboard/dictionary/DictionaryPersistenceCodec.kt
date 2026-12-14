@@ -29,6 +29,7 @@ internal class DictionaryPersistenceState(
     val perAppUnigrams: LinkedHashMap<String, LinkedHashMap<String, Int>>,
     val perAppBigrams: LinkedHashMap<String, LinkedHashMap<String, LinkedHashMap<String, Int>>>,
     val perAppTones: LinkedHashMap<String, String>,
+    val emojiSkinTones: LinkedHashMap<String, String>,
     val learnedCorrections: LinkedHashMap<String, String>,
     val learnedCorrectionVotes: LinkedHashMap<String, LinkedHashMap<String, Int>>,
     val voiceCorrections: LinkedHashMap<String, String>,
@@ -211,6 +212,14 @@ internal object DictionaryPersistenceCodec {
             }
         }
 
+        state.emojiSkinTones.clear()
+        root.optJSONObject("emojiSkinTones")?.let { obj ->
+            obj.keys().forEach { base ->
+                val toned = obj.optString(base, "").trim()
+                if (base.isNotEmpty() && toned.isNotEmpty()) state.emojiSkinTones[base] = toned
+            }
+        }
+
         root.optJSONArray("snippets")?.let { arr ->
             state.snippets.clear()
             for (i in 0 until arr.length()) {
@@ -316,6 +325,9 @@ internal object DictionaryPersistenceCodec {
         })
         root.put("perAppTones", JSONObject().apply {
             state.perAppTones.forEach { (pkg, tone) -> put(pkg, tone) }
+        })
+        root.put("emojiSkinTones", JSONObject().apply {
+            state.emojiSkinTones.forEach { (base, toned) -> put(base, toned) }
         })
         root.put("snippets", JSONArray().apply {
             state.snippets.forEach { s ->

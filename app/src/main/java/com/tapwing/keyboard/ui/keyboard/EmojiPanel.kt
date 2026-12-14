@@ -222,6 +222,7 @@ private fun emojiCategoryIcon(catId: String): ImageVector = when (catId) {
 fun EmojiPanel(
     prefs: TapwingPrefs,
     recentEmojis: List<String> = emptyList(),
+    emojiSkinTones: Map<String, String> = emptyMap(),
     panelHeight: Dp = 270.dp,
     onBack: () -> Unit,
     onInsertEmoji: (String) -> Unit,
@@ -283,13 +284,14 @@ fun EmojiPanel(
         replaceSearchSelection("", from)
     }
 
-    val searchResults = remember(searchQuery, recentEmojis) {
+    val searchResults = remember(searchQuery, recentEmojis, emojiSkinTones) {
         val q = searchQuery.trim()
-        if (q.isEmpty()) {
+        val raw = if (q.isEmpty()) {
             (recentEmojis + EmojiCatalog.categories.first().emojis.take(32).map { it.first }).distinct().take(40)
         } else {
             EmojiCatalog.search(q).take(80)
         }
+        raw.map { EmojiCatalog.applyPreferredSkinTone(it, emojiSkinTones) }.distinct()
     }
     val stickerSearchResults = remember(searchQuery, customStickers) {
         StickerCatalog.search(searchQuery, customStickers, packFilter = null)
@@ -933,7 +935,11 @@ fun EmojiPanel(
                                 }
                             }
                             is EmojiGridItem.EmojiCell -> {
-                                val variants = remember(item.emoji) { EmojiCatalog.skinToneVariantsFor(item.emoji) }
+                                val displayEmoji = remember(item.emoji, item.key, emojiSkinTones) {
+                                    if (item.key.startsWith("rec_")) item.emoji
+                                    else EmojiCatalog.applyPreferredSkinTone(item.emoji, emojiSkinTones)
+                                }
+                                val variants = remember(displayEmoji) { EmojiCatalog.skinToneVariantsFor(displayEmoji) }
                                 Box(
                                     modifier = Modifier
                                         .height(40.dp)
@@ -942,7 +948,7 @@ fun EmojiPanel(
                                             onClick = {
                                                 if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                                 skinTonePickerTarget = null
-                                                onInsertEmoji(item.emoji)
+                                                onInsertEmoji(displayEmoji)
                                             },
                                             onLongClick = {
                                                 if (variants.isNotEmpty()) {
@@ -954,7 +960,7 @@ fun EmojiPanel(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
-                                        text = item.emoji,
+                                        text = displayEmoji,
                                         fontSize = prefs.emojiScale.sp
                                     )
                                 }
