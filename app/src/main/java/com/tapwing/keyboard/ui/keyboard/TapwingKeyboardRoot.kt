@@ -339,6 +339,7 @@ fun TapwingKeyboardRoot(
                                     imeActionLabel = imeActionLabel,
                                     onScaleChange = panelCallbacks.onUpdateScalePercent,
                                     onBottomLiftChange = panelCallbacks.onUpdateBottomLiftDp,
+                                    onOneHandedModeChange = panelCallbacks.onSetOneHandedMode,
                                     onReset = panelCallbacks.onResetResize,
                                     onDone = panelCallbacks.onCloseSubPanel
                                 )

@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tapwing.keyboard.R
 import com.tapwing.keyboard.data.KeyboardLocales
+import com.tapwing.keyboard.data.OneHandedMode
 import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.ui.theme.LocalTapwingKeyboardColors
 import kotlinx.coroutines.delay
@@ -103,6 +104,7 @@ fun KeyboardResizePanel(
     imeActionLabel: KeyActionLabel,
     onScaleChange: (Int) -> Unit,
     onBottomLiftChange: (Int) -> Unit,
+    onOneHandedModeChange: (OneHandedMode) -> Unit = {},
     onReset: () -> Unit,
     onDone: () -> Unit
 ) {
@@ -110,6 +112,9 @@ fun KeyboardResizePanel(
     var dragAccumulator by remember { mutableFloatStateOf(0f) }
     var previewScale by remember(prefs.keyboardScalePercent) {
         mutableIntStateOf(prefs.keyboardScalePercent)
+    }
+    var previewOneHandedMode by remember(prefs.oneHandedMode) {
+        mutableStateOf(prefs.oneHandedMode)
     }
 
     fun commitScaleIfDirty() {
@@ -148,6 +153,7 @@ fun KeyboardResizePanel(
                         TextButton(
                             onClick = {
                                 previewScale = 100
+                                previewOneHandedMode = OneHandedMode.OFF
                                 onReset()
                             },
                             contentPadding = PaddingValues(horizontal = 8.dp)
@@ -195,6 +201,33 @@ fun KeyboardResizePanel(
                             onClick = { onBottomLiftChange((prefs.keyboardBottomLiftDp + 6).coerceAtMost(48)) },
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
                         ) { Text("+", fontSize = 14.sp) }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.basics_one_handed),
+                        color = kbColors.keyHintText,
+                        fontSize = 12.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    listOf(
+                        OneHandedMode.OFF to R.string.basics_off,
+                        OneHandedMode.LEFT to R.string.qb_short_left,
+                        OneHandedMode.RIGHT to R.string.qb_short_right
+                    ).forEach { (mode, labelRes) ->
+                        FilterChip(
+                            selected = previewOneHandedMode == mode,
+                            onClick = {
+                                previewOneHandedMode = mode
+                                onOneHandedModeChange(mode)
+                            },
+                            label = { Text(stringResource(labelRes), fontSize = 12.sp) }
+                        )
                     }
                 }
             }
@@ -246,7 +279,10 @@ fun KeyboardResizePanel(
                 }
 
                 KeyboardGrid(
-                    prefs = prefs.copy(keyboardScalePercent = previewScale),
+                    prefs = prefs.copy(
+                        keyboardScalePercent = previewScale,
+                        oneHandedMode = previewOneHandedMode
+                    ),
                     layoutPage = layoutPage,
                     shiftState = shiftState,
                     imeActionLabel = imeActionLabel,

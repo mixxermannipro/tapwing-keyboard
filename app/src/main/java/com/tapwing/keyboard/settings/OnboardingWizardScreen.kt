@@ -2,12 +2,9 @@
 
 package com.tapwing.keyboard.settings
 
-import android.app.ActivityManager
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,11 +22,8 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Keyboard
-import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +33,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -50,24 +45,59 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tapwing.keyboard.R
+import com.tapwing.keyboard.ai.LocalModelCatalog
 import com.tapwing.keyboard.ai.LocalModelManager
-import com.tapwing.keyboard.ui.theme.pixelCanvasColor
+import com.tapwing.keyboard.ai.LocalModelSpec
 import com.tapwing.keyboard.ai.ModelInstallState
 import com.tapwing.keyboard.data.KeyboardLocales
+import com.tapwing.keyboard.data.TapwingPreferencesRepository
 import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.data.VoiceProcessingMode
-import com.tapwing.keyboard.data.TapwingPreferencesRepository
-import com.tapwing.keyboard.voice.DictationSetupAdvisor
+import com.tapwing.keyboard.ui.theme.pixelCanvasColor
 
-private const val TOTAL_WIZARD_STEPS = 4
+internal enum class OnboardingStep {
+    ENABLE_KEYBOARD,
+    SELECT_KEYBOARD,
+    READY
+}
 
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * Pure JVM-testable 3-step beginner setup state machine:
+ * 1) Enable Tapwing -> 2) Select Tapwing -> 3) Ready + optional 1-click offline voice model.
+ */
+internal object OnboardingFlow {
+    const val TOTAL_STEPS: Int = 3
+
+    fun resolveInitialStep(imeEnabled: Boolean, imeSelected: Boolean): OnboardingStep = when {
+        imeEnabled && imeSelected -> OnboardingStep.READY
+        imeEnabled -> OnboardingStep.SELECT_KEYBOARD
+        else -> OnboardingStep.ENABLE_KEYBOARD
+    }
+
+    fun resolveAutoAdvanceStep(
+        current: OnboardingStep,
+        imeEnabled: Boolean,
+        imeSelected: Boolean
+    ): OnboardingStep = when (current) {
+        OnboardingStep.ENABLE_KEYBOARD -> when {
+            imeEnabled && imeSelected -> OnboardingStep.READY
+            imeEnabled -> OnboardingStep.SELECT_KEYBOARD
+            else -> OnboardingStep.ENABLE_KEYBOARD
+        }
+        OnboardingStep.SELECT_KEYBOARD -> if (imeSelected) OnboardingStep.READY else OnboardingStep.SELECT_KEYBOARD
+        OnboardingStep.READY -> OnboardingStep.READY
+    }
+
+    fun recommendedBeginnerVoiceModel(locale: String): LocalModelSpec =
+        LocalModelCatalog.curatedPrimarySpeechModels(locale).firstOrNull()
+            ?: LocalModelCatalog.recommendedSherpa()
+}
+
 @Composable
 internal fun OnboardingWizardScreen(
     prefs: TapwingPrefs,
@@ -79,17 +109,18 @@ internal fun OnboardingWizardScreen(
     onUpdatePrefs: ((TapwingPrefs) -> TapwingPrefs) -> Unit,
     onFinish: () -> Unit
 ) {
-    val context = LocalContext.current
-    var step by rememberSaveable { mutableIntStateOf(0) }
+    var step by rememberSaveable {
+        mutableIntStateOf(OnboardingFlow.resolveInitialStep(imeEnabled, imeSelected).ordinal)
+    }
     var testDraft by remember { mutableStateOf("") }
     val modelStates by modelManager.states.collectAsState()
-    val totalRamGb = remember(context) {
-        runCatching {
-            val am = context.getSystemService(ActivityManager::class.java)
-            val info = ActivityManager.MemoryInfo()
-            am?.getMemoryInfo(info)
-            ((info.totalMem + (512L * 1024L * 1024L)) / (1024L * 1024L * 1024L)).toInt().coerceAtLeast(2)
-        }.getOrDefault(4)
+
+    LaunchedEffect(imeEnabled, imeSelected) {
+        val currentStep = OnboardingStep.entries.getOrElse(step) { OnboardingStep.ENABLE_KEYBOARD }
+        val next = OnboardingFlow.resolveAutoAdvanceStep(currentStep, imeEnabled, imeSelected)
+        if (next.ordinal != step) {
+            step = next.ordinal
+        }
     }
 
     Surface(
@@ -110,7 +141,7 @@ internal fun OnboardingWizardScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = stringResource(R.string.onboarding_step_fmt, step + 1, TOTAL_WIZARD_STEPS),
+                    text = stringResource(R.string.onboarding_step_fmt, step + 1, OnboardingFlow.TOTAL_STEPS),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.SemiBold
@@ -121,7 +152,7 @@ internal fun OnboardingWizardScreen(
             }
 
             LinearProgressIndicator(
-                progress = { (step + 1) / TOTAL_WIZARD_STEPS.toFloat() },
+                progress = { (step + 1) / OnboardingFlow.TOTAL_STEPS.toFloat() },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(6.dp),
@@ -132,7 +163,8 @@ internal fun OnboardingWizardScreen(
                 targetState = step,
                 modifier = Modifier.weight(1f),
                 label = "onboardingStep"
-            ) { currentStep ->
+            ) { currentIdx ->
+                val currentStep = OnboardingStep.entries.getOrElse(currentIdx) { OnboardingStep.ENABLE_KEYBOARD }
                 Column(
                     modifier = Modifier
                         .fillMaxSize()
@@ -140,25 +172,18 @@ internal fun OnboardingWizardScreen(
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     when (currentStep) {
-                        0 -> WizardEnableStep(
+                        OnboardingStep.ENABLE_KEYBOARD -> WizardEnableKeyboardStep(
                             imeEnabled = imeEnabled,
+                            onOpenImeSystemSettings = onOpenImeSystemSettings
+                        )
+                        OnboardingStep.SELECT_KEYBOARD -> WizardSelectKeyboardStep(
                             imeSelected = imeSelected,
-                            onOpenImeSystemSettings = onOpenImeSystemSettings,
                             onShowImePicker = onShowImePicker
                         )
-                        1 -> WizardLanguagesStep(
+                        OnboardingStep.READY -> WizardReadyStep(
                             prefs = prefs,
-                            onUpdatePrefs = onUpdatePrefs
-                        )
-                        2 -> WizardDictationStep(
-                            prefs = prefs,
-                            totalRamGb = totalRamGb,
                             modelStates = modelStates,
                             modelManager = modelManager,
-                            onUpdatePrefs = onUpdatePrefs
-                        )
-                        else -> WizardPrivacyAndTestStep(
-                            prefs = prefs,
                             testDraft = testDraft,
                             onTestDraftChange = { testDraft = it },
                             onUpdatePrefs = onUpdatePrefs
@@ -181,7 +206,7 @@ internal fun OnboardingWizardScreen(
                     }
                 }
                 Spacer(modifier = Modifier.weight(1f))
-                if (step < TOTAL_WIZARD_STEPS - 1) {
+                if (step < OnboardingFlow.TOTAL_STEPS - 1) {
                     TextButton(onClick = { step++ }) {
                         Text(stringResource(R.string.onboarding_skip_step))
                     }
@@ -237,11 +262,9 @@ private fun WizardHeaderBlock(
 }
 
 @Composable
-private fun WizardEnableStep(
+private fun WizardEnableKeyboardStep(
     imeEnabled: Boolean,
-    imeSelected: Boolean,
-    onOpenImeSystemSettings: () -> Unit,
-    onShowImePicker: () -> Unit
+    onOpenImeSystemSettings: () -> Unit
 ) {
     WizardHeaderBlock(
         icon = Icons.Rounded.Keyboard,
@@ -258,7 +281,21 @@ private fun WizardEnableStep(
             textColor = if (imeEnabled) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
             onClick = onOpenImeSystemSettings
         )
-        AppleHairlineDivider(startIndent = 16.dp)
+    }
+    AppleSectionFooter(stringResource(R.string.onboarding_step1_privacy_note))
+}
+
+@Composable
+private fun WizardSelectKeyboardStep(
+    imeSelected: Boolean,
+    onShowImePicker: () -> Unit
+) {
+    WizardHeaderBlock(
+        icon = Icons.Rounded.Keyboard,
+        title = stringResource(R.string.onboarding_select_title),
+        subtitle = stringResource(R.string.setup_select_tapwing)
+    )
+    AppleGroupedSurface {
         MinimalActionRow(
             title = if (imeSelected) {
                 stringResource(R.string.onboarding_ime_selected_done)
@@ -269,73 +306,40 @@ private fun WizardEnableStep(
             onClick = onShowImePicker
         )
     }
-    AppleSectionFooter(stringResource(R.string.onboarding_step1_privacy_note))
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun WizardLanguagesStep(
-    prefs: TapwingPrefs,
-    onUpdatePrefs: ((TapwingPrefs) -> TapwingPrefs) -> Unit
-) {
-    WizardHeaderBlock(
-        icon = Icons.Rounded.Language,
-        title = stringResource(R.string.onboarding_step2_title),
-        subtitle = stringResource(R.string.onboarding_step2_desc)
-    )
-    FlowRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        KeyboardLocales.allTypingLocales.forEach { spec ->
-            val selected = spec.code in prefs.enabledLocales
-            FilterChip(
-                selected = selected,
-                onClick = {
-                    onUpdatePrefs { current ->
-                        val next = if (selected) {
-                            if (current.enabledLocales.size <= 1) current.enabledLocales
-                            else current.enabledLocales - spec.code
-                        } else {
-                            current.enabledLocales + spec.code
-                        }
-                        val nextActive = if (current.activeLocale in next) current.activeLocale else next.first()
-                        current.copy(enabledLocales = next, activeLocale = nextActive)
-                    }
-                },
-                label = {
-                    Text("${spec.nativeLabel} (${spec.layoutLabel})", fontSize = 13.sp)
-                },
-                shape = RoundedCornerShape(999.dp)
-            )
-        }
-    }
+    AppleSectionFooter(stringResource(R.string.onboarding_step4_no_cloud_default))
 }
 
 @Composable
-private fun WizardDictationStep(
+private fun WizardReadyStep(
     prefs: TapwingPrefs,
-    totalRamGb: Int,
     modelStates: Map<String, ModelInstallState>,
     modelManager: LocalModelManager,
+    testDraft: String,
+    onTestDraftChange: (String) -> Unit,
     onUpdatePrefs: ((TapwingPrefs) -> TapwingPrefs) -> Unit
 ) {
-    val recommended = remember(prefs.activeLocale, prefs.voiceMultilingualCodeSwitching, totalRamGb) {
-        DictationSetupAdvisor.recommendedLocalStt(
-            locale = prefs.activeLocale,
-            multilingual = prefs.voiceMultilingualCodeSwitching,
-            totalRamGb = totalRamGb
-        )
+    val recommended = remember(prefs.activeLocale) {
+        OnboardingFlow.recommendedBeginnerVoiceModel(prefs.activeLocale)
     }
-    val state = modelStates[recommended.id] ?: ModelInstallState.NotInstalled
+    val modelState = modelStates[recommended.id] ?: ModelInstallState.NotInstalled
     val isDe = KeyboardLocales.baseLang(prefs.appUiLocale.takeUnless { it == "system" } ?: prefs.activeLocale) == "de"
 
     WizardHeaderBlock(
         icon = Icons.Rounded.Mic,
-        title = stringResource(R.string.onboarding_step3_title),
+        title = stringResource(R.string.onboarding_ready_title),
         subtitle = stringResource(R.string.onboarding_step3_desc)
     )
+
+    fun startOfflinePackDownload() {
+        onUpdatePrefs { current ->
+            TapwingPreferencesRepository.applyConsumerProcessingMode(
+                current.copy(selectedWhisperModelId = recommended.id),
+                VoiceProcessingMode.OFFLINE_ONLY
+            )
+        }
+        modelManager.startDownload(recommended)
+    }
+
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -346,7 +350,7 @@ private fun WizardDictationStep(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = recommended.displayName,
+                text = recommended.displayName.substringBefore(" ("),
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 16.sp
             )
@@ -355,13 +359,7 @@ private fun WizardDictationStep(
                 fontSize = 13.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
-            Text(
-                text = "~${recommended.approxSizeMb} MB · Offline / On-Device",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Medium
-            )
-            when (state) {
+            when (modelState) {
                 is ModelInstallState.Installed -> {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -381,7 +379,7 @@ private fun WizardDictationStep(
                 }
                 is ModelInstallState.Downloading -> {
                     LinearProgressIndicator(
-                        progress = { state.progress.coerceIn(0f, 1f) },
+                        progress = { modelState.progress.coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth(),
                         strokeCap = StrokeCap.Round
                     )
@@ -394,7 +392,7 @@ private fun WizardDictationStep(
                 }
                 is ModelInstallState.Extracting -> {
                     LinearProgressIndicator(
-                        progress = { state.progress.coerceIn(0f, 1f) },
+                        progress = { modelState.progress.coerceIn(0f, 1f) },
                         modifier = Modifier.fillMaxWidth(),
                         strokeCap = StrokeCap.Round
                     )
@@ -406,15 +404,12 @@ private fun WizardDictationStep(
                 }
                 is ModelInstallState.Error -> {
                     Text(
-                        text = state.message,
+                        text = modelState.message,
                         fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.error
                     )
                     Button(
-                        onClick = {
-                            onUpdatePrefs { it.copy(selectedWhisperModelId = recommended.id) }
-                            modelManager.startDownload(recommended)
-                        },
+                        onClick = ::startOfflinePackDownload,
                         shape = RoundedCornerShape(999.dp)
                     ) {
                         Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -424,10 +419,7 @@ private fun WizardDictationStep(
                 }
                 ModelInstallState.NotInstalled -> {
                     Button(
-                        onClick = {
-                            onUpdatePrefs { it.copy(selectedWhisperModelId = recommended.id) }
-                            modelManager.startDownload(recommended)
-                        },
+                        onClick = ::startOfflinePackDownload,
                         shape = RoundedCornerShape(999.dp)
                     ) {
                         Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -438,40 +430,15 @@ private fun WizardDictationStep(
             }
         }
     }
-    AppleSectionFooter(stringResource(R.string.onboarding_step3_skip_note))
-}
 
-@Composable
-private fun WizardPrivacyAndTestStep(
-    prefs: TapwingPrefs,
-    testDraft: String,
-    onTestDraftChange: (String) -> Unit,
-    onUpdatePrefs: ((TapwingPrefs) -> TapwingPrefs) -> Unit
-) {
-    WizardHeaderBlock(
-        icon = Icons.Rounded.Lock,
-        title = stringResource(R.string.onboarding_step4_title),
-        subtitle = stringResource(R.string.onboarding_step4_desc)
+    OutlinedTextField(
+        value = testDraft,
+        onValueChange = onTestDraftChange,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(stringResource(R.string.onboarding_test_field_label)) },
+        placeholder = { Text(stringResource(R.string.onboarding_test_field_hint)) },
+        shape = RoundedCornerShape(16.dp)
     )
-    AppleGroupedSurface {
-        MinimalToggleRow(
-            title = stringResource(R.string.onboarding_offline_dictation_only),
-            checked = prefs.voiceProcessingMode == VoiceProcessingMode.OFFLINE_ONLY
-        ) { offlineOnly ->
-            val mode = if (offlineOnly) VoiceProcessingMode.OFFLINE_ONLY else VoiceProcessingMode.AUTOMATIC
-            onUpdatePrefs { TapwingPreferencesRepository.applyConsumerProcessingMode(it, mode) }
-        }
-        AppleHairlineDivider(startIndent = 16.dp)
-        MinimalToggleRow(
-            title = stringResource(R.string.privacy_learning_toggle),
-            checked = prefs.learningEnabled
-        ) { v -> onUpdatePrefs { it.copy(learningEnabled = v) } }
-        AppleHairlineDivider(startIndent = 16.dp)
-        MinimalToggleRow(
-            title = stringResource(R.string.onboarding_clipboard_toggle),
-            checked = prefs.clipboardEnabled
-        ) { v -> onUpdatePrefs { it.copy(clipboardEnabled = v) } }
-    }
 
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -489,13 +456,4 @@ private fun WizardPrivacyAndTestStep(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
-
-    OutlinedTextField(
-        value = testDraft,
-        onValueChange = onTestDraftChange,
-        modifier = Modifier.fillMaxWidth(),
-        label = { Text(stringResource(R.string.onboarding_test_field_label)) },
-        placeholder = { Text(stringResource(R.string.onboarding_test_field_hint)) },
-        shape = RoundedCornerShape(16.dp)
-    )
 }

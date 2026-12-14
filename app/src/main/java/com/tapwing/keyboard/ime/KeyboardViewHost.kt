@@ -779,10 +779,19 @@ internal fun createKeyboardComposeView(
                 onOpenResize = { bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.RESIZE) } },
                 onUpdateScalePercent = { pct -> bridge.updatePref { it.copy(keyboardScalePercent = pct) } },
                 onUpdateBottomLiftDp = { dp -> bridge.updatePref { it.copy(keyboardBottomLiftDp = dp) } },
-                onResetResize = { bridge.updatePref { it.copy(keyboardScalePercent = 100, keyboardBottomLiftDp = 0) } },
+                onResetResize = {
+                    bridge.updatePref {
+                        it.copy(
+                            keyboardScalePercent = 100,
+                            keyboardBottomLiftDp = 0,
+                            oneHandedMode = OneHandedMode.OFF
+                        )
+                    }
+                },
                 onOpenTextEdit = { bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.TEXT_EDIT) } },
                 onOpenEmoji = { bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.EMOJI) } },
                 onCycleOneHanded = bridge::cycleOneHanded,
+                onSetOneHandedMode = { mode -> bridge.updatePref { it.copy(oneHandedMode = mode) } },
                 onToggleOneHandedSide = bridge::swapOneHandedSide,
                 onExitOneHanded = { bridge.updatePref { it.copy(oneHandedMode = OneHandedMode.OFF) } },
                 onToggleIncognito = {
