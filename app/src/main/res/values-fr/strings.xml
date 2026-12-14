@@ -671,7 +671,9 @@
     <string name="voice_cloud_fallback_footer">Si la connexion coupe, votre modèle hors ligne installé prend le relais automatiquement.</string>
     <string name="voice_sherpa_title">Modèles vocaux locaux (Sherpa-ONNX)</string>
     <string name="voice_sherpa_note">Recommandé : Nemotron 3.5 Live (bascule temps réel DE + EN), Parakeet Ultra (25 langues) ou FastConformer DE (103 Mo, ultra-léger).</string>
+    <string name="voice_sherpa_curated_note">Par défaut hors ligne recommandé : 1 modèle rapide pour votre langue + 1 modèle multilingue.</string>
     <string name="voice_more_whisper">Plus de modèles (Whisper · 99 langues)</string>
+    <string name="voice_more_offline_models">Autres modèles hors ligne (Sherpa et Whisper)</string>
     <string name="voice_diag_header">Test de vitesse et nettoyage</string>
     <string name="voice_diag_download_first">Téléchargez d\'abord un modèle ci-dessus pour tester en local.</string>
     <string name="voice_diag_recording">Enregistrement (3 s) — parlez maintenant !</string>

@@ -671,7 +671,9 @@
     <string name="voice_cloud_fallback_footer">Bağlantı kesilirse yüklü çevrimdışı modeliniz otomatik olarak devralır.</string>
     <string name="voice_sherpa_title">Cihaz İçi Konuşma Modelleri (Sherpa-ONNX)</string>
     <string name="voice_sherpa_note">Önerilen: Nemotron 3.5 Live (gerçek zamanlı DE + EN geçişi), Parakeet Ultra (25 dil) veya FastConformer DE (103 MB, ultra hafif).</string>
+    <string name="voice_sherpa_curated_note">Önerilen çevrimdışı varsayılan: Diliniz için 1 hızlı model + 1 çok dilli model.</string>
     <string name="voice_more_whisper">Daha fazla model (Whisper · 99 dil)</string>
+    <string name="voice_more_offline_models">Daha fazla çevrimdışı model (Sherpa ve Whisper)</string>
     <string name="voice_diag_header">Hız ve temizleme testi</string>
     <string name="voice_diag_download_first">Yerel olarak test etmek için önce yukarıdan bir model indirin.</string>
     <string name="voice_diag_recording">Kaydediliyor (3 sn) — şimdi konuşun!</string>
