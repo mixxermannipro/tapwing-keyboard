@@ -363,28 +363,20 @@ fun TapwingKeyboardRoot(
                             }
                             KeyboardPanelMode.KEYS -> {
                                 var altPopupVisible by remember { mutableStateOf(false) }
-                                val nextCharWeights = remember(suggestions, isPasswordField) {
-                                    if (isPasswordField || suggestions.isEmpty()) {
-                                        emptyMap()
-                                    } else {
-                                        val weights = HashMap<Char, Float>(4)
-                                        suggestions.take(3).forEachIndexed { idx, chip ->
-                                            val pos = chip.replaceCharCount
-                                            if (pos > 0 && chip.text.length > pos && !chip.isEmoji && !chip.isMath) {
-                                                val ch = chip.text[pos].lowercaseChar()
-                                                if (ch.isLetter()) {
-                                                    val rankW = when (idx) {
-                                                        0 -> 1.0f
-                                                        1 -> 0.65f
-                                                        else -> 0.4f
-                                                    }
-                                                    val prev = weights[ch] ?: 0f
-                                                    if (rankW > prev) weights[ch] = rankW
-                                                }
-                                            }
-                                        }
-                                        weights
-                                    }
+                                val nextCharWeights = remember(
+                                    suggestions,
+                                    isPasswordField,
+                                    fieldContext,
+                                    prefs.incognitoMode,
+                                    prefs.activeLocale
+                                ) {
+                                    computeNextCharWeights(
+                                        suggestions = suggestions,
+                                        isPasswordField = isPasswordField,
+                                        fieldContext = fieldContext,
+                                        incognitoMode = prefs.incognitoMode,
+                                        locale = prefs.activeLocale
+                                    )
                                 }
                                 Column(
                                     modifier = Modifier

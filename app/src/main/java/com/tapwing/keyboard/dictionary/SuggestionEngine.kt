@@ -822,4 +822,34 @@ object SuggestionEngine {
 
     fun damerauLevenshtein(a: String, b: String): Int =
         CandidateRanker.damerauLevenshtein(a, b)
+
+    /**
+     * Computes normalized `[0f..0.75f]` probability weights for likely next characters
+     * following [prefix] in [locale] using the bundled local vocabulary index.
+     */
+    internal fun prefixNextCharWeights(
+        prefix: String,
+        locale: String,
+        limit: Int = 12
+    ): Map<Char, Float> {
+        val clean = prefix.trim().lowercase()
+        if (clean.isEmpty() || clean.length > 24) return emptyMap()
+        val index = LanguageVocabularies.indexFor(locale)
+        val matches = index.prefixMatches(clean, limit = limit)
+        if (matches.isEmpty()) return emptyMap()
+        val rawScores = HashMap<Char, Float>(8)
+        matches.forEachIndexed { idx, word ->
+            if (word.length > clean.length) {
+                val nextCh = word[clean.length].lowercaseChar()
+                if (nextCh.isLetter()) {
+                    val freqRank = index.frequencyRank[word.lowercase()] ?: 300
+                    val score = (1f / (idx + 1.5f)) * (1f / (1f + freqRank / 120f))
+                    rawScores[nextCh] = (rawScores[nextCh] ?: 0f) + score
+                }
+            }
+        }
+        val maxScore = rawScores.values.maxOrNull() ?: return emptyMap()
+        if (maxScore <= 0f) return emptyMap()
+        return rawScores.mapValues { (_, v) -> ((v / maxScore) * 0.75f).coerceIn(0f, 0.75f) }
+    }
 }

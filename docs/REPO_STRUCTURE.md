@@ -38,7 +38,7 @@ Weitere Leitfäden:
 | `ime/` | Input-Method-Service (`TapwingInputMethodService`), View-Host (`KeyboardViewHost`), `ImeUiState`, Sitzungs-, Diktat-, Schreibhilfe-, Autofill- und Datenschutz-Koordinatoren |
 | `settings/` | Jetpack-Compose-Einstellungsscreens (`SettingsActivity`, `SettingsScreens`, `SettingsPrivacyScreen`, `SettingsApiKeysScreen`, `SettingsDictationScreen`, `SettingsDictationModelsSection`, `SettingsDictationSupportCards`, `SettingsDictationAdvancedSection`, `SettingsDictationDiagnostics`, `OnboardingWizardScreen`, etc.) |
 | `stt/` | Multi-Tier-Spracherkennung, Audio-Vorverarbeitung, Guardrails, Rate-Limit-Tracking und Failover-Routing |
-| `ui/` | Tastatur-UI, Pillen-Tastenfeld, Overlays, Toolbar, Panels und Themes (`TapwingKeyboardRoot`, `KeyboardRootCallbacks`, `KeyboardModels`, `KeyboardGrid`, `KeyCap`, `KeyboardGridMetrics`, `KeyboardOverlays`, `SuggestionStrip`, `SuggestionStripVoice`, `BoardTouchCoordinator`, `TapwingTheme`) |
+| `ui/` | Tastatur-UI, Pillen-Tastenfeld, Overlays, Toolbar, Panels und Themes (`TapwingKeyboardRoot`, `KeyboardRootCallbacks`, `KeyboardModels`, `KeyboardGrid`, `KeyCap`, `KeyboardGridMetrics`, `DynamicHitboxBias`, `KeyboardOverlays`, `SuggestionStrip`, `SuggestionStripVoice`, `BoardTouchCoordinator`, `TapwingTheme`) |
 | `undo/` | Feldwechsel-sicheres Rückgängig-System (`UndoManager`) |
 | `util/` | Gemeinsame Core-Hilfsfunktionen (`CoroutineUtils` mit `runCatchingCancellable`) |
 | `voice/` | Diktat-Aufnahme (`WavAudioRecorder`), `DictationContextPolicy`, `SystemSpeechSessionRunner`, `VoiceCaptureTranscriber`, lokales & optionales Cloud-Diktat (`CloudDictation`, `GeminiLiveDictation`, `TapwingVoiceController`, `NaturalVoiceCleaner`) |

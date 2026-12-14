@@ -37,7 +37,17 @@ object LanguageVocabularies {
         "mein", "meine", "meinen", "meinem", "meiner",
         "dein", "deine", "deinen", "deinem", "deiner",
         "sein", "seine", "unser", "unsere", "euer", "eure",
-        "im", "am", "zum", "zur", "vom", "beim", "ins", "ans", "aufs"
+        "im", "am", "zum", "zur", "vom", "beim", "ins", "ans", "aufs",
+        "guten", "gute", "guter", "gutes", "schönen", "schöne",
+        "lieben", "liebe", "neuen", "neue", "alten", "alte"
+    )
+
+    val germanGreetingPrecursors = setOf(
+        "guten", "gute", "schönen", "schöne"
+    )
+
+    val germanGreetingTimeNouns = setOf(
+        "morgen", "abend", "tag", "nacht", "mittag", "vormittag", "nachmittag"
     )
 
     val germanCapitalNouns = setOf(
