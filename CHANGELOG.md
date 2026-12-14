@@ -4,6 +4,28 @@ All notable changes to Tapwing are documented in this file.
 
 ## [Unreleased]
 
+### 30-Sekunden-Start & direkte Größen-/Einhand-Anpassung (#183)
+- **Geführter 3-Schritte-Start**: Einfacher Einstieg ohne Fachbegriffe (`1. Tastatur aktivieren`, `2. Tapwing auswählen`, `3. Bereit & ausprobieren`) mit optionalem 1-Klick-Download für das passende Offline-Sprachmodell.
+- **Direkte Größen- & Einhand-Steuerung auf der Tastatur**: Im Größenmenü (`KeyboardResizePanel`) lassen sich Tastaturhöhe (`75 %–135 %`), Unterabstand und der Einhand-Modus (`Aus` / `Links` / `Rechts`) direkt mit Live-Vorschau umschalten und zurücksetzen.
+
+### Intelligentes Tippen, Wischen & Zweisprachigkeit (#179, #180, #181)
+- **Dynamische Tasten-Hitboxen & Kontext-Autokorrektur**: Trefferzonen passen sich an wahrscheinliche Folgebuchstaben an; Autokorrektur und Ranking berücksichtigen das vorherige Wort (Bigramme).
+- **Wisch-Tippen auf Gboard-Niveau**: Live-Wortvorschau schon während des Wischens, Bigram-Ranking und 1-Tap-Wort-Rückgängig beim Zurückwischen über Backspace.
+- **Nahtloses DE+EN-Mischen & Pro-App-Sprachgedächtnis**: Deutsche und englische Wörter im selben Satz bleiben ohne falsche Autokorrektur geschützt; Tapwing merkt sich lokal je App die bevorzugte Eingabesprache.
+
+### Schnelle zweisprachige Offline-Emoji-Suche (#182)
+- **Deutsche Synonyme & Tippfehler-Toleranz**: Findet Emojis offline über deutsche und englische Begriffe (inkl. Alltagssynonymen) sowie fehlertolerante Suche.
+- **Dauerhafter Hautton-Merker**: Einmal gewählte Hauttöne bleiben lokal gespeichert.
+
+### Systemweites Diktat, Alltagskürzel & Autofill (#174–#178)
+- **Systemweiter Tapwing-Sprachdienst**: Eigenständige Spracheingabe (Voice IME) und 1-Klick-Download für Offline-Diktat direkt im Tastatur-Banner.
+- **Alltagskürzel & Autofill**: Natürliche Textkürzel ohne Schrägstrich sowie gestärkte Inline-Unterstützung für Passwort-Manager und Passkeys.
+- **Ruhigere Einstellungen**: Klarere Struktur für Einsteiger.
+
+### Verschlankung, Datenschutz & Architektur (#184–#187)
+- **Mehr Vertrauen & weniger Ballast**: Kamera-OCR samt `CAMERA`-Berechtigung sowie LAN-QR-Sync und eingebaute Web-Schnellsuche entfernt.
+- **Saubere Codebasis**: Sprach- und KI-Backends konsolidiert, große Kernmodule modularisiert und `app/lint-baseline.xml` aufgeräumt.
+
 ## [2.9.9] — `versionCode = 27` (2026-12-11)
 
 ### Daten überleben die Neuinstallation + Leertaste nur noch Cursor
