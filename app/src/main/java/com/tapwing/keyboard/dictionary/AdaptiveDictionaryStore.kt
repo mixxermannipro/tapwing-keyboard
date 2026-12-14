@@ -8,6 +8,7 @@ import com.tapwing.keyboard.ai.WritingAction
 import com.tapwing.keyboard.data.KeyboardLocales
 import com.tapwing.keyboard.data.PersonalProfile
 import com.tapwing.keyboard.data.SmartFieldType
+import com.tapwing.keyboard.emoji.EmojiCatalog
 import org.json.JSONObject
 import java.io.File
 import java.io.InputStream
@@ -79,6 +80,7 @@ class AdaptiveDictionaryStore(
     private val perAppUnigrams = linkedMapOf<String, LinkedHashMap<String, Int>>()
     private val perAppBigrams = linkedMapOf<String, LinkedHashMap<String, LinkedHashMap<String, Int>>>()
     private val perAppTones = linkedMapOf<String, String>()
+    private val emojiSkinTones = linkedMapOf<String, String>()
     private val learnedCorrections = linkedMapOf<String, String>()
     // Tracks frequency of personal typo corrections: mistypedLower -> (chosenWord -> count)
     private val learnedCorrectionVotes = linkedMapOf<String, LinkedHashMap<String, Int>>()
@@ -110,6 +112,7 @@ class AdaptiveDictionaryStore(
         perAppUnigrams = perAppUnigrams,
         perAppBigrams = perAppBigrams,
         perAppTones = perAppTones,
+        emojiSkinTones = emojiSkinTones,
         learnedCorrections = learnedCorrections,
         learnedCorrectionVotes = learnedCorrectionVotes,
         voiceCorrections = voiceCorrections,
@@ -481,11 +484,45 @@ class AdaptiveDictionaryStore(
         while (recentEmojis.size > MAX_RECENT_EMOJIS) {
             recentEmojis.removeAt(recentEmojis.lastIndex)
         }
+        val stripped = EmojiCatalog.stripSkinTone(clean)
+        if (stripped != clean && EmojiCatalog.skinToneVariantsFor(stripped).isNotEmpty()) {
+            recordEmojiSkinToneLocked(clean)
+        }
         saveToDisk()
     }
 
     fun listRecentEmojis(): List<String> = rwLock.read {
         recentEmojis.toList()
+    }
+
+    fun recordEmojiSkinTone(emoji: String, incognito: Boolean) = rwLock.write {
+        if (incognito) return@write
+        if (recordEmojiSkinToneLocked(emoji)) {
+            saveToDisk()
+        }
+    }
+
+    private fun recordEmojiSkinToneLocked(emoji: String): Boolean {
+        val clean = emoji.trim()
+        if (clean.isEmpty()) return false
+        val base = EmojiCatalog.stripSkinTone(clean)
+        if (EmojiCatalog.skinToneVariantsFor(base).isEmpty()) return false
+        if (clean == base) {
+            val removed = emojiSkinTones.remove(base) != null
+            val removedVs = emojiSkinTones.remove(base.removeSuffix("\uFE0F")) != null
+            return removed || removedVs
+        }
+        emojiSkinTones.remove(base)
+        emojiSkinTones[base] = clean
+        while (emojiSkinTones.size > MAX_SKIN_TONE_PREFS) {
+            val oldest = emojiSkinTones.keys.firstOrNull() ?: break
+            emojiSkinTones.remove(oldest)
+        }
+        return true
+    }
+
+    fun listEmojiSkinTones(): Map<String, String> = rwLock.read {
+        emojiSkinTones.toMap()
     }
 
     fun recordChosenCorrection(
@@ -1273,6 +1310,7 @@ class AdaptiveDictionaryStore(
         perAppUnigrams.clear()
         perAppBigrams.clear()
         perAppTones.clear()
+        emojiSkinTones.clear()
         learnedCorrections.clear()
         learnedCorrectionVotes.clear()
         voiceCorrections.clear()
@@ -1309,6 +1347,7 @@ class AdaptiveDictionaryStore(
             perAppUnigrams.clear()
             perAppBigrams.clear()
             perAppTones.clear()
+            emojiSkinTones.clear()
             learnedCorrections.clear()
             learnedCorrectionVotes.clear()
             voiceCorrections.clear()
@@ -1496,6 +1535,7 @@ class AdaptiveDictionaryStore(
         private const val MAX_LEARNED_CORRECTIONS = 300
         private const val MAX_VOICE_CORRECTIONS = 300
         private const val MAX_RECENT_EMOJIS = 28
+        private const val MAX_SKIN_TONE_PREFS = 128
         private const val MAX_PROFILE_VALUES_PER_TYPE = 6
 
         private val BATCH_SENTENCE_SPLIT_REGEX = Regex("""[.!?\n]+""")

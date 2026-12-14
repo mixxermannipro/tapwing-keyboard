@@ -272,11 +272,13 @@ class TapwingInputMethodService :
             if (unlockEpoch.get() != initialUnlockEpoch) return@launch
             val initialSnippets = withContext(Dispatchers.IO) { loadedDict.listSnippets() }
             val initialEmojis = withContext(Dispatchers.IO) { loadedDict.listRecentEmojis() }
+            val initialSkinTones = withContext(Dispatchers.IO) { loadedDict.listEmojiSkinTones() }
             if (unlockEpoch.get() != initialUnlockEpoch) return@launch
             clipboardController.attachStore(loadedClipboard, prefsLoaded, prefs)
             uiState = uiState.copy(
                 snippets = initialSnippets,
-                recentEmojis = initialEmojis
+                recentEmojis = initialEmojis,
+                emojiSkinTones = initialSkinTones
             )
             if (inputViewActive) {
                 syncClipboard()
@@ -446,6 +448,7 @@ class TapwingInputMethodService :
             val unlockedClipboard = ClipboardStore.createForContext(this@TapwingInputMethodService)
             val refreshedSnippets = unlockedDict.listSnippets()
             val refreshedEmojis = unlockedDict.listRecentEmojis()
+            val refreshedSkinTones = unlockedDict.listEmojiSkinTones()
             synchronized(storeInitLock) {
                 dictionaryStore = unlockedDict
                 statsStore = unlockedStats
@@ -453,7 +456,11 @@ class TapwingInputMethodService :
             withContext(Dispatchers.Main) {
                 if (unlockEpoch.get() != epoch) return@withContext
                 clipboardController.attachStore(unlockedClipboard, prefsLoaded, prefs)
-                uiState = uiState.copy(snippets = refreshedSnippets, recentEmojis = refreshedEmojis)
+                uiState = uiState.copy(
+                    snippets = refreshedSnippets,
+                    recentEmojis = refreshedEmojis,
+                    emojiSkinTones = refreshedSkinTones
+                )
                 if (inputViewActive) {
                     syncClipboard()
                     textCoordinator.refreshContextAndSuggestions(textInputHost, currentTarget(), force = true)
@@ -526,9 +533,17 @@ class TapwingInputMethodService :
             }
             val refreshedSnippets = dict.listSnippets()
             val refreshedEmojis = dict.listRecentEmojis()
+            val refreshedSkinTones = dict.listEmojiSkinTones()
             withContext(Dispatchers.Main) {
-                if (uiState.snippets != refreshedSnippets || uiState.recentEmojis != refreshedEmojis) {
-                    uiState = uiState.copy(snippets = refreshedSnippets, recentEmojis = refreshedEmojis)
+                if (uiState.snippets != refreshedSnippets ||
+                    uiState.recentEmojis != refreshedEmojis ||
+                    uiState.emojiSkinTones != refreshedSkinTones
+                ) {
+                    uiState = uiState.copy(
+                        snippets = refreshedSnippets,
+                        recentEmojis = refreshedEmojis,
+                        emojiSkinTones = refreshedSkinTones
+                    )
                 }
                 if (inputViewActive) {
                     textCoordinator.refreshContextAndSuggestions(textInputHost, currentTarget(), force = true)

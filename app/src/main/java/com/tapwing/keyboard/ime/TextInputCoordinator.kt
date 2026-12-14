@@ -1543,8 +1543,15 @@ class TextInputCoordinator(
             learningEnabled = host.editorSnapshot.languageToolsAllowed,
             incognito = prefs.incognitoMode
         )
+        dict?.recordEmojiSkinTone(
+            emoji = emoji,
+            incognito = prefs.incognitoMode || host.editorSnapshot.privateEditor
+        )
         host.updateUiState {
-            it.copy(recentEmojis = dict?.listRecentEmojis() ?: it.recentEmojis)
+            it.copy(
+                recentEmojis = dict?.listRecentEmojis() ?: it.recentEmojis,
+                emojiSkinTones = dict?.listEmojiSkinTones() ?: it.emojiSkinTones
+            )
         }
         finishComposing(target)
         target?.commitText(emoji, 1)

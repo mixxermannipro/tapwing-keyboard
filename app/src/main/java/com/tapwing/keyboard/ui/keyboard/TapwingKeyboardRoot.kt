@@ -94,6 +94,7 @@ fun TapwingKeyboardRoot(
     inlineAutofillState: InlineAutofillStripState = InlineAutofillStripState(),
     snippets: List<TextSnippet> = emptyList(),
     recentEmojis: List<String> = emptyList(),
+    emojiSkinTones: Map<String, String> = emptyMap(),
     voiceState: VoiceUiState,
     writingSourceText: String,
     writingOutput: WritingToolsOutput?,
@@ -321,6 +322,7 @@ fun TapwingKeyboardRoot(
                                 EmojiPanel(
                                     prefs = prefs,
                                     recentEmojis = recentEmojis,
+                                    emojiSkinTones = emojiSkinTones,
                                     panelHeight = panelHeight,
                                     onBack = panelCallbacks.onCloseSubPanel,
                                     onInsertEmoji = inputCallbacks.onInsertEmoji,
