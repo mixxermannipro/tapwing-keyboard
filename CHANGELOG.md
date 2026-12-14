@@ -4,6 +4,8 @@ All notable changes to Tapwing are documented in this file.
 
 ## [Unreleased]
 
+## [2.10.0] — `versionCode = 29` (2026-12-14)
+
 ### 30-Sekunden-Start & direkte Größen-/Einhand-Anpassung (#183)
 - **Geführter 3-Schritte-Start**: Einfacher Einstieg ohne Fachbegriffe (`1. Tastatur aktivieren`, `2. Tapwing auswählen`, `3. Bereit & ausprobieren`) mit optionalem 1-Klick-Download für das passende Offline-Sprachmodell.
 - **Direkte Größen- & Einhand-Steuerung auf der Tastatur**: Im Größenmenü (`KeyboardResizePanel`) lassen sich Tastaturhöhe (`75 %–135 %`), Unterabstand und der Einhand-Modus (`Aus` / `Links` / `Rechts`) direkt mit Live-Vorschau umschalten und zurücksetzen.
