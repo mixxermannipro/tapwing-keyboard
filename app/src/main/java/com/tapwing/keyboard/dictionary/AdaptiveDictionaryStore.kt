@@ -8,8 +8,6 @@ import com.tapwing.keyboard.ai.WritingAction
 import com.tapwing.keyboard.data.KeyboardLocales
 import com.tapwing.keyboard.data.PersonalProfile
 import com.tapwing.keyboard.data.SmartFieldType
-import com.tapwing.keyboard.ime.SmartFieldDetector
-import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.InputStream
@@ -64,11 +62,7 @@ class AdaptiveDictionaryStore(
 
     private val learnedUnigrams = linkedMapOf<String, Int>()
     private val learnedUnigramsLower = linkedMapOf<String, String>()
-    // O(1) 1-char & 2-char prefix bucket indices + 1-delete SymSpell index + swipe (first,last) bucket index
-    private val prefix1Index = HashMap<Char, LinkedHashSet<String>>(32)
-    private val prefix2Index = HashMap<String, LinkedHashSet<String>>(256)
-    private val symSpell1Deletes = HashMap<String, LinkedHashSet<String>>(512)
-    private val swipeBuckets = HashMap<Int, LinkedHashSet<String>>(512)
+    private val index = DictionaryIndex()
     // Tracks mid-sentence exact casing counts: lowercase -> (exactForm -> count)
     private val midSentenceCaseCounts = linkedMapOf<String, LinkedHashMap<String, Int>>()
     // Monotonic order index for recency weighting
@@ -94,10 +88,38 @@ class AdaptiveDictionaryStore(
     private val rejectedCorrections = linkedSetOf<String>()
     private val rejectedCorrectionPairs = linkedSetOf<String>()
     private val blockedWords = linkedSetOf<String>()
-    // Dynamic auto-learned personal smart-fill entries: SmartFieldType.name -> (value -> usageScore)
-    private val learnedProfileFields = linkedMapOf<String, LinkedHashMap<String, Int>>()
-    // Per-app preferred profile choice: appPackage -> (SmartFieldType.name -> preferredValue)
-    private val perAppProfileChoices = linkedMapOf<String, LinkedHashMap<String, String>>()
+    private val profileLearningStore = ProfileLearningStore(
+        maxValuesPerType = MAX_PROFILE_VALUES_PER_TYPE,
+        maxAppProfiles = MAX_APP_PROFILES
+    )
+    private val persistenceState = DictionaryPersistenceState(
+        customWords = customWords,
+        customWordsLower = customWordsLower,
+        shortcuts = shortcuts,
+        entryLocales = entryLocales,
+        learnedUnigrams = learnedUnigrams,
+        learnedUnigramsLower = learnedUnigramsLower,
+        midSentenceCaseCounts = midSentenceCaseCounts,
+        wordRecency = wordRecency,
+        learnedBigrams = learnedBigrams,
+        learnedTrigrams = learnedTrigrams,
+        sentenceStartWords = sentenceStartWords,
+        perAppSentenceStarts = perAppSentenceStarts,
+        learnedWordLocales = learnedWordLocales,
+        learnedEmojis = learnedEmojis,
+        perAppUnigrams = perAppUnigrams,
+        perAppBigrams = perAppBigrams,
+        perAppTones = perAppTones,
+        learnedCorrections = learnedCorrections,
+        learnedCorrectionVotes = learnedCorrectionVotes,
+        voiceCorrections = voiceCorrections,
+        recentEmojis = recentEmojis,
+        snippets = snippets,
+        rejectedCorrections = rejectedCorrections,
+        rejectedCorrectionPairs = rejectedCorrectionPairs,
+        blockedWords = blockedWords,
+        profileLearningStore = profileLearningStore
+    )
 
     @Volatile
     private var lastLoadedModMs: Long = -1L
@@ -119,87 +141,17 @@ class AdaptiveDictionaryStore(
         }
     }
 
-    private fun swipeBucketKeyFor(lower: String): Int {
-        val first = LanguageVocabularies.foldCharBase(lower[0]).code
-        val last = LanguageVocabularies.foldCharBase(lower[lower.length - 1]).code
-        return (first shl 16) or last
-    }
+    private fun indexWord(word: String) = index.indexWord(word)
 
-    private fun indexWord(word: String) {
-        if (word.isEmpty()) return
-        val lower = word.lowercase()
-        prefix1Index.getOrPut(lower[0]) { linkedSetOf() }.add(word)
-        if (lower.length >= 2) {
-            val key = lower.substring(0, 2)
-            prefix2Index.getOrPut(key) { linkedSetOf() }.add(word)
-            swipeBuckets.getOrPut(swipeBucketKeyFor(lower)) { linkedSetOf() }.add(word)
-        }
-        if (lower.length in 3..24) {
-            val sb = StringBuilder(lower.length - 1)
-            for (i in lower.indices) {
-                sb.setLength(0)
-                sb.append(lower, 0, i)
-                sb.append(lower, i + 1, lower.length)
-                val del = sb.toString()
-                val bucket = symSpell1Deletes.getOrPut(del) { linkedSetOf() }
-                if (bucket.size < 8) bucket.add(word)
-            }
-        }
-    }
+    private fun unindexWord(word: String) = index.unindexWord(word)
 
-    private fun unindexWord(word: String) {
-        if (word.isEmpty()) return
-        val lower = word.lowercase()
-        prefix1Index[lower[0]]?.let { bucket ->
-            bucket.remove(word)
-            if (bucket.isEmpty()) prefix1Index.remove(lower[0])
-        }
-        if (lower.length >= 2) {
-            val key = lower.substring(0, 2)
-            prefix2Index[key]?.let { bucket ->
-                bucket.remove(word)
-                if (bucket.isEmpty()) prefix2Index.remove(key)
-            }
-            val swipeKey = swipeBucketKeyFor(lower)
-            swipeBuckets[swipeKey]?.let { bucket ->
-                bucket.remove(word)
-                if (bucket.isEmpty()) swipeBuckets.remove(swipeKey)
-            }
-        }
-        if (lower.length in 3..24) {
-            val sb = StringBuilder(lower.length - 1)
-            for (i in lower.indices) {
-                sb.setLength(0)
-                sb.append(lower, 0, i)
-                sb.append(lower, i + 1, lower.length)
-                val del = sb.toString()
-                symSpell1Deletes[del]?.let { bucket ->
-                    bucket.remove(word)
-                    if (bucket.isEmpty()) symSpell1Deletes.remove(del)
-                }
-            }
-        }
-    }
-
-    private fun rebuildPrefixIndex() {
-        prefix1Index.clear()
-        prefix2Index.clear()
-        symSpell1Deletes.clear()
-        swipeBuckets.clear()
-        for (w in customWords.keys) indexWord(w)
-        for (w in learnedUnigrams.keys) indexWord(w)
-    }
+    private fun rebuildPrefixIndex() = index.rebuild(customWords.keys, learnedUnigrams.keys)
 
     /**
      * O(1) spatial swipe candidate lookup across custom + learned words using folded (first, last) keys.
      */
     fun swipeCandidatesForBuckets(bucketKeys: IntArray): List<String> = rwLock.read {
-        if (bucketKeys.isEmpty() || swipeBuckets.isEmpty()) return emptyList()
-        val out = ArrayList<String>(32)
-        for (key in bucketKeys) {
-            swipeBuckets[key]?.let { out.addAll(it) }
-        }
-        return out
+        index.swipeCandidatesForBuckets(bucketKeys)
     }
 
     /**
@@ -207,21 +159,7 @@ class AdaptiveDictionaryStore(
      * avoiding full 8,000-word set copies on every keystroke.
      */
     fun symSpellCandidates(lowerQuery: String, limit: Int = 32): List<String> = rwLock.read {
-        if (lowerQuery.length < 3) return emptyList()
-        val out = LinkedHashSet<String>(limit)
-        symSpell1Deletes[lowerQuery]?.forEach { if (out.size < limit) out += it }
-        val sb = StringBuilder(lowerQuery.length - 1)
-        for (i in lowerQuery.indices) {
-            if (out.size >= limit) break
-            sb.setLength(0)
-            sb.append(lowerQuery, 0, i)
-            sb.append(lowerQuery, i + 1, lowerQuery.length)
-            val del = sb.toString()
-            customWordsLower[del]?.let { if (out.size < limit) out += it }
-            learnedUnigramsLower[del]?.let { if (out.size < limit) out += it }
-            symSpell1Deletes[del]?.forEach { if (out.size < limit) out += it }
-        }
-        return out.toList()
+        index.symSpellCandidates(lowerQuery, customWordsLower, learnedUnigramsLower, limit)
     }
 
     fun reloadIfModifiedOnDisk() {
@@ -1048,11 +986,7 @@ class AdaptiveDictionaryStore(
             scored[cleanWord] = maxOf(scored[cleanWord] ?: 0.0, total)
         }
 
-        val bucket = if (lower.length >= 2) {
-            prefix2Index[lower.substring(0, 2)]
-        } else {
-            prefix1Index[lower[0]]
-        }
+        val bucket = index.prefixBucket(lower)
         if (bucket != null) {
             for (word in bucket) {
                 val customWeight = customWords[word]
@@ -1102,42 +1036,10 @@ class AdaptiveDictionaryStore(
         learningEnabled: Boolean = true,
         incognito: Boolean = false
     ) = rwLock.write {
-        if (!learningEnabled || incognito || fieldType == SmartFieldType.NONE) return@write
-        val clean = rawValue.trim()
-        if (!SmartFieldDetector.isValidAutoLearnValue(fieldType, clean)) return@write
-        val bucket = learnedProfileFields.getOrPut(fieldType.name) { linkedMapOf() }
-        // Deduplicate case-insensitively for emails/names while keeping latest clean casing
-        val existingKey = bucket.keys.firstOrNull { it.equals(clean, ignoreCase = true) }
-        val prevCount = existingKey?.let { bucket.remove(it) } ?: 0
-        bucket[clean] = (prevCount + 1).coerceAtMost(5_000)
-        trimSubMap(bucket, MAX_PROFILE_VALUES_PER_TYPE)
-
-        // If full name learned, also learn first & last name parts dynamically
-        if (fieldType == SmartFieldType.FULL_NAME && ' ' in clean) {
-            val parts = clean.split(' ').filter { it.isNotBlank() }
-            if (parts.size >= 2) {
-                val first = parts.first()
-                val last = parts.drop(1).joinToString(" ")
-                if (SmartFieldDetector.isValidAutoLearnValue(SmartFieldType.FIRST_NAME, first)) {
-                    val fb = learnedProfileFields.getOrPut(SmartFieldType.FIRST_NAME.name) { linkedMapOf() }
-                    fb[first] = ((fb[first] ?: 0) + 1).coerceAtMost(5_000)
-                    trimSubMap(fb, MAX_PROFILE_VALUES_PER_TYPE)
-                }
-                if (SmartFieldDetector.isValidAutoLearnValue(SmartFieldType.LAST_NAME, last)) {
-                    val lb = learnedProfileFields.getOrPut(SmartFieldType.LAST_NAME.name) { linkedMapOf() }
-                    lb[last] = ((lb[last] ?: 0) + 1).coerceAtMost(5_000)
-                    trimSubMap(lb, MAX_PROFILE_VALUES_PER_TYPE)
-                }
-            }
+        if (!learningEnabled || incognito) return@write
+        if (profileLearningStore.recordLearnedValue(fieldType, rawValue, appPackage)) {
+            saveToDisk()
         }
-
-        val cleanPkg = appPackage?.trim()?.takeIf { it.isNotEmpty() }
-        if (cleanPkg != null) {
-            val appMap = perAppProfileChoices.getOrPut(cleanPkg) { linkedMapOf() }
-            appMap[fieldType.name] = clean
-            trimOuterMap(perAppProfileChoices, MAX_APP_PROFILES)
-        }
-        saveToDisk()
     }
 
     /** Records that the user picked a specific Smart-Fill chip in an app so that app prefers it next time. */
@@ -1148,14 +1050,8 @@ class AdaptiveDictionaryStore(
         learningEnabled: Boolean = true,
         incognito: Boolean = false
     ) = rwLock.write {
-        if (!learningEnabled || incognito || fieldType == SmartFieldType.NONE) return@write
-        val clean = value.trim()
-        if (clean.isEmpty()) return@write
-        val cleanPkg = appPackage?.trim()?.takeIf { it.isNotEmpty() }
-        if (cleanPkg != null) {
-            val appMap = perAppProfileChoices.getOrPut(cleanPkg) { linkedMapOf() }
-            appMap[fieldType.name] = clean
-            trimOuterMap(perAppProfileChoices, MAX_APP_PROFILES)
+        if (!learningEnabled || incognito) return@write
+        if (profileLearningStore.recordSelection(fieldType, value, appPackage)) {
             saveToDisk()
         }
     }
@@ -1172,114 +1068,23 @@ class AdaptiveDictionaryStore(
         appPackage: String? = null,
         limit: Int = 3
     ): List<String> = rwLock.read {
-        if (fieldType == SmartFieldType.NONE || limit <= 0) return emptyList()
-        val ordered = LinkedHashMap<String, String>() // lower -> display
-
-        fun addCandidate(raw: String?) {
-            val clean = raw?.trim().orEmpty()
-            if (clean.isEmpty()) return
-            ordered.putIfAbsent(clean.lowercase(), clean)
-        }
-
-        // 1. Per-app preferred choice gets top priority (e.g. work email in Outlook, personal in Chrome)
-        val cleanPkg = appPackage?.trim()?.takeIf { it.isNotEmpty() }
-        if (cleanPkg != null) {
-            perAppProfileChoices[cleanPkg]?.get(fieldType.name)?.let { addCandidate(it) }
-        }
-
-        // 2. Explicit user-configured PersonalProfile entries
-        if (profile != null) {
-            when (fieldType) {
-                SmartFieldType.FIRST_NAME -> {
-                    addCandidate(profile.firstName)
-                    if (profile.fullName.isNotEmpty() && profile.fullName != profile.firstName) {
-                        addCandidate(profile.fullName)
-                    }
-                }
-                SmartFieldType.LAST_NAME -> addCandidate(profile.lastName)
-                SmartFieldType.FULL_NAME -> {
-                    addCandidate(profile.fullName)
-                    addCandidate(profile.firstName)
-                }
-                SmartFieldType.EMAIL -> profile.emails.forEach { addCandidate(it) }
-                SmartFieldType.PHONE -> profile.phones.forEach { addCandidate(it) }
-                SmartFieldType.STREET_ADDRESS -> {
-                    addCandidate(profile.fullAddress.takeIf { it.isNotBlank() && it != profile.street })
-                    addCandidate(profile.street)
-                }
-                SmartFieldType.POSTAL_CODE -> addCandidate(profile.postalCode)
-                SmartFieldType.CITY -> addCandidate(profile.city)
-                SmartFieldType.COUNTRY -> addCandidate(profile.country)
-                SmartFieldType.BIRTHDATE -> {
-                    val formatted = profile.formattedBirthDate(locale)
-                    addCandidate(formatted)
-                    if (profile.birthDate.isNotBlank() && profile.birthDate != formatted) {
-                        addCandidate(profile.birthDate)
-                    }
-                }
-                SmartFieldType.AGE -> {
-                    profile.computedAgeYears()?.let { age ->
-                        addCandidate(age.toString())
-                    }
-                }
-                SmartFieldType.COMPANY -> addCandidate(profile.company)
-                SmartFieldType.WEBSITE -> addCandidate(profile.website)
-                SmartFieldType.NONE -> Unit
-            }
-        }
-
-        // 3. Dynamically auto-learned values sorted by usage count
-        learnedProfileFields[fieldType.name]
-            ?.entries
-            ?.sortedByDescending { it.value }
-            ?.forEach { (value, _) -> addCandidate(value) }
-
-        val trimmedPrefix = prefix.trim()
-        val filtered = if (trimmedPrefix.isEmpty()) {
-            ordered.values.toList()
-        } else {
-            val digitsPrefix = if (fieldType == SmartFieldType.PHONE) trimmedPrefix.filter(Char::isDigit) else ""
-            ordered.values.filter { cand ->
-                if (cand.equals(trimmedPrefix, ignoreCase = true)) return@filter false
-                if (cand.startsWith(trimmedPrefix, ignoreCase = true)) return@filter true
-                if (fieldType == SmartFieldType.PHONE && digitsPrefix.isNotEmpty()) {
-                    val candDigits = cand.filter(Char::isDigit)
-                    candDigits.startsWith(digitsPrefix) || candDigits.contains(digitsPrefix)
-                } else {
-                    false
-                }
-            }
-        }
-        return filtered.take(limit)
+        profileLearningStore.suggestValues(fieldType, profile, locale, prefix, appPackage, limit)
     }
 
     fun listLearnedProfileValues(): Map<SmartFieldType, List<String>> = rwLock.read {
-        val out = linkedMapOf<SmartFieldType, List<String>>()
-        learnedProfileFields.forEach { (typeName, values) ->
-            val type = runCatching { SmartFieldType.valueOf(typeName) }.getOrNull() ?: return@forEach
-            val sorted = values.entries.sortedByDescending { it.value }.map { it.key }
-            if (sorted.isNotEmpty()) out[type] = sorted
-        }
-        return out
+        profileLearningStore.listLearnedValues()
     }
 
     fun removeLearnedProfileValue(fieldType: SmartFieldType, value: String) = rwLock.write {
-        val bucket = learnedProfileFields[fieldType.name] ?: return@write
-        bucket.remove(value)
-        if (bucket.isEmpty()) learnedProfileFields.remove(fieldType.name)
-        perAppProfileChoices.values.forEach { appMap ->
-            if (appMap[fieldType.name]?.equals(value, ignoreCase = true) == true) {
-                appMap.remove(fieldType.name)
-            }
+        if (profileLearningStore.removeLearnedValue(fieldType, value)) {
+            saveToDisk()
         }
-        saveToDisk()
     }
 
     fun clearAllLearnedProfileValues() = rwLock.write {
-        if (learnedProfileFields.isEmpty() && perAppProfileChoices.isEmpty()) return@write
-        learnedProfileFields.clear()
-        perAppProfileChoices.clear()
-        saveToDisk()
+        if (profileLearningStore.clear()) {
+            saveToDisk()
+        }
     }
 
     fun allKnownVocabularyWords(): Set<String> = rwLock.read {
@@ -1443,33 +1248,15 @@ class AdaptiveDictionaryStore(
     }
 
     fun exportJson(): String = rwLock.read {
-        CustomDictionaryParser.exportToJson(
-            words = customWords,
-            shortcuts = shortcuts,
-            learnedUnigrams = learnedUnigrams,
-            entryLocales = entryLocales
-        )
+        DictionaryPersistenceCodec.exportJson(persistenceState)
     }
 
     fun exportGboardTsv(defaultLocaleTag: String = "de-DE"): String = rwLock.read {
-        CustomDictionaryParser.exportToGboardTsv(
-            words = customWords,
-            shortcuts = shortcuts,
-            learnedUnigrams = learnedUnigrams,
-            defaultLocaleTag = defaultLocaleTag,
-            entryLocales = entryLocales
-        )
+        DictionaryPersistenceCodec.exportGboardTsv(persistenceState, defaultLocaleTag)
     }
 
     fun exportGboardZip(outputStream: OutputStream, defaultLocaleTag: String = "de-DE"): Int = rwLock.read {
-        CustomDictionaryParser.exportToGboardZip(
-            outputStream = outputStream,
-            words = customWords,
-            shortcuts = shortcuts,
-            learnedUnigrams = learnedUnigrams,
-            defaultLocaleTag = defaultLocaleTag,
-            entryLocales = entryLocales
-        )
+        DictionaryPersistenceCodec.exportGboardZip(persistenceState, outputStream, defaultLocaleTag)
     }
 
     fun clearLearnedData() = rwLock.write {
@@ -1493,8 +1280,7 @@ class AdaptiveDictionaryStore(
         rejectedCorrections.clear()
         rejectedCorrectionPairs.clear()
         blockedWords.clear()
-        learnedProfileFields.clear()
-        perAppProfileChoices.clear()
+        profileLearningStore.clear()
         rebuildPrefixIndex()
         saveToDisk()
     }
@@ -1530,8 +1316,7 @@ class AdaptiveDictionaryStore(
             rejectedCorrections.clear()
             rejectedCorrectionPairs.clear()
             blockedWords.clear()
-            learnedProfileFields.clear()
-            perAppProfileChoices.clear()
+            profileLearningStore.clear()
             rebuildPrefixIndex()
             dirty = false
             serializeStateLocked()
@@ -1621,50 +1406,11 @@ class AdaptiveDictionaryStore(
         }
     }
 
-    private fun trimSubMap(map: MutableMap<String, Int>, maxSize: Int) {
-        if (map.size <= maxSize) return
-        val lowest = map.entries.minByOrNull { it.value }?.key
-        if (lowest != null) map.remove(lowest)
-    }
-
     private inline fun <K, V> touchOrPutLru(map: LinkedHashMap<K, V>, key: K, create: () -> V): V {
         val existing = map.remove(key)
         val value = existing ?: create()
         map[key] = value
         return value
-    }
-
-    private fun <V> trimOuterMap(map: MutableMap<String, V>, maxSize: Int) {
-        if (map.size <= maxSize) return
-        // Prefer LFU eviction (lowest total frequency) for count maps, breaking ties by LRU order;
-        // fall back to LRU oldest key (head of LinkedHashMap maintained by touchOrPutLru) for non-count maps.
-        var victimKey: String? = null
-        var lowestScore = Long.MAX_VALUE
-        var hasNumericScores = false
-        for ((k, v) in map) {
-            if (v is Map<*, *>) {
-                var sum = 0L
-                for (subVal in v.values) {
-                    if (subVal is Int) {
-                        sum += subVal
-                        hasNumericScores = true
-                    } else if (subVal is Map<*, *>) {
-                        for (innerVal in subVal.values) {
-                            if (innerVal is Int) {
-                                sum += innerVal
-                                hasNumericScores = true
-                            }
-                        }
-                    }
-                }
-                if (hasNumericScores && sum < lowestScore) {
-                    lowestScore = sum
-                    victimKey = k
-                }
-            }
-        }
-        val toRemove = if (hasNumericScores && victimKey != null) victimKey else map.keys.firstOrNull()
-        if (toRemove != null) map.remove(toRemove)
     }
 
     private fun loadFromDisk(mergeWithExisting: Boolean = false) {
@@ -1675,281 +1421,13 @@ class AdaptiveDictionaryStore(
         val modMs = file.lastModified()
         rwLock.write {
             runCatching {
-                if (!mergeWithExisting) {
-                    customWords.clear()
-                    customWordsLower.clear()
-                }
-                root.optJSONObject("customWords")?.let { obj ->
-                    obj.keys().forEach { k ->
-                        val v = obj.optInt(k, 10)
-                        if (!mergeWithExisting || !customWords.containsKey(k)) {
-                            customWords[k] = v
-                            customWordsLower[k.lowercase()] = k
-                        }
-                    }
-                }
-
-                root.optJSONObject("shortcuts")?.let { obj ->
-                    if (!mergeWithExisting) shortcuts.clear()
-                    obj.keys().forEach { k ->
-                        val v = obj.optString(k, "")
-                        if (v.isNotEmpty() && (!mergeWithExisting || !shortcuts.containsKey(k))) {
-                            shortcuts[k] = v
-                        }
-                    }
-                    if (shortcuts.isEmpty()) seedDefaultShortcutsIfEmpty()
-                }
-
-                if (!mergeWithExisting) {
-                    learnedUnigrams.clear()
-                    learnedUnigramsLower.clear()
-                }
-                root.optJSONObject("learnedUnigrams")?.let { obj ->
-                    obj.keys().forEach { k ->
-                        val diskCount = obj.optInt(k, 1)
-                        val existing = learnedUnigrams[k]
-                        learnedUnigrams[k] = if (mergeWithExisting && existing != null) {
-                            (existing + diskCount).coerceAtMost(50_000)
-                        } else {
-                            diskCount
-                        }
-                        learnedUnigramsLower[k.lowercase()] = k
-                    }
-                }
-
-            midSentenceCaseCounts.clear()
-            root.optJSONObject("midSentenceCases")?.let { obj ->
-                obj.keys().forEach { lower ->
-                    val sub = obj.optJSONObject(lower) ?: return@forEach
-                    val map = linkedMapOf<String, Int>()
-                    sub.keys().forEach { form -> map[form] = sub.optInt(form, 1) }
-                    if (map.isNotEmpty()) midSentenceCaseCounts[lower] = map
-                }
-            }
-
-            wordRecency.clear()
-            recencyClock = root.optLong("recencyClock", 0L)
-            root.optJSONObject("wordRecency")?.let { obj ->
-                obj.keys().forEach { k ->
-                    val v = obj.optLong(k, 0L)
-                    if (v > 0L) {
-                        wordRecency[k] = v
-                        if (v > recencyClock) recencyClock = v
-                    }
-                }
-            }
-
-            learnedBigrams.clear()
-            root.optJSONObject("learnedBigrams")?.let { obj ->
-                obj.keys().forEach { prev ->
-                    val sub = obj.optJSONObject(prev) ?: return@forEach
-                    val map = linkedMapOf<String, Int>()
-                    sub.keys().forEach { next -> map[next] = sub.optInt(next, 1) }
-                    if (map.isNotEmpty()) learnedBigrams[prev] = map
-                }
-            }
-
-            learnedTrigrams.clear()
-            root.optJSONObject("learnedTrigrams")?.let { obj ->
-                obj.keys().forEach { ctx ->
-                    val sub = obj.optJSONObject(ctx) ?: return@forEach
-                    val map = linkedMapOf<String, Int>()
-                    sub.keys().forEach { next -> map[next] = sub.optInt(next, 1) }
-                    if (map.isNotEmpty()) learnedTrigrams[ctx] = map
-                }
-            }
-
-            learnedEmojis.clear()
-            root.optJSONObject("learnedEmojis")?.let { obj ->
-                obj.keys().forEach { word ->
-                    val sub = obj.optJSONObject(word) ?: return@forEach
-                    val map = linkedMapOf<String, Int>()
-                    sub.keys().forEach { emoji -> map[emoji] = sub.optInt(emoji, 1) }
-                    if (map.isNotEmpty()) learnedEmojis[word] = map
-                }
-            }
-
-            perAppUnigrams.clear()
-            root.optJSONObject("perAppUnigrams")?.let { obj ->
-                obj.keys().forEach { pkg ->
-                    val sub = obj.optJSONObject(pkg) ?: return@forEach
-                    val map = linkedMapOf<String, Int>()
-                    sub.keys().forEach { w -> map[w] = sub.optInt(w, 1) }
-                    if (map.isNotEmpty()) perAppUnigrams[pkg] = map
-                }
-            }
-
-            perAppBigrams.clear()
-            root.optJSONObject("perAppBigrams")?.let { obj ->
-                obj.keys().forEach { pkg ->
-                    val headsObj = obj.optJSONObject(pkg) ?: return@forEach
-                    val headMap = linkedMapOf<String, LinkedHashMap<String, Int>>()
-                    headsObj.keys().forEach { prev ->
-                        val follObj = headsObj.optJSONObject(prev) ?: return@forEach
-                        val follMap = linkedMapOf<String, Int>()
-                        follObj.keys().forEach { next -> follMap[next] = follObj.optInt(next, 1) }
-                        if (follMap.isNotEmpty()) headMap[prev] = follMap
-                    }
-                    if (headMap.isNotEmpty()) perAppBigrams[pkg] = headMap
-                }
-            }
-
-            sentenceStartWords.clear()
-            root.optJSONObject("sentenceStartWords")?.let { obj ->
-                obj.keys().forEach { w ->
-                    val count = obj.optInt(w, 1)
-                    if (count > 0) sentenceStartWords[w] = count
-                }
-            }
-
-            perAppSentenceStarts.clear()
-            root.optJSONObject("perAppSentenceStarts")?.let { obj ->
-                obj.keys().forEach { pkg ->
-                    val sub = obj.optJSONObject(pkg) ?: return@forEach
-                    val map = linkedMapOf<String, Int>()
-                    sub.keys().forEach { w ->
-                        val count = sub.optInt(w, 1)
-                        if (count > 0) map[w] = count
-                    }
-                    if (map.isNotEmpty()) perAppSentenceStarts[pkg] = map
-                }
-            }
-
-            learnedWordLocales.clear()
-            root.optJSONObject("learnedWordLocales")?.let { obj ->
-                obj.keys().forEach { w ->
-                    val sub = obj.optJSONObject(w) ?: return@forEach
-                    val map = linkedMapOf<String, Int>()
-                    sub.keys().forEach { lang ->
-                        val count = sub.optInt(lang, 1)
-                        if (count > 0) map[lang] = count
-                    }
-                    if (map.isNotEmpty()) learnedWordLocales[w] = map
-                }
-            }
-
-            learnedCorrections.clear()
-            root.optJSONObject("learnedCorrections")?.let { obj ->
-                obj.keys().forEach { k ->
-                    val v = obj.optString(k, "").trim()
-                    if (v.isNotEmpty()) learnedCorrections[k] = v
-                }
-            }
-
-            learnedCorrectionVotes.clear()
-            root.optJSONObject("learnedCorrectionVotes")?.let { obj ->
-                obj.keys().forEach { k ->
-                    val sub = obj.optJSONObject(k) ?: return@forEach
-                    val map = linkedMapOf<String, Int>()
-                    sub.keys().forEach { chosen ->
-                        val count = sub.optInt(chosen, 1)
-                        if (count > 0) map[chosen] = count
-                    }
-                    if (map.isNotEmpty()) learnedCorrectionVotes[k] = map
-                }
-            }
-
-            voiceCorrections.clear()
-            root.optJSONObject("voiceCorrections")?.let { obj ->
-                obj.keys().forEach { k ->
-                    val v = obj.optString(k, "").trim()
-                    if (v.isNotEmpty()) voiceCorrections[k] = v
-                }
-            }
-
-            recentEmojis.clear()
-            root.optJSONArray("recentEmojis")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val e = arr.optString(i, "").trim()
-                    if (e.isNotEmpty()) recentEmojis += e
-                }
-            }
-
-            perAppTones.clear()
-            root.optJSONObject("perAppTones")?.let { obj ->
-                obj.keys().forEach { pkg ->
-                    val tone = obj.optString(pkg, "").trim()
-                    if (tone.isNotEmpty()) perAppTones[pkg] = tone
-                }
-            }
-
-            root.optJSONArray("snippets")?.let { arr ->
-                snippets.clear()
-                for (i in 0 until arr.length()) {
-                    val o = arr.optJSONObject(i) ?: continue
-                    val trig = o.optString("trigger", "").trim()
-                    val body = o.optString("body", "")
-                    if (trig.isNotEmpty() && body.isNotEmpty()) {
-                        snippets += TextSnippet(
-                            id = o.optString("id", UUID.randomUUID().toString()),
-                            trigger = trig,
-                            title = o.optString("title", trig),
-                            body = body
-                        )
-                    }
-                }
-                if (snippets.isEmpty()) seedDefaultSnippetsIfEmpty()
-            }
-
-            entryLocales.clear()
-            root.optJSONObject("entryLocales")?.let { obj ->
-                obj.keys().forEach { k ->
-                    val loc = obj.optString(k, "").trim()
-                    if (loc.isNotEmpty()) entryLocales[k.lowercase()] = loc
-                }
-            }
-
-            if (!mergeWithExisting) {
-                rejectedCorrections.clear()
-                rejectedCorrectionPairs.clear()
-            }
-            root.optJSONArray("rejected")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val v = arr.optString(i, "")
-                    if (v.isNotEmpty()) rejectedCorrections += v
-                }
-            }
-            root.optJSONArray("rejectedPairs")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val v = arr.optString(i, "")
-                    if (v.isNotEmpty()) rejectedCorrectionPairs += v
-                }
-            }
-
-            if (!mergeWithExisting) blockedWords.clear()
-            root.optJSONArray("blockedWords")?.let { arr ->
-                for (i in 0 until arr.length()) {
-                    val v = arr.optString(i, "").trim().lowercase()
-                    if (v.isNotEmpty()) blockedWords += v
-                }
-            }
-
-            learnedProfileFields.clear()
-            root.optJSONObject("learnedProfileFields")?.let { obj ->
-                obj.keys().forEach { typeName ->
-                    val sub = obj.optJSONObject(typeName) ?: return@forEach
-                    val map = linkedMapOf<String, Int>()
-                    sub.keys().forEach { value ->
-                        val v = value.trim()
-                        if (v.isNotEmpty()) map[v] = sub.optInt(value, 1)
-                    }
-                    if (map.isNotEmpty()) learnedProfileFields[typeName] = map
-                }
-            }
-
-            perAppProfileChoices.clear()
-            root.optJSONObject("perAppProfileChoices")?.let { obj ->
-                obj.keys().forEach { pkg ->
-                    val sub = obj.optJSONObject(pkg) ?: return@forEach
-                    val map = linkedMapOf<String, String>()
-                    sub.keys().forEach { typeName ->
-                        val chosen = sub.optString(typeName, "").trim()
-                        if (chosen.isNotEmpty()) map[typeName] = chosen
-                    }
-                    if (map.isNotEmpty()) perAppProfileChoices[pkg] = map
-                }
-            }
-
+                recencyClock = DictionaryPersistenceCodec.loadFromJson(
+                    root = root,
+                    state = persistenceState,
+                    mergeWithExisting = mergeWithExisting,
+                    seedDefaultShortcuts = ::seedDefaultShortcutsIfEmpty,
+                    seedDefaultSnippets = ::seedDefaultSnippetsIfEmpty
+                )
                 rebuildPrefixIndex()
                 lastLoadedModMs = modMs
             }
@@ -2001,120 +1479,8 @@ class AdaptiveDictionaryStore(
         }
     }
 
-    private fun serializeStateLocked(): String {
-        val root = JSONObject()
-
-        root.put("customWords", JSONObject().apply {
-            customWords.forEach { (k, v) -> put(k, v) }
-        })
-        root.put("shortcuts", JSONObject().apply {
-            shortcuts.forEach { (k, v) -> put(k, v) }
-        })
-        root.put("entryLocales", JSONObject().apply {
-            entryLocales.forEach { (k, v) -> put(k, v) }
-        })
-        root.put("learnedUnigrams", JSONObject().apply {
-            learnedUnigrams.forEach { (k, v) -> put(k, v) }
-        })
-        root.put("midSentenceCases", JSONObject().apply {
-            midSentenceCaseCounts.forEach { (lower, sub) ->
-                put(lower, JSONObject().apply { sub.forEach { (f, c) -> put(f, c) } })
-            }
-        })
-        root.put("recencyClock", recencyClock)
-        root.put("wordRecency", JSONObject().apply {
-            wordRecency.forEach { (k, v) -> put(k, v) }
-        })
-        root.put("learnedBigrams", JSONObject().apply {
-            learnedBigrams.forEach { (prev, sub) ->
-                put(prev, JSONObject().apply { sub.forEach { (next, count) -> put(next, count) } })
-            }
-        })
-        root.put("learnedTrigrams", JSONObject().apply {
-            learnedTrigrams.forEach { (ctx, sub) ->
-                put(ctx, JSONObject().apply { sub.forEach { (next, count) -> put(next, count) } })
-            }
-        })
-        root.put("learnedEmojis", JSONObject().apply {
-            learnedEmojis.forEach { (w, sub) ->
-                put(w, JSONObject().apply { sub.forEach { (e, c) -> put(e, c) } })
-            }
-        })
-        root.put("perAppUnigrams", JSONObject().apply {
-            perAppUnigrams.forEach { (pkg, sub) ->
-                put(pkg, JSONObject().apply { sub.forEach { (w, c) -> put(w, c) } })
-            }
-        })
-        root.put("perAppBigrams", JSONObject().apply {
-            perAppBigrams.forEach { (pkg, heads) ->
-                put(pkg, JSONObject().apply {
-                    heads.forEach { (prev, sub) ->
-                        put(prev, JSONObject().apply { sub.forEach { (next, c) -> put(next, c) } })
-                    }
-                })
-            }
-        })
-        root.put("sentenceStartWords", JSONObject().apply {
-            sentenceStartWords.forEach { (w, c) -> put(w, c) }
-        })
-        root.put("perAppSentenceStarts", JSONObject().apply {
-            perAppSentenceStarts.forEach { (pkg, sub) ->
-                put(pkg, JSONObject().apply { sub.forEach { (w, c) -> put(w, c) } })
-            }
-        })
-        root.put("learnedWordLocales", JSONObject().apply {
-            learnedWordLocales.forEach { (w, sub) ->
-                put(w, JSONObject().apply { sub.forEach { (lang, c) -> put(lang, c) } })
-            }
-        })
-        root.put("learnedCorrections", JSONObject().apply {
-            learnedCorrections.forEach { (k, v) -> put(k, v) }
-        })
-        root.put("learnedCorrectionVotes", JSONObject().apply {
-            learnedCorrectionVotes.forEach { (k, sub) ->
-                put(k, JSONObject().apply { sub.forEach { (chosen, c) -> put(chosen, c) } })
-            }
-        })
-        root.put("voiceCorrections", JSONObject().apply {
-            voiceCorrections.forEach { (k, v) -> put(k, v) }
-        })
-        root.put("recentEmojis", JSONArray().apply {
-            recentEmojis.forEach { put(it) }
-        })
-        root.put("perAppTones", JSONObject().apply {
-            perAppTones.forEach { (pkg, tone) -> put(pkg, tone) }
-        })
-        root.put("snippets", JSONArray().apply {
-            snippets.forEach { s ->
-                put(JSONObject().apply {
-                    put("id", s.id)
-                    put("trigger", s.trigger)
-                    put("title", s.title)
-                    put("body", s.body)
-                })
-            }
-        })
-        root.put("rejected", JSONArray().apply {
-            rejectedCorrections.forEach { put(it) }
-        })
-        root.put("rejectedPairs", JSONArray().apply {
-            rejectedCorrectionPairs.forEach { put(it) }
-        })
-        root.put("blockedWords", JSONArray().apply {
-            blockedWords.forEach { put(it) }
-        })
-        root.put("learnedProfileFields", JSONObject().apply {
-            learnedProfileFields.forEach { (typeName, sub) ->
-                put(typeName, JSONObject().apply { sub.forEach { (v, c) -> put(v, c) } })
-            }
-        })
-        root.put("perAppProfileChoices", JSONObject().apply {
-            perAppProfileChoices.forEach { (pkg, sub) ->
-                put(pkg, JSONObject().apply { sub.forEach { (t, v) -> put(t, v) } })
-            }
-        })
-        return root.toString()
-    }
+    private fun serializeStateLocked(): String =
+        DictionaryPersistenceCodec.serializeState(persistenceState, recencyClock)
 
     companion object {
         private const val PERSIST_DEBOUNCE_MS = 1_500L

@@ -62,13 +62,9 @@ import com.tapwing.keyboard.clipboard.ClipboardCategory
 import com.tapwing.keyboard.clipboard.ClipboardClip
 import com.tapwing.keyboard.clipboard.RecentScreenshot
 import com.tapwing.keyboard.data.KeyboardLocales
-import com.tapwing.keyboard.data.QuickBarAction
 import com.tapwing.keyboard.data.TapwingPrefs
-import com.tapwing.keyboard.dictionary.KeyCenter
 import com.tapwing.keyboard.dictionary.SuggestionChip
-import com.tapwing.keyboard.dictionary.SwipePoint
 import com.tapwing.keyboard.dictionary.TextSnippet
-import com.tapwing.keyboard.emoji.LocalSticker
 import com.tapwing.keyboard.ime.InlineAutofillStripState
 import com.tapwing.keyboard.ui.theme.LocalTapwingKeyboardColors
 import com.tapwing.keyboard.ui.theme.TapwingMotion
@@ -95,8 +91,6 @@ fun TapwingKeyboardRoot(
     clipboardVerificationCode: Boolean,
     clipboardSensitive: Boolean = false,
     clipboardCategory: ClipboardCategory = ClipboardCategory.TEXT,
-    onPasteClipboard: (Long) -> Unit,
-    onDismissClipboard: (Long) -> Unit,
     inlineAutofillState: InlineAutofillStripState = InlineAutofillStripState(),
     snippets: List<TextSnippet> = emptyList(),
     recentEmojis: List<String> = emptyList(),
@@ -109,103 +103,19 @@ fun TapwingKeyboardRoot(
     clips: List<ClipboardClip>,
     textEditSelectionActive: Boolean,
     reduceAnimations: Boolean = false,
-    onKeyPress: (KeySpec, String) -> Unit,
-    onSwipeWord: (List<SwipePoint>, List<KeyCenter>) -> Unit,
-    onSwipePreview: ((List<SwipePoint>, List<KeyCenter>) -> Unit)? = null,
-    onCursorMove: (Int, Int) -> Unit,
-    onDeletePreviousWord: () -> Unit,
-    onSwipeBackspaceEnd: () -> Unit = {},
-    onSwipeBackspaceSelectDelta: ((Int) -> Unit)? = null,
-    onSwipeBackspaceCommit: (() -> Unit)? = null,
-    onHoldBackspaceChar: (() -> Unit)? = null,
-    onOpenPasswordManager: (() -> Unit)? = null,
     pendingVoiceDraft: String? = null,
-    onRestoreVoiceDraft: () -> Unit = {},
-    onDismissVoiceDraft: () -> Unit = {},
-    onSwitchLanguage: () -> Unit,
-    onToggleOneHandedSide: () -> Unit,
-    onExitOneHanded: () -> Unit,
-    onSelectSuggestion: (SuggestionChip) -> Unit,
-    onLongPressSuggestion: (SuggestionChip) -> Unit = {},
-    onTriggerUndo: () -> Unit,
-    onEditorUndo: () -> Unit,
-    onDismissUndo: () -> Unit,
-    onTapScreenshotChip: (RecentScreenshot) -> Unit,
-    onTapScreenshotOcr: (RecentScreenshot) -> Unit,
-    onDismissScreenshotChip: () -> Unit,
-
-
-    onOpenToolsHub: () -> Unit,
-    onOpenCustomizeBar: () -> Unit,
-    onQuickAction: (QuickBarAction) -> Unit,
-    onUpdateQuickBar: (List<QuickBarAction>) -> Unit,
-    onResetQuickBar: () -> Unit,
-    onCloseSubPanel: () -> Unit,
-    onOpenWritingTools: () -> Unit,
-    onOpenTranslate: () -> Unit = {},
-    onTranslateText: suspend (String, String) -> WritingToolsOutput = { _, _ -> WritingToolsOutput("", "On-Device") },
-    onCommitTranslatedText: (String) -> Unit = {},
-    onWritingOnboardingContinue: () -> Unit,
-    onRunWritingAction: (WritingAction) -> Unit,
-    onApplyWritingResult: (String) -> Unit,
-    onOpenClipboard: () -> Unit,
-    onToggleClipboardEnabled: ((Boolean) -> Unit)? = null,
-    onOpenSnippets: () -> Unit = {},
-    onInsertSnippet: (TextSnippet, String) -> Unit = { _, _ -> },
-    onPasteClip: (ClipboardClip) -> Unit,
-    onPasteClipboardRawText: ((String, Boolean) -> Unit)? = null,
-    onPasteClipOcr: (ClipboardClip) -> Unit,
-    onTogglePinClip: (ClipboardClip) -> Unit,
-    onDeleteClip: (ClipboardClip) -> Unit,
-    onClearUnpinnedClips: () -> Unit,
-    onEditClip: (ClipboardClip, String) -> Boolean = { _, _ -> false },
-    onAddManualClip: (String, Boolean) -> Boolean = { _, _ -> false },
-    onBatchSetPinnedClips: (Set<String>, Boolean) -> Unit = { _, _ -> },
-    onBatchDeleteClips: (Set<String>) -> List<ClipboardClip> = { emptyList() },
-    onDeleteClipWithUndo: ((ClipboardClip) -> ClipboardClip?)? = null,
-    onClearUnpinnedWithUndo: (() -> List<ClipboardClip>)? = null,
-    onRestoreClips: (List<ClipboardClip>) -> Unit = {},
-    onOpenResize: () -> Unit,
-    onUpdateScalePercent: (Int) -> Unit,
-    onUpdateBottomLiftDp: (Int) -> Unit,
-    onResetResize: () -> Unit,
-    onOpenTextEdit: () -> Unit,
-    onToggleTextEditSelection: () -> Unit,
-    onTextEditAction: (TextEditAction) -> Unit,
-    onOpenEmoji: () -> Unit,
-    onInsertEmoji: (String) -> Unit,
-    onInsertSticker: (LocalSticker) -> Unit = {},
-    onBackspace: () -> Unit,
-    onCycleOneHanded: () -> Unit,
-    onToggleIncognito: () -> Unit,
-    onToggleAppleMode: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onStartVoice: () -> Unit,
-    onVoiceOnboardingGetStarted: () -> Unit,
-    onFinishVoice: () -> Unit,
-    onCancelVoice: () -> Unit,
-    onToggleVoiceMinimize: () -> Unit,
-    onToggleVoicePause: () -> Unit = {},
-    onToggleVoiceMultilingual: () -> Unit = {},
-    onQuickVoicePolish: (WritingAction) -> Unit = {},
-    onShowRawTranscript: () -> Unit = {},
-    onDismissVoiceError: () -> Unit = {},
-    onRetryVoice: () -> Unit = {},
-    onOpenVoiceModelDownload: () -> Unit = {},
     voiceDownloadBannerState: VoiceBannerDownloadState? = null,
-    onStartVoiceModelDownload: (String) -> Unit = {},
-    onCancelVoiceModelDownload: (String) -> Unit = {},
-    onDismissVoiceBanner: (String) -> Unit = {},
     inlineTranslateEnabled: Boolean = false,
     inlineTranslateTargetLocale: String = "en",
     inlineTranslatePreview: String = "",
     inlineTranslateLoading: Boolean = false,
-    onEnableInlineTranslate: (String) -> Unit = {},
-    onApplyInlineTranslation: () -> Unit = {},
-    onTriggerInlineTranslate: () -> Unit = {},
-    onCloseInlineTranslate: () -> Unit = {},
-    @Suppress("UNUSED_PARAMETER") onHideKeyboard: () -> Unit
+    inputCallbacks: KeyboardInputCallbacks,
+    clipboardCallbacks: ClipboardCallbacks,
+    voiceCallbacks: VoiceCallbacks,
+    panelCallbacks: PanelNavigationCallbacks
 ) {
+    @Suppress("UNUSED_VARIABLE")
+    val unusedHideKeyboard = panelCallbacks.onHideKeyboard
     val baseCtx = LocalContext.current
     val localizedCtx = remember(baseCtx, prefs.appUiLocale) {
         KeyboardLocales.localizedContext(baseCtx, prefs.appUiLocale)
@@ -320,14 +230,14 @@ fun TapwingKeyboardRoot(
                         when (mode) {
                             KeyboardPanelMode.VOICE_ONBOARDING -> {
                                 NaturalVoiceOnboardingSheet(
-                                    onGetStarted = onVoiceOnboardingGetStarted,
-                                    onDismiss = onCloseSubPanel
+                                    onGetStarted = voiceCallbacks.onVoiceOnboardingGetStarted,
+                                    onDismiss = panelCallbacks.onCloseSubPanel
                                 )
                             }
                             KeyboardPanelMode.WRITING_ONBOARDING -> {
                                 WritingToolsOnboardingCard(
-                                    onContinue = onWritingOnboardingContinue,
-                                    onDismiss = onCloseSubPanel
+                                    onContinue = panelCallbacks.onWritingOnboardingContinue,
+                                    onDismiss = panelCallbacks.onCloseSubPanel
                                 )
                             }
                             KeyboardPanelMode.WRITING_TOOLS -> {
@@ -338,40 +248,40 @@ fun TapwingKeyboardRoot(
                                     isLoading = writingLoading,
                                     selectedAction = writingAction,
                                     activeCloudLabel = activeCloudLabel,
-                                    onBack = onCloseSubPanel,
-                                    onRunAction = onRunWritingAction,
-                                    onApplyResult = onApplyWritingResult,
-                                    onUndoApplied = onTriggerUndo
+                                    onBack = panelCallbacks.onCloseSubPanel,
+                                    onRunAction = panelCallbacks.onRunWritingAction,
+                                    onApplyResult = panelCallbacks.onApplyWritingResult,
+                                    onUndoApplied = inputCallbacks.onTriggerUndo
                                 )
                             }
                             KeyboardPanelMode.TOOLS_HUB -> {
                                 ToolsHubPanel(
                                     prefs = prefs,
-                                    onClose = onCloseSubPanel,
-                                    onOpenCustomizeBar = onOpenCustomizeBar,
-                                    onQuickAction = onQuickAction,
-                                    onOpenWritingTools = onOpenWritingTools,
-                                    onOpenTranslate = onOpenTranslate,
-                                    onOpenClipboard = onOpenClipboard,
-                                    onOpenSnippets = onOpenSnippets,
-                                    onOpenResize = onOpenResize,
-                                    onOpenTextEdit = onOpenTextEdit,
-                                    onStartVoice = onStartVoice,
-                                    onOpenEmoji = onOpenEmoji,
-                                    onCycleOneHanded = onCycleOneHanded,
-                                    onToggleIncognito = onToggleIncognito,
-                                    onToggleAppleMode = onToggleAppleMode,
-                                    onOpenSettings = onOpenSettings,
-                                    onSwitchLanguage = onSwitchLanguage,
-                                    onEditorUndo = onEditorUndo
+                                    onClose = panelCallbacks.onCloseSubPanel,
+                                    onOpenCustomizeBar = panelCallbacks.onOpenCustomizeBar,
+                                    onQuickAction = panelCallbacks.onQuickAction,
+                                    onOpenWritingTools = panelCallbacks.onOpenWritingTools,
+                                    onOpenTranslate = panelCallbacks.onOpenTranslate,
+                                    onOpenClipboard = panelCallbacks.onOpenClipboard,
+                                    onOpenSnippets = panelCallbacks.onOpenSnippets,
+                                    onOpenResize = panelCallbacks.onOpenResize,
+                                    onOpenTextEdit = panelCallbacks.onOpenTextEdit,
+                                    onStartVoice = voiceCallbacks.onStartVoice,
+                                    onOpenEmoji = panelCallbacks.onOpenEmoji,
+                                    onCycleOneHanded = panelCallbacks.onCycleOneHanded,
+                                    onToggleIncognito = panelCallbacks.onToggleIncognito,
+                                    onToggleAppleMode = panelCallbacks.onToggleAppleMode,
+                                    onOpenSettings = panelCallbacks.onOpenSettings,
+                                    onSwitchLanguage = inputCallbacks.onSwitchLanguage,
+                                    onEditorUndo = inputCallbacks.onEditorUndo
                                 )
                             }
                             KeyboardPanelMode.CUSTOMIZE_BAR -> {
                                 QuickBarCustomizePanel(
                                     prefs = prefs,
-                                    onUpdateQuickBar = onUpdateQuickBar,
-                                    onResetQuickBar = onResetQuickBar,
-                                    onDone = onCloseSubPanel
+                                    onUpdateQuickBar = panelCallbacks.onUpdateQuickBar,
+                                    onResetQuickBar = panelCallbacks.onResetQuickBar,
+                                    onDone = panelCallbacks.onCloseSubPanel
                                 )
                             }
                             KeyboardPanelMode.CLIPBOARD -> {
@@ -379,22 +289,22 @@ fun TapwingKeyboardRoot(
                                     prefs = prefs,
                                     clips = clips,
                                     panelHeight = panelHeight,
-                                    onBack = onCloseSubPanel,
-                                    onPasteClip = onPasteClip,
-                                    onPasteRawText = onPasteClipboardRawText,
-                                    onPasteClipOcr = onPasteClipOcr,
-                                    onTogglePin = onTogglePinClip,
-                                    onDeleteClip = onDeleteClip,
-                                    onClearUnpinned = onClearUnpinnedClips,
-                                    onEditClip = onEditClip,
-                                    onAddManualClip = onAddManualClip,
-                                    onBatchSetPinned = onBatchSetPinnedClips,
-                                    onBatchDelete = onBatchDeleteClips,
-                                    onDeleteClipWithUndo = onDeleteClipWithUndo,
-                                    onClearUnpinnedWithUndo = onClearUnpinnedWithUndo,
-                                    onRestoreClips = onRestoreClips,
-                                    onToggleClipboardEnabled = onToggleClipboardEnabled,
-                                    onSwitchLanguage = onSwitchLanguage
+                                    onBack = panelCallbacks.onCloseSubPanel,
+                                    onPasteClip = clipboardCallbacks.onPasteClip,
+                                    onPasteRawText = clipboardCallbacks.onPasteClipboardRawText,
+                                    onPasteClipOcr = clipboardCallbacks.onPasteClipOcr,
+                                    onTogglePin = clipboardCallbacks.onTogglePinClip,
+                                    onDeleteClip = clipboardCallbacks.onDeleteClip,
+                                    onClearUnpinned = clipboardCallbacks.onClearUnpinnedClips,
+                                    onEditClip = clipboardCallbacks.onEditClip,
+                                    onAddManualClip = clipboardCallbacks.onAddManualClip,
+                                    onBatchSetPinned = clipboardCallbacks.onBatchSetPinnedClips,
+                                    onBatchDelete = clipboardCallbacks.onBatchDeleteClips,
+                                    onDeleteClipWithUndo = clipboardCallbacks.onDeleteClipWithUndo,
+                                    onClearUnpinnedWithUndo = clipboardCallbacks.onClearUnpinnedWithUndo,
+                                    onRestoreClips = clipboardCallbacks.onRestoreClips,
+                                    onToggleClipboardEnabled = clipboardCallbacks.onToggleClipboardEnabled,
+                                    onSwitchLanguage = inputCallbacks.onSwitchLanguage
                                 )
                             }
                             KeyboardPanelMode.SNIPPETS -> {
@@ -403,8 +313,8 @@ fun TapwingKeyboardRoot(
                                     prefs = prefs,
                                     snippets = snippets,
                                     latestClipboardText = latestClipText,
-                                    onBack = onCloseSubPanel,
-                                    onInsertSnippet = onInsertSnippet
+                                    onBack = panelCallbacks.onCloseSubPanel,
+                                    onInsertSnippet = inputCallbacks.onInsertSnippet
                                 )
                             }
                             KeyboardPanelMode.EMOJI -> {
@@ -412,11 +322,11 @@ fun TapwingKeyboardRoot(
                                     prefs = prefs,
                                     recentEmojis = recentEmojis,
                                     panelHeight = panelHeight,
-                                    onBack = onCloseSubPanel,
-                                    onInsertEmoji = onInsertEmoji,
-                                    onInsertSticker = onInsertSticker,
-                                    onBackspace = onBackspace,
-                                    onSwitchLanguage = onSwitchLanguage
+                                    onBack = panelCallbacks.onCloseSubPanel,
+                                    onInsertEmoji = inputCallbacks.onInsertEmoji,
+                                    onInsertSticker = inputCallbacks.onInsertSticker,
+                                    onBackspace = inputCallbacks.onBackspace,
+                                    onSwitchLanguage = inputCallbacks.onSwitchLanguage
                                 )
                             }
                             KeyboardPanelMode.RESIZE -> {
@@ -425,30 +335,30 @@ fun TapwingKeyboardRoot(
                                     layoutPage = layoutPage,
                                     shiftState = shiftState,
                                     imeActionLabel = imeActionLabel,
-                                    onScaleChange = onUpdateScalePercent,
-                                    onBottomLiftChange = onUpdateBottomLiftDp,
-                                    onReset = onResetResize,
-                                    onDone = onCloseSubPanel
+                                    onScaleChange = panelCallbacks.onUpdateScalePercent,
+                                    onBottomLiftChange = panelCallbacks.onUpdateBottomLiftDp,
+                                    onReset = panelCallbacks.onResetResize,
+                                    onDone = panelCallbacks.onCloseSubPanel
                                 )
                             }
                             KeyboardPanelMode.TEXT_EDIT -> {
                                 TextEditPanel(
                                     prefs = prefs,
                                     selectionActive = textEditSelectionActive,
-                                    onBack = onCloseSubPanel,
-                                    onToggleSelection = onToggleTextEditSelection,
-                                    onAction = onTextEditAction,
-                                    onUndo = onEditorUndo
+                                    onBack = panelCallbacks.onCloseSubPanel,
+                                    onToggleSelection = inputCallbacks.onToggleTextEditSelection,
+                                    onAction = inputCallbacks.onTextEditAction,
+                                    onUndo = inputCallbacks.onEditorUndo
                                 )
                             }
                             KeyboardPanelMode.TRANSLATE -> {
                                 TranslatePanel(
                                     prefs = prefs,
-                                    onBack = onCloseSubPanel,
-                                    onTranslateText = onTranslateText,
-                                    onCommitTranslatedText = onCommitTranslatedText,
-                                    onEnableInlineTranslate = onEnableInlineTranslate,
-                                    onSwitchLanguage = onSwitchLanguage
+                                    onBack = panelCallbacks.onCloseSubPanel,
+                                    onTranslateText = panelCallbacks.onTranslateText,
+                                    onCommitTranslatedText = panelCallbacks.onCommitTranslatedText,
+                                    onEnableInlineTranslate = panelCallbacks.onEnableInlineTranslate,
+                                    onSwitchLanguage = inputCallbacks.onSwitchLanguage
                                 )
                             }
                             KeyboardPanelMode.KEYS -> {
@@ -497,51 +407,51 @@ fun TapwingKeyboardRoot(
                                         clipboardVerificationCode = clipboardVerificationCode,
                                         clipboardSensitive = clipboardSensitive,
                                         clipboardCategory = clipboardCategory,
-                                        onPasteClipboard = onPasteClipboard,
-                                        onDismissClipboard = onDismissClipboard,
+                                        onPasteClipboard = clipboardCallbacks.onPasteClipboard,
+                                        onDismissClipboard = clipboardCallbacks.onDismissClipboard,
                                         inlineAutofillState = inlineAutofillState,
                                         isPasswordField = isPasswordField,
                                         suppressAutofillSurfaces = altPopupVisible || panelMode != KeyboardPanelMode.KEYS,
-                                        onOpenPasswordManager = onOpenPasswordManager,
+                                        onOpenPasswordManager = panelCallbacks.onOpenPasswordManager,
                                         pendingVoiceDraft = pendingVoiceDraft,
-                                        onRestoreVoiceDraft = onRestoreVoiceDraft,
-                                        onDismissVoiceDraft = onDismissVoiceDraft,
+                                        onRestoreVoiceDraft = voiceCallbacks.onRestoreVoiceDraft,
+                                        onDismissVoiceDraft = voiceCallbacks.onDismissVoiceDraft,
                                         voiceState = voiceState,
                                         isTyping = isTyping,
-                                        onOpenToolsHub = onOpenToolsHub,
-                                        onQuickAction = onQuickAction,
-                                        onLongPressQuickBar = onOpenCustomizeBar,
-                                        onSelectSuggestion = onSelectSuggestion,
-                                        onLongPressSuggestion = onLongPressSuggestion,
-                                        onTriggerUndo = onTriggerUndo,
-                                        onDismissUndo = onDismissUndo,
-                                        onTapScreenshotChip = onTapScreenshotChip,
-                                        onTapScreenshotOcr = onTapScreenshotOcr,
-                                        onDismissScreenshotChip = onDismissScreenshotChip,
+                                        onOpenToolsHub = panelCallbacks.onOpenToolsHub,
+                                        onQuickAction = panelCallbacks.onQuickAction,
+                                        onLongPressQuickBar = panelCallbacks.onOpenCustomizeBar,
+                                        onSelectSuggestion = inputCallbacks.onSelectSuggestion,
+                                        onLongPressSuggestion = inputCallbacks.onLongPressSuggestion,
+                                        onTriggerUndo = inputCallbacks.onTriggerUndo,
+                                        onDismissUndo = inputCallbacks.onDismissUndo,
+                                        onTapScreenshotChip = clipboardCallbacks.onTapScreenshotChip,
+                                        onTapScreenshotOcr = clipboardCallbacks.onTapScreenshotOcr,
+                                        onDismissScreenshotChip = clipboardCallbacks.onDismissScreenshotChip,
 
 
-                                        onStartVoice = onStartVoice,
-                                        onFinishVoice = onFinishVoice,
-                                        onCancelVoice = onCancelVoice,
-                                        onToggleVoiceMinimize = onToggleVoiceMinimize,
-                                        onToggleVoicePause = onToggleVoicePause,
-                                        onToggleVoiceMultilingual = onToggleVoiceMultilingual,
-                                        onQuickVoicePolish = onQuickVoicePolish,
-                                        onShowRawTranscript = onShowRawTranscript,
-                                        onDismissVoiceError = onDismissVoiceError,
-                                        onRetryVoice = onRetryVoice,
-                                        onOpenVoiceModelDownload = onOpenVoiceModelDownload,
+                                        onStartVoice = voiceCallbacks.onStartVoice,
+                                        onFinishVoice = voiceCallbacks.onFinishVoice,
+                                        onCancelVoice = voiceCallbacks.onCancelVoice,
+                                        onToggleVoiceMinimize = voiceCallbacks.onToggleVoiceMinimize,
+                                        onToggleVoicePause = voiceCallbacks.onToggleVoicePause,
+                                        onToggleVoiceMultilingual = voiceCallbacks.onToggleVoiceMultilingual,
+                                        onQuickVoicePolish = voiceCallbacks.onQuickVoicePolish,
+                                        onShowRawTranscript = voiceCallbacks.onShowRawTranscript,
+                                        onDismissVoiceError = voiceCallbacks.onDismissVoiceError,
+                                        onRetryVoice = voiceCallbacks.onRetryVoice,
+                                        onOpenVoiceModelDownload = voiceCallbacks.onOpenVoiceModelDownload,
                                         voiceDownloadBannerState = voiceDownloadBannerState,
-                                        onStartVoiceModelDownload = onStartVoiceModelDownload,
-                                        onCancelVoiceModelDownload = onCancelVoiceModelDownload,
-                                        onDismissVoiceBanner = onDismissVoiceBanner,
+                                        onStartVoiceModelDownload = voiceCallbacks.onStartVoiceModelDownload,
+                                        onCancelVoiceModelDownload = voiceCallbacks.onCancelVoiceModelDownload,
+                                        onDismissVoiceBanner = voiceCallbacks.onDismissVoiceBanner,
                                         inlineTranslateEnabled = inlineTranslateEnabled,
                                         inlineTranslateTargetLocale = inlineTranslateTargetLocale,
                                         inlineTranslatePreview = inlineTranslatePreview,
                                         inlineTranslateLoading = inlineTranslateLoading,
-                                        onApplyInlineTranslation = onApplyInlineTranslation,
-                                        onTriggerInlineTranslate = onTriggerInlineTranslate,
-                                        onCloseInlineTranslate = onCloseInlineTranslate,
+                                        onApplyInlineTranslation = panelCallbacks.onApplyInlineTranslation,
+                                        onTriggerInlineTranslate = panelCallbacks.onTriggerInlineTranslate,
+                                        onCloseInlineTranslate = panelCallbacks.onCloseInlineTranslate,
                                         reduceAnimations = reduceAnimations
                                     )
 
@@ -554,20 +464,20 @@ fun TapwingKeyboardRoot(
                                             fieldContext = fieldContext,
                                             isPasswordField = isPasswordField,
                                             reduceAnimations = reduceAnimations,
-                                            onKeyPress = onKeyPress,
-                                            onSwipeWord = onSwipeWord,
-                                            onSwipePreview = onSwipePreview,
-                                            onCursorMove = onCursorMove,
-                                            onDeletePreviousWord = onDeletePreviousWord,
-                                            onSwipeBackspaceEnd = onSwipeBackspaceEnd,
-                                            onSwipeBackspaceSelectDelta = onSwipeBackspaceSelectDelta,
-                                            onSwipeBackspaceCommit = onSwipeBackspaceCommit,
-                                            onHoldBackspaceChar = onHoldBackspaceChar,
+                                            onKeyPress = inputCallbacks.onKeyPress,
+                                            onSwipeWord = inputCallbacks.onSwipeWord,
+                                            onSwipePreview = inputCallbacks.onSwipePreview,
+                                            onCursorMove = inputCallbacks.onCursorMove,
+                                            onDeletePreviousWord = inputCallbacks.onDeletePreviousWord,
+                                            onSwipeBackspaceEnd = inputCallbacks.onSwipeBackspaceEnd,
+                                            onSwipeBackspaceSelectDelta = inputCallbacks.onSwipeBackspaceSelectDelta,
+                                            onSwipeBackspaceCommit = inputCallbacks.onSwipeBackspaceCommit,
+                                            onHoldBackspaceChar = inputCallbacks.onHoldBackspaceChar,
                                             onAltPopupVisibilityChanged = { visible -> altPopupVisible = visible },
                                             nextCharWeights = nextCharWeights,
-                                            onSwitchLanguage = onSwitchLanguage,
-                                            onToggleOneHandedSide = onToggleOneHandedSide,
-                                            onExitOneHanded = onExitOneHanded
+                                            onSwitchLanguage = inputCallbacks.onSwitchLanguage,
+                                            onToggleOneHandedSide = panelCallbacks.onToggleOneHandedSide,
+                                            onExitOneHanded = panelCallbacks.onExitOneHanded
                                         )
                                     }
                                 }
@@ -602,7 +512,7 @@ fun TapwingKeyboardRoot(
                                         if (prefs.hapticFeedback) {
                                             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                                         }
-                                        onSwitchLanguage()
+                                        inputCallbacks.onSwitchLanguage()
                                     }
                                 ),
                             contentAlignment = Alignment.Center
