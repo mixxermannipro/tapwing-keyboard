@@ -43,6 +43,7 @@ import com.tapwing.keyboard.ai.LocalModelManager
 import com.tapwing.keyboard.ai.SherpaOnnxEngine
 import com.tapwing.keyboard.ai.WritingToolsEngine
 import com.tapwing.keyboard.clipboard.ClipboardStore
+import com.tapwing.keyboard.data.AppLocaleMemory
 import com.tapwing.keyboard.data.DarkModePreference
 import com.tapwing.keyboard.data.KeyboardLocales
 import com.tapwing.keyboard.data.OneHandedMode
@@ -534,9 +535,18 @@ class TapwingInputMethodService :
                 }
             }
         }
-        offlinePackManager.preloadLocaleAsync(prefs.activeLocale)
-
         editorController.onStartEditor(info, prefs.enterKeyAlwaysNewline, restarting = true)
+        val rememberedLocale = AppLocaleMemory.resolveLocaleForApp(
+            existing = prefs.perAppLocaleMap,
+            packageName = editorController.snapshot.packageName,
+            enabledLocales = prefs.enabledLocales,
+            enabled = prefs.perAppLanguageMemoryEnabled,
+            incognitoMode = prefs.incognitoMode
+        )
+        if (rememberedLocale != null && rememberedLocale != prefs.activeLocale) {
+            updatePref { it.copy(activeLocale = rememberedLocale) }
+        }
+        offlinePackManager.preloadLocaleAsync(rememberedLocale ?: prefs.activeLocale)
         inputViewActive = true
         clipboardController.pruneIfReady(prefs)
         syncClipboard(updateStrip = true)
@@ -743,7 +753,20 @@ class TapwingInputMethodService :
             return
         }
         val next = KeyboardLocales.nextEnabledLocale(prefs.activeLocale, pool)
-        updatePref { it.copy(activeLocale = next) }
+        val snapshot = editorController.snapshot
+        updatePref {
+            it.copy(
+                activeLocale = next,
+                perAppLocaleMap = AppLocaleMemory.recordLocaleForApp(
+                    existing = it.perAppLocaleMap,
+                    packageName = snapshot.packageName,
+                    locale = next,
+                    enabled = it.perAppLanguageMemoryEnabled,
+                    incognitoMode = it.incognitoMode,
+                    privateEditor = snapshot.privateEditor
+                )
+            )
+        }
     }
 
     private fun cycleOneHanded() {

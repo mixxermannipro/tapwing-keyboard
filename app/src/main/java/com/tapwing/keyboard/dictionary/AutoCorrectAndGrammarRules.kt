@@ -330,6 +330,7 @@ internal object AutoCorrectAndGrammarRules {
             if (secBase == baseLocale) return@any false
             val secIndex = LanguageVocabularies.indexFor(sec)
             secIndex.lowerToCanonical.containsKey(lower) ||
+                (secBase == "en" && LanguageVocabularies.isKnownBilingualLoanword(lower)) ||
                 secondaryOfflinePacks[secBase]?.contains(word) == true ||
                 secondaryOfflinePacks[sec]?.contains(word) == true
         }

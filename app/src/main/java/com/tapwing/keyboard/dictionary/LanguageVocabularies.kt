@@ -1381,6 +1381,34 @@ object LanguageVocabularies {
         else -> ch.lowercaseChar()
     }
 
+    private val bilingualTechAndEverydayLoanwords = setOf(
+        "update", "updates", "updaten", "meeting", "meetings", "review", "reviews", "reviewen",
+        "deploy", "deployen", "deployt", "deployed", "merge", "mergen", "gemergt",
+        "commit", "committen", "push", "pushen", "pull", "pullen", "branch", "branches",
+        "ticket", "tickets", "sprint", "sprints", "release", "releasen", "feature", "features",
+        "bugfix", "hotfix", "debug", "debuggen", "feedback", "deadline", "deadlines",
+        "call", "calls", "chat", "chatten", "stream", "streamen", "server", "cloud",
+        "login", "logout", "backup", "setup", "download", "upload", "sync", "syncen",
+        "workflow", "workflows", "roadmap", "milestone", "dashboard", "browser", "account",
+        "newsletter", "podcast", "workout", "weekend", "online", "offline", "remote", "hybrid",
+        "check", "checken", "fix", "fixen", "track", "tracken", "loggen", "crash", "crashen",
+        "reboot", "rebooten", "posten", "liken", "sharen", "taggen", "scannen", "chillen",
+        "cancel", "canceln", "forward", "reply", "draft", "template", "status", "issue", "issues",
+        "refactor", "refactoring", "staging", "production", "pipeline", "config", "token",
+        "cache", "patch", "widget", "scrollen", "swipen"
+    )
+
+    internal fun isKnownBilingualLoanword(lower: String): Boolean {
+        if (lower in bilingualTechAndEverydayLoanwords) return true
+        for (suffix in arrayOf("en", "te", "st", "t", "s")) {
+            if (lower.endsWith(suffix) && lower.length - suffix.length >= 4) {
+                val stem = lower.substring(0, lower.length - suffix.length)
+                if (stem in bilingualTechAndEverydayLoanwords) return true
+            }
+        }
+        return false
+    }
+
     fun containsStandardWord(word: String, locale: String): Boolean {
         val lower = word.trim().lowercase()
         if (lower.isEmpty()) return false

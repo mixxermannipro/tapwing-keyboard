@@ -172,6 +172,8 @@ data class TapwingPrefs(
     val doubleSpacePeriod: Boolean = true,
     val learningEnabled: Boolean = true,
     val perAppLearningEnabled: Boolean = true,
+    val perAppLanguageMemoryEnabled: Boolean = true,
+    val perAppLocaleMap: Map<String, String> = emptyMap(),
     val inlineAutofillEnabled: Boolean = true,
     val smartFillEnabled: Boolean = true,
     val smartProfileAutoLearn: Boolean = false,
@@ -315,6 +317,8 @@ class TapwingPreferencesRepository private constructor(
         val DOUBLE_SPACE_PERIOD = booleanPreferencesKey("double_space_period")
         val LEARNING_ENABLED = booleanPreferencesKey("learning_enabled")
         val PER_APP_LEARNING_ENABLED = booleanPreferencesKey("per_app_learning_enabled")
+        val PER_APP_LANGUAGE_MEMORY_ENABLED = booleanPreferencesKey("per_app_language_memory_enabled")
+        val PER_APP_LOCALE_MAP = stringPreferencesKey("per_app_locale_map")
         val INLINE_AUTOFILL_ENABLED = booleanPreferencesKey("inline_autofill_enabled")
         val SMART_FILL_ENABLED = booleanPreferencesKey("smart_fill_enabled")
         val SMART_PROFILE_AUTO_LEARN = booleanPreferencesKey("smart_profile_auto_learn")
@@ -549,6 +553,8 @@ class TapwingPreferencesRepository private constructor(
             doubleSpacePeriod = p[Keys.DOUBLE_SPACE_PERIOD] ?: true,
             learningEnabled = p[Keys.LEARNING_ENABLED] ?: true,
             perAppLearningEnabled = p[Keys.PER_APP_LEARNING_ENABLED] ?: true,
+            perAppLanguageMemoryEnabled = p[Keys.PER_APP_LANGUAGE_MEMORY_ENABLED] ?: true,
+            perAppLocaleMap = AppLocaleMemory.decode(p[Keys.PER_APP_LOCALE_MAP]),
             inlineAutofillEnabled = p[Keys.INLINE_AUTOFILL_ENABLED] ?: true,
             smartFillEnabled = p[Keys.SMART_FILL_ENABLED] ?: true,
             smartProfileAutoLearn = p[Keys.SMART_PROFILE_AUTO_LEARN] ?: false,
@@ -726,6 +732,8 @@ class TapwingPreferencesRepository private constructor(
         mutable[Keys.DOUBLE_SPACE_PERIOD] = next.doubleSpacePeriod
         mutable[Keys.LEARNING_ENABLED] = next.learningEnabled
         mutable[Keys.PER_APP_LEARNING_ENABLED] = next.perAppLearningEnabled
+        mutable[Keys.PER_APP_LANGUAGE_MEMORY_ENABLED] = next.perAppLanguageMemoryEnabled
+        mutable[Keys.PER_APP_LOCALE_MAP] = AppLocaleMemory.encode(next.perAppLocaleMap)
         mutable[Keys.INLINE_AUTOFILL_ENABLED] = next.inlineAutofillEnabled
         mutable[Keys.SMART_FILL_ENABLED] = next.smartFillEnabled
         mutable[Keys.SMART_PROFILE_AUTO_LEARN] = next.smartProfileAutoLearn
