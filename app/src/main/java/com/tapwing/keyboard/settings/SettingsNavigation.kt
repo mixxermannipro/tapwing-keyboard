@@ -94,7 +94,7 @@ internal object SettingsCatalog {
         SettingsRoute.GLIDE_TYPING to "glide typing swipe wischen wisch schreiben tippen gesture geste delete word wort löschen cursor trackpad spacebar leertaste verschieben",
         SettingsRoute.VOICE to "voice typing spracheingabe sprechen diktat diktieren dictation speech mikrofon mic whisper sherpa nvidia nemotron fastconformer parakeet tdt kroko canary natural cleanup streaming live local offline android cloud gemini audio multilingual mehrsprachig stichpunkte bullet lists",
         SettingsRoute.DICTIONARY to "dictionary wörterbuch eigene wörter personal persönlich words wörter learn lernen adaptive per app pro app pack paket offline 50k import export zip snippets textbausteine kürzel shortcuts",
-        SettingsRoute.CLIPBOARD to "clipboard zwischenablage kopierte texte copy kopieren paste einfügen history verlauf retention aufbewahrung screenshot ocr scan kamera camera",
+        SettingsRoute.CLIPBOARD to "clipboard zwischenablage kopierte texte copy kopieren paste einfügen history verlauf retention aufbewahrung screenshot ocr",
         SettingsRoute.EMOJI to "emoji emojis smileys stickers scale größe suggestions vorschläge",
         SettingsRoute.QUICK_BAR to "quick bar schnellleiste leiste oben anpassen toolbar leiste shortcuts kurzbefehle order reihenfolge customize anpassen",
         SettingsRoute.WRITING_TOOLS to "writing tools text assistent schreibhilfe ai ki proofread korrigieren rewrite umformulieren summarize zusammenfassen bullet stichpunkte translate übersetzen tone tonfall local model llm gguf lfm qwen gemma ollama",

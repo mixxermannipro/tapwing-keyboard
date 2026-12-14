@@ -153,7 +153,6 @@ class TapwingInputMethodService :
         override fun onToggleLocale() = toggleLocale()
         override fun onResetWritingRequest() = resetWritingRequest()
         override fun defaultUndoLabel(): String = getString(R.string.btn_undo)
-        override fun ocrUndoLabel(): String = getString(R.string.ocr_undo_label)
     }
 
     private val viewBridge: KeyboardServiceBridge = object : KeyboardServiceBridge {
@@ -556,7 +555,6 @@ class TapwingInputMethodService :
         syncEditorUiState()
 
         val target = currentTarget()
-        textCoordinator.consumePendingOcrText(textInputHost, target)
         textCoordinator.refreshContextAndSuggestions(textInputHost, target)
         voiceCoordinator.voiceController.resumeIfWithinGrace(
             graceMs = prefs.voiceRotationGraceMs,

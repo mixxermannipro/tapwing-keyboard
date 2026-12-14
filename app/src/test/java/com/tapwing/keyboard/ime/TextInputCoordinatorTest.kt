@@ -60,7 +60,6 @@ class TextInputCoordinatorTest {
         override fun onToggleLocale() {}
         override fun onResetWritingRequest() {}
         override fun defaultUndoLabel(): String = "Undo"
-        override fun ocrUndoLabel(): String = "Undo OCR"
         fun close() = scope.cancel()
     }
 

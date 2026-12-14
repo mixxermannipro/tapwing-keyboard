@@ -27,7 +27,6 @@ Tapwing declares only the runtime permissions listed below. Broad gallery/storag
 | :--- | :--- | :--- | :--- |
 | `INTERNET` | Verified SHA-256 downloads of optional offline models/dictionaries and explicitly consented cloud AI/dictation requests | User-initiated only | Model/dictionary download or explicit cloud action after opt-in consent |
 | `RECORD_AUDIO` | On-device Sherpa-ONNX / Android speech dictation and explicitly consented cloud dictation | Standard voice permission | Prompted only when tapping the mic / voice settings |
-| `CAMERA` | Live camera text scan (`ScanTextActivity` + on-device ML Kit) | Low | Prompted only on opening Scan Text |
 | `VIBRATE` | Keypress haptic feedback | Normal (no prompt) | User setting (*Haptic feedback*) |
 | Photo/Gallery OCR | Uses `ActivityResultContracts.PickVisualMedia` (System Photo Picker) | **None** (0 storage permissions declared) | User taps *Scan photo* |
 
@@ -59,6 +58,6 @@ Tapwing declares only the runtime permissions listed below. Broad gallery/storag
 ```text
 1. Enable Tapwing in Android System Settings -> On-screen keyboard -> Tapwing, then switch active input method to Tapwing.
 2. Open the main Tapwing Settings app and tap "Test keyboard here..." to test typing, autocorrect, 1-tap Proactive Undo, inline calculator (e.g. 24*7=), and the customizable Quick Bar.
-3. Optional Voice Typing & Camera OCR prompt for RECORD_AUDIO / CAMERA only when activated. Photo OCR uses the Android System Photo Picker with no media storage permissions.
+3. Optional Voice Typing prompts for RECORD_AUDIO only when activated. Photo OCR uses the Android System Photo Picker with no camera or media storage permissions.
 4. AI Writing Tools and local dictation work offline without any account or API key. Cloud AI/dictation features are strictly opt-in and require an explicit user consent dialog plus a user-provided API key.
 ```

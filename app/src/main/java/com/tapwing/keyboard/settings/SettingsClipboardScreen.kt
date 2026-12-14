@@ -4,7 +4,6 @@ package com.tapwing.keyboard.settings
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -48,7 +47,6 @@ import com.tapwing.keyboard.clipboard.ClipboardStore
 import com.tapwing.keyboard.clipboard.ScreenshotMonitor
 import com.tapwing.keyboard.data.ClipboardRetention
 import com.tapwing.keyboard.data.TapwingPrefs
-import com.tapwing.keyboard.ocr.ScanTextActivity
 import com.tapwing.keyboard.ui.theme.TapwingMotion
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -129,13 +127,6 @@ internal fun ClipboardSettingsScreen(
                         photoOcrLauncher.launch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                         )
-                    }
-                    AppleHairlineDivider(startIndent = 16.dp)
-                    MinimalActionRow(
-                        title = stringResource(R.string.clip_open_camera_ocr),
-                        textColor = MaterialTheme.colorScheme.primary
-                    ) {
-                        context.startActivity(Intent(context, ScanTextActivity::class.java))
                     }
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalActionRow(

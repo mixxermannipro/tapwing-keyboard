@@ -7,7 +7,6 @@ import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.Height
 import androidx.compose.material.icons.rounded.Language
@@ -30,7 +29,6 @@ fun QuickBarAction.icon(): ImageVector = when (this) {
     QuickBarAction.WRITING_TOOLS -> Icons.Rounded.AutoFixHigh
     QuickBarAction.CLIPBOARD -> Icons.Rounded.ContentPaste
     QuickBarAction.TEXT_EDIT -> Icons.Rounded.OpenWith
-    QuickBarAction.SCAN_TEXT -> Icons.Rounded.DocumentScanner
     QuickBarAction.SETTINGS -> Icons.Rounded.Settings
     QuickBarAction.RESIZE -> Icons.Rounded.Height
     QuickBarAction.EMOJI -> Icons.Rounded.EmojiEmotions
@@ -49,7 +47,6 @@ fun QuickBarAction.shortLabel(prefs: TapwingPrefs): String = when (this) {
     QuickBarAction.WRITING_TOOLS -> stringResource(R.string.qb_short_writing)
     QuickBarAction.CLIPBOARD -> stringResource(R.string.qb_short_clipboard)
     QuickBarAction.TEXT_EDIT -> stringResource(R.string.qb_short_text_edit)
-    QuickBarAction.SCAN_TEXT -> stringResource(R.string.qb_short_scan_ocr)
     QuickBarAction.SETTINGS -> stringResource(R.string.qb_short_settings)
     QuickBarAction.RESIZE -> stringResource(R.string.qb_short_resize)
     QuickBarAction.EMOJI -> "Emoji"
@@ -72,7 +69,6 @@ fun QuickBarAction.title(): String = when (this) {
     QuickBarAction.WRITING_TOOLS -> stringResource(R.string.qb_title_writing)
     QuickBarAction.CLIPBOARD -> stringResource(R.string.clipboard_title)
     QuickBarAction.TEXT_EDIT -> stringResource(R.string.qb_title_text_edit)
-    QuickBarAction.SCAN_TEXT -> stringResource(R.string.scan_text_title)
     QuickBarAction.SETTINGS -> stringResource(R.string.settings_title)
     QuickBarAction.RESIZE -> stringResource(R.string.qb_title_resize)
     QuickBarAction.EMOJI -> stringResource(R.string.qb_title_emoji)
@@ -91,7 +87,6 @@ fun QuickBarAction.description(): String = when (this) {
     QuickBarAction.WRITING_TOOLS -> stringResource(R.string.qb_desc_writing)
     QuickBarAction.CLIPBOARD -> stringResource(R.string.qb_desc_clipboard)
     QuickBarAction.TEXT_EDIT -> stringResource(R.string.qb_desc_text_edit)
-    QuickBarAction.SCAN_TEXT -> stringResource(R.string.qb_desc_scan_text)
     QuickBarAction.SETTINGS -> stringResource(R.string.qb_desc_settings)
     QuickBarAction.RESIZE -> stringResource(R.string.qb_desc_resize)
     QuickBarAction.EMOJI -> stringResource(R.string.qb_desc_emoji)

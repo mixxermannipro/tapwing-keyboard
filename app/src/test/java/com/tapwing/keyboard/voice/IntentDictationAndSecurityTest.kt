@@ -183,7 +183,6 @@ class IntentDictationAndSecurityTest {
             override fun onToggleLocale() {}
             override fun onResetWritingRequest() {}
             override fun defaultUndoLabel() = "Undo"
-            override fun ocrUndoLabel() = "Undo OCR"
         }
 
         assertTrue(coordinator.commitTextWithUndo(host, target, "Samstag um 15 Uhr.", UndoReason.VOICE_INSERT, "Diktat rückgängig"))

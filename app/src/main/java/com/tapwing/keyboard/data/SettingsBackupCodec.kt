@@ -136,7 +136,6 @@ object SettingsBackupCodec {
             put("swipeBackspaceDeleteWord", prefs.swipeBackspaceDeleteWord)
             put("showWritingToolsIcon", QuickBarAction.WRITING_TOOLS in quickActions)
             put("showClipboardIcon", QuickBarAction.CLIPBOARD in quickActions)
-            put("showScanTextIcon", QuickBarAction.SCAN_TEXT in quickActions)
             put("quickBarActions", JSONArray(quickActions.map { it.name }))
             put("quickSearchEngine", prefs.quickSearchEngine.name)
             put("quickSearchAppPackage", prefs.quickSearchAppPackage)
@@ -241,7 +240,7 @@ object SettingsBackupCodec {
             QuickBarAction.fromLegacyToggles(
                 showWritingTools = obj.optBoolean("showWritingToolsIcon", QuickBarAction.WRITING_TOOLS in base.quickBarActions),
                 showClipboard = obj.optBoolean("showClipboardIcon", QuickBarAction.CLIPBOARD in base.quickBarActions),
-                showScanText = obj.optBoolean("showScanTextIcon", QuickBarAction.SCAN_TEXT in base.quickBarActions)
+                showScanText = obj.optBoolean("showScanTextIcon", false)
             )
         } else {
             base.quickBarActions

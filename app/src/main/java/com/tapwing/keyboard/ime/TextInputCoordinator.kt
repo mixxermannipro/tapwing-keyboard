@@ -17,7 +17,6 @@ import com.tapwing.keyboard.dictionary.SuggestionChip
 import com.tapwing.keyboard.dictionary.SuggestionEngine
 import com.tapwing.keyboard.dictionary.SwipeGestureDecoder
 import com.tapwing.keyboard.dictionary.SwipePoint
-import com.tapwing.keyboard.ocr.OcrResultBus
 import com.tapwing.keyboard.ui.keyboard.KeyActionType
 import com.tapwing.keyboard.ui.keyboard.KeySpec
 import com.tapwing.keyboard.ui.keyboard.KeyboardLayoutPage
@@ -68,7 +67,6 @@ internal interface TextInputHost {
     fun onToggleLocale()
     fun onResetWritingRequest()
     fun defaultUndoLabel(): String
-    fun ocrUndoLabel(): String
 }
 
 /**
@@ -1515,12 +1513,6 @@ class TextInputCoordinator(
         recordEditorUndo(host, target, selected, insertion, reason, label)
         refreshContextAndSuggestions(host, target)
         return true
-    }
-
-    internal fun consumePendingOcrText(host: TextInputHost, target: TextTarget?) {
-        if (!host.editorSnapshot.languageToolsAllowed) return
-        val pending = OcrResultBus.consumeIfFresh() ?: return
-        commitTextWithUndo(host, target, pending, UndoReason.OCR_INSERT, host.ocrUndoLabel())
     }
 
     internal fun onSelectionChanged(

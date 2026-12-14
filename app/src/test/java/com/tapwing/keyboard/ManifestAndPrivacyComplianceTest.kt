@@ -26,6 +26,7 @@ class ManifestAndPrivacyComplianceTest {
         assertFalse("READ_MEDIA_IMAGES must not be declared", "READ_MEDIA_IMAGES" in xml)
         assertFalse("READ_EXTERNAL_STORAGE must not be declared", "READ_EXTERNAL_STORAGE" in xml)
         assertFalse("READ_MEDIA_VISUAL_USER_SELECTED must not be declared", "READ_MEDIA_VISUAL_USER_SELECTED" in xml)
+        assertFalse("CAMERA must not be declared", "android.permission.CAMERA" in xml)
         assertTrue(
             "Manifest must declare android:dataExtractionRules",
             """android:dataExtractionRules="@xml/data_extraction_rules"""" in xml

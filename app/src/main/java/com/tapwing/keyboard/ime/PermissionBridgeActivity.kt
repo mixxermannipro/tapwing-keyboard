@@ -11,7 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 
 /**
  * Translucent helper Activity used by TapwingInputMethodService to request runtime
- * permissions (microphone or camera) since Services cannot call requestPermissions().
+ * permissions (microphone) since Services cannot call requestPermissions().
  */
 class PermissionBridgeActivity : ComponentActivity() {
 
@@ -34,8 +34,7 @@ class PermissionBridgeActivity : ComponentActivity() {
     companion object {
         private const val EXTRA_PERMISSION = "permission"
         internal val ALLOWED_PERMISSIONS: Set<String> = setOf(
-            Manifest.permission.RECORD_AUDIO,
-            Manifest.permission.CAMERA
+            Manifest.permission.RECORD_AUDIO
         )
 
         fun requestRecordAudio(context: Context) {
