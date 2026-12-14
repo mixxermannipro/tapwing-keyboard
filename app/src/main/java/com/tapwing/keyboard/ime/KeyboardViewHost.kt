@@ -290,7 +290,12 @@ internal fun createKeyboardComposeView(
                     bridge.currentTarget()?.let { bridge.textCoordinator.handleSwipeWord(bridge.textInputHost, it, points, keyCenters) }
                 },
                 onSwipePreview = { points, keyCenters ->
-                    bridge.textCoordinator.handleSwipePreview(bridge.textInputHost, points, keyCenters)
+                    bridge.textCoordinator.handleSwipePreview(
+                        host = bridge.textInputHost,
+                        points = points,
+                        keyCenters = keyCenters,
+                        target = bridge.currentTarget()
+                    )
                 },
                 onCursorMove = { dx, dy ->
                     bridge.currentTarget()?.let { bridge.textCoordinator.moveCursor2D(it, dx, dy) }

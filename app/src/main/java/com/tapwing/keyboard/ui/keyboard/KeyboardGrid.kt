@@ -445,7 +445,7 @@ fun KeyboardGrid(
                                                     swipeTrail.add(SwipePoint(lx, ly, now))
                                                 }
                                                 val previewCb = currentOnSwipePreview
-                                                if (previewCb != null && swipeTrail.size >= 3 && now - lastSwipePreviewMsHolder[0] >= 60L) {
+                                                if (previewCb != null && swipeTrail.size >= 3 && now - lastSwipePreviewMsHolder[0] >= 75L) {
                                                     lastSwipePreviewMsHolder[0] = now
                                                     previewCb(swipeTrail.toList(), keyCenterMap.values.toList())
                                                 }

@@ -229,7 +229,9 @@ fun SuggestionStrip(
         !pendingVoiceDraft.isNullOrBlank()
     val hasSmartFill = suggestions.any { it.isSmartFill }
     val showNextWords = suggestions.any { it.isNextWord }
-    val showUndo = !showCloudStatus && !showVoiceError && !showVoiceDraft && !showAutofill && undoAvailable && !showNextWords && !hasSmartFill
+    val isBulkDeleteUndo = proactiveUndo?.reason == UndoReason.BULK_DELETE
+    val showUndo = !showCloudStatus && !showVoiceError && !showVoiceDraft && !showAutofill &&
+        undoAvailable && (isBulkDeleteUndo || (!showNextWords && !hasSmartFill))
     val showClipboard = !showCloudStatus && !showVoiceError && !showVoiceDraft && !showAutofill && !undoAvailable &&
         (!hasSmartFill || clipboardSensitive || clipboardVerificationCode) && !clipboardPreview.isNullOrBlank()
     val showPasswordFallback = !showCloudStatus && !showVoiceError && !showVoiceDraft && !showAutofill &&
