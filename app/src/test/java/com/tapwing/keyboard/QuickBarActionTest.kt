@@ -28,6 +28,10 @@ class QuickBarActionTest {
 
         val deduped = QuickBarAction.parse("RESIZE,UNKNOWN,RESIZE,EMOJI,UNDO")
         assertEquals(listOf(QuickBarAction.RESIZE, QuickBarAction.EMOJI, QuickBarAction.UNDO), deduped)
+
+        val legacyScanIgnored = QuickBarAction.parse("SETTINGS,SCAN_TEXT,CLIPBOARD")
+        assertEquals(listOf(QuickBarAction.SETTINGS, QuickBarAction.CLIPBOARD), legacyScanIgnored)
+        assertEquals(QuickBarAction.DEFAULT_ACTIONS, QuickBarAction.parse("SCAN_TEXT"))
     }
 
     @Test

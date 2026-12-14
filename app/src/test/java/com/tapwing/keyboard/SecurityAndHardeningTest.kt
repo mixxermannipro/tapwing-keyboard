@@ -159,7 +159,7 @@ class SecurityAndHardeningTest {
     @Test
     fun permissionBridgeWhitelistsOnlyDeclaredRuntimePermissions() {
         assertTrue(Manifest.permission.RECORD_AUDIO in PermissionBridgeActivity.ALLOWED_PERMISSIONS)
-        assertTrue(Manifest.permission.CAMERA in PermissionBridgeActivity.ALLOWED_PERMISSIONS)
+        assertFalse(Manifest.permission.CAMERA in PermissionBridgeActivity.ALLOWED_PERMISSIONS)
         assertFalse(Manifest.permission.READ_MEDIA_IMAGES in PermissionBridgeActivity.ALLOWED_PERMISSIONS)
         assertFalse(Manifest.permission.READ_EXTERNAL_STORAGE in PermissionBridgeActivity.ALLOWED_PERMISSIONS)
         assertFalse(Manifest.permission.READ_CONTACTS in PermissionBridgeActivity.ALLOWED_PERMISSIONS)

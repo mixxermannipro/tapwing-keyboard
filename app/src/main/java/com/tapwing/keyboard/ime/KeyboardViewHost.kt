@@ -45,7 +45,6 @@ import com.tapwing.keyboard.dictionary.KeyCenter
 import com.tapwing.keyboard.dictionary.SwipePoint
 import com.tapwing.keyboard.dictionary.TextSnippet
 import com.tapwing.keyboard.emoji.StickerRenderer
-import com.tapwing.keyboard.ocr.ScanTextActivity
 import com.tapwing.keyboard.settings.SettingsActivity
 import com.tapwing.keyboard.ui.keyboard.KeySpec
 import com.tapwing.keyboard.ui.keyboard.VoiceBannerDownloadState
@@ -280,13 +279,6 @@ internal fun createKeyboardComposeView(
             bridge.updateUiState { it.copy(quickSearchInitial = initial, panelMode = KeyboardPanelMode.QUICK_SEARCH) }
         }
 
-        fun launchScanText() {
-            if (!bridge.editorController.snapshot.languageToolsAllowed) return
-            bridge.context.startActivity(
-                Intent(bridge.context, ScanTextActivity::class.java).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
-            )
-        }
-
         fun launchSettings() {
             bridge.context.startActivity(
                 Intent(bridge.context, SettingsActivity::class.java).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
@@ -461,7 +453,6 @@ internal fun createKeyboardComposeView(
                         QuickBarAction.WRITING_TOOLS -> openWritingTools()
                         QuickBarAction.CLIPBOARD -> openClipboard()
                         QuickBarAction.TEXT_EDIT -> bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.TEXT_EDIT) }
-                        QuickBarAction.SCAN_TEXT -> launchScanText()
                         QuickBarAction.SETTINGS -> launchSettings()
                         QuickBarAction.RESIZE -> bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.RESIZE) }
                         QuickBarAction.EMOJI -> bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.EMOJI) }
@@ -740,7 +731,6 @@ internal fun createKeyboardComposeView(
             onTextEditAction = { action: TextEditAction ->
                 bridge.currentTarget()?.let { bridge.textCoordinator.performTextEditAction(bridge.textInputHost, it, action) }
             },
-            onOpenScanText = ::launchScanText,
             onOpenEmoji = { bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.EMOJI) } },
             onInsertEmoji = { emoji ->
                 bridge.textCoordinator.insertEmoji(bridge.textInputHost, bridge.currentTarget(), emoji)

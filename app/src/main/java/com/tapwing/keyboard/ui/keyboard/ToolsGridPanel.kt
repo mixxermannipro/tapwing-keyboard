@@ -123,7 +123,6 @@ fun ToolsHubPanel(
     onOpenSnippets: () -> Unit = {},
     onOpenResize: () -> Unit,
     onOpenTextEdit: () -> Unit,
-    onOpenScanText: () -> Unit,
     onStartVoice: () -> Unit,
     onOpenEmoji: () -> Unit,
     onCycleOneHanded: () -> Unit,
@@ -156,7 +155,6 @@ fun ToolsHubPanel(
         ToolTileSpec(stringResource(R.string.qb_short_incognito), Icons.Rounded.VisibilityOff, active = prefs.incognitoMode, onClick = onToggleIncognito),
         // Page 2 (extended Tapwing power tools)
         ToolTileSpec(stringResource(R.string.qb_short_snippets), Icons.Rounded.Description, onClick = onOpenSnippets),
-        ToolTileSpec(stringResource(R.string.qb_short_scan_ocr), Icons.Rounded.DocumentScanner, onClick = onOpenScanText),
         ToolTileSpec(stringResource(R.string.qb_short_search), Icons.Rounded.Search, onClick = onOpenQuickSearch),
         ToolTileSpec(stringResource(R.string.tools_short_voice), Icons.Rounded.Mic, onClick = onStartVoice),
         ToolTileSpec("Emoji", Icons.Rounded.EmojiEmotions, onClick = onOpenEmoji),

@@ -1,7 +1,6 @@
 # Tapwing ProGuard / R8 rules
 -keep class com.tapwing.keyboard.ime.TapwingInputMethodService { *; }
 -keep class com.tapwing.keyboard.settings.SettingsActivity { *; }
--keep class com.tapwing.keyboard.ocr.ScanTextActivity { *; }
 -keep class com.tapwing.keyboard.sync.SyncQrScannerActivity { *; }
 -keep class com.tapwing.keyboard.ime.PermissionBridgeActivity { *; }
 

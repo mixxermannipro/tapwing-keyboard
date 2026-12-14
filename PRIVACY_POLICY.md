@@ -11,7 +11,7 @@
 ### 1. Core Principle: On-Device First
 Tapwing is designed so core keyboard functionality runs **100% locally on your device**:
 - No advertisements, no behavioral analytics SDKs, no crash-reporting trackers, and no background keylogging uploads.
-- Local typing, layout predictions, autocorrect, offline frequency dictionaries, camera OCR, and local rule-based writing assistance stay strictly on your device.
+- Local typing, layout predictions, autocorrect, offline frequency dictionaries, photo OCR, and local rule-based writing assistance stay strictly on your device.
 
 ### 2. Storage Separation & Strong Encryption at Rest
 To protect sensitive user data both when locked (`Direct Boot`) and at rest:
@@ -34,10 +34,9 @@ To protect sensitive user data both when locked (`Direct Boot`) and at rest:
 ### 4. Permissions, Downloads & Quick Search Choice
 Tapwing declares only minimal permissions in `AndroidManifest.xml`:
 - **`RECORD_AUDIO`**: Only requested when you activate voice dictation or run mic diagnostics.
-- **`CAMERA`**: Only requested when you open live camera OCR (`ScanTextActivity`); text recognition runs on-device via ML Kit.
 - **`VIBRATE`**: Used locally for optional keypress haptics.
 - **`INTERNET`**: Used strictly for user-initiated downloads (**SHA-256 and exact byte-size verified** on-device speech models / offline dictionaries) or explicitly consented optional cloud AI requests.
-- **Zero Photo/Gallery Permissions**: Tapwing **does not** declare `READ_MEDIA_IMAGES` or `READ_EXTERNAL_STORAGE`. Single-image OCR uses Android's System Photo Picker (`PickVisualMedia`).
+- **Zero Camera or Photo/Gallery Permissions**: Tapwing **does not** declare `CAMERA`, `READ_MEDIA_IMAGES`, or `READ_EXTERNAL_STORAGE`. Single-image OCR uses Android's System Photo Picker (`PickVisualMedia`).
 - **Quick Search first-use choice**: On first open of Quick Search, Tapwing asks you to choose your preferred search engine (e.g., DuckDuckGo, Startpage, Brave Search, Ecosia, Bing, or Google) instead of silently defaulting to Google.
 
 ### 5. Optional Cloud AI, Cloud Dictation & Transparency Log
@@ -72,7 +71,7 @@ For privacy questions: `mixxermannipropvp@gmail.com`
 ### 1. Grundprinzip: Verarbeitung lokal auf dem Gerät
 Tapwing verarbeitet sämtliche Kernfunktionen **100 % lokal auf deinem Gerät**:
 - Keine Werbung, keine Analyse-SDKs, keine Absturz-Tracker, kein Hintergrund-Upload von Eingaben.
-- Tippen, Wortvorschläge, Autokorrektur, Offline-Wörterbücher, Kamera-OCR sowie regelbasierte Schreibhilfe und lokale KI-Modelle arbeiten vollständig offline.
+- Tippen, Wortvorschläge, Autokorrektur, Offline-Wörterbücher, Foto-OCR sowie regelbasierte Schreibhilfe und lokale KI-Modelle arbeiten vollständig offline.
 
 ### 2. Strikte Speichertrennung & starke Verschlüsselung im Speicher
 - **Device-Encrypted (DE) Speicher**: enthält ausschließlich unkritische Tastatur-Einstellungen (Sprachlayout, Höhe, Design, Schalter), damit die Tastatur nach einem Neustart sofort funktioniert.
@@ -92,10 +91,9 @@ Tapwing verarbeitet sämtliche Kernfunktionen **100 % lokal auf deinem Gerät**:
 
 ### 4. Berechtigungen, verifizierte Downloads & Suchmaschinen-Wahl
 - **`RECORD_AUDIO`**: nur nach Aktivierung von Spracheingabe/Mikrofon.
-- **`CAMERA`**: nur für die Live-Kamera-Texterkennung (`ScanTextActivity`, lokal über ML Kit).
 - **`VIBRATE`**: optionales Tasten-Feedback.
 - **`INTERNET`**: ausschließlich für vom Nutzer ausgelöste, per **SHA-256 und exakter Bytegröße verifizierte** Modell-/Wörterbuch-Downloads sowie explizit freigegebene Cloud-Anfragen.
-- **`READ_MEDIA_IMAGES` / `READ_EXTERNAL_STORAGE` wurden vollständig entfernt.** Foto-OCR liest ausschließlich einzelne ausgewählte Bilder über die Android-Systemauswahl (`PickVisualMedia`).
+- **`CAMERA`, `READ_MEDIA_IMAGES` / `READ_EXTERNAL_STORAGE` sind nicht vorhanden.** Foto-OCR liest ausschließlich einzelne ausgewählte Bilder über die Android-Systemauswahl (`PickVisualMedia`).
 - **Suchmaschinen-Wahl beim ersten Start**: Beim ersten Öffnen der Schnellsuche fragt Tapwing aktiv nach deiner bevorzugten Suchmaschine (z. B. DuckDuckGo, Startpage, Brave Search, Ecosia, Bing oder Google), statt stillschweigend Google vorauszuwählen.
 
 ### 5. Optionale Cloud-KI, Cloud-Diktat & Transparenz-Protokoll

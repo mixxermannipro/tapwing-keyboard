@@ -36,7 +36,6 @@ Weitere Leitfäden:
 | `dictionary/` | Adaptives Wörterbuch (`AdaptiveDictionaryStore`), Vorschläge (`SuggestionEngine`), Swipe-Decoder (`SwipeGestureDecoder`), Sprachvokabulare (`LanguageVocabularies`) und Offline-Sprachpakete (`OfflineDictionaryPackManager`) |
 | `emoji/` | Offline-Emoji-, Kaomoji- und lokale Sticker-Kataloge (`EmojiCatalog`, `KaomojiCatalog`, `StickerCatalog`, `StickerRenderer`) |
 | `ime/` | Input-Method-Service (`TapwingInputMethodService`), View-Host (`KeyboardViewHost`), `ImeUiState`, Sitzungs-, Diktat-, Schreibhilfe-, Autofill- und Datenschutz-Koordinatoren |
-| `ocr/` | Kamera- und Einzelbild-OCR auf dem Gerät (`ScanTextActivity`, `OcrResultBus`, ML Kit / PickVisualMedia) |
 | `settings/` | Jetpack-Compose-Einstellungsscreens (`SettingsActivity`, `SettingsScreens`, `SettingsPrivacyScreen`, `SettingsApiKeysScreen`, `SettingsDictationScreen`, `SettingsSyncScreen`, `OnboardingWizardScreen`, etc.) |
 | `stt/` | Multi-Tier-Spracherkennung, Audio-Vorverarbeitung, Guardrails, Rate-Limit-Tracking und Failover-Routing |
 | `sync/` | Verschlüsselter Cloud-freier Profil-Sync per QR-Code im lokalen Netzwerk (`LanSyncManager`, `LanSyncTransport`, `SyncCrypto`, `SyncStateEngine`, `QrCodeCodec`, `SyncQrScannerActivity`) |

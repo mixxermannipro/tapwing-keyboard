@@ -9,7 +9,6 @@ enum class QuickBarAction {
     WRITING_TOOLS,
     CLIPBOARD,
     TEXT_EDIT,
-    SCAN_TEXT,
     SETTINGS,
     RESIZE,
     EMOJI,
