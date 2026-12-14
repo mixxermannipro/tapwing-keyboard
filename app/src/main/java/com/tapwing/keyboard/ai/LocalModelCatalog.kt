@@ -621,4 +621,18 @@ object LocalModelCatalog {
             else -> recommendedWhisper()
         }
     }
+
+    /**
+     * Focused beginner list: one fast single-language Sherpa-ONNX model for [locale]
+     * plus one multilingual Sherpa-ONNX model, without exposing the full legacy matrix.
+     */
+    fun curatedPrimarySpeechModels(locale: String): List<LocalModelSpec> {
+        val fastLocal = recommendedForLocale(locale, multilingual = false)
+            .takeIf { it.kind.isSherpa } ?: recommendedSherpa()
+        val multilingual = recommendedForLocale(locale, multilingual = true)
+            .takeIf { it.kind.isSherpa }
+            ?: findById("sherpa-nemotron-3.5-streaming-multilingual-int8")
+            ?: findById("sherpa-parakeet-ultra-0.6b-int8")
+        return listOfNotNull(fastLocal, multilingual).distinctBy { it.id }
+    }
 }

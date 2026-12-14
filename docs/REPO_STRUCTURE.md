@@ -36,12 +36,12 @@ Weitere Leitfäden:
 | `dictionary/` | Adaptives Wörterbuch (`AdaptiveDictionaryStore`, `DictionaryIndex`, `DictionaryPersistenceCodec`, `ProfileLearningStore`), Vorschläge (`SuggestionEngine`, `CandidateRanker`, `AutoCorrectAndGrammarRules`), Swipe-Decoder (`SwipeGestureDecoder`), Sprachvokabulare (`LanguageVocabularies`) und Offline-Sprachpakete (`OfflineDictionaryPackManager`) |
 | `emoji/` | Offline-Emoji-, Kaomoji- und lokale Sticker-Kataloge (`EmojiCatalog`, `KaomojiCatalog`, `StickerCatalog`, `StickerRenderer`) |
 | `ime/` | Input-Method-Service (`TapwingInputMethodService`), View-Host (`KeyboardViewHost`), `ImeUiState`, Sitzungs-, Diktat-, Schreibhilfe-, Autofill- und Datenschutz-Koordinatoren |
-| `settings/` | Jetpack-Compose-Einstellungsscreens (`SettingsActivity`, `SettingsScreens`, `SettingsPrivacyScreen`, `SettingsApiKeysScreen`, `SettingsDictationScreen`, `OnboardingWizardScreen`, etc.) |
+| `settings/` | Jetpack-Compose-Einstellungsscreens (`SettingsActivity`, `SettingsScreens`, `SettingsPrivacyScreen`, `SettingsApiKeysScreen`, `SettingsDictationScreen`, `SettingsDictationModelsSection`, `SettingsDictationSupportCards`, `SettingsDictationAdvancedSection`, `SettingsDictationDiagnostics`, `OnboardingWizardScreen`, etc.) |
 | `stt/` | Multi-Tier-Spracherkennung, Audio-Vorverarbeitung, Guardrails, Rate-Limit-Tracking und Failover-Routing |
 | `ui/` | Tastatur-UI, Pillen-Tastenfeld, Overlays, Toolbar, Panels und Themes (`TapwingKeyboardRoot`, `KeyboardRootCallbacks`, `KeyboardModels`, `KeyboardGrid`, `KeyCap`, `KeyboardGridMetrics`, `KeyboardOverlays`, `SuggestionStrip`, `SuggestionStripVoice`, `BoardTouchCoordinator`, `TapwingTheme`) |
 | `undo/` | Feldwechsel-sicheres Rückgängig-System (`UndoManager`) |
 | `util/` | Gemeinsame Core-Hilfsfunktionen (`CoroutineUtils` mit `runCatchingCancellable`) |
-| `voice/` | Diktat-Aufnahme (`WavAudioRecorder`), `DictationContextPolicy`, lokales & optionales Cloud-Diktat (`CloudDictation`, `GeminiLiveDictation`, `TapwingVoiceController`, `NaturalVoiceCleaner`) |
+| `voice/` | Diktat-Aufnahme (`WavAudioRecorder`), `DictationContextPolicy`, `SystemSpeechSessionRunner`, `VoiceCaptureTranscriber`, lokales & optionales Cloud-Diktat (`CloudDictation`, `GeminiLiveDictation`, `TapwingVoiceController`, `NaturalVoiceCleaner`) |
 
 ---
 
@@ -55,7 +55,7 @@ Weitere Leitfäden:
 | Vorschlagsleiste, QuickBar, Sprach-Toolbar | `ui/keyboard/SuggestionStrip.kt`, `ui/keyboard/SuggestionStripVoice.kt`, `data/QuickBarAction.kt` | `BatteryEfficiencyTest.kt`, `QuickBarActionTest.kt` |
 | Texteingabe, Auto-Caps, Auto-Correct, Swipe-Commit, Undo | `ime/TextInputCoordinator.kt`, `undo/UndoManager.kt` | `ime/TextInputCoordinatorTest.kt`, `SuggestionEngineTest.kt`, `SwipeGestureDecoderTest.kt` |
 | Wörterbuch, Vorschläge, Grammatik-Hints | `dictionary/SuggestionEngine.kt`, `dictionary/AdaptiveDictionaryStore.kt` | `AdaptiveDictionaryTest.kt`, `SuggestionEngineTest.kt`, `prediction/` |
-| Diktat-Pipeline, STT-Tiers, Bereinigung, Voice-Befehle | `voice/TapwingVoiceController.kt`, `ime/VoiceSessionCoordinator.kt`, `voice/NaturalVoiceCleaner.kt`, `stt/` | `voice/VoicePipelinePolicyTest.kt`, `stt/SttCoreTest.kt`, `DictationErrorAndFidelityTest.kt` |
+| Diktat-Pipeline, STT-Tiers, Bereinigung, Voice-Befehle | `voice/TapwingVoiceController.kt`, `voice/SystemSpeechSessionRunner.kt`, `voice/VoiceCaptureTranscriber.kt`, `ime/VoiceSessionCoordinator.kt`, `voice/NaturalVoiceCleaner.kt`, `stt/` | `voice/VoicePipelinePolicyTest.kt`, `voice/VoiceBackendConsolidationTest.kt`, `stt/SttCoreTest.kt`, `DictationErrorAndFidelityTest.kt` |
 | Cloud-AI, Einwilligung (Consent), Modelle, Integrität | `ai/CloudProviderPolicy.kt`, `ai/CloudAiClient.kt`, `ai/LocalModelCatalog.kt`, `ai/LocalModelManager.kt` | `CloudConsentEnforcementTest.kt`, `LocalModelCatalogAndArchiveTest.kt`, `ModelIntegrityAndArchiveSecurityTest.kt` |
 | Zwischenablage, Inline-Autofill, Datenschutz-Schutz | `clipboard/ClipboardStore.kt`, `ime/SensitiveEditorGuard.kt`, `ime/InlineAutofillCoordinator.kt` | `ClipboardStoreTest.kt`, `SensitiveEditorGuardTest.kt`, `PrivacyHardeningTest.kt`, `InlineAutofillUpgradeTest.kt` |
 | Einstellungen, Onboarding & JSON-Backup | `settings/SettingsScreens.kt`, `settings/SettingsPrivacyScreen.kt`, `data/TapwingPreferences.kt`, `data/SettingsBackupCodec.kt` | `settings/`, `ProfileAndLanSyncTest.kt`, `StorageMigrationAndDirectBootTest.kt` |

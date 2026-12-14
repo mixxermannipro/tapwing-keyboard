@@ -682,7 +682,9 @@
     <string name="voice_cloud_fallback_footer">Bei Verbindungsabbruch übernimmt automatisch dein lokales Offline-Modell.</string>
     <string name="voice_sherpa_title">Lokale Sprachmodelle (Sherpa-ONNX)</string>
     <string name="voice_sherpa_note">Empfohlen: Nemotron 3.5 Live (DE + EN mischen in Echtzeit), Parakeet Ultra (25 Sprachen) oder FastConformer DE (103 MB, ultrakompakt).</string>
+    <string name="voice_sherpa_curated_note">Empfohlener Offline-Standard: 1 schnelles Modell für deine Sprache + 1 mehrsprachiges Modell.</string>
     <string name="voice_more_whisper">Weitere Modelle (Whisper · 99 Sprachen)</string>
+    <string name="voice_more_offline_models">Weitere Offline-Modelle (Sherpa &amp; Whisper)</string>
     <string name="voice_diag_header">Tempo- &amp; Bereinigungstest</string>
     <string name="voice_diag_download_first">Lade zuerst oben ein Modell, um lokal zu testen.</string>
     <string name="voice_diag_recording">Aufnahme läuft (3 Sek.) — sprich jetzt!</string>

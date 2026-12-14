@@ -671,7 +671,9 @@
     <string name="voice_cloud_fallback_footer">Si se pierde la conexión, tu modelo sin conexión instalado toma el relevo automáticamente.</string>
     <string name="voice_sherpa_title">Modelos de voz en el dispositivo (Sherpa-ONNX)</string>
     <string name="voice_sherpa_note">Recomendado: Nemotron 3.5 Live (cambio en tiempo real DE + EN), Parakeet Ultra (25 idiomas) o FastConformer DE (103 MB, ultraligero).</string>
+    <string name="voice_sherpa_curated_note">Recomendado por defecto sin conexión: 1 modelo rápido para tu idioma + 1 modelo multilingüe.</string>
     <string name="voice_more_whisper">Más modelos (Whisper · 99 idiomas)</string>
+    <string name="voice_more_offline_models">Más modelos sin conexión (Sherpa y Whisper)</string>
     <string name="voice_diag_header">Prueba de velocidad y limpieza</string>
     <string name="voice_diag_download_first">Descarga primero un modelo arriba para probar localmente.</string>
     <string name="voice_diag_recording">Grabando (3 s): ¡habla ahora!</string>

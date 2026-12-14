@@ -671,7 +671,9 @@
     <string name="voice_cloud_fallback_footer">Jeśli połączenie zostanie zerwane, zainstalowany model offline automatycznie przejmie pracę.</string>
     <string name="voice_sherpa_title">Lokalne modele mowy (Sherpa-ONNX)</string>
     <string name="voice_sherpa_note">Polecane: Nemotron 3.5 Live (DE + EN w czasie rzeczywistym), Parakeet Ultra (25 języków) lub FastConformer DE (103 MB).</string>
+    <string name="voice_sherpa_curated_note">Zalecany domyślny tryb offline: 1 szybki model dla Twojego języka + 1 model wielojęzyczny.</string>
     <string name="voice_more_whisper">Więcej modeli (Whisper · 99 języków)</string>
+    <string name="voice_more_offline_models">Więcej modeli offline (Sherpa i Whisper)</string>
     <string name="voice_diag_header">Test szybkości i oczyszczania</string>
     <string name="voice_diag_download_first">Najpierw pobierz model powyżej, aby przetestować lokalnie.</string>
     <string name="voice_diag_recording">Nagrywanie (3 s) — mów teraz!</string>
