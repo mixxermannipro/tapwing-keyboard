@@ -32,7 +32,7 @@ Weitere Leitfäden:
 |---|---|
 | `ai/` | Lokale & optionale Cloud-KI-Clients (`LocalInferenceEngine`, `LocalLlmEngine`, `LocalAudioLlmEngine`, `SherpaOnnxEngine`, `CloudAiClient`, `WritingToolsEngine`, `LocalModelCatalog`, `DownloadIntegrityVerifier`, `NativeModelLifecycle`) |
 | `clipboard/` | Zwischenablage-Verlauf mit Klassifikation, OTP-Maskierung und Keystore-Verschlüsselung (`ClipboardStore`, `ClipboardClassifier`, `ScreenshotMonitor`) |
-| `data/` | Preferences (`TapwingPreferences`), verschlüsselte Ablagen (`EncryptedFileStore`, `PersonalProfileStorage`, `SecureKeyStorage`, `TypingStatsStore`, `CloudTransparencyLog`), Auto-Backup-Agent (`TapwingBackupAgent`), Löschhelfer (`LocalDataWiper`) und JSON-Backup (`SettingsBackupCodec`) |
+| `data/` | Preferences (`TapwingPreferences`, `AppLocaleMemory`), verschlüsselte Ablagen (`EncryptedFileStore`, `PersonalProfileStorage`, `SecureKeyStorage`, `TypingStatsStore`, `CloudTransparencyLog`), Auto-Backup-Agent (`TapwingBackupAgent`), Löschhelfer (`LocalDataWiper`) und JSON-Backup (`SettingsBackupCodec`) |
 | `dictionary/` | Adaptives Wörterbuch (`AdaptiveDictionaryStore`, `DictionaryIndex`, `DictionaryPersistenceCodec`, `ProfileLearningStore`), Vorschläge (`SuggestionEngine`, `CandidateRanker`, `AutoCorrectAndGrammarRules`), Swipe-Decoder (`SwipeGestureDecoder`), Sprachvokabulare (`LanguageVocabularies`) und Offline-Sprachpakete (`OfflineDictionaryPackManager`) |
 | `emoji/` | Offline-Emoji-, Kaomoji- und lokale Sticker-Kataloge (`EmojiCatalog`, `KaomojiCatalog`, `StickerCatalog`, `StickerRenderer`) |
 | `ime/` | Input-Method-Service (`TapwingInputMethodService`), View-Host (`KeyboardViewHost`), `ImeUiState`, Sitzungs-, Diktat-, Schreibhilfe-, Autofill- und Datenschutz-Koordinatoren |
