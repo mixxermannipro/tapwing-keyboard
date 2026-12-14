@@ -45,8 +45,12 @@ import com.tapwing.keyboard.dictionary.SwipePoint
 import com.tapwing.keyboard.dictionary.TextSnippet
 import com.tapwing.keyboard.emoji.StickerRenderer
 import com.tapwing.keyboard.settings.SettingsActivity
+import com.tapwing.keyboard.ui.keyboard.ClipboardCallbacks
 import com.tapwing.keyboard.ui.keyboard.KeySpec
+import com.tapwing.keyboard.ui.keyboard.KeyboardInputCallbacks
+import com.tapwing.keyboard.ui.keyboard.PanelNavigationCallbacks
 import com.tapwing.keyboard.ui.keyboard.VoiceBannerDownloadState
+import com.tapwing.keyboard.ui.keyboard.VoiceCallbacks
 import com.tapwing.keyboard.ui.keyboard.resolveVoiceBannerDownloadState
 import com.tapwing.keyboard.ui.keyboard.KeyboardPanelMode
 import com.tapwing.keyboard.ui.keyboard.TapwingKeyboardRoot
@@ -277,6 +281,564 @@ internal fun createKeyboardComposeView(
             )
         }
 
+        val inputCallbacks = remember(bridge) {
+            KeyboardInputCallbacks(
+                onKeyPress = { key: KeySpec, output: String ->
+                    bridge.currentTarget()?.let { bridge.textCoordinator.handleKeyPress(bridge.textInputHost, it, key, output) }
+                },
+                onSwipeWord = { points: List<SwipePoint>, keyCenters: List<KeyCenter> ->
+                    bridge.currentTarget()?.let { bridge.textCoordinator.handleSwipeWord(bridge.textInputHost, it, points, keyCenters) }
+                },
+                onSwipePreview = { points, keyCenters ->
+                    bridge.textCoordinator.handleSwipePreview(bridge.textInputHost, points, keyCenters)
+                },
+                onCursorMove = { dx, dy ->
+                    bridge.currentTarget()?.let { bridge.textCoordinator.moveCursor2D(it, dx, dy) }
+                },
+                onDeletePreviousWord = {
+                    bridge.currentTarget()?.let { bridge.textCoordinator.deletePreviousWordStep(it) }
+                },
+                onSwipeBackspaceEnd = {
+                    bridge.currentTarget()?.let { bridge.textCoordinator.finishBackspaceSwipe(bridge.textInputHost, it) }
+                },
+                onSwipeBackspaceSelectDelta = { delta ->
+                    bridge.currentTarget()?.let { bridge.textCoordinator.adjustBackspaceSwipeSelection(it, delta) }
+                },
+                onSwipeBackspaceCommit = {
+                    bridge.currentTarget()?.let { bridge.textCoordinator.commitBackspaceSwipeSelection(bridge.textInputHost, it) }
+                },
+                onHoldBackspaceChar = {
+                    bridge.currentTarget()?.let { bridge.textCoordinator.handleHoldBackspaceChar(bridge.textInputHost, it) }
+                },
+                onBackspace = {
+                    bridge.currentTarget()?.let { bridge.textCoordinator.handleBackspaceKey(bridge.textInputHost, it) }
+                },
+                onSwitchLanguage = bridge::toggleLocale,
+                onSelectSuggestion = { chip ->
+                    bridge.currentTarget()?.let { bridge.textCoordinator.applySuggestionChip(bridge.textInputHost, it, chip) }
+                },
+                onLongPressSuggestion = { chip ->
+                    bridge.textCoordinator.handleLongPressSuggestion(bridge.textInputHost, bridge.currentTarget(), chip)
+                },
+                onTriggerUndo = {
+                    bridge.textCoordinator.performUndoWithSideEffects(bridge.textInputHost, bridge.currentTarget())
+                },
+                onEditorUndo = {
+                    bridge.textCoordinator.performUndoWithSideEffects(
+                        bridge.textInputHost,
+                        bridge.currentTarget(),
+                        allowHostUndo = true
+                    )
+                },
+                onDismissUndo = {
+                    bridge.textCoordinator.undoManager.dismissBanner()
+                    bridge.updateUiState { it.copy(proactiveUndo = null) }
+                },
+                onInsertEmoji = { emoji ->
+                    bridge.textCoordinator.insertEmoji(bridge.textInputHost, bridge.currentTarget(), emoji)
+                },
+                onInsertSticker = { sticker ->
+                    val targetIc = bridge.currentInputConnection()
+                    val targetInfo = bridge.currentInputEditorInfo()
+                    bridge.scope.launch(Dispatchers.IO) {
+                        val rendered = StickerRenderer.ensureRenderedFile(bridge.context, sticker)
+                        withContext(Dispatchers.Main) {
+                            val committedImage = rendered != null && bridge.clipboardController.commitImageToEditor(
+                                context = bridge.context,
+                                ic = targetIc,
+                                info = targetInfo,
+                                localPath = rendered.first.absolutePath,
+                                contentUri = StickerRenderer.fileProviderUri(bridge.context, rendered.first),
+                                mimeType = rendered.second
+                            )
+                            if (!committedImage) {
+                                bridge.textCoordinator.commitTextWithUndo(
+                                    bridge.textInputHost,
+                                    bridge.currentTarget(),
+                                    "${sticker.artwork} ${sticker.badgeText}"
+                                )
+                            }
+                        }
+                    }
+                },
+                onInsertSnippet = { _: TextSnippet, resolvedText: String ->
+                    if (bridge.editorController.snapshot.languageToolsAllowed &&
+                        bridge.textCoordinator.commitTextWithUndo(bridge.textInputHost, bridge.currentTarget(), resolvedText)
+                    ) {
+                        bridge.activeStatsStore().recordSnippetInserted(
+                            resolvedText.length,
+                            bridge.editorController.snapshot.privateEditor || bridge.prefs.incognitoMode
+                        )
+                        bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.KEYS) }
+                    }
+                },
+                onToggleTextEditSelection = {
+                    bridge.updateUiState { it.copy(textEditSelectionActive = !it.textEditSelectionActive) }
+                },
+                onTextEditAction = { action: TextEditAction ->
+                    bridge.currentTarget()?.let { bridge.textCoordinator.performTextEditAction(bridge.textInputHost, it, action) }
+                }
+            )
+        }
+
+        val clipboardCallbacks = remember(bridge) {
+            ClipboardCallbacks(
+                onPasteClipboard = { ts ->
+                    bridge.clipboardController.pasteFromSuggestion(
+                        timestamp = ts,
+                        context = bridge.context,
+                        scope = bridge.scope,
+                        inputViewActive = bridge.inputViewActive,
+                        historyAllowed = bridge.clipboardAllowed(),
+                        sensitiveChipAllowed = bridge.clipboardController.isSensitiveChipAllowed(true, bridge.prefs),
+                        autoClearSystemOnSensitive = bridge.prefs.clipboardAutoClearSystemSensitive,
+                        commitText = { text ->
+                            bridge.textCoordinator.commitTextWithUndo(
+                                bridge.textInputHost,
+                                bridge.currentTarget(),
+                                text,
+                                addSpace = false
+                            )
+                        }
+                    )
+                },
+                onDismissClipboard = bridge.clipboardController::dismiss,
+                onTapScreenshotChip = { shot: RecentScreenshot ->
+                    bridge.clipboardController.handleScreenshotPasteImage(
+                        context = bridge.context,
+                        scope = bridge.scope,
+                        shot = shot,
+                        ic = bridge.currentInputConnection(),
+                        info = bridge.currentInputEditorInfo(),
+                        privateEditor = bridge.editorController.snapshot.privateEditor,
+                        prefs = bridge.prefs,
+                        editorGeneration = bridge.editorController.snapshot.generation,
+                        isCurrentEditor = bridge::isCurrentEditor,
+                        commitOcr = { ocr ->
+                            bridge.textCoordinator.commitTextWithUndo(
+                                bridge.textInputHost,
+                                bridge.currentTarget(),
+                                ocr,
+                                UndoReason.OCR_INSERT
+                            )
+                        }
+                    )
+                },
+                onTapScreenshotOcr = { shot: RecentScreenshot ->
+                    bridge.clipboardController.handleScreenshotPasteOcr(
+                        context = bridge.context,
+                        scope = bridge.scope,
+                        shot = shot,
+                        privateEditor = bridge.editorController.snapshot.privateEditor,
+                        prefs = bridge.prefs,
+                        editorGeneration = bridge.editorController.snapshot.generation,
+                        isCurrentEditor = bridge::isCurrentEditor,
+                        commitOcr = { ocr ->
+                            bridge.textCoordinator.commitTextWithUndo(
+                                bridge.textInputHost,
+                                bridge.currentTarget(),
+                                ocr,
+                                UndoReason.OCR_INSERT
+                            )
+                        }
+                    )
+                },
+                onDismissScreenshotChip = { bridge.clipboardController.recentScreenshot = null },
+                onToggleClipboardEnabled = { enabled ->
+                    bridge.updatePref { it.copy(clipboardEnabled = enabled) }
+                    if (enabled) {
+                        bridge.syncClipboard(updateStrip = false)
+                    }
+                },
+                onPasteClip = { clip: ClipboardClip ->
+                    if (bridge.clipboardAllowed()) {
+                        if (clip.isImage) {
+                            val outcome = bridge.clipboardController.pasteImageClip(
+                                context = bridge.context,
+                                clip = clip,
+                                ic = bridge.currentInputConnection(),
+                                info = bridge.currentInputEditorInfo(),
+                                allowed = true,
+                                commitOcr = { ocr ->
+                                    bridge.textCoordinator.commitTextWithUndo(
+                                        bridge.textInputHost,
+                                        bridge.currentTarget(),
+                                        ocr,
+                                        UndoReason.OCR_INSERT
+                                    )
+                                }
+                            )
+                            if (outcome == ImagePasteOutcome.COPIED_FALLBACK) {
+                                Toast.makeText(
+                                    bridge.context,
+                                    R.string.clipboard_image_copied_fallback,
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        } else {
+                            bridge.textCoordinator.commitTextWithUndo(
+                                bridge.textInputHost,
+                                bridge.currentTarget(),
+                                clip.text,
+                                addSpace = false
+                            )
+                        }
+                        bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.KEYS) }
+                    }
+                },
+                onPasteClipboardRawText = { text: String, closePanel: Boolean ->
+                    if (bridge.clipboardAllowed() && text.isNotEmpty()) {
+                        bridge.textCoordinator.commitTextWithUndo(
+                            bridge.textInputHost,
+                            bridge.currentTarget(),
+                            text,
+                            addSpace = false
+                        )
+                        if (closePanel) {
+                            bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.KEYS) }
+                        }
+                    }
+                },
+                onPasteClipOcr = { clip: ClipboardClip ->
+                    bridge.clipboardController.handleClipOcrPaste(
+                        context = bridge.context,
+                        scope = bridge.scope,
+                        clip = clip,
+                        allowed = bridge.clipboardAllowed(),
+                        prefs = bridge.prefs,
+                        editorGeneration = bridge.editorController.snapshot.generation,
+                        isCurrentEditor = bridge::isCurrentEditor,
+                        commitOcr = { ocr, reason ->
+                            bridge.textCoordinator.commitTextWithUndo(bridge.textInputHost, bridge.currentTarget(), ocr, reason)
+                        }
+                    )
+                    bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.KEYS) }
+                },
+                onTogglePinClip = { clip ->
+                    bridge.clipboardController.clipboardStore.togglePin(
+                        clip.id,
+                        bridge.prefs.clipboardRetention,
+                        bridge.prefs.clipboardMaxItems
+                    )
+                },
+                onDeleteClip = { clip ->
+                    bridge.clipboardController.clipboardStore.deleteClip(
+                        clip.id,
+                        bridge.prefs.clipboardRetention,
+                        bridge.prefs.clipboardMaxItems
+                    )
+                },
+                onClearUnpinnedClips = {
+                    bridge.clipboardController.clipboardStore.clearUnpinned(
+                        bridge.prefs.clipboardRetention,
+                        bridge.prefs.clipboardMaxItems
+                    )
+                },
+                onEditClip = { clip, newText ->
+                    bridge.clipboardController.clipboardStore.editClip(
+                        id = clip.id,
+                        rawText = newText,
+                        retention = bridge.prefs.clipboardRetention,
+                        maxUnpinnedItems = bridge.prefs.clipboardMaxItems
+                    )
+                },
+                onAddManualClip = { text, pinned ->
+                    bridge.clipboardController.clipboardStore.addManualClip(
+                        rawText = text,
+                        pinned = pinned,
+                        retention = bridge.prefs.clipboardRetention,
+                        maxUnpinnedItems = bridge.prefs.clipboardMaxItems
+                    ) != null
+                },
+                onBatchSetPinnedClips = { ids, pinned ->
+                    bridge.clipboardController.clipboardStore.setPinnedForClips(
+                        ids = ids,
+                        pinned = pinned,
+                        retention = bridge.prefs.clipboardRetention,
+                        maxUnpinnedItems = bridge.prefs.clipboardMaxItems
+                    )
+                },
+                onBatchDeleteClips = { ids ->
+                    bridge.clipboardController.clipboardStore.deleteClips(
+                        ids = ids,
+                        retention = bridge.prefs.clipboardRetention,
+                        maxUnpinnedItems = bridge.prefs.clipboardMaxItems
+                    )
+                },
+                onDeleteClipWithUndo = { clip ->
+                    bridge.clipboardController.clipboardStore.deleteClip(
+                        clip.id,
+                        bridge.prefs.clipboardRetention,
+                        bridge.prefs.clipboardMaxItems
+                    )
+                },
+                onClearUnpinnedWithUndo = {
+                    bridge.clipboardController.clipboardStore.clearUnpinned(
+                        bridge.prefs.clipboardRetention,
+                        bridge.prefs.clipboardMaxItems
+                    )
+                },
+                onRestoreClips = { removed ->
+                    bridge.clipboardController.clipboardStore.restoreClips(
+                        clipsToRestore = removed,
+                        retention = bridge.prefs.clipboardRetention,
+                        maxUnpinnedItems = bridge.prefs.clipboardMaxItems
+                    )
+                }
+            )
+        }
+
+        val voiceCallbacks = remember(bridge) {
+            VoiceCallbacks(
+                onStartVoice = bridge.voiceCoordinator::handleMicClicked,
+                onVoiceOnboardingGetStarted = {
+                    bridge.updatePref { it.copy(voiceOnboardingSeen = true) }
+                    bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.KEYS) }
+                    bridge.voiceCoordinator.startVoice()
+                },
+                onFinishVoice = { bridge.voiceCoordinator.voiceController.finishAndCommit() },
+                onCancelVoice = { bridge.voiceCoordinator.cancel() },
+                onToggleVoiceMinimize = { bridge.voiceCoordinator.voiceController.toggleMinimized() },
+                onToggleVoicePause = { bridge.voiceCoordinator.voiceController.togglePause() },
+                onToggleVoiceMultilingual = bridge.voiceCoordinator::toggleMultilingual,
+                onQuickVoicePolish = bridge.voiceCoordinator::runQuickVoicePolish,
+                onShowRawTranscript = bridge.voiceCoordinator::applyRawTranscriptSwap,
+                onDismissVoiceError = { bridge.voiceCoordinator.voiceController.clearError() },
+                onRetryVoice = bridge.voiceCoordinator::retryLastVoice,
+                onOpenVoiceModelDownload = {
+                    bridge.voiceCoordinator.cancel(keepRotationResume = false)
+                    val intent = Intent(bridge.context, SettingsActivity::class.java)
+                        .putExtra(SettingsActivity.EXTRA_INITIAL_ROUTE, com.tapwing.keyboard.settings.SettingsRoute.VOICE.name)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    bridge.context.startActivity(intent)
+                },
+                onStartVoiceModelDownload = { modelId ->
+                    dismissedBannerModelId = null
+                    trackedBannerModelId = modelId
+                    LocalModelCatalog.findById(modelId)?.let { spec ->
+                        bridge.modelManager.startDownload(spec)
+                    }
+                },
+                onCancelVoiceModelDownload = { modelId ->
+                    bridge.modelManager.cancelDownload(modelId)
+                    trackedBannerModelId = null
+                },
+                onDismissVoiceBanner = { modelId ->
+                    dismissedBannerModelId = modelId
+                    if (trackedBannerModelId == modelId) {
+                        trackedBannerModelId = null
+                    }
+                },
+                onRestoreVoiceDraft = {
+                    val draft = bridge.uiState.pendingVoiceDraft
+                    bridge.updateUiState { it.copy(pendingVoiceDraft = null) }
+                    if (!draft.isNullOrBlank()) {
+                        bridge.textCoordinator.commitTextWithUndo(
+                            bridge.textInputHost,
+                            bridge.currentTarget(),
+                            draft,
+                            UndoReason.VOICE_INSERT
+                        )
+                    }
+                },
+                onDismissVoiceDraft = {
+                    bridge.updateUiState { it.copy(pendingVoiceDraft = null) }
+                }
+            )
+        }
+
+        val panelCallbacks = remember(bridge) {
+            PanelNavigationCallbacks(
+                onOpenToolsHub = { bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.TOOLS_HUB) } },
+                onOpenCustomizeBar = { bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.CUSTOMIZE_BAR) } },
+                onQuickAction = { action ->
+                    safeRunPanelAction {
+                        when (action) {
+                            QuickBarAction.WRITING_TOOLS -> openWritingTools()
+                            QuickBarAction.CLIPBOARD -> openClipboard()
+                            QuickBarAction.TEXT_EDIT -> bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.TEXT_EDIT) }
+                            QuickBarAction.SETTINGS -> launchSettings()
+                            QuickBarAction.RESIZE -> bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.RESIZE) }
+                            QuickBarAction.EMOJI -> bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.EMOJI) }
+                            QuickBarAction.ONE_HANDED -> bridge.cycleOneHanded()
+                            QuickBarAction.INCOGNITO -> {
+                                bridge.updatePref { it.copy(incognitoMode = !it.incognitoMode) }
+                                bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.KEYS) }
+                            }
+                            QuickBarAction.APPLE_MODE -> bridge.updatePref { it.copy(appleModeEnabled = !it.appleModeEnabled) }
+                            QuickBarAction.LANGUAGE -> bridge.toggleLocale()
+                            QuickBarAction.UNDO -> {
+                                bridge.textCoordinator.performUndoWithSideEffects(
+                                    bridge.textInputHost,
+                                    bridge.currentTarget(),
+                                    allowHostUndo = true
+                                )
+                            }
+                            QuickBarAction.SNIPPETS -> openSnippets()
+                            QuickBarAction.TRANSLATE -> openTranslate()
+                        }
+                    }
+                },
+                onUpdateQuickBar = { list -> bridge.updatePref { it.copy(quickBarActions = list) } },
+                onResetQuickBar = { bridge.updatePref { it.copy(quickBarActions = QuickBarAction.DEFAULT_ACTIONS) } },
+                onCloseSubPanel = {
+                    bridge.updateUiState { it.copy(textEditSelectionActive = false, panelMode = KeyboardPanelMode.KEYS) }
+                },
+                onOpenWritingTools = ::openWritingTools,
+                onOpenTranslate = ::openTranslate,
+                onTranslateText = { sourceText, targetLocale ->
+                    val snapshot = bridge.editorController.snapshot
+                    if (snapshot.privateEditor || !snapshot.languageToolsAllowed) {
+                        WritingToolsOutput(
+                            rewrittenText = "",
+                            badge = "On-Device",
+                            fallbackNote = bridge.context.getString(R.string.ai_fallback_offline)
+                        )
+                    } else {
+                        val safePrimary = WritingToolsCoordinator.sanitizeProviderForPrivacy(
+                            bridge.prefs.aiProvider,
+                            bridge.prefs,
+                            snapshot.privateEditor
+                        )
+                        val safeFallback = WritingToolsCoordinator.sanitizeProviderForPrivacy(
+                            bridge.prefs.aiFallbackProvider,
+                            bridge.prefs,
+                            snapshot.privateEditor
+                        )
+                        val translatePrefs = bridge.prefs.copy(
+                            activeLocale = targetLocale,
+                            aiProvider = safePrimary,
+                            aiFallbackProvider = safeFallback
+                        )
+                        val appPkg = if (bridge.prefs.perAppLearningEnabled) snapshot.packageName else null
+                        bridge.writingToolsEngine.runAction(
+                            sourceText = sourceText,
+                            action = WritingAction.TRANSLATE,
+                            prefs = translatePrefs,
+                            appPackage = appPkg
+                        )
+                    }
+                },
+                onCommitTranslatedText = { translated ->
+                    if (translated.isNotBlank()) {
+                        bridge.textCoordinator.commitTextWithUndo(
+                            bridge.textInputHost,
+                            bridge.currentTarget(),
+                            translated
+                        )
+                    }
+                    bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.KEYS) }
+                },
+                onWritingOnboardingContinue = {
+                    bridge.updatePref { it.copy(aiOnboardingSeen = true) }
+                    bridge.writingCoordinator.openWritingToolsScreen(
+                        languageToolsAllowed = bridge.editorController.snapshot.languageToolsAllowed,
+                        connectionProvider = bridge::currentInputConnection,
+                        onPanelChange = { mode -> bridge.updateUiState { it.copy(panelMode = mode) } },
+                        onStateSync = bridge::syncWritingUiState
+                    )
+                },
+                onRunWritingAction = { action: WritingAction ->
+                    bridge.writingCoordinator.runWritingAction(
+                        action = action,
+                        prefs = bridge.prefs,
+                        editorSnapshot = bridge.editorController.snapshot,
+                        scope = bridge.scope,
+                        writingToolsEngine = bridge.writingToolsEngine,
+                        dictionaryStore = bridge.activeDictionaryStore(),
+                        connectionProvider = bridge::currentInputConnection,
+                        editorGenerationProvider = { bridge.editorController.snapshot.generation },
+                        onStateSync = bridge::syncWritingUiState
+                    )
+                },
+                onApplyWritingResult = { rewritten ->
+                    bridge.writingCoordinator.applyResult(
+                        rewritten = rewritten,
+                        prefs = bridge.prefs,
+                        languageToolsAllowed = bridge.editorController.snapshot.languageToolsAllowed,
+                        connectionProvider = bridge::currentInputConnection,
+                        onRecordUndo = { before, after, reason, label ->
+                            bridge.currentTarget()?.let {
+                                bridge.textCoordinator.recordEditorUndo(bridge.textInputHost, it, before, after, reason, label)
+                            }
+                        },
+                        onPanelChange = { mode -> bridge.updateUiState { it.copy(panelMode = mode) } },
+                        onStateSync = bridge::syncWritingUiState,
+                        onRefreshContext = {
+                            bridge.textCoordinator.refreshContextAndSuggestions(bridge.textInputHost, bridge.currentTarget())
+                        }
+                    )
+                },
+                onOpenClipboard = ::openClipboard,
+                onOpenSnippets = ::openSnippets,
+                onOpenResize = { bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.RESIZE) } },
+                onUpdateScalePercent = { pct -> bridge.updatePref { it.copy(keyboardScalePercent = pct) } },
+                onUpdateBottomLiftDp = { dp -> bridge.updatePref { it.copy(keyboardBottomLiftDp = dp) } },
+                onResetResize = { bridge.updatePref { it.copy(keyboardScalePercent = 100, keyboardBottomLiftDp = 0) } },
+                onOpenTextEdit = { bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.TEXT_EDIT) } },
+                onOpenEmoji = { bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.EMOJI) } },
+                onCycleOneHanded = bridge::cycleOneHanded,
+                onToggleOneHandedSide = bridge::swapOneHandedSide,
+                onExitOneHanded = { bridge.updatePref { it.copy(oneHandedMode = OneHandedMode.OFF) } },
+                onToggleIncognito = {
+                    bridge.updatePref { it.copy(incognitoMode = !it.incognitoMode) }
+                    bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.KEYS) }
+                },
+                onToggleAppleMode = { bridge.updatePref { it.copy(appleModeEnabled = !it.appleModeEnabled) } },
+                onOpenSettings = ::launchSettings,
+                onOpenPasswordManager = {
+                    AutofillProviderInspector.launchActiveOrInstalledPasswordManager(bridge.context)
+                },
+                onEnableInlineTranslate = { targetLocale ->
+                    bridge.updateUiState {
+                        it.copy(
+                            panelMode = KeyboardPanelMode.KEYS,
+                            inlineTranslateEnabled = true,
+                            inlineTranslateTargetLocale = targetLocale,
+                            inlineTranslatePreview = ""
+                        )
+                    }
+                },
+                onTriggerInlineTranslate = {
+                    bridge.scope.launch {
+                        runInlineTranslationNow(bridge.uiState.inlineTranslateTargetLocale)
+                    }
+                },
+                onApplyInlineTranslation = {
+                    val translated = bridge.uiState.inlineTranslatePreview
+                    if (translated.isNotBlank()) {
+                        val ic = bridge.currentInputConnection()
+                        val beforeRaw = ic?.safeGetSurroundingSnapshot(240, 0)?.before.orEmpty()
+                        val trailingLine = beforeRaw.substringAfterLast('\n')
+                        val charsToReplace = trailingLine.length
+                        if (ic != null && charsToReplace > 0) {
+                            ic.beginBatchEdit()
+                            ic.deleteSurroundingText(charsToReplace, 0)
+                            ic.commitText(translated, 1)
+                            ic.endBatchEdit()
+                        } else {
+                            bridge.textCoordinator.commitTextWithUndo(
+                                bridge.textInputHost,
+                                bridge.currentTarget(),
+                                translated
+                            )
+                        }
+                        bridge.updateUiState { it.copy(inlineTranslatePreview = "") }
+                    }
+                },
+                onCloseInlineTranslate = {
+                    bridge.updateUiState {
+                        it.copy(
+                            inlineTranslateEnabled = false,
+                            inlineTranslatePreview = "",
+                            inlineTranslateLoading = false
+                        )
+                    }
+                },
+                onHideKeyboard = bridge::hideKeyboard
+            )
+        }
+
         TapwingKeyboardRoot(
             prefs = prefs,
             panelMode = ui.panelMode,
@@ -294,26 +856,6 @@ internal fun createKeyboardComposeView(
             clipboardVerificationCode = pasteChip?.isVerificationCode == true,
             clipboardSensitive = pasteChip?.isSensitive == true,
             clipboardCategory = pasteChip?.category ?: ClipboardCategory.TEXT,
-            onPasteClipboard = { ts ->
-                bridge.clipboardController.pasteFromSuggestion(
-                    timestamp = ts,
-                    context = bridge.context,
-                    scope = bridge.scope,
-                    inputViewActive = bridge.inputViewActive,
-                    historyAllowed = bridge.clipboardAllowed(),
-                    sensitiveChipAllowed = bridge.clipboardController.isSensitiveChipAllowed(true, bridge.prefs),
-                    autoClearSystemOnSensitive = bridge.prefs.clipboardAutoClearSystemSensitive,
-                    commitText = { text ->
-                        bridge.textCoordinator.commitTextWithUndo(
-                            bridge.textInputHost,
-                            bridge.currentTarget(),
-                            text,
-                            addSpace = false
-                        )
-                    }
-                )
-            },
-            onDismissClipboard = bridge.clipboardController::dismiss,
             inlineAutofillState = bridge.autofillCoordinator.stripState,
             snippets = ui.snippets,
             recentEmojis = ui.recentEmojis,
@@ -326,530 +868,16 @@ internal fun createKeyboardComposeView(
             clips = clips.takeIf { bridge.clipboardAllowed() }.orEmpty(),
             textEditSelectionActive = ui.textEditSelectionActive,
             reduceAnimations = ui.isPowerSaveMode,
-            onKeyPress = { key: KeySpec, output: String ->
-                bridge.currentTarget()?.let { bridge.textCoordinator.handleKeyPress(bridge.textInputHost, it, key, output) }
-            },
-            onSwipeWord = { points: List<SwipePoint>, keyCenters: List<KeyCenter> ->
-                bridge.currentTarget()?.let { bridge.textCoordinator.handleSwipeWord(bridge.textInputHost, it, points, keyCenters) }
-            },
-            onSwipePreview = { points, keyCenters ->
-                bridge.textCoordinator.handleSwipePreview(bridge.textInputHost, points, keyCenters)
-            },
-            onCursorMove = { dx, dy ->
-                bridge.currentTarget()?.let { bridge.textCoordinator.moveCursor2D(it, dx, dy) }
-            },
-            onDeletePreviousWord = {
-                bridge.currentTarget()?.let { bridge.textCoordinator.deletePreviousWordStep(it) }
-            },
-            onSwipeBackspaceEnd = {
-                bridge.currentTarget()?.let { bridge.textCoordinator.finishBackspaceSwipe(bridge.textInputHost, it) }
-            },
-            onSwipeBackspaceSelectDelta = { delta ->
-                bridge.currentTarget()?.let { bridge.textCoordinator.adjustBackspaceSwipeSelection(it, delta) }
-            },
-            onSwipeBackspaceCommit = {
-                bridge.currentTarget()?.let { bridge.textCoordinator.commitBackspaceSwipeSelection(bridge.textInputHost, it) }
-            },
-            onHoldBackspaceChar = {
-                bridge.currentTarget()?.let { bridge.textCoordinator.handleHoldBackspaceChar(bridge.textInputHost, it) }
-            },
-            onOpenPasswordManager = {
-                AutofillProviderInspector.launchActiveOrInstalledPasswordManager(bridge.context)
-            },
             pendingVoiceDraft = ui.pendingVoiceDraft,
-            onRestoreVoiceDraft = {
-                val draft = bridge.uiState.pendingVoiceDraft
-                bridge.updateUiState { it.copy(pendingVoiceDraft = null) }
-                if (!draft.isNullOrBlank()) {
-                    bridge.textCoordinator.commitTextWithUndo(
-                        bridge.textInputHost,
-                        bridge.currentTarget(),
-                        draft,
-                        UndoReason.VOICE_INSERT
-                    )
-                }
-            },
-            onDismissVoiceDraft = {
-                bridge.updateUiState { it.copy(pendingVoiceDraft = null) }
-            },
-            onSwitchLanguage = bridge::toggleLocale,
-            onToggleOneHandedSide = bridge::swapOneHandedSide,
-            onExitOneHanded = { bridge.updatePref { it.copy(oneHandedMode = OneHandedMode.OFF) } },
-            onSelectSuggestion = { chip ->
-                bridge.currentTarget()?.let { bridge.textCoordinator.applySuggestionChip(bridge.textInputHost, it, chip) }
-            },
-            onLongPressSuggestion = { chip ->
-                bridge.textCoordinator.handleLongPressSuggestion(bridge.textInputHost, bridge.currentTarget(), chip)
-            },
-            onTriggerUndo = {
-                bridge.textCoordinator.performUndoWithSideEffects(bridge.textInputHost, bridge.currentTarget())
-            },
-            onEditorUndo = {
-                bridge.textCoordinator.performUndoWithSideEffects(
-                    bridge.textInputHost,
-                    bridge.currentTarget(),
-                    allowHostUndo = true
-                )
-            },
-            onDismissUndo = {
-                bridge.textCoordinator.undoManager.dismissBanner()
-                bridge.updateUiState { it.copy(proactiveUndo = null) }
-            },
-            onTapScreenshotChip = { shot: RecentScreenshot ->
-                bridge.clipboardController.handleScreenshotPasteImage(
-                    context = bridge.context,
-                    scope = bridge.scope,
-                    shot = shot,
-                    ic = bridge.currentInputConnection(),
-                    info = bridge.currentInputEditorInfo(),
-                    privateEditor = bridge.editorController.snapshot.privateEditor,
-                    prefs = bridge.prefs,
-                    editorGeneration = bridge.editorController.snapshot.generation,
-                    isCurrentEditor = bridge::isCurrentEditor,
-                    commitOcr = { ocr ->
-                        bridge.textCoordinator.commitTextWithUndo(
-                            bridge.textInputHost,
-                            bridge.currentTarget(),
-                            ocr,
-                            UndoReason.OCR_INSERT
-                        )
-                    }
-                )
-            },
-            onTapScreenshotOcr = { shot: RecentScreenshot ->
-                bridge.clipboardController.handleScreenshotPasteOcr(
-                    context = bridge.context,
-                    scope = bridge.scope,
-                    shot = shot,
-                    privateEditor = bridge.editorController.snapshot.privateEditor,
-                    prefs = bridge.prefs,
-                    editorGeneration = bridge.editorController.snapshot.generation,
-                    isCurrentEditor = bridge::isCurrentEditor,
-                    commitOcr = { ocr ->
-                        bridge.textCoordinator.commitTextWithUndo(
-                            bridge.textInputHost,
-                            bridge.currentTarget(),
-                            ocr,
-                            UndoReason.OCR_INSERT
-                        )
-                    }
-                )
-            },
-            onDismissScreenshotChip = { bridge.clipboardController.recentScreenshot = null },
-            onOpenToolsHub = { bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.TOOLS_HUB) } },
-            onOpenCustomizeBar = { bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.CUSTOMIZE_BAR) } },
-            onQuickAction = { action ->
-                safeRunPanelAction {
-                    when (action) {
-                        QuickBarAction.WRITING_TOOLS -> openWritingTools()
-                        QuickBarAction.CLIPBOARD -> openClipboard()
-                        QuickBarAction.TEXT_EDIT -> bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.TEXT_EDIT) }
-                        QuickBarAction.SETTINGS -> launchSettings()
-                        QuickBarAction.RESIZE -> bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.RESIZE) }
-                        QuickBarAction.EMOJI -> bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.EMOJI) }
-                        QuickBarAction.ONE_HANDED -> bridge.cycleOneHanded()
-                        QuickBarAction.INCOGNITO -> {
-                            bridge.updatePref { it.copy(incognitoMode = !it.incognitoMode) }
-                            bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.KEYS) }
-                        }
-                        QuickBarAction.APPLE_MODE -> bridge.updatePref { it.copy(appleModeEnabled = !it.appleModeEnabled) }
-                        QuickBarAction.LANGUAGE -> bridge.toggleLocale()
-                        QuickBarAction.UNDO -> {
-                            bridge.textCoordinator.performUndoWithSideEffects(
-                                bridge.textInputHost,
-                                bridge.currentTarget(),
-                                allowHostUndo = true
-                            )
-                        }
-                        QuickBarAction.SNIPPETS -> openSnippets()
-                        QuickBarAction.TRANSLATE -> openTranslate()
-                    }
-                }
-            },
-            onUpdateQuickBar = { list -> bridge.updatePref { it.copy(quickBarActions = list) } },
-            onResetQuickBar = { bridge.updatePref { it.copy(quickBarActions = QuickBarAction.DEFAULT_ACTIONS) } },
-            onCloseSubPanel = {
-                bridge.updateUiState { it.copy(textEditSelectionActive = false, panelMode = KeyboardPanelMode.KEYS) }
-            },
-            onOpenWritingTools = ::openWritingTools,
-            onOpenTranslate = ::openTranslate,
-            onTranslateText = { sourceText, targetLocale ->
-                val snapshot = bridge.editorController.snapshot
-                if (snapshot.privateEditor || !snapshot.languageToolsAllowed) {
-                    WritingToolsOutput(
-                        rewrittenText = "",
-                        badge = "On-Device",
-                        fallbackNote = bridge.context.getString(R.string.ai_fallback_offline)
-                    )
-                } else {
-                    val safePrimary = WritingToolsCoordinator.sanitizeProviderForPrivacy(
-                        bridge.prefs.aiProvider,
-                        bridge.prefs,
-                        snapshot.privateEditor
-                    )
-                    val safeFallback = WritingToolsCoordinator.sanitizeProviderForPrivacy(
-                        bridge.prefs.aiFallbackProvider,
-                        bridge.prefs,
-                        snapshot.privateEditor
-                    )
-                    val translatePrefs = bridge.prefs.copy(
-                        activeLocale = targetLocale,
-                        aiProvider = safePrimary,
-                        aiFallbackProvider = safeFallback
-                    )
-                    val appPkg = if (bridge.prefs.perAppLearningEnabled) snapshot.packageName else null
-                    bridge.writingToolsEngine.runAction(
-                        sourceText = sourceText,
-                        action = WritingAction.TRANSLATE,
-                        prefs = translatePrefs,
-                        appPackage = appPkg
-                    )
-                }
-            },
-            onCommitTranslatedText = { translated ->
-                if (translated.isNotBlank()) {
-                    bridge.textCoordinator.commitTextWithUndo(
-                        bridge.textInputHost,
-                        bridge.currentTarget(),
-                        translated
-                    )
-                }
-                bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.KEYS) }
-            },
-            onWritingOnboardingContinue = {
-                bridge.updatePref { it.copy(aiOnboardingSeen = true) }
-                bridge.writingCoordinator.openWritingToolsScreen(
-                    languageToolsAllowed = bridge.editorController.snapshot.languageToolsAllowed,
-                    connectionProvider = bridge::currentInputConnection,
-                    onPanelChange = { mode -> bridge.updateUiState { it.copy(panelMode = mode) } },
-                    onStateSync = bridge::syncWritingUiState
-                )
-            },
-            onRunWritingAction = { action: WritingAction ->
-                bridge.writingCoordinator.runWritingAction(
-                    action = action,
-                    prefs = bridge.prefs,
-                    editorSnapshot = bridge.editorController.snapshot,
-                    scope = bridge.scope,
-                    writingToolsEngine = bridge.writingToolsEngine,
-                    dictionaryStore = bridge.activeDictionaryStore(),
-                    connectionProvider = bridge::currentInputConnection,
-                    editorGenerationProvider = { bridge.editorController.snapshot.generation },
-                    onStateSync = bridge::syncWritingUiState
-                )
-            },
-            onApplyWritingResult = { rewritten ->
-                bridge.writingCoordinator.applyResult(
-                    rewritten = rewritten,
-                    prefs = bridge.prefs,
-                    languageToolsAllowed = bridge.editorController.snapshot.languageToolsAllowed,
-                    connectionProvider = bridge::currentInputConnection,
-                    onRecordUndo = { before, after, reason, label ->
-                        bridge.currentTarget()?.let {
-                            bridge.textCoordinator.recordEditorUndo(bridge.textInputHost, it, before, after, reason, label)
-                        }
-                    },
-                    onPanelChange = { mode -> bridge.updateUiState { it.copy(panelMode = mode) } },
-                    onStateSync = bridge::syncWritingUiState,
-                    onRefreshContext = {
-                        bridge.textCoordinator.refreshContextAndSuggestions(bridge.textInputHost, bridge.currentTarget())
-                    }
-                )
-            },
-            onOpenClipboard = ::openClipboard,
-            onToggleClipboardEnabled = { enabled ->
-                bridge.updatePref { it.copy(clipboardEnabled = enabled) }
-                if (enabled) {
-                    bridge.syncClipboard(updateStrip = false)
-                }
-            },
-            onOpenSnippets = ::openSnippets,
-            onInsertSnippet = { _: TextSnippet, resolvedText: String ->
-                if (bridge.editorController.snapshot.languageToolsAllowed &&
-                    bridge.textCoordinator.commitTextWithUndo(bridge.textInputHost, bridge.currentTarget(), resolvedText)
-                ) {
-                    bridge.activeStatsStore().recordSnippetInserted(
-                        resolvedText.length,
-                        bridge.editorController.snapshot.privateEditor || bridge.prefs.incognitoMode
-                    )
-                    bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.KEYS) }
-                }
-            },
-            onPasteClip = { clip: ClipboardClip ->
-                if (bridge.clipboardAllowed()) {
-                    if (clip.isImage) {
-                        val outcome = bridge.clipboardController.pasteImageClip(
-                            context = bridge.context,
-                            clip = clip,
-                            ic = bridge.currentInputConnection(),
-                            info = bridge.currentInputEditorInfo(),
-                            allowed = true,
-                            commitOcr = { ocr ->
-                                bridge.textCoordinator.commitTextWithUndo(
-                                    bridge.textInputHost,
-                                    bridge.currentTarget(),
-                                    ocr,
-                                    UndoReason.OCR_INSERT
-                                )
-                            }
-                        )
-                        if (outcome == ImagePasteOutcome.COPIED_FALLBACK) {
-                            Toast.makeText(
-                                bridge.context,
-                                R.string.clipboard_image_copied_fallback,
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    } else {
-                        bridge.textCoordinator.commitTextWithUndo(
-                            bridge.textInputHost,
-                            bridge.currentTarget(),
-                            clip.text,
-                            addSpace = false
-                        )
-                    }
-                    bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.KEYS) }
-                }
-            },
-            onPasteClipboardRawText = { text: String, closePanel: Boolean ->
-                if (bridge.clipboardAllowed() && text.isNotEmpty()) {
-                    bridge.textCoordinator.commitTextWithUndo(
-                        bridge.textInputHost,
-                        bridge.currentTarget(),
-                        text,
-                        addSpace = false
-                    )
-                    if (closePanel) {
-                        bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.KEYS) }
-                    }
-                }
-            },
-            onPasteClipOcr = { clip: ClipboardClip ->
-                bridge.clipboardController.handleClipOcrPaste(
-                    context = bridge.context,
-                    scope = bridge.scope,
-                    clip = clip,
-                    allowed = bridge.clipboardAllowed(),
-                    prefs = bridge.prefs,
-                    editorGeneration = bridge.editorController.snapshot.generation,
-                    isCurrentEditor = bridge::isCurrentEditor,
-                    commitOcr = { ocr, reason ->
-                        bridge.textCoordinator.commitTextWithUndo(bridge.textInputHost, bridge.currentTarget(), ocr, reason)
-                    }
-                )
-                bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.KEYS) }
-            },
-            onTogglePinClip = { clip ->
-                bridge.clipboardController.clipboardStore.togglePin(
-                    clip.id,
-                    bridge.prefs.clipboardRetention,
-                    bridge.prefs.clipboardMaxItems
-                )
-            },
-            onDeleteClip = { clip ->
-                bridge.clipboardController.clipboardStore.deleteClip(
-                    clip.id,
-                    bridge.prefs.clipboardRetention,
-                    bridge.prefs.clipboardMaxItems
-                )
-            },
-            onClearUnpinnedClips = {
-                bridge.clipboardController.clipboardStore.clearUnpinned(
-                    bridge.prefs.clipboardRetention,
-                    bridge.prefs.clipboardMaxItems
-                )
-            },
-            onEditClip = { clip, newText ->
-                bridge.clipboardController.clipboardStore.editClip(
-                    id = clip.id,
-                    rawText = newText,
-                    retention = bridge.prefs.clipboardRetention,
-                    maxUnpinnedItems = bridge.prefs.clipboardMaxItems
-                )
-            },
-            onAddManualClip = { text, pinned ->
-                bridge.clipboardController.clipboardStore.addManualClip(
-                    rawText = text,
-                    pinned = pinned,
-                    retention = bridge.prefs.clipboardRetention,
-                    maxUnpinnedItems = bridge.prefs.clipboardMaxItems
-                ) != null
-            },
-            onBatchSetPinnedClips = { ids, pinned ->
-                bridge.clipboardController.clipboardStore.setPinnedForClips(
-                    ids = ids,
-                    pinned = pinned,
-                    retention = bridge.prefs.clipboardRetention,
-                    maxUnpinnedItems = bridge.prefs.clipboardMaxItems
-                )
-            },
-            onBatchDeleteClips = { ids ->
-                bridge.clipboardController.clipboardStore.deleteClips(
-                    ids = ids,
-                    retention = bridge.prefs.clipboardRetention,
-                    maxUnpinnedItems = bridge.prefs.clipboardMaxItems
-                )
-            },
-            onDeleteClipWithUndo = { clip ->
-                bridge.clipboardController.clipboardStore.deleteClip(
-                    clip.id,
-                    bridge.prefs.clipboardRetention,
-                    bridge.prefs.clipboardMaxItems
-                )
-            },
-            onClearUnpinnedWithUndo = {
-                bridge.clipboardController.clipboardStore.clearUnpinned(
-                    bridge.prefs.clipboardRetention,
-                    bridge.prefs.clipboardMaxItems
-                )
-            },
-            onRestoreClips = { removed ->
-                bridge.clipboardController.clipboardStore.restoreClips(
-                    clipsToRestore = removed,
-                    retention = bridge.prefs.clipboardRetention,
-                    maxUnpinnedItems = bridge.prefs.clipboardMaxItems
-                )
-            },
-            onOpenResize = { bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.RESIZE) } },
-            onUpdateScalePercent = { pct -> bridge.updatePref { it.copy(keyboardScalePercent = pct) } },
-            onUpdateBottomLiftDp = { dp -> bridge.updatePref { it.copy(keyboardBottomLiftDp = dp) } },
-            onResetResize = { bridge.updatePref { it.copy(keyboardScalePercent = 100, keyboardBottomLiftDp = 0) } },
-            onOpenTextEdit = { bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.TEXT_EDIT) } },
-            onToggleTextEditSelection = {
-                bridge.updateUiState { it.copy(textEditSelectionActive = !it.textEditSelectionActive) }
-            },
-            onTextEditAction = { action: TextEditAction ->
-                bridge.currentTarget()?.let { bridge.textCoordinator.performTextEditAction(bridge.textInputHost, it, action) }
-            },
-            onOpenEmoji = { bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.EMOJI) } },
-            onInsertEmoji = { emoji ->
-                bridge.textCoordinator.insertEmoji(bridge.textInputHost, bridge.currentTarget(), emoji)
-            },
-            onInsertSticker = { sticker ->
-                val targetIc = bridge.currentInputConnection()
-                val targetInfo = bridge.currentInputEditorInfo()
-                bridge.scope.launch(Dispatchers.IO) {
-                    val rendered = StickerRenderer.ensureRenderedFile(bridge.context, sticker)
-                    withContext(Dispatchers.Main) {
-                        val committedImage = rendered != null && bridge.clipboardController.commitImageToEditor(
-                            context = bridge.context,
-                            ic = targetIc,
-                            info = targetInfo,
-                            localPath = rendered.first.absolutePath,
-                            contentUri = StickerRenderer.fileProviderUri(bridge.context, rendered.first),
-                            mimeType = rendered.second
-                        )
-                        if (!committedImage) {
-                            bridge.textCoordinator.commitTextWithUndo(
-                                bridge.textInputHost,
-                                bridge.currentTarget(),
-                                "${sticker.artwork} ${sticker.badgeText}"
-                            )
-                        }
-                    }
-                }
-            },
-            onBackspace = {
-                bridge.currentTarget()?.let { bridge.textCoordinator.handleBackspaceKey(bridge.textInputHost, it) }
-            },
-            onCycleOneHanded = bridge::cycleOneHanded,
-            onToggleIncognito = {
-                bridge.updatePref { it.copy(incognitoMode = !it.incognitoMode) }
-                bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.KEYS) }
-            },
-            onToggleAppleMode = { bridge.updatePref { it.copy(appleModeEnabled = !it.appleModeEnabled) } },
-            onOpenSettings = ::launchSettings,
-            onStartVoice = bridge.voiceCoordinator::handleMicClicked,
-            onVoiceOnboardingGetStarted = {
-                bridge.updatePref { it.copy(voiceOnboardingSeen = true) }
-                bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.KEYS) }
-                bridge.voiceCoordinator.startVoice()
-            },
-            onFinishVoice = { bridge.voiceCoordinator.voiceController.finishAndCommit() },
-            onCancelVoice = { bridge.voiceCoordinator.cancel() },
-            onToggleVoiceMinimize = { bridge.voiceCoordinator.voiceController.toggleMinimized() },
-            onToggleVoicePause = { bridge.voiceCoordinator.voiceController.togglePause() },
-            onToggleVoiceMultilingual = bridge.voiceCoordinator::toggleMultilingual,
-            onQuickVoicePolish = bridge.voiceCoordinator::runQuickVoicePolish,
-            onShowRawTranscript = bridge.voiceCoordinator::applyRawTranscriptSwap,
-            onDismissVoiceError = { bridge.voiceCoordinator.voiceController.clearError() },
-            onRetryVoice = bridge.voiceCoordinator::retryLastVoice,
-            onOpenVoiceModelDownload = {
-                bridge.voiceCoordinator.cancel(keepRotationResume = false)
-                val intent = Intent(bridge.context, SettingsActivity::class.java)
-                    .putExtra(SettingsActivity.EXTRA_INITIAL_ROUTE, com.tapwing.keyboard.settings.SettingsRoute.VOICE.name)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                bridge.context.startActivity(intent)
-            },
             voiceDownloadBannerState = voiceBannerState,
-            onStartVoiceModelDownload = { modelId ->
-                dismissedBannerModelId = null
-                trackedBannerModelId = modelId
-                LocalModelCatalog.findById(modelId)?.let { spec ->
-                    bridge.modelManager.startDownload(spec)
-                }
-            },
-            onCancelVoiceModelDownload = { modelId ->
-                bridge.modelManager.cancelDownload(modelId)
-                trackedBannerModelId = null
-            },
-            onDismissVoiceBanner = { modelId ->
-                dismissedBannerModelId = modelId
-                if (trackedBannerModelId == modelId) {
-                    trackedBannerModelId = null
-                }
-            },
             inlineTranslateEnabled = ui.inlineTranslateEnabled,
             inlineTranslateTargetLocale = ui.inlineTranslateTargetLocale,
             inlineTranslatePreview = ui.inlineTranslatePreview,
             inlineTranslateLoading = ui.inlineTranslateLoading,
-            onEnableInlineTranslate = { targetLocale ->
-                bridge.updateUiState {
-                    it.copy(
-                        panelMode = KeyboardPanelMode.KEYS,
-                        inlineTranslateEnabled = true,
-                        inlineTranslateTargetLocale = targetLocale,
-                        inlineTranslatePreview = ""
-                    )
-                }
-            },
-            onTriggerInlineTranslate = {
-                bridge.scope.launch {
-                    runInlineTranslationNow(bridge.uiState.inlineTranslateTargetLocale)
-                }
-            },
-            onApplyInlineTranslation = {
-                val translated = bridge.uiState.inlineTranslatePreview
-                if (translated.isNotBlank()) {
-                    val ic = bridge.currentInputConnection()
-                    val beforeRaw = ic?.safeGetSurroundingSnapshot(240, 0)?.before.orEmpty()
-                    val trailingLine = beforeRaw.substringAfterLast('\n')
-                    val charsToReplace = trailingLine.length
-                    if (ic != null && charsToReplace > 0) {
-                        ic.beginBatchEdit()
-                        ic.deleteSurroundingText(charsToReplace, 0)
-                        ic.commitText(translated, 1)
-                        ic.endBatchEdit()
-                    } else {
-                        bridge.textCoordinator.commitTextWithUndo(
-                            bridge.textInputHost,
-                            bridge.currentTarget(),
-                            translated
-                        )
-                    }
-                    bridge.updateUiState { it.copy(inlineTranslatePreview = "") }
-                }
-            },
-            onCloseInlineTranslate = {
-                bridge.updateUiState {
-                    it.copy(
-                        inlineTranslateEnabled = false,
-                        inlineTranslatePreview = "",
-                        inlineTranslateLoading = false
-                    )
-                }
-            },
-            onHideKeyboard = bridge::hideKeyboard
+            inputCallbacks = inputCallbacks,
+            clipboardCallbacks = clipboardCallbacks,
+            voiceCallbacks = voiceCallbacks,
+            panelCallbacks = panelCallbacks
         )
     }
 }
