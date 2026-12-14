@@ -133,19 +133,26 @@ object SwipeGestureDecoder {
             }
         }
 
-        val contextNext = HashSet<String>(16)
+        val contextNextRank = HashMap<String, Int>(16)
+        fun recordContextNext(word: String, rank: Int) {
+            val key = word.lowercase()
+            val prev = contextNextRank[key]
+            if (prev == null || rank < prev) {
+                contextNextRank[key] = rank
+            }
+        }
         if (!previousWord.isNullOrBlank()) {
             dictionaryStore?.predictNextWords(
                 previousWord = previousWord,
                 limit = 10,
                 previousTwoWord = previousTwoWord,
                 appPackage = appPackage
-            )?.forEach { contextNext += it.lowercase() }
+            )?.forEachIndexed { idx, w -> recordContextNext(w, idx) }
             LanguageVocabularies.commonNextWords(locale, previousWord, previousTwoWord.orEmpty())
-                .forEach { contextNext += it.lowercase() }
+                .forEachIndexed { idx, w -> recordContextNext(w, idx) }
             for ((secLoc, _) in secondaryIndices) {
                 LanguageVocabularies.commonNextWords(secLoc, previousWord, previousTwoWord.orEmpty())
-                    .forEach { contextNext += it.lowercase() }
+                    .forEachIndexed { idx, w -> recordContextNext(w, idx + 2) }
             }
         }
 
@@ -185,7 +192,12 @@ object SwipeGestureDecoder {
                 endCandidates[endRank].second / avgKeyGap
 
             val personalScore = (dictionaryStore?.wordScore(clean) ?: 0).coerceAtMost(200)
-            val contextBonus = if (lower in contextNext) 0.48 else 0.0
+            val contextBonus = when (val ctxRank = contextNextRank[lower]) {
+                0 -> 0.62
+                1 -> 0.52
+                null -> 0.0
+                else -> 0.42
+            }
             val personalBonus = (personalScore / 200.0) * 0.35
             val freqBonus = frequencyPriorBonus(lower, primaryRankMap, offlinePack, secondaryIndices)
             val doubleLetterBonus = doubleLetterDwellBonus(lower, dwelledKeys)
@@ -198,6 +210,7 @@ object SwipeGestureDecoder {
                 locale = locale,
                 baseLang = baseLang,
                 atSentenceStart = atSentenceStart,
+                previousWord = previousWord,
                 primaryIndex = primaryIndex
             )
             val finalWord = LanguageVocabularies.applySwissGermanOrthography(casedWord, locale)
@@ -217,9 +230,17 @@ object SwipeGestureDecoder {
         locale: String,
         baseLang: String,
         atSentenceStart: Boolean,
+        previousWord: String?,
         primaryIndex: LanguageVocabularies.VocabIndex
     ): String {
         if (atSentenceStart) {
+            return clean.replaceFirstChar { it.uppercaseChar() }
+        }
+        val prevLower = previousWord?.trim()?.lowercase().orEmpty()
+        if (baseLang == "de" &&
+            prevLower in LanguageVocabularies.germanGreetingPrecursors &&
+            lower in LanguageVocabularies.germanGreetingTimeNouns
+        ) {
             return clean.replaceFirstChar { it.uppercaseChar() }
         }
         if (LanguageVocabularies.isNeverAutoCapitalizeMidSentence(clean, locale)) {
@@ -230,7 +251,9 @@ object SwipeGestureDecoder {
             if (stockCanonical != null && stockCanonical.firstOrNull()?.isUpperCase() == true) {
                 return stockCanonical
             }
-            if (lower in LanguageVocabularies.germanCapitalNouns || LanguageVocabularies.isLikelyGermanNounBySuffix(lower)) {
+            if (lower in LanguageVocabularies.germanCapitalNouns ||
+                LanguageVocabularies.isLikelyGermanNounBySuffix(lower)
+            ) {
                 return clean.replaceFirstChar { it.uppercaseChar() }
             }
         }

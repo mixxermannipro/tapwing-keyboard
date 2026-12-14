@@ -30,6 +30,7 @@ import com.tapwing.keyboard.undo.UndoReason
 import com.tapwing.keyboard.undo.UndoSnapshot
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicLong
@@ -89,6 +90,8 @@ class TextInputCoordinator(
     private var lastSpaceTapUptimeMs: Long = 0L
     private var pendingSmartUndoPair: Pair<String, String>? = null
     private var pendingSuggestionSpace: UndoAnchor? = null
+    private var pendingSwipeWordUndo: Pair<String, UndoAnchor?>? = null
+    private var swipePreviewJob: Job? = null
     private var manualShiftActive: Boolean = false
     private var lastManualShiftTapUptimeMs: Long = 0L
     private var lastAutoCapDismissUptimeMs: Long = 0L
@@ -109,6 +112,9 @@ class TextInputCoordinator(
     fun clearTransientState() {
         pendingSmartUndoPair = null
         pendingSuggestionSpace = null
+        pendingSwipeWordUndo = null
+        swipePreviewJob?.cancel()
+        swipePreviewJob = null
         pendingSwipeDeletedChunks.clear()
         swipeSelectionAnchorEnd = -1
         swipeSelectionStarts.clear()
@@ -256,6 +262,7 @@ class TextInputCoordinator(
     fun deletePreviousWordStep(target: TextTarget): String? {
         finishComposing(target)
         pendingSmartUndoPair = null
+        pendingSwipeWordUndo = null
         pendingSuggestionSpace = null
         if (target.getSelectedText().isNotEmpty()) return null
         val before = target.getTextBeforeCursor(60)
@@ -363,6 +370,9 @@ class TextInputCoordinator(
         }
         if (key.type != KeyActionType.SPACE) {
             lastSpaceTapUptimeMs = 0L
+        }
+        if (key.type != KeyActionType.BACKSPACE) {
+            pendingSwipeWordUndo = null
         }
         val prefs = host.currentPrefs
         when (key.type) {
@@ -579,34 +589,64 @@ class TextInputCoordinator(
         return applied
     }
 
-    internal fun handleSwipePreview(host: TextInputHost, points: List<SwipePoint>, keyCenters: List<KeyCenter>) {
+    internal fun handleSwipePreview(
+        host: TextInputHost,
+        points: List<SwipePoint>,
+        keyCenters: List<KeyCenter>,
+        target: TextTarget? = null
+    ) {
         val prefs = host.currentPrefs
-        if (!host.editorSnapshot.interactiveTypingAllowed || !prefs.glideTypingEnabled) return
+        val editor = host.editorSnapshot
+        if (editor.privateEditor ||
+            editor.isPasswordField ||
+            editor.isEmailField ||
+            !editor.interactiveTypingAllowed ||
+            !prefs.glideTypingEnabled
+        ) {
+            return
+        }
+        pendingSwipeWordUndo = null
+        swipePreviewJob?.cancel()
+        val before = target?.getTextBeforeCursor(80).orEmpty()
+        val atStart = if (before.isEmpty()) {
+            host.uiState.shiftState != ShiftState.OFF
+        } else {
+            SuggestionEngine.isAtSentenceStart(before, "")
+        }
+        val (p1, p2) = SuggestionEngine.extractPreviousTwoWords(before)
         val dictSnapshot = host.dictionaryStoreOrNull()?.takeUnless { prefs.incognitoMode }
         val secondarySnapshot = secondaryLocales(prefs)
         val offlinePackSnapshot = host.offlinePack(prefs.activeLocale)
-        val appPkg = if (prefs.perAppLearningEnabled) host.editorSnapshot.packageName else null
+        val appPkg = if (prefs.perAppLearningEnabled) editor.packageName else null
         val gen = suggestionGeneration.incrementAndGet()
-        val atStart = host.uiState.shiftState != ShiftState.OFF
-        host.scope.launch {
+        swipePreviewJob = host.scope.launch {
             val candidates = withContext(Dispatchers.Default) {
                 SwipeGestureDecoder.decodeSwipe(
                     points = points,
                     keyCenters = keyCenters,
                     locale = prefs.activeLocale,
+                    previousWord = p1,
                     dictionaryStore = dictSnapshot,
                     secondaryLocales = secondarySnapshot,
                     atSentenceStart = atStart,
                     offlinePack = offlinePackSnapshot,
+                    previousTwoWord = p2.takeIf { it.isNotEmpty() },
                     appPackage = appPkg,
                     blockOffensiveWords = prefs.blockOffensiveWords
                 )
             }
             if (suggestionGeneration.get() == gen && candidates.isNotEmpty()) {
+                undoManager.dismissBanner()
                 host.updateUiState {
                     it.copy(
-                        suggestions = candidates.map { word ->
-                            SuggestionChip(text = word, isNextWord = false, replaceCharCount = 0)
+                        proactiveUndo = null,
+                        suggestions = candidates.mapIndexed { idx, word ->
+                            SuggestionChip(
+                                text = word,
+                                isCorrection = idx == 0,
+                                isNextWord = false,
+                                replaceCharCount = 0
+                            )
                         },
                         isTyping = true
                     )
@@ -619,6 +659,8 @@ class TextInputCoordinator(
         val prefs = host.currentPrefs
         val editor = host.editorSnapshot
         if (!editor.interactiveTypingAllowed || !prefs.glideTypingEnabled) return
+        swipePreviewJob?.cancel()
+        swipePreviewJob = null
         finishComposing(target)
         val before = target.getTextBeforeCursor(80)
         val atStart = SuggestionEngine.isAtSentenceStart(before, "")
@@ -645,6 +687,7 @@ class TextInputCoordinator(
         if (!target.commitText(insertion, 1)) return
         host.statsStoreOrNull()?.recordSwipeWord(top.length, editor.privateEditor || prefs.incognitoMode)
         pendingSuggestionSpace = target.readUndoAnchor()
+        pendingSwipeWordUndo = insertion to pendingSuggestionSpace
         pendingSmartUndoPair = null
 
         if (editor.languageToolsAllowed) {
@@ -1012,6 +1055,26 @@ class TextInputCoordinator(
         }
 
         finishComposing(target)
+        val swipeUndo = pendingSwipeWordUndo
+        pendingSwipeWordUndo = null
+        if (swipeUndo != null &&
+            (swipeUndo.second == null || target.readUndoAnchor() == swipeUndo.second) &&
+            target.getTextBeforeCursor(swipeUndo.first.length) == swipeUndo.first &&
+            target.replaceText(swipeUndo.first.length, 0, swipeUndo.first, "")
+        ) {
+            pendingSmartUndoPair = null
+            val de = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
+            recordEditorUndo(
+                host = host,
+                target = target,
+                beforeText = swipeUndo.first,
+                afterText = "",
+                reason = UndoReason.BULK_DELETE,
+                label = if (de) "Wischwort wiederherstellen" else "Restore swiped word"
+            )
+            refreshContextAndSuggestions(host, target)
+            return
+        }
         if (prefs.smartBackspaceUndo && performUndoWithSideEffects(host, target, smartBackspace = true)) return
         pendingSmartUndoPair = null
 
@@ -1094,6 +1157,7 @@ class TextInputCoordinator(
         if (deltaWords == 0) return
         finishComposing(target)
         pendingSmartUndoPair = null
+        pendingSwipeWordUndo = null
         pendingSuggestionSpace = null
         lastSpaceTapUptimeMs = 0L
 
@@ -1207,6 +1271,7 @@ class TextInputCoordinator(
         if (dx == 0) return
         finishComposing(target)
         pendingSmartUndoPair = null
+        pendingSwipeWordUndo = null
         pendingSuggestionSpace = null
         lastSpaceTapUptimeMs = 0L
 
@@ -1276,6 +1341,7 @@ class TextInputCoordinator(
         if (target.getSelectedText().isNotEmpty()) return
         finishComposing(target)
         pendingSmartUndoPair = null
+        pendingSwipeWordUndo = null
         val fullBefore = target.getTextBeforeCursor(160)
         val fullAfter = target.getTextAfterCursor(32)
         val before = if (chip.replaceCharCount > 0) {
