@@ -1,6 +1,6 @@
 # Google Play Store Listing — English (`en-US`)
 
-> Ready for copy & paste into Google Play Console (trademark-clean and within Play Store character limits). Current series: `2.9.x`.
+> Ready for copy & paste into Google Play Console (trademark-clean and within Play Store character limits). Current series: `2.10.x` (succeeding `2.9.x`).
 
 ---
 
@@ -48,15 +48,16 @@ GET STARTED IN 3 STEPS
 3. Select Tapwing as your active keyboard (and optionally download an offline dictation model).
 ```
 
-## Release Notes (`2.9.x` — max 500 chars)
+## Release Notes (`2.10.x` — max 500 chars)
 ```text
-New in Tapwing 2.9.x:
-• Stronger privacy & storage isolation: User-unlocked device-protected CE storage (with Android Keystore AES-256-GCM encryption for profile & API keys) and explicit per-provider cloud consent
-• Safer clipboard & zero gallery permissions: blocks password, card & OTP capture while keeping photo OCR strictly via Android's System Photo Picker
-• SHA-256 verified offline speech & dictionary downloads plus idle/screen-off engine unloading
+New in Tapwing 2.10.x:
+• 30-second 3-step onboarding & direct resize/one-handed controls right on the keyboard
+• Dynamic key hitboxes, context autocorrect, live swipe preview & 1-tap word undo
+• Seamless DE+EN sentence mixing, per-app language memory & bilingual offline emoji search with skin-tone memory
+• System-wide offline voice IME & slimmer footprint with zero camera permissions
 ```
 
 ## Category & Tags
 - **Type:** App
 - **Category:** Tools (`Tools`)
-- **Tags (up to 5):** `Keyboard`, `Offline dictation`, `Privacy`, `Dictionary`, `OCR`
+- **Tags (up to 5):** `Keyboard`, `Offline dictation`, `Privacy`, `Dictionary`, `Swipe typing`

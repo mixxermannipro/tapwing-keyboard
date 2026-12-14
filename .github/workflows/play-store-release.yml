@@ -247,12 +247,15 @@ jobs:
             echo "Direct push to main blocked by branch protection; creating and merging release PR..."
             release_branch="chore/release-v${NEW_NAME}-c${NEW_CODE}"
             git push -f origin "HEAD:refs/heads/${release_branch}"
-            pr_url=$(gh pr create --base main --head "${release_branch}" \
+            if pr_url=$(gh pr create --base main --head "${release_branch}" \
               --title "chore(release): bump version to v${NEW_NAME} (code ${NEW_CODE}) [skip ci]" \
-              --body "Automated version bump from Play Store Release workflow.")
-            gh pr merge "$pr_url" --squash --delete-branch
-            git fetch origin main
-            git checkout -B main origin/main
+              --body "Automated version bump from Play Store Release workflow."); then
+              gh pr merge "$pr_url" --squash --delete-branch
+              git fetch origin main
+              git checkout -B main origin/main
+            else
+              echo "::warning::Could not create release PR automatically (branch '${release_branch}' was pushed; please open & merge it manually)."
+            fi
           fi
 
           tag_name="v${NEW_NAME}"

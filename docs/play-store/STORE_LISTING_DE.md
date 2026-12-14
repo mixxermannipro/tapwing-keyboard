@@ -1,6 +1,6 @@
 # Google Play Store Listing — Deutsch (`de-DE`)
 
-> Bereit für Copy & Paste in die Google Play Console (markenrechtlich sauber, innerhalb der Google-Play-Zeichenlimits). Aktuelle Serie: `2.9.x`.
+> Bereit für Copy & Paste in die Google Play Console (markenrechtlich sauber, innerhalb der Google-Play-Zeichenlimits). Aktuelle Serie: `2.10.x` (Nachfolger von `2.9.x`).
 
 ---
 
@@ -48,15 +48,16 @@ AKTIVIERUNG IN 3 SCHRITTEN
 3. Tapwing als aktive Tastatur auswählen und loslegen (auf Wunsch direkt ein lokales Diktiermodell laden).
 ```
 
-## Versionshinweise (`2.9.x` — max. 500 Zeichen)
+## Versionshinweise (`2.10.x` — max. 500 Zeichen)
 ```text
-Neu in der 2.9.x-Reihe:
-• Datenschutz & Speicher-Trennung: Geschützter CE-Gerätespeicher nach Entsperrung plus Android-Keystore-AES-256-GCM-Verschlüsselung für Profil & API-Schlüssel
-• Noch sicherere Zwischenablage: Automatischer Schutz für Passwort-, Karten- und OTP-Felder sowie 0 Galerie-Berechtigungen (OCR via System-Auswahl)
-• SHA-256-geprüfte lokale Diktat-Modelle und Wörterbücher sowie verbesserte Akkuschonung
+Neu in Tapwing 2.10.x:
+• 30-Sekunden-Start in 3 einfachen Schritten plus direkte Größen- & Einhand-Steuerung direkt auf der Tastatur
+• Dynamische Tasten-Hitboxen, Kontext-Autokorrektur, Live-Wischvorschau & 1-Tap-Wort-Rückgängig
+• Nahtloses DE+EN-Mischen, Pro-App-Sprachgedächtnis & zweisprachige Offline-Emoji-Suche mit Hautton-Merker
+• Systemweiter Offline-Sprachdienst & Verschlankung ohne Kamera-Berechtigung
 ```
 
 ## Store-Kategorie & Tags
 - **Typ:** App
 - **Kategorie:** Tools (`Tools` — alternativ `Productivity`, vor Veröffentlichung mit HeliBoard / FUTO im DE-Play-Store gegenchecken)
-- **Tags (max. 5):** `Tastatur`, `Offline-Diktat`, `Datenschutz`, `QWERTZ`, `OCR`
+- **Tags (max. 5):** `Tastatur`, `Offline-Diktat`, `Datenschutz`, `QWERTZ`, `Wisch-Tippen`
