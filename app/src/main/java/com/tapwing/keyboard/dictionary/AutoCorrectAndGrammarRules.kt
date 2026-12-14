@@ -149,6 +149,12 @@ internal object AutoCorrectAndGrammarRules {
         if (dictionaryStore?.isKnownWord(lower) == true) return null
 
         val baseLang = KeyboardLocales.baseLang(locale)
+        if (baseLang == "de" &&
+            isLikelyValidGermanCompoundOrInflection(lower, primaryIndex, offlinePack, dictionaryStore)
+        ) {
+            return null
+        }
+
         var bestSplit: String? = null
         var bestScore = Double.NEGATIVE_INFINITY
 
@@ -164,19 +170,30 @@ internal object AutoCorrectAndGrammarRules {
             val rightRank = primaryIndex.frequencyRank[right]
 
             if (leftCanon == null || rightCanon == null || leftRank == null || rightRank == null) continue
-            if (leftRank >= 350 || rightRank >= 350) continue
+            val nextWords = LanguageVocabularies.commonNextWords(locale, left)
+            val isCommonBigram = nextWords.any { it.equals(right, ignoreCase = true) }
+            if (lower.length <= 4 && !isCommonBigram) continue
+            if (!isCommonBigram && (leftRank > 160 || rightRank > 160)) continue
+            if (!isCommonBigram && (leftRank >= 350 || rightRank >= 350)) continue
 
             if (baseLang == "de" && leftCanon[0].isUpperCase() && rightCanon[0].isUpperCase()) continue
 
-            val nextWords = LanguageVocabularies.commonNextWords(locale, left)
-            val isCommonBigram = nextWords.any { it.equals(right, ignoreCase = true) }
             val freqScore = (400 - leftRank) + (400 - rightRank) + (if (isCommonBigram) 500 else 0)
-            if (!isCommonBigram && (leftRank > 160 || rightRank > 160)) continue
-
             if (freqScore > bestScore) {
                 bestScore = freqScore.toDouble()
                 val leftOut = if (baseLang == "en" && left == "i") "I" else leftCanon
-                bestSplit = "$leftOut $rightCanon"
+                val shouldCapGermanNoun = baseLang == "de" && (
+                    (left in LanguageVocabularies.germanGreetingPrecursors &&
+                        right in LanguageVocabularies.germanGreetingTimeNouns) ||
+                        (left in LanguageVocabularies.germanNounPrecursors &&
+                            (right in LanguageVocabularies.germanCapitalNouns || rightCanon[0].isUpperCase()))
+                    )
+                val rightOut = if (shouldCapGermanNoun) {
+                    rightCanon.replaceFirstChar { it.uppercaseChar() }
+                } else {
+                    rightCanon
+                }
+                bestSplit = "$leftOut $rightOut"
             }
         }
         return bestSplit
@@ -339,12 +356,26 @@ internal object AutoCorrectAndGrammarRules {
         }
 
         if (baseLocale == "de" &&
+            prevLower in LanguageVocabularies.germanGreetingPrecursors &&
+            lower in LanguageVocabularies.germanGreetingTimeNouns &&
+            word.first().isLowerCase()
+        ) {
+            return finalizeCandidate(word.replaceFirstChar { it.uppercaseChar() })
+        }
+
+        if (baseLocale == "de" &&
             prevLower in LanguageVocabularies.germanNounPrecursors &&
             word.first().isLowerCase() &&
             !LanguageVocabularies.isNeverAutoCapitalizeMidSentence(lower, locale)
         ) {
-            val capitalNoun = primaryIndex.lowerToCanonical[lower]
-            if (capitalNoun != null && capitalNoun.firstOrNull()?.isUpperCase() == true) {
+            val capitalNoun = primaryIndex.lowerToCanonical[lower]?.takeIf { it.firstOrNull()?.isUpperCase() == true }
+                ?: if (lower in LanguageVocabularies.germanCapitalNouns) {
+                    word.replaceFirstChar { it.uppercaseChar() }
+                } else {
+                    dictionaryStore?.canonicalMidSentenceCasingFor(lower, locale)
+                        ?.takeIf { it.firstOrNull()?.isUpperCase() == true }
+                }
+            if (capitalNoun != null) {
                 return finalizeCandidate(capitalNoun)
             }
         }
@@ -375,7 +406,7 @@ internal object AutoCorrectAndGrammarRules {
             }
         }
 
-        if (lower.length in 5..18) {
+        if (lower.length in 5..20) {
             val split = findWordSplitCorrection(lower, locale, primaryIndex, offlinePack, dictionaryStore)
             if (split != null) {
                 return finalizeCandidate(CandidateRanker.preserveLeadingCase(word, split))

@@ -904,7 +904,14 @@ class TextInputCoordinator(
     ): Pair<String, String>? {
         val editor = host.editorSnapshot
         val prefs = host.currentPrefs
-        if (!editor.interactiveTypingAllowed || !prefs.autoCorrect) return null
+        if (editor.privateEditor ||
+            editor.isPasswordField ||
+            editor.isEmailField ||
+            !editor.interactiveTypingAllowed ||
+            !prefs.autoCorrect
+        ) {
+            return null
+        }
         val before = preFetchedBefore ?: target.getTextBeforeCursor(96)
         if (editor.isUrlField) {
             val trailingToken = SuggestionEngine.extractTrailingToken(before)

@@ -183,9 +183,9 @@ class BoardTouchCoordinator(
 
     /**
      * Dynamic LM-guided hitbox resolution: when a tap lands near the border of a letter key
-     * (outer 22% zone), a statistically much more probable adjacent letter key gets a subtle,
-     * strictly bounded effective-radius boost (max 18% of key width). Disabled when
-     * [nextCharWeights] is empty (e.g. password/private fields or non-letter layouts).
+     * (outer rim zone), a statistically much more probable adjacent letter key gets a subtle,
+     * strictly bounded effective-radius boost (max 20% of key width). Disabled when
+     * [nextCharWeights] is empty (e.g. password/URL/email/incognito fields or non-letter layouts).
      */
     fun hitTestBiased(
         x: Float,
@@ -205,20 +205,20 @@ class BoardTouchCoordinator(
 
         val directWeight = (nextCharWeights[directChar] ?: 0f).coerceIn(0f, 1f)
         var bestBox = direct
-        var bestScore = hypot(x - direct.centerX, y - direct.centerY) - directWeight * direct.width * 0.18f
+        var bestScore = hypot(x - direct.centerX, y - direct.centerY) - directWeight * direct.width * 0.20f
 
-        val maxSearchDist = direct.width * 0.85f
+        val maxSearchDist = direct.width * 0.88f
         for (box in hitboxes.values) {
             if (box.keyId == direct.keyId) continue
             if (box.key.type != KeyActionType.CHAR || box.key.label.length != 1) continue
             val candidateChar = box.key.label[0].lowercaseChar()
             val weight = (nextCharWeights[candidateChar] ?: 0f).coerceIn(0f, 1f)
-            if (weight <= directWeight + 0.25f) continue
+            if (weight <= directWeight + 0.20f) continue
             val edgeDist = box.distanceToPoint(x, y)
-            if (edgeDist > direct.width * 0.18f) continue
+            if (edgeDist > direct.width * 0.20f) continue
             val centerDist = hypot(x - box.centerX, y - box.centerY)
             if (centerDist > maxSearchDist) continue
-            val biasedScore = centerDist - weight * box.width * 0.18f
+            val biasedScore = centerDist - weight * box.width * 0.20f
             if (biasedScore < bestScore) {
                 bestScore = biasedScore
                 bestBox = box
