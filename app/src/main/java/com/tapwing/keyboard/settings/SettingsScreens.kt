@@ -66,9 +66,7 @@ import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Spellcheck
-import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Button
@@ -120,8 +118,6 @@ import com.tapwing.keyboard.ai.LocalModelManager
 import com.tapwing.keyboard.data.AiProviderType
 import com.tapwing.keyboard.data.DarkModePreference
 import com.tapwing.keyboard.data.KeyboardLocales
-import com.tapwing.keyboard.data.QuickSearchEngine
-import com.tapwing.keyboard.data.SearchApp
 import com.tapwing.keyboard.data.SecureKeyStorage
 import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.data.ThemeMode
@@ -152,10 +148,8 @@ enum class SettingsRoute {
     QUICK_BAR,
     WRITING_TOOLS,
     API_KEYS,
-    QUICK_SEARCH,
     AUTOFILL,
     STATS,
-    PROFILES_SYNC,
     PRIVACY,
     LICENSES,
     ABOUT
@@ -200,9 +194,6 @@ fun TapwingSettingsApp(
 
     var imeEnabled by remember { mutableStateOf(false) }
     var imeSelected by remember { mutableStateOf(false) }
-    var installedSearchApp by remember(prefs.quickSearchEngine) {
-        mutableStateOf(prefs.quickSearchEngine.installedApp(context))
-    }
     var autofillEnv by remember {
         mutableStateOf(AutofillProviderInspector.inspect(context))
     }
@@ -263,12 +254,11 @@ fun TapwingSettingsApp(
 
     val ioScope = rememberCoroutineScope()
 
-    DisposableEffect(lifecycleOwner, prefs.quickSearchEngine) {
+    DisposableEffect(lifecycleOwner) {
         refreshImeStatus()
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 refreshImeStatus()
-                installedSearchApp = prefs.quickSearchEngine.installedApp(context)
                 ioScope.launch(Dispatchers.IO) {
                     dictionaryStore.reloadIfModifiedOnDisk()
                     statsStore.reloadIfModifiedOnDisk()
@@ -388,7 +378,6 @@ fun TapwingSettingsApp(
                                     SettingsRoute.APPEARANCE -> AppearanceScreen(prefs, onUpdatePrefs)
                                     SettingsRoute.GLIDE_TYPING -> GlideTypingScreen(prefs, onUpdatePrefs)
                                     SettingsRoute.QUICK_BAR -> QuickBarSettingsScreen(prefs, onUpdatePrefs)
-                                    SettingsRoute.QUICK_SEARCH -> QuickSearchSettingsScreen(prefs, installedSearchApp, onUpdatePrefs)
                                     SettingsRoute.AUTOFILL -> AutofillSettingsScreen(
                                         prefs = prefs,
                                         hasAutofillProvider = hasAutofillProvider,
@@ -448,17 +437,12 @@ fun TapwingSettingsApp(
                                         stats = liveStats,
                                         onReset = { statsStore.reset() }
                                     )
-                                    SettingsRoute.PROFILES_SYNC -> ProfilesAndSyncSettingsScreen(
-                                        prefs = prefs,
-                                        onUpdatePrefs = onUpdatePrefs
-                                    )
                                     SettingsRoute.PRIVACY -> PrivacySettingsScreen(
                                         prefs = prefs,
                                         secureKeyStorage = secureKeyStorage,
                                         dictionaryStore = dictionaryStore,
                                         statsStore = statsStore,
                                         onUpdatePrefs = onUpdatePrefs,
-                                        onOpenProfilesSync = { navigateTo(SettingsRoute.PROFILES_SYNC) },
                                         onOpenDictionary = { navigateTo(SettingsRoute.DICTIONARY) },
                                         onOpenLicenses = { navigateTo(SettingsRoute.LICENSES) }
                                     )
@@ -553,10 +537,8 @@ internal fun SettingsRoute.label(): Int = when (this) {
     SettingsRoute.QUICK_BAR -> R.string.nav_quick_bar
     SettingsRoute.WRITING_TOOLS -> R.string.nav_writing_tools
     SettingsRoute.API_KEYS -> R.string.nav_api_keys
-    SettingsRoute.QUICK_SEARCH -> R.string.nav_quick_search
     SettingsRoute.AUTOFILL -> R.string.nav_autofill
     SettingsRoute.STATS -> R.string.nav_typing_stats
-    SettingsRoute.PROFILES_SYNC -> R.string.nav_profiles_sync
     SettingsRoute.PRIVACY -> R.string.nav_privacy
     SettingsRoute.LICENSES -> R.string.nav_licenses
     SettingsRoute.ABOUT -> R.string.nav_about
@@ -575,10 +557,8 @@ private fun SettingsRoute.icon(): ImageVector = when (this) {
     SettingsRoute.QUICK_BAR -> Icons.Rounded.DashboardCustomize
     SettingsRoute.WRITING_TOOLS -> Icons.Rounded.AutoAwesome
     SettingsRoute.API_KEYS -> Icons.Rounded.Key
-    SettingsRoute.QUICK_SEARCH -> Icons.Rounded.Search
     SettingsRoute.AUTOFILL -> Icons.Rounded.Badge
     SettingsRoute.STATS -> Icons.Rounded.BarChart
-    SettingsRoute.PROFILES_SYNC -> Icons.Rounded.Sync
     SettingsRoute.PRIVACY -> Icons.Rounded.Lock
     SettingsRoute.LICENSES -> Icons.Rounded.Description
     SettingsRoute.ABOUT -> Icons.Rounded.Info
@@ -591,8 +571,8 @@ private fun SettingsRoute.iconTint(): Color {
         SettingsRoute.CORRECTIONS, SettingsRoute.GLIDE_TYPING, SettingsRoute.VOICE, SettingsRoute.DICTIONARY -> scheme.tertiary
         SettingsRoute.CLIPBOARD, SettingsRoute.EMOJI, SettingsRoute.QUICK_BAR -> scheme.secondary
         SettingsRoute.WRITING_TOOLS, SettingsRoute.API_KEYS -> scheme.primary
-        SettingsRoute.QUICK_SEARCH, SettingsRoute.AUTOFILL -> scheme.tertiary
-        SettingsRoute.STATS, SettingsRoute.PROFILES_SYNC, SettingsRoute.PRIVACY, SettingsRoute.LICENSES, SettingsRoute.ABOUT, SettingsRoute.HOME -> scheme.secondary
+        SettingsRoute.AUTOFILL -> scheme.tertiary
+        SettingsRoute.STATS, SettingsRoute.PRIVACY, SettingsRoute.LICENSES, SettingsRoute.ABOUT, SettingsRoute.HOME -> scheme.secondary
     }
 }
 private fun themePreviewAccent(mode: ThemeMode, fallback: Color): Color = when (mode) {
@@ -689,7 +669,6 @@ private fun SettingsRoute.liveSummary(
     SettingsRoute.API_KEYS -> {
         stringResource(R.string.summary_apikeys)
     }
-    SettingsRoute.QUICK_SEARCH -> prefs.quickSearchEngine.label
     SettingsRoute.AUTOFILL -> {
         val count = prefs.personalProfile.filledFieldCount
         when {
@@ -706,7 +685,6 @@ private fun SettingsRoute.liveSummary(
             stringResource(R.string.summary_stats_default)
         }
     }
-    SettingsRoute.PROFILES_SYNC -> stringResource(R.string.summary_profiles_sync)
     SettingsRoute.PRIVACY -> {
         val cloudCount = prefs.consentedCloudProviders.size
         val base = if (cloudCount == 0) {
@@ -1065,66 +1043,6 @@ private fun LazyListScope.settingsSectionGroup(
                         onClick = { onNavigate(target) }
                     )
                 }
-            }
-        }
-    }
-}
-@Composable
-private fun QuickSearchSettingsScreen(
-    prefs: TapwingPrefs,
-    installedApp: SearchApp?,
-    onUpdatePrefs: ((TapwingPrefs) -> TapwingPrefs) -> Unit
-) {
-    val appSelected = installedApp != null && installedApp.packageName == prefs.quickSearchAppPackage
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp),
-        contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
-    ) {
-        item {
-            Column {
-                AppleSectionHeader(stringResource(R.string.search_engine))
-                AppleGroupedSurface {
-                    MinimalDropdownRow(
-                        title = stringResource(R.string.search_engine),
-                        selectedValue = prefs.quickSearchEngine,
-                        options = QuickSearchEngine.entries.map { engine ->
-                            DropdownOption(engine, engine.label)
-                        },
-                        onSelect = { engine ->
-                            onUpdatePrefs {
-                                it.copy(
-                                    quickSearchEngine = engine,
-                                    quickSearchEngineChosen = true,
-                                    quickSearchAppPackage = if (it.quickSearchEngine == engine) it.quickSearchAppPackage else ""
-                                )
-                            }
-                        }
-                    )
-                    AppleHairlineDivider(startIndent = 16.dp)
-                    val openTargets = buildList {
-                        add(DropdownOption("", stringResource(R.string.search_browser)))
-                        if (installedApp != null) {
-                            add(
-                                DropdownOption(
-                                    installedApp.packageName,
-                                    stringResource(R.string.search_app, installedApp.label)
-                                )
-                            )
-                        }
-                    }
-                    MinimalDropdownRow(
-                        title = stringResource(R.string.search_open_in),
-                        selectedValue = if (appSelected) installedApp.packageName else "",
-                        options = openTargets,
-                        onSelect = { pkg ->
-                            onUpdatePrefs { it.copy(quickSearchAppPackage = pkg) }
-                        }
-                    )
-                }
-                AppleSectionFooter(stringResource(
-                    if (installedApp == null) R.string.search_app_unavailable else R.string.search_browser_fallback
-                ))
             }
         }
     }

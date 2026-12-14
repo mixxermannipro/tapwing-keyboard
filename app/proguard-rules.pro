@@ -1,7 +1,6 @@
 # Tapwing ProGuard / R8 rules
 -keep class com.tapwing.keyboard.ime.TapwingInputMethodService { *; }
 -keep class com.tapwing.keyboard.settings.SettingsActivity { *; }
--keep class com.tapwing.keyboard.sync.SyncQrScannerActivity { *; }
 -keep class com.tapwing.keyboard.ime.PermissionBridgeActivity { *; }
 
 # Keep Room databases (e.g. WorkDatabase_Impl), Startup initializers & WorkManager workers under R8 full mode
@@ -30,7 +29,6 @@
 -keep class com.google.ai.edge.litertlm.** { *; }
 -dontwarn com.google.mlkit.**
 -dontwarn com.google.android.gms.**
--dontwarn androidx.camera.**
 -dontwarn com.google.ai.edge.litertlm.**
 
 # Keep Llamatik native JNI bridges (Whisper & Llama)

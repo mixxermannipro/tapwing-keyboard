@@ -12,7 +12,6 @@ import androidx.compose.material.icons.rounded.Height
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material.icons.rounded.Translate
@@ -34,7 +33,6 @@ fun QuickBarAction.icon(): ImageVector = when (this) {
     QuickBarAction.EMOJI -> Icons.Rounded.EmojiEmotions
     QuickBarAction.ONE_HANDED -> Icons.Rounded.PhoneAndroid
     QuickBarAction.INCOGNITO -> Icons.Rounded.VisibilityOff
-    QuickBarAction.QUICK_SEARCH -> Icons.Rounded.Search
     QuickBarAction.APPLE_MODE -> Icons.Rounded.Smartphone
     QuickBarAction.LANGUAGE -> Icons.Rounded.Language
     QuickBarAction.UNDO -> Icons.AutoMirrored.Rounded.Undo
@@ -56,7 +54,6 @@ fun QuickBarAction.shortLabel(prefs: TapwingPrefs): String = when (this) {
         OneHandedMode.LEFT -> stringResource(R.string.qb_short_left)
     }
     QuickBarAction.INCOGNITO -> stringResource(R.string.qb_short_incognito)
-    QuickBarAction.QUICK_SEARCH -> stringResource(R.string.qb_short_search)
     QuickBarAction.APPLE_MODE -> stringResource(R.string.qb_short_glass)
     QuickBarAction.LANGUAGE -> stringResource(R.string.qb_short_language)
     QuickBarAction.UNDO -> stringResource(R.string.btn_undo)
@@ -74,7 +71,6 @@ fun QuickBarAction.title(): String = when (this) {
     QuickBarAction.EMOJI -> stringResource(R.string.qb_title_emoji)
     QuickBarAction.ONE_HANDED -> stringResource(R.string.qb_title_one_handed)
     QuickBarAction.INCOGNITO -> stringResource(R.string.qb_title_incognito)
-    QuickBarAction.QUICK_SEARCH -> stringResource(R.string.qb_title_quick_search)
     QuickBarAction.APPLE_MODE -> stringResource(R.string.qb_title_glass_mode)
     QuickBarAction.LANGUAGE -> stringResource(R.string.qb_title_language)
     QuickBarAction.UNDO -> stringResource(R.string.qb_title_undo)
@@ -92,7 +88,6 @@ fun QuickBarAction.description(): String = when (this) {
     QuickBarAction.EMOJI -> stringResource(R.string.qb_desc_emoji)
     QuickBarAction.ONE_HANDED -> stringResource(R.string.qb_desc_one_handed)
     QuickBarAction.INCOGNITO -> stringResource(R.string.qb_desc_incognito)
-    QuickBarAction.QUICK_SEARCH -> stringResource(R.string.qb_desc_quick_search)
     QuickBarAction.APPLE_MODE -> stringResource(R.string.qb_desc_glass_mode)
     QuickBarAction.LANGUAGE -> stringResource(R.string.qb_desc_language)
     QuickBarAction.UNDO -> stringResource(R.string.qb_desc_undo)

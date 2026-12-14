@@ -14,7 +14,6 @@ enum class QuickBarAction {
     EMOJI,
     ONE_HANDED,
     INCOGNITO,
-    QUICK_SEARCH,
     APPLE_MODE,
     LANGUAGE,
     UNDO,

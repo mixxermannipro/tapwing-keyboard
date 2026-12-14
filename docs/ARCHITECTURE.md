@@ -25,7 +25,7 @@ KeyboardViewHost (ime/KeyboardViewHost.kt)
 TapwingKeyboardRoot (ui/keyboard/TapwingKeyboardRoot.kt)
   ├── SuggestionStrip + SuggestionStripVoice  (Suggestions, QuickBar, Voice toolbar, Autofill)
   ├── KeyboardGrid -> KeyCap + KeyboardOverlays + KeyboardGridMetrics
-  └── Sub-Panels (EmojiPanel, ClipboardPanel, ToolsGridPanel, TranslatePanel, QuickSearchPanel, WritingAidPanel)
+  └── Sub-Panels (EmojiPanel, ClipboardPanel, ToolsGridPanel, TranslatePanel, WritingAidPanel)
 ```
 
 ---

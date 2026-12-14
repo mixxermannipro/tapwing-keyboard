@@ -40,7 +40,7 @@ class SettingsNavigationTest {
         )
         val labels: (SettingsRoute) -> String = { it.name.lowercase().replace('_', ' ') }
         assertTrue(SettingsRoute.PRIVACY in SettingsCatalog.search("datenschutz", labels))
-        assertTrue(SettingsRoute.PROFILES_SYNC in SettingsCatalog.search("backup", labels))
+        assertTrue(SettingsRoute.PRIVACY in SettingsCatalog.search("backup", labels))
         assertTrue(SettingsRoute.WRITING_TOOLS in SettingsCatalog.search("assistent", labels))
     }
 

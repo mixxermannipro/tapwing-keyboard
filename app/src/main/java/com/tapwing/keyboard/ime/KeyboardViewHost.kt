@@ -39,7 +39,6 @@ import com.tapwing.keyboard.data.OneHandedMode
 import com.tapwing.keyboard.data.QuickBarAction
 import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.data.TypingStatsStore
-import com.tapwing.keyboard.data.openQuickSearch
 import com.tapwing.keyboard.dictionary.AdaptiveDictionaryStore
 import com.tapwing.keyboard.dictionary.KeyCenter
 import com.tapwing.keyboard.dictionary.SwipePoint
@@ -272,13 +271,6 @@ internal fun createKeyboardComposeView(
             }
         }
 
-        fun openQuickSearchPanel() {
-            val initial = if (bridge.editorController.snapshot.privateEditor || bridge.prefs.incognitoMode) "" else {
-                bridge.currentInputConnection()?.safeGetSelectedText().orEmpty().take(120)
-            }
-            bridge.updateUiState { it.copy(quickSearchInitial = initial, panelMode = KeyboardPanelMode.QUICK_SEARCH) }
-        }
-
         fun launchSettings() {
             bridge.context.startActivity(
                 Intent(bridge.context, SettingsActivity::class.java).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) }
@@ -333,7 +325,6 @@ internal fun createKeyboardComposeView(
             activeCloudLabel = ui.activeCloudLabel,
             clips = clips.takeIf { bridge.clipboardAllowed() }.orEmpty(),
             textEditSelectionActive = ui.textEditSelectionActive,
-            quickSearchInitial = ui.quickSearchInitial,
             reduceAnimations = ui.isPowerSaveMode,
             onKeyPress = { key: KeySpec, output: String ->
                 bridge.currentTarget()?.let { bridge.textCoordinator.handleKeyPress(bridge.textInputHost, it, key, output) }
@@ -461,7 +452,6 @@ internal fun createKeyboardComposeView(
                             bridge.updatePref { it.copy(incognitoMode = !it.incognitoMode) }
                             bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.KEYS) }
                         }
-                        QuickBarAction.QUICK_SEARCH -> openQuickSearchPanel()
                         QuickBarAction.APPLE_MODE -> bridge.updatePref { it.copy(appleModeEnabled = !it.appleModeEnabled) }
                         QuickBarAction.LANGUAGE -> bridge.toggleLocale()
                         QuickBarAction.UNDO -> {
@@ -766,30 +756,6 @@ internal fun createKeyboardComposeView(
             onToggleIncognito = {
                 bridge.updatePref { it.copy(incognitoMode = !it.incognitoMode) }
                 bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.KEYS) }
-            },
-            onOpenQuickSearch = ::openQuickSearchPanel,
-            onInsertSearchLink = { query ->
-                bridge.prefs.quickSearchEngine.url(query)?.let { link ->
-                    if (bridge.textCoordinator.commitTextWithUndo(bridge.textInputHost, bridge.currentTarget(), link)) {
-                        bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.KEYS) }
-                    }
-                }
-            },
-            onOpenSearch = { query ->
-                if (openQuickSearch(bridge.context, bridge.prefs, query)) {
-                    bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.KEYS) }
-                } else {
-                    Toast.makeText(bridge.context, R.string.search_no_browser, Toast.LENGTH_SHORT).show()
-                }
-            },
-            onChooseSearchEngine = { engine ->
-                bridge.updatePref {
-                    it.copy(
-                        quickSearchEngine = engine,
-                        quickSearchEngineChosen = true,
-                        quickSearchAppPackage = ""
-                    )
-                }
             },
             onToggleAppleMode = { bridge.updatePref { it.copy(appleModeEnabled = !it.appleModeEnabled) } },
             onOpenSettings = ::launchSettings,

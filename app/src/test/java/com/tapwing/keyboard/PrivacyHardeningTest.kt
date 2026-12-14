@@ -231,8 +231,7 @@ class PrivacyHardeningTest {
         var currentPrefs = TapwingPrefs(
             personalProfile = PersonalProfile(firstName = "Ada"),
             consentedCloudProviders = setOf(AiProviderType.GROQ_API.name),
-            aiCustomEndpoint = "https://custom.example.com/v1",
-            quickSearchEngineChosen = true
+            aiCustomEndpoint = "https://custom.example.com/v1"
         )
 
         LocalDataWiper.wipeStores(
@@ -256,19 +255,16 @@ class PrivacyHardeningTest {
         assertTrue(log.entries().isEmpty())
         assertTrue(currentPrefs.consentedCloudProviders.isEmpty())
         assertEquals("", currentPrefs.aiCustomEndpoint)
-        assertFalse(currentPrefs.quickSearchEngineChosen)
     }
 
     @Test
-    fun backupCodecPreservesNewPrivacyAndSearchFlags() {
+    fun backupCodecPreservesNewPrivacyFlags() {
         val original = TapwingPrefs(
             voiceCloudSendVocabulary = true,
-            backupSettingsOnly = true,
-            quickSearchEngineChosen = true
+            backupSettingsOnly = true
         )
         val restored = SettingsBackupCodec.importFromJson(SettingsBackupCodec.exportToJson(original))
         assertTrue(restored.voiceCloudSendVocabulary)
         assertTrue(restored.backupSettingsOnly)
-        assertTrue(restored.quickSearchEngineChosen)
     }
 }

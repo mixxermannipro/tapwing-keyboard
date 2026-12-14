@@ -11,7 +11,6 @@ import com.tapwing.keyboard.data.OneHandedMode
 import com.tapwing.keyboard.data.PersonalProfile
 import com.tapwing.keyboard.data.ProfileEncryptionCodec
 import com.tapwing.keyboard.data.QuickBarAction
-import com.tapwing.keyboard.data.QuickSearchEngine
 import com.tapwing.keyboard.data.SettingsBackupCodec
 import com.tapwing.keyboard.data.SettingsProfileStore
 import com.tapwing.keyboard.data.SplitKeyboardMode
@@ -22,15 +21,6 @@ import com.tapwing.keyboard.data.VoiceEngineMode
 import com.tapwing.keyboard.data.VoiceEngineTierPreference
 import com.tapwing.keyboard.data.VoiceProcessingMode
 import com.tapwing.keyboard.stt.SttPipelineMode
-import com.tapwing.keyboard.sync.LanSyncTransport
-import com.tapwing.keyboard.sync.LocalSyncIdentity
-import com.tapwing.keyboard.sync.PairedSyncPeer
-import com.tapwing.keyboard.sync.QrCodeCodec
-import com.tapwing.keyboard.sync.SyncCrypto
-import com.tapwing.keyboard.sync.SyncFieldState
-import com.tapwing.keyboard.sync.SyncPairingPayload
-import com.tapwing.keyboard.sync.SyncPeerStore
-import com.tapwing.keyboard.sync.SyncStateEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -40,8 +30,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
-import java.net.InetAddress
-import java.util.Base64
 
 class ProfileAndLanSyncTest {
 
@@ -97,8 +85,7 @@ class ProfileAndLanSyncTest {
             inlineMathEnabled = false,
             swipeBackspaceDeleteWord = false,
             quickBarActions = listOf(QuickBarAction.CLIPBOARD, QuickBarAction.EMOJI),
-            quickSearchEngine = QuickSearchEngine.DUCKDUCKGO,
-            quickSearchAppPackage = "com.duckduckgo.mobile.android",
+
             voiceMode = VoiceDictationMode.CONCISE,
             voiceProcessingMode = VoiceProcessingMode.OFFLINE_ONLY,
             voiceTwoPassPipelineEnabled = false,
@@ -196,8 +183,6 @@ class ProfileAndLanSyncTest {
         assertEquals(original.inlineAutofillEnabled, restored.inlineAutofillEnabled)
         assertEquals(original.smartFillEnabled, restored.smartFillEnabled)
         assertEquals(original.smartProfileAutoLearn, restored.smartProfileAutoLearn)
-        assertEquals(original.quickSearchEngine, restored.quickSearchEngine)
-        assertEquals(original.quickSearchAppPackage, restored.quickSearchAppPackage)
         assertEquals(original.clipboardSensitiveMaskedChip, restored.clipboardSensitiveMaskedChip)
         assertEquals(original.clipboardAutoClearSystemSensitive, restored.clipboardAutoClearSystemSensitive)
         assertEquals(original.quickBarActions, restored.quickBarActions)
@@ -219,6 +204,8 @@ class ProfileAndLanSyncTest {
               "keyboardScalePercent": 999,
               "emojiScale": 2,
               "unknownFutureSetting": true,
+              "quickSearchEngine": "DUCKDUCKGO",
+              "quickSearchEngineChosen": true,
               "themeMode": "COBALT"
             }
         """.trimIndent()
@@ -267,192 +254,5 @@ class ProfileAndLanSyncTest {
         assertEquals("Büro", store.listProfiles().first().name)
         assertTrue(store.deleteProfile(saved.id))
         assertTrue(store.listProfiles().isEmpty())
-    }
-
-    @Test
-    fun syncCryptoPairingUriAndQrMatrixRoundtrip() {
-        val aliceKeys = SyncCrypto.generateEcKeyPair()
-        val bobKeys = SyncCrypto.generateEcKeyPair()
-        val secretA = SyncCrypto.deriveSharedKey(aliceKeys.privateKeyB64, bobKeys.publicKeyB64)
-        val secretB = SyncCrypto.deriveSharedKey(bobKeys.privateKeyB64, aliceKeys.publicKeyB64)
-        assertEquals(32, secretA.size)
-        assertTrue(secretA.contentEquals(secretB))
-
-        val sessionA = SyncCrypto.deriveSessionKey(secretA, byteArrayOf(1, 2), byteArrayOf(3, 4), "a", "b")
-        val aad = "TEST_AAD".toByteArray()
-        val frame = SyncCrypto.encryptFrame(sessionA, "hello-lan".toByteArray(), aad)
-        assertEquals("hello-lan", String(SyncCrypto.decryptFrame(sessionA, frame, aad)))
-        assertTrue(runCatching { SyncCrypto.decryptFrame(sessionA, frame, "WRONG".toByteArray()) }.isFailure)
-
-        val payload = SyncPairingPayload(
-            deviceId = "dev-alice-1234",
-            deviceName = "Pixel 9",
-            publicKeyB64 = aliceKeys.publicKeyB64,
-            host = "192.168.178.42",
-            port = 45678,
-            oneTimeToken = "tok1234567890",
-            expiresAtEpochMs = 100_000L
-        )
-        assertFalse(payload.isExpired(99_999L))
-        assertTrue(payload.isExpired(100_001L))
-
-        val uri = payload.toUriString()
-        val qr = QrCodeCodec.encodeQrMatrix(uri, 256)
-        val decodedUri = QrCodeCodec.decodeQrFromMatrix(qr)
-        assertEquals(uri, decodedUri)
-        val parsed = SyncPairingPayload.parse(decodedUri!!)
-        assertEquals(payload, parsed)
-    }
-
-    @Test
-    fun syncStateEngineLwwMergesConcurrentEditsDeterministicallyAndBlocksExcludedKeys() {
-        val base = TapwingPrefs(activeLocale = "de", themeMode = ThemeMode.SLATE, clipboardMaxItems = 100)
-        val stateA0 = SyncStateEngine.initializeFromPrefs(base, "dev-a", nowMs = 1000L)
-        val stateB0 = SyncStateEngine.initializeFromPrefs(base, "dev-b", nowMs = 1000L)
-
-        // Device A changes theme at t=2000; Device B changes activeLocale at t=1500
-        val stateA1 = SyncStateEngine.recordLocalChanges(stateA0, base.copy(themeMode = ThemeMode.AMOLED_DARK), "dev-a", nowMs = 2000L)
-        val stateB1 = SyncStateEngine.recordLocalChanges(stateB0, base.copy(activeLocale = "fr", enabledLocales = listOf("de", "en", "fr")), "dev-b", nowMs = 1500L)
-
-        val mergedOnA = SyncStateEngine.mergeRemote(stateA1, stateB1, base)
-        assertEquals(ThemeMode.AMOLED_DARK, mergedOnA.mergedPrefs.themeMode)
-        assertEquals("fr", mergedOnA.mergedPrefs.activeLocale)
-
-        // Equal timestamp tie-breaker: dev-b > dev-a
-        val tieA = mapOf("clipboardMaxItems" to SyncFieldState(50, updatedAtMs = 3000L, updatedByDeviceId = "dev-a"))
-        val tieB = mapOf("clipboardMaxItems" to SyncFieldState(180, updatedAtMs = 3000L, updatedByDeviceId = "dev-b"))
-        val tieResult = SyncStateEngine.mergeRemote(tieA, tieB, base)
-        assertEquals(180, tieResult.mergedPrefs.clipboardMaxItems)
-    }
-
-    @Test
-    fun lanSyncTransportEndToEndPairSyncUnpairAndPrivateLanGuard() {
-        // Public IPs must be rejected strictly
-        assertFalse(LanSyncTransport.isPrivateLanOrLoopback(InetAddress.getByName("8.8.8.8")))
-        assertFalse(LanSyncTransport.isPrivateLanOrLoopback(InetAddress.getByName("1.1.1.1")))
-        assertTrue(LanSyncTransport.isPrivateLanOrLoopback(InetAddress.getByName("127.0.0.1")))
-        assertTrue(LanSyncTransport.isPrivateLanOrLoopback(InetAddress.getByName("192.168.1.50")))
-        assertTrue(LanSyncTransport.isPrivateLanOrLoopback(InetAddress.getByName("10.0.0.5")))
-
-        val xorBackend = object : SyncPeerStore.SecretBackend {
-            override fun encrypt(plainText: String): Pair<String, String> =
-                Base64.getEncoder().encodeToString(plainText.toByteArray()) to "iv"
-            override fun decrypt(cipherB64: String, ivB64: String): String =
-                String(Base64.getDecoder().decode(cipherB64))
-        }
-
-        val storeA = SyncPeerStore(File(tempFolder.root, "peersA.json"), { true }, xorBackend) { "Device A" }
-        val storeB = SyncPeerStore(File(tempFolder.root, "peersB.json"), { true }, xorBackend) { "Device B" }
-        storeA.setSyncEnabled(true)
-        storeB.setSyncEnabled(true)
-
-        var prefsA = TapwingPrefs(activeLocale = "en", themeMode = ThemeMode.SLATE, keyboardScalePercent = 100)
-        var prefsB = TapwingPrefs(activeLocale = "de", themeMode = ThemeMode.AMOLED_DARK, keyboardScalePercent = 120)
-
-        storeA.updateFieldStates(SyncStateEngine.initializeFromPrefs(prefsA, storeA.loadSnapshot()!!.identity.deviceId, 1000L))
-        storeB.updateFieldStates(SyncStateEngine.initializeFromPrefs(prefsB, storeB.loadSnapshot()!!.identity.deviceId, 1000L))
-
-        val transportA = LanSyncTransport(object : LanSyncTransport.Delegate {
-            override fun localIdentity(): LocalSyncIdentity = storeA.loadSnapshot()!!.identity
-            override fun isSyncEnabled(): Boolean = storeA.isSyncEnabled()
-            override fun findPeer(deviceId: String): PairedSyncPeer? = storeA.findPeer(deviceId)
-            override fun onPeerPaired(peer: PairedSyncPeer) { storeA.upsertPeer(peer) }
-            override fun onExchangeState(
-                peerId: String,
-                remoteHost: String,
-                remoteListenPort: Int,
-                remoteState: Map<String, SyncFieldState>
-            ): Map<String, SyncFieldState> {
-                val snap = storeA.loadSnapshot()!!
-                val merged = SyncStateEngine.mergeRemote(snap.fieldStates, remoteState, prefsA)
-                storeA.updateFieldStates(merged.mergedState)
-                prefsA = merged.mergedPrefs
-                return merged.mergedState
-            }
-            override fun onRemoteUnpaired(peerId: String) { storeA.removePeer(peerId) }
-        })
-
-        val transportB = LanSyncTransport(object : LanSyncTransport.Delegate {
-            override fun localIdentity(): LocalSyncIdentity = storeB.loadSnapshot()!!.identity
-            override fun isSyncEnabled(): Boolean = storeB.isSyncEnabled()
-            override fun findPeer(deviceId: String): PairedSyncPeer? = storeB.findPeer(deviceId)
-            override fun onPeerPaired(peer: PairedSyncPeer) { storeB.upsertPeer(peer) }
-            override fun onExchangeState(
-                peerId: String,
-                remoteHost: String,
-                remoteListenPort: Int,
-                remoteState: Map<String, SyncFieldState>
-            ): Map<String, SyncFieldState> {
-                val snap = storeB.loadSnapshot()!!
-                val merged = SyncStateEngine.mergeRemote(snap.fieldStates, remoteState, prefsB)
-                storeB.updateFieldStates(merged.mergedState)
-                prefsB = merged.mergedPrefs
-                return merged.mergedState
-            }
-            override fun onRemoteUnpaired(peerId: String) { storeB.removePeer(peerId) }
-        })
-
-        try {
-            val portA = transportA.start(0)
-            val portB = transportB.start(0)
-            val snapA = storeA.loadSnapshot()!!
-            val now = System.currentTimeMillis()
-            val offer = transportA.publishPairingOffer(nowMs = now)
-            val qrUri = SyncPairingPayload(
-                deviceId = snapA.identity.deviceId,
-                deviceName = snapA.identity.deviceName,
-                publicKeyB64 = snapA.identity.publicKeyB64,
-                host = "127.0.0.1",
-                port = portA,
-                oneTimeToken = offer.token,
-                expiresAtEpochMs = offer.expiresAtEpochMs
-            ).toUriString()
-
-            val parsedOffer = SyncPairingPayload.parse(qrUri)!!
-            val pairedPeerA = transportB.pairWithRemote(parsedOffer, storeB.loadSnapshot()!!.identity, portB, nowMs = now + 100L).getOrThrow()
-            storeB.upsertPeer(pairedPeerA)
-            assertEquals(1, storeA.listPeers().size)
-            assertEquals(1, storeB.listPeers().size)
-
-            // One-time token reuse must be rejected
-            assertTrue(transportB.pairWithRemote(parsedOffer, storeB.loadSnapshot()!!.identity, portB, nowMs = now + 200L).isFailure)
-
-            // Device B modifies keyboardScalePercent later (t=2000) -> Device A converges via encrypted sync
-            val updatedStatesB = SyncStateEngine.recordLocalChanges(
-                storeB.loadSnapshot()!!.fieldStates,
-                prefsB.copy(keyboardScalePercent = 128),
-                storeB.loadSnapshot()!!.identity.deviceId,
-                nowMs = 2000L
-            )
-            storeB.updateFieldStates(updatedStatesB)
-            val mergedBackOnB = transportB.syncWithPeer(
-                peer = pairedPeerA,
-                host = "127.0.0.1",
-                port = portA,
-                localIdentity = storeB.loadSnapshot()!!.identity,
-                localListenPort = portB,
-                localState = updatedStatesB
-            ).getOrThrow()
-            assertEquals(128, prefsA.keyboardScalePercent)
-            assertTrue(mergedBackOnB.containsKey("keyboardScalePercent"))
-
-            // Unpair propagates to Device A and subsequent sync fails
-            assertTrue(transportB.notifyUnpair(pairedPeerA, "127.0.0.1", portA, storeB.loadSnapshot()!!.identity))
-            storeB.removePeer(pairedPeerA.deviceId)
-            assertTrue(storeA.listPeers().isEmpty())
-            assertTrue(
-                transportB.syncWithPeer(
-                    peer = pairedPeerA,
-                    host = "127.0.0.1",
-                    port = portA,
-                    localIdentity = storeB.loadSnapshot()!!.identity,
-                    localListenPort = portB,
-                    localState = updatedStatesB
-                ).isFailure
-            )
-        } finally {
-            transportA.stop()
-            transportB.stop()
-        }
     }
 }

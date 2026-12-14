@@ -32,13 +32,12 @@ Weitere Leitfäden:
 |---|---|
 | `ai/` | Lokale & optionale Cloud-KI-Clients (`LocalInferenceEngine`, `LocalLlmEngine`, `LocalAudioLlmEngine`, `SherpaOnnxEngine`, `CloudAiClient`, `WritingToolsEngine`, `LocalModelCatalog`, `DownloadIntegrityVerifier`, `NativeModelLifecycle`) |
 | `clipboard/` | Zwischenablage-Verlauf mit Klassifikation, OTP-Maskierung und Keystore-Verschlüsselung (`ClipboardStore`, `ClipboardClassifier`, `ScreenshotMonitor`) |
-| `data/` | Preferences (`TapwingPreferences`), verschlüsselte Ablagen (`EncryptedFileStore`, `PersonalProfileStorage`, `SecureKeyStorage`, `TypingStatsStore`, `CloudTransparencyLog`), Auto-Backup-Agent (`TapwingBackupAgent`), Löschhelfer (`LocalDataWiper`), JSON-Backup (`SettingsBackupCodec`) und Suchanbieter (`QuickSearch`) |
+| `data/` | Preferences (`TapwingPreferences`), verschlüsselte Ablagen (`EncryptedFileStore`, `PersonalProfileStorage`, `SecureKeyStorage`, `TypingStatsStore`, `CloudTransparencyLog`), Auto-Backup-Agent (`TapwingBackupAgent`), Löschhelfer (`LocalDataWiper`) und JSON-Backup (`SettingsBackupCodec`) |
 | `dictionary/` | Adaptives Wörterbuch (`AdaptiveDictionaryStore`), Vorschläge (`SuggestionEngine`), Swipe-Decoder (`SwipeGestureDecoder`), Sprachvokabulare (`LanguageVocabularies`) und Offline-Sprachpakete (`OfflineDictionaryPackManager`) |
 | `emoji/` | Offline-Emoji-, Kaomoji- und lokale Sticker-Kataloge (`EmojiCatalog`, `KaomojiCatalog`, `StickerCatalog`, `StickerRenderer`) |
 | `ime/` | Input-Method-Service (`TapwingInputMethodService`), View-Host (`KeyboardViewHost`), `ImeUiState`, Sitzungs-, Diktat-, Schreibhilfe-, Autofill- und Datenschutz-Koordinatoren |
-| `settings/` | Jetpack-Compose-Einstellungsscreens (`SettingsActivity`, `SettingsScreens`, `SettingsPrivacyScreen`, `SettingsApiKeysScreen`, `SettingsDictationScreen`, `SettingsSyncScreen`, `OnboardingWizardScreen`, etc.) |
+| `settings/` | Jetpack-Compose-Einstellungsscreens (`SettingsActivity`, `SettingsScreens`, `SettingsPrivacyScreen`, `SettingsApiKeysScreen`, `SettingsDictationScreen`, `OnboardingWizardScreen`, etc.) |
 | `stt/` | Multi-Tier-Spracherkennung, Audio-Vorverarbeitung, Guardrails, Rate-Limit-Tracking und Failover-Routing |
-| `sync/` | Verschlüsselter Cloud-freier Profil-Sync per QR-Code im lokalen Netzwerk (`LanSyncManager`, `LanSyncTransport`, `SyncCrypto`, `SyncStateEngine`, `QrCodeCodec`, `SyncQrScannerActivity`) |
 | `ui/` | Tastatur-UI, Pillen-Tastenfeld, Overlays, Toolbar, Panels und Themes (`TapwingKeyboardRoot`, `KeyboardModels`, `KeyboardGrid`, `KeyCap`, `KeyboardGridMetrics`, `KeyboardOverlays`, `SuggestionStrip`, `SuggestionStripVoice`, `BoardTouchCoordinator`, `TapwingTheme`) |
 | `undo/` | Feldwechsel-sicheres Rückgängig-System (`UndoManager`) |
 | `util/` | Gemeinsame Core-Hilfsfunktionen (`CoroutineUtils` mit `runCatchingCancellable`) |
@@ -59,7 +58,7 @@ Weitere Leitfäden:
 | Diktat-Pipeline, STT-Tiers, Bereinigung, Voice-Befehle | `voice/TapwingVoiceController.kt`, `ime/VoiceSessionCoordinator.kt`, `voice/NaturalVoiceCleaner.kt`, `stt/` | `voice/VoicePipelinePolicyTest.kt`, `stt/SttCoreTest.kt`, `DictationErrorAndFidelityTest.kt` |
 | Cloud-AI, Einwilligung (Consent), Modelle, Integrität | `ai/CloudProviderPolicy.kt`, `ai/CloudAiClient.kt`, `ai/LocalModelCatalog.kt`, `ai/LocalModelManager.kt` | `CloudConsentEnforcementTest.kt`, `LocalModelCatalogAndArchiveTest.kt`, `ModelIntegrityAndArchiveSecurityTest.kt` |
 | Zwischenablage, Inline-Autofill, Datenschutz-Schutz | `clipboard/ClipboardStore.kt`, `ime/SensitiveEditorGuard.kt`, `ime/InlineAutofillCoordinator.kt` | `ClipboardStoreTest.kt`, `SensitiveEditorGuardTest.kt`, `PrivacyHardeningTest.kt`, `InlineAutofillUpgradeTest.kt` |
-| Einstellungen, Onboarding, Backup & LAN-Sync | `settings/SettingsScreens.kt`, `data/TapwingPreferences.kt`, `data/SettingsBackupCodec.kt`, `sync/LanSyncManager.kt` | `settings/`, `ProfileAndLanSyncTest.kt`, `StorageMigrationAndDirectBootTest.kt` |
+| Einstellungen, Onboarding & JSON-Backup | `settings/SettingsScreens.kt`, `settings/SettingsPrivacyScreen.kt`, `data/TapwingPreferences.kt`, `data/SettingsBackupCodec.kt` | `settings/`, `ProfileAndLanSyncTest.kt`, `StorageMigrationAndDirectBootTest.kt` |
 | Themes, Farben, Motion-Tokens | `ui/theme/TapwingTheme.kt` | `StabilityPerformanceAndA11yTest.kt` |
 
 ---

@@ -12,8 +12,8 @@ import com.tapwing.keyboard.R
  *   2. Typing & voice (Typing & corrections, Swipe typing, Voice typing, Words & shortcuts)
  *   3. Everyday helpers (Clipboard, Emojis, Passwords & autofill)
  * - Advanced & system sections (collapsed under "More settings", always searchable):
- *   4. AI & extras (Top bar shortcuts, Writing assistant, Provider keys, Quick search)
- *   5. Privacy & system (Privacy, Typing stats, Backup & sync, Licenses, About Tapwing)
+ *   4. AI & extras (Top bar shortcuts, Writing assistant, Provider keys)
+ *   5. Privacy & system (Privacy, Typing stats, Licenses, About Tapwing)
  */
 internal enum class SettingsSection(
     @get:StringRes val titleRes: Int,
@@ -50,8 +50,7 @@ internal enum class SettingsSection(
         routes = listOf(
             SettingsRoute.QUICK_BAR,
             SettingsRoute.WRITING_TOOLS,
-            SettingsRoute.API_KEYS,
-            SettingsRoute.QUICK_SEARCH
+            SettingsRoute.API_KEYS
         ),
         isAdvanced = true
     ),
@@ -60,7 +59,6 @@ internal enum class SettingsSection(
         routes = listOf(
             SettingsRoute.PRIVACY,
             SettingsRoute.STATS,
-            SettingsRoute.PROFILES_SYNC,
             SettingsRoute.LICENSES,
             SettingsRoute.ABOUT
         ),
@@ -99,10 +97,8 @@ internal object SettingsCatalog {
         SettingsRoute.QUICK_BAR to "quick bar schnellleiste leiste oben anpassen toolbar leiste shortcuts kurzbefehle order reihenfolge customize anpassen",
         SettingsRoute.WRITING_TOOLS to "writing tools text assistent schreibhilfe ai ki proofread korrigieren rewrite umformulieren summarize zusammenfassen bullet stichpunkte translate übersetzen tone tonfall local model llm gguf lfm qwen gemma ollama",
         SettingsRoute.API_KEYS to "api keys schlüssel anbieter cloud dienst tresor provider anbieter openai groq gemini grok openrouter anthropic claude ollama",
-        SettingsRoute.QUICK_SEARCH to "quick search schnellsuche web browser google duckduckgo bing startpage brave ecosia",
         SettingsRoute.AUTOFILL to "autofill passwords passwörter passkeys bitwarden google password manager login anmelden credentials 2fa otp inline profil profile vorname nachname name first last telefon telefonnummer handy phone email mail adresse address strasse street plz zip stadt city geburtsdatum birthday alter age firma company website smart fill",
         SettingsRoute.STATS to "statistics statistik tipp statistik stats wpm speed tempo words wörter saved gespart keystrokes",
-        SettingsRoute.PROFILES_SYNC to "profiles profile geräte abgleichen sync wlan wifi lan qr pairing backup sichern export import mehrgeräte device",
         SettingsRoute.PRIVACY to "privacy datenschutz consent einwilligung cloud revoke widerruf incognito inkognito privat private direct boot storage speicher local lokal learning lernen backup sicherung export import",
         SettingsRoute.LICENSES to "licenses lizenzen open source oss modelle models third party drittanbieter apache mit cc-by attribution",
         SettingsRoute.ABOUT to "about über tapwing version license lizenz privacy datenschutz local lokal system enable aktivieren"

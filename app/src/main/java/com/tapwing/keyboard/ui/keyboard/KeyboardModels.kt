@@ -36,7 +36,6 @@ enum class KeyboardPanelMode {
     EMOJI,
     RESIZE,
     TEXT_EDIT,
-    QUICK_SEARCH,
     SNIPPETS,
     TRANSLATE
 }

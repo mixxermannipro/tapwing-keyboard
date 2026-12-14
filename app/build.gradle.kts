@@ -204,10 +204,6 @@ dependencies {
 
     // Play Services dynamically delivered ML Kit OCR (~260 KB vs ~13.5 MB bundled native library)
     implementation(libs.play.services.mlkit.text.recognition)
-    implementation(libs.androidx.camera.core)
-    implementation(libs.androidx.camera.camera2)
-    implementation(libs.androidx.camera.lifecycle)
-    implementation(libs.androidx.camera.view)
     implementation(libs.llamatik.android)
     implementation(libs.sherpa.onnx) {
         artifact {
@@ -216,7 +212,6 @@ dependencies {
     }
     implementation(libs.commons.compress)
     implementation(libs.okhttp)
-    implementation(libs.zxing.core)
     implementation(libs.mlkit.genai.proofreading)
     implementation(libs.mlkit.genai.rewriting)
     implementation(libs.mlkit.genai.prompt)

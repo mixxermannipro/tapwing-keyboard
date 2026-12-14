@@ -31,13 +31,12 @@ To protect sensitive user data both when locked (`Direct Boot`) and at rest:
 - **Granular privacy toggles**: In **Settings -> Privacy**, you can independently enable/disable local word learning, per-app tone learning, and local clipboard saving.
 - **Smart profile learning is Opt-In**: `smartProfileAutoLearn` defaults to **Off (`false`)** and requires explicit user confirmation before learning profile attributes locally. Previously learned entries can be inspected individually or cleared completely in **Settings -> Autofill & Profile**.
 
-### 4. Permissions, Downloads & Quick Search Choice
+### 4. Permissions & Downloads
 Tapwing declares only minimal permissions in `AndroidManifest.xml`:
 - **`RECORD_AUDIO`**: Only requested when you activate voice dictation or run mic diagnostics.
 - **`VIBRATE`**: Used locally for optional keypress haptics.
 - **`INTERNET`**: Used strictly for user-initiated downloads (**SHA-256 and exact byte-size verified** on-device speech models / offline dictionaries) or explicitly consented optional cloud AI requests.
 - **Zero Camera or Photo/Gallery Permissions**: Tapwing **does not** declare `CAMERA`, `READ_MEDIA_IMAGES`, or `READ_EXTERNAL_STORAGE`. Single-image OCR uses Android's System Photo Picker (`PickVisualMedia`).
-- **Quick Search first-use choice**: On first open of Quick Search, Tapwing asks you to choose your preferred search engine (e.g., DuckDuckGo, Startpage, Brave Search, Ecosia, Bing, or Google) instead of silently defaulting to Google.
 
 ### 5. Optional Cloud AI, Cloud Dictation & Transparency Log
 - All cloud features (`CLOUD` dictation, `GEMINI_LIVE`, and cloud AI writing providers) are **disabled unless explicitly configured and consented** by you per provider (`consentedCloudProviders`).
@@ -52,16 +51,12 @@ Tapwing declares only minimal permissions in `AndroidManifest.xml`:
 ### 6. Android Auto Backup (Transparent & Settings-Only Option)
 - By default, Android Auto Backup (cloud backup to the user's Google Drive and device-to-device transfer) backs up your **settings** and your **Keystore-encrypted local files** (`AdaptiveDictionaryStore`, `TypingStatsStore`, `PersonalProfileStorage`) so they survive uninstalling and reinstalling on the same account/device.
 - In **Settings -> Privacy**, you can enable **Limit Android backup to settings only** (`TapwingBackupAgent`) so only keyboard preferences (`tapwing_preferences.preferences_pb`) are backed up, or jump directly to **Android Backup Settings** to disable Auto Backup completely.
-- **Never backed up:** downloaded local AI models (too large for the 25 MB quota), clipboard history and screenshots, transparency log, caches, temporary audio, and LAN sync pairing keys (`tapwing_lan_sync_peers.json`).
+- **Never backed up:** downloaded local AI models (too large for the 25 MB quota), clipboard history and screenshots, transparency log, caches, and temporary audio.
 - **API keys** are protected by Android Keystore and deleted on uninstall. Only if you explicitly set a **backup passphrase (min. 12 characters)** in **Settings -> Privacy** are encrypted backup copies (`PBKDF2WithHmacSHA256` + `AES-256-GCM`) included in Auto Backup. Without a passphrase, no key copies are backed up.
 
-### 7. Cloud-Free Local Wi-Fi Sync & Profile Export
-- When you pair devices via QR code in **Settings -> Profiles & Wi-Fi Sync**, Tapwing syncs only non-secret settings directly inside your local Wi-Fi (`NsdManager` + private LAN TCP). **No cloud server, no account, and no internet upload** is ever involved; public IP addresses are refused by the transport layer.
-- Pairing uses ECDH (P-256) and per-session AES-256-GCM encryption; peer secrets are encrypted at rest via `AndroidKeyStore`.
-- Sync and JSON profile exports **strictly exclude** API keys, cloud provider consents, personal profile PII, clipboard history, and typed text. You can unpair any or all devices at any time.
-
-### 8. One-Tap Full Data Wipe & Contact
-In **Settings -> Privacy -> Delete all local data**, you can permanently wipe your profile, learned dictionary, clipboard history, typing stats, API keys, escrow backup copies, transparency log, and cloud consents in one step (or uninstall the app).
+### 7. JSON Profile Export & One-Tap Full Data Wipe
+- JSON profile exports **strictly exclude** API keys, cloud provider consents, personal profile PII, clipboard history, and typed text.
+- In **Settings -> Privacy -> Delete all local data**, you can permanently wipe your profile, learned dictionary, clipboard history, typing stats, API keys, escrow backup copies, transparency log, and cloud consents in one step (or uninstall the app).
 For privacy questions: `mixxermannipropvp@gmail.com`
 
 ---
@@ -89,12 +84,11 @@ Tapwing verarbeitet sämtliche Kernfunktionen **100 % lokal auf deinem Gerät**:
 - **Einzelne Datenschutz-Schalter**: Unter **Einstellungen -> Datenschutz** lassen sich lokales Wortlernen, Pro-App-Tonfall-Lernen und Zwischenablage-Speicherung getrennt ein- und ausschalten.
 - **Opt-in für Smart-Fill-Lernen**: Automatische Profilerkennung ist standardmäßig **ausgeschaltet** und erfordert eine ausdrückliche Bestätigung. Gelernte Werte lassen sich jederzeit einsehen und restlos löschen.
 
-### 4. Berechtigungen, verifizierte Downloads & Suchmaschinen-Wahl
+### 4. Berechtigungen & verifizierte Downloads
 - **`RECORD_AUDIO`**: nur nach Aktivierung von Spracheingabe/Mikrofon.
 - **`VIBRATE`**: optionales Tasten-Feedback.
 - **`INTERNET`**: ausschließlich für vom Nutzer ausgelöste, per **SHA-256 und exakter Bytegröße verifizierte** Modell-/Wörterbuch-Downloads sowie explizit freigegebene Cloud-Anfragen.
 - **`CAMERA`, `READ_MEDIA_IMAGES` / `READ_EXTERNAL_STORAGE` sind nicht vorhanden.** Foto-OCR liest ausschließlich einzelne ausgewählte Bilder über die Android-Systemauswahl (`PickVisualMedia`).
-- **Suchmaschinen-Wahl beim ersten Start**: Beim ersten Öffnen der Schnellsuche fragt Tapwing aktiv nach deiner bevorzugten Suchmaschine (z. B. DuckDuckGo, Startpage, Brave Search, Ecosia, Bing oder Google), statt stillschweigend Google vorauszuwählen.
 
 ### 5. Optionale Cloud-KI, Cloud-Diktat & Transparenz-Protokoll
 - Cloud-Funktionen übertragen Text oder Audio **erst nach ausdrücklicher Opt-in-Zustimmung je Anbieter** und aktivem Abruf (inkl. sichtbarem Cloud-Badge in der Leiste).
@@ -109,13 +103,11 @@ Tapwing verarbeitet sämtliche Kernfunktionen **100 % lokal auf deinem Gerät**:
 ### 6. Android Auto-Backup (Transparent & Nur-Einstellungen-Modus)
 - Standardmäßig sichert Android Auto-Backup deine **Einstellungen** sowie die **App-intern gespeicherten Dateien** (`AdaptiveDictionaryStore`, `TypingStatsStore`, `PersonalProfileStorage`) über Google Drive bzw. Gerät-zu-Gerät-Übertragung.
 - Unter **Einstellungen -> Datenschutz** kannst du **Android-Backup auf Einstellungen beschränken** aktivieren (`TapwingBackupAgent`), sodass nur noch die Tastatur-Einstellungen gesichert werden, oder direkt die **Android-Backup-Einstellungen** öffnen.
-- **Niemals im Backup:** heruntergeladene lokale KI-Modelle (über 25 MB), Zwischenablage-Verlauf, Screenshots, Transparenz-Protokoll, Caches, temporäre Audio-Dateien sowie lokale WLAN-Sync-Schlüssel (`tapwing_lan_sync_peers.json`).
+- **Niemals im Backup:** heruntergeladene lokale KI-Modelle (über 25 MB), Zwischenablage-Verlauf, Screenshots, Transparenz-Protokoll, Caches und temporäre Audio-Dateien.
 - **API-Schlüssel** liegen im `AndroidKeyStore` und werden bei Deinstallation gelöscht. Nur wenn du eine **Backup-Passphrase (mind. 12 Zeichen)** festlegst, werden verschlüsselte Sicherungskopien (`PBKDF2WithHmacSHA256` + `AES-256-GCM`) gesichert. Ohne Passphrase landen keine Schlüsselkopien im Backup.
 
-### 7. Cloud-freier lokaler WLAN-Sync & Profil-Export
-- Wenn du zwei eigene Geräte per QR-Code unter **Einstellungen -> Profile & WLAN-Sync** koppelst, gleicht Tapwing ausschließlich unkritische Tastatur-Einstellungen direkt im lokalen WLAN ab (`NsdManager` + privates LAN-TCP). Es gibt **keinen Cloud-Server, kein Konto und keinen Internet-Upload**; öffentliche IP-Adressen werden technisch blockiert.
-- Die Übertragung ist per ECDH (P-256) und AES-256-GCM Ende-zu-Ende-verschlüsselt; Kopplungsschlüssel liegen zusätzlich im `AndroidKeyStore` geschützt und werden nicht per Auto-Backup hochgeladen.
-- Sync und Profil-Exporte schließen **API-Schlüssel, Cloud-Einwilligungen, persönliche Profildaten (PII), Zwischenablage und getippte Texte** strikt aus.
+### 7. JSON-Profil-Export
+- JSON-Profil-Exporte schließen **API-Schlüssel, Cloud-Einwilligungen, persönliche Profildaten (PII), Zwischenablage und getippte Texte** strikt aus.
 
 ### 8. Zentrale Komplettlöschung & Kontakt
 Unter **Einstellungen -> Datenschutz -> Alle lokalen Daten löschen** lassen sich Profil, gelerntes Wörterbuch, Zwischenablage, Tippstatistik, API-Schlüssel, Backup-Kopien, Transparenz-Protokoll und Cloud-Freigaben zentral und unwiderruflich löschen (alternativ per Deinstallation).

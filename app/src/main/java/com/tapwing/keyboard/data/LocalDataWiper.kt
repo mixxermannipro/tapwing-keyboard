@@ -52,8 +52,7 @@ object LocalDataWiper {
             prefs.copy(
                 personalProfile = PersonalProfile(),
                 consentedCloudProviders = emptySet(),
-                aiCustomEndpoint = "",
-                quickSearchEngineChosen = false
+                aiCustomEndpoint = ""
             )
         }
     }
