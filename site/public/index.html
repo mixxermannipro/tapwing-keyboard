@@ -35,7 +35,7 @@
   <!-- Twitter / X Card -->
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Tapwing Tastatur – Private Android-Tastatur &amp; Offline-Diktat" />
-  <meta name="twitter:description" content="100 % lokale Open-Source-Android-Tastatur mit Material 3 Expressive, Offline-Diktat, Bairisch-Modus &amp; Kamera-OCR. Jetzt im geschlossenen Play-Store-Test." />
+  <meta name="twitter:description" content="100 % lokale Open-Source-Android-Tastatur mit Material 3 Expressive, Offline-Diktat, Bairisch-Modus &amp; Foto-Texterkennung. Jetzt im geschlossenen Play-Store-Test." />
   <meta name="twitter:image" content="https://tapwing-keyboard.mixxermannipropvp.workers.dev/assets/og-tapwing-1200x630.jpg" />
   <meta name="twitter:image:alt" content="Tapwing Material 3 Expressive Kapseltasten" />
 
@@ -109,7 +109,7 @@
           "Freie Offline-Sprachbearbeitung mit deterministischen VoiceEditPlan-Regeln und 1-Tap-Undo",
           "5-Stufen-Engine-Auswahl inkl. Sherpa-ONNX, Whisper, lokalem Audio-LLM (LiteRT-LM) und optionalem BYO-Key",
           "Bairisch-Vokabular und regionale Dialekt-Profile (Bairisch, Österreichisch, Schweizerdeutsch, Schwäbisch, Fränkisch)",
-          "Offline-Kamera-OCR und Einzelbild-OCR über den Android System Photo Picker ohne Speicherberechtigungen",
+          "Texterkennung aus einem einzeln gewählten Bild über den Android System Photo Picker — ohne Kamera- oder Speicherberechtigungen",
           "Gboard-kompatibler .zip/.tsv/.json-Wörterbuch-Import & -Export, Inline-Taschenrechner und CE/DE-Speichertrennung mit Android Keystore AES-256-GCM"
         ]
       },
@@ -149,7 +149,7 @@
             "name": "Welche Android-Tastatur funktioniert komplett offline ohne Werbung?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Tapwing (com.tapwing.keyboard) ist eine kostenlose Open-Source-Android-Tastatur unter GPL-3.0-or-later. Tippen, Wortvorhersage, Wörterbuch-Lernen, Zwischenablage, Offline-Diktat, freie Sprachbearbeitung und Kamera-OCR laufen standardmäßig zu 100 % lokal auf deinem Smartphone — ohne Werbung, ohne Analyse-SDKs und ohne Tracking."
+              "text": "Tapwing (com.tapwing.keyboard) ist eine kostenlose Open-Source-Android-Tastatur unter GPL-3.0-or-later. Tippen, Wortvorhersage, Wörterbuch-Lernen, Zwischenablage, Offline-Diktat, freie Sprachbearbeitung und Foto-Texterkennung aus einem gewählten Bild läuft standardmäßig zu 100 % lokal auf deinem Smartphone — ohne Werbung, ohne Analyse-SDKs und ohne Tracking."
             }
           },
           {
@@ -189,7 +189,7 @@
             "name": "Braucht die Foto-OCR Zugriff auf meine komplette Fotogalerie?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Nein. READ_MEDIA_IMAGES und READ_EXTERNAL_STORAGE sind komplett entfernt. Einzelbild-OCR nutzt ausschließlich den Android System Photo Picker (PickVisualMedia), und Live-Kamera-OCR erkennt Text offline direkt über ML Kit."
+              "text": "Nein. READ_MEDIA_IMAGES und READ_EXTERNAL_STORAGE sind komplett entfernt. Die Texterkennung nutzt ausschließlich den Android System Photo Picker (PickVisualMedia) und erkennt den Text offline direkt auf dem Gerät (ML Kit)."
             }
           },
           {
@@ -308,7 +308,7 @@
             </h1>
 
             <p class="hero-lead" data-i18n="hero.lead">
-              Tapwing verbindet Material 3 Expressive mit 100&nbsp;% lokalem Offline-Diktat, freier Sprachbearbeitung, Bairisch-Dialektmodus und Kamera-OCR — komplett ohne Werbung und ohne Tracking.
+              Tapwing verbindet Material 3 Expressive mit 100&nbsp;% lokalem Offline-Diktat, freier Sprachbearbeitung, Bairisch-Dialektmodus und Foto-Texterkennung aus einem gewählten Bild — komplett ohne Werbung und ohne Tracking.
             </p>
 
             <div class="hero-actions">
@@ -595,7 +595,7 @@
               <p class="bento-num" data-i18n="bento.c4.num">03. Werkzeuge, OCR &amp; Wörterbuch</p>
               <h3 data-i18n="bento.c4.title">Produktivität direkt in der Tastatur — ohne Galerie-Zugriff.</h3>
               <p data-i18n="bento.c4.desc">
-                Scanne gedruckten Text live per Kamera (ML Kit lokal) oder aus einem einzeln gewählten Foto über den Android System Photo Picker (PickVisualMedia). READ_MEDIA_IMAGES wurde restlos entfernt.
+                Erkenne gedruckten Text aus einem einzeln gewählten Foto über den Android System Photo Picker (PickVisualMedia) — lokal per ML Kit, ganz ohne Kamera- oder Galerieberechtigung. READ_MEDIA_IMAGES wurde restlos entfernt.
               </p>
             </div>
             <div class="m3-segmented-stack">
@@ -656,7 +656,7 @@
             </button>
 
             <button type="button" class="gallery-tab" id="gallery-tab-werkzeuge" role="tab" aria-selected="false" aria-controls="gallery-panel" data-gallery-key="werkzeuge">
-              <span class="gallery-tab-title" data-i18n="gallery.t3.title">03. Werkzeuge, Text-Edit &amp; Kamera-OCR</span>
+              <span class="gallery-tab-title" data-i18n="gallery.t3.title">03. Werkzeuge, Text-Edit &amp; Foto-Texterkennung</span>
               <span class="gallery-tab-desc" data-i18n="gallery.t3.desc">Schreibhilfe, Ablage, Bausteine, Scannen, Einhandmodus, Inkognito und frei editierbare Schnellleiste.</span>
             </button>
 
@@ -959,7 +959,7 @@
               <svg class="faq-chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9" /></svg>
             </button>
             <div class="faq-answer" id="faq-a1" data-i18n="faq.a1">
-              Tapwing (com.tapwing.keyboard) ist eine kostenlose Open-Source-Android-Tastatur unter GPL-3.0-or-later. Tippen, Wortvorhersage, Wörterbuch-Lernen, Zwischenablage, Offline-Diktat, freie Sprachbearbeitung und Kamera-OCR laufen standardmäßig zu 100 % lokal auf deinem Smartphone — ohne Werbung, ohne Analyse-SDKs und ohne Tracking.
+              Tapwing (com.tapwing.keyboard) ist eine kostenlose Open-Source-Android-Tastatur unter GPL-3.0-or-later. Tippen, Wortvorhersage, Wörterbuch-Lernen, Zwischenablage, Offline-Diktat, freie Sprachbearbeitung und Foto-Texterkennung aus einem gewählten Bild läuft standardmäßig zu 100 % lokal auf deinem Smartphone — ohne Werbung, ohne Analyse-SDKs und ohne Tracking.
             </div>
           </div>
 
@@ -1009,7 +1009,7 @@
               <svg class="faq-chevron" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9" /></svg>
             </button>
             <div class="faq-answer" id="faq-a6" hidden data-i18n="faq.a6">
-              Nein. READ_MEDIA_IMAGES und READ_EXTERNAL_STORAGE sind komplett entfernt. Einzelbild-OCR nutzt ausschließlich den Android System Photo Picker (PickVisualMedia), und Live-Kamera-OCR erkennt Text offline direkt über ML Kit.
+              Nein. READ_MEDIA_IMAGES und READ_EXTERNAL_STORAGE sind komplett entfernt. Die Texterkennung nutzt ausschließlich den Android System Photo Picker (PickVisualMedia) und erkennt den Text offline direkt auf dem Gerät (ML Kit).
             </div>
           </div>
 

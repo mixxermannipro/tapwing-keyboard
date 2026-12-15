@@ -24,7 +24,7 @@ OFFLINE VOICE DICTATION & PRIVACY FIRST
 Dictate messages and notes even in airplane mode using locally downloaded models (Sherpa-ONNX, Whisper, or Gemma 4 Audio-LLM via LiteRT-LM). Automatically removes filler words, stutters, and self-corrections locally on your phone, with optional regional German dialect support.
 
 • Zero Ads, Zero Trackers, Explicit Cloud Consent
-Typing, predictions, autocorrect, clipboard history, and camera OCR run 100% locally on your device. Optional BYO-key cloud providers remain completely off until you explicitly consent per provider. Password, credit card, OTP/PIN, and incognito fields never learn or log input.
+Typing, predictions, autocorrect, clipboard history, and photo text recognition from a picked image run 100% locally on your device. Optional BYO-key cloud providers remain completely off until you explicitly consent per provider. Password, credit card, OTP/PIN, and incognito fields never learn or log input.
 
 EASY SWITCH WITH GBOARD DICTIONARY IMPORT
 
@@ -37,7 +37,7 @@ EVERYDAY TYPING & PRODUCTIVITY TOOLS
 Dedicated 1–0 number row toggle, centered long-press hints, continuous live height resizing (75%–135%), dark/light/AMOLED themes, one-handed mode, and optional translucent Glass look.
 
 • Built-In Toolbar Power Tools
-- Customizable top quick-actions bar with local clipboard history, live camera & photo OCR (System Photo Picker, zero gallery permissions), writing tools, snippets (/date, /time), translate panel, and cursor D-pad
+- Customizable top quick-actions bar with local clipboard history, photo text recognition from a picked image (System Photo Picker, zero gallery permissions), writing tools, snippets (/date, /time), translate panel, and cursor D-pad
 - Inline calculator right while typing (e.g., 24*7= → 168)
 - Glide typing, spacebar cursor control, and 1-tap Proactive Undo after autocorrect
 

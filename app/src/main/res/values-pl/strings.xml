@@ -161,7 +161,7 @@
     <string name="qb_desc_writing">Poprawiaj i przeredagowuj tekst</string>
     <string name="qb_desc_clipboard">Historia schowka i przypięcia</string>
     <string name="qb_desc_text_edit">Kursor, zaznaczanie, kopiowanie i wklejanie</string>
-    <string name="qb_desc_scan_text">Skanuj tekst aparatem OCR</string>
+    <string name="qb_desc_scan_text">Rozpoznaj tekst z wybranego obrazu</string>
     <string name="qb_desc_settings">Otwórz ustawienia Tapwing</string>
     <string name="qb_desc_resize">Dostosuj wysokość i dolny odstęp</string>
     <string name="qb_desc_emoji">Otwórz klawiaturę emoji</string>
@@ -294,7 +294,7 @@
     <string name="clip_limits_header">Limity i OCR</string>
     <string name="clip_max_clips">Maks. elementów</string>
     <string name="clip_scan_photo">Skanuj zdjęcie / zrzut (OCR)</string>
-    <string name="clip_open_camera_ocr">Otwórz OCR aparatu</string>
+    <string name="clip_open_camera_ocr">Rozpoznaj tekst z obrazu</string>
     <string name="clip_clear_now">Wyczyść historię teraz</string>
     <string name="clip_picker_footer">Zdjęcia są odczytywane pojedynczo przez systemowy wybór bez szerokich uprawnień pamięci.</string>
     <string name="clip_clear_dialog_title">Wyczyścić historię schowka?</string>

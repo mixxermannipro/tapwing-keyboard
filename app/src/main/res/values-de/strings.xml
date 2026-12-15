@@ -171,7 +171,7 @@
     <string name="qb_desc_writing">Texte prüfen, umschreiben &amp; Tonfall anpassen</string>
     <string name="qb_desc_clipboard">Kopierte Texte &amp; angeheftete Clips</string>
     <string name="qb_desc_text_edit">Steuerkreuz, Markieren, Kopieren &amp; Einfügen</string>
-    <string name="qb_desc_scan_text">Text per Kamera direkt einfügen</string>
+    <string name="qb_desc_scan_text">Text aus gewähltem Bild erkennen</string>
     <string name="qb_desc_settings">Tapwing-Optionen direkt öffnen</string>
     <string name="qb_desc_resize">Höhe &amp; unteren Abstand live einstellen</string>
     <string name="qb_desc_emoji">Emoji-Übersicht öffnen</string>
@@ -305,7 +305,7 @@
     <string name="clip_limits_header">Verlauf &amp; Scan Text</string>
     <string name="clip_max_clips">Max. Einträge</string>
     <string name="clip_scan_photo">Foto / Screenshot scannen (OCR)</string>
-    <string name="clip_open_camera_ocr">Kamera-OCR öffnen</string>
+    <string name="clip_open_camera_ocr">Text aus Bild erkennen</string>
     <string name="clip_clear_now">Verlauf jetzt löschen</string>
     <string name="clip_picker_footer">Fotos werden nur einzeln über die System-Auswahl gelesen (kein dauerhafter Galeriezugriff).</string>
     <string name="clip_clear_dialog_title">Zwischenablage löschen?</string>

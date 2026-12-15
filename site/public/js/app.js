@@ -126,8 +126,8 @@ const GALLERY_SCREENS = {
   werkzeuge: {
     src: '/assets/screenshots/werkzeuge.jpg',
     alt: {
-      de: 'Tapwing Werkzeuge mit Schreibhilfe, Kamera-OCR Scannen, Text-Edit und Einhandmodus',
-      en: 'Tapwing tools panel with writing helper, live camera OCR scan, text-edit pad, and one-handed mode',
+      de: 'Tapwing Werkzeuge mit Schreibhilfe, Foto-Texterkennung, Text-Edit und Einhandmodus',
+      en: 'Tapwing tools panel with writing helper, photo text recognition, text-edit pad, and one-handed mode',
     },
   },
   themen: {
