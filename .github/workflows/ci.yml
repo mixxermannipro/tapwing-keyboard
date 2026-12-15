@@ -6,42 +6,94 @@ on:
   pull_request:
     branches: [ main ]
 
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  scope:
+    name: Detect changed paths
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      android: ${{ steps.scope.outputs.android }}
+      website: ${{ steps.scope.outputs.website }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: python3 scripts/ci-scope.py "$BASE_SHA" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
   build-and-test:
+    # Required by main's branch protection. Keep this job running even when
+    # the diff is docs/site only; a workflow-level path filter leaves it pending.
     name: Build, Unit Tests, Lint & Coverage
+    needs: scope
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
+      - name: Require a valid change classification
+        shell: bash
+        env:
+          SCOPE_RESULT: ${{ needs.scope.result }}
+          ANDROID: ${{ needs.scope.outputs.android }}
+          WEBSITE: ${{ needs.scope.outputs.website }}
+        run: |
+          test "$SCOPE_RESULT" = success
+          [[ "$ANDROID" = true || "$ANDROID" = false ]]
+          [[ "$WEBSITE" = true || "$WEBSITE" = false ]]
+
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Verify docs and website release metadata
+        run: ./scripts/check-docs-version.sh
+
+      - name: Set up Node.js for website checks
+        if: needs.scope.outputs.website == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      - name: Check website JavaScript, demo and sitemap
+        if: needs.scope.outputs.website == 'true'
+        run: bash scripts/check-website.sh
 
       - name: Validate Gradle Wrapper
+        if: needs.scope.outputs.android == 'true'
         uses: gradle/actions/wrapper-validation@v6
 
       - name: Set up JDK 21
+        if: needs.scope.outputs.android == 'true'
         uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
 
       - name: Set up Gradle
+        if: needs.scope.outputs.android == 'true'
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Verify docs and Play Store versions match app/build.gradle.kts
-        run: ./scripts/check-docs-version.sh
-
       - name: Verify SPDX license headers on all Kotlin source files
+        if: needs.scope.outputs.android == 'true'
         run: ./scripts/check-spdx-headers.sh
 
       - name: Build Debug, Unit Tests, Lint (Debug & Release), AndroidTest APK & Kover Verification
+        if: needs.scope.outputs.android == 'true'
         run: ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:lintRelease :app:assembleDebugAndroidTest :app:koverXmlReport :app:koverVerify --no-daemon
 
       - name: Upload Kover Coverage Report
-        if: always()
+        if: ${{ !cancelled() && needs.scope.outputs.android == 'true' }}
         uses: actions/upload-artifact@v7
         with:
           name: kover-coverage-report
@@ -49,7 +101,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Upload Android Lint Report
-        if: always()
+        if: ${{ !cancelled() && needs.scope.outputs.android == 'true' }}
         uses: actions/upload-artifact@v7
         with:
           name: android-lint-report
@@ -58,11 +110,15 @@ jobs:
 
   release-aab-check:
     name: Unsigned Release AAB & 16 KB ELF Alignment
+    needs: scope
+    if: needs.scope.outputs.android == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+        with:
+          persist-credentials: false
 
       - name: Validate Gradle Wrapper
         uses: gradle/actions/wrapper-validation@v6
