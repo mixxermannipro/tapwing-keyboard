@@ -1,5 +1,12 @@
 name: CodeQL Security Scan
 
+# KNOWN GAP (verified 2026-12-14, run 49378118553): the java-kotlin extractor
+# rejects Kotlin 2.5.0 ("Kotlin version too recent ... supports versions below
+# 2.4.30"), so autobuild fails before analysis. No supported combination exists
+# without downgrading AGP/Kotlin, which we do not do for a scanner. Re-run this
+# workflow after CodeQL bundle updates; coverage returns automatically once the
+# kotlin-version-too-new diagnostic disappears. See docs/CODE_REVIEW.md §3.
+
 on:
   push:
     branches: [main]
