@@ -9,7 +9,7 @@ Repository guidelines for autonomous coding agents and contributors working in `
 
 - **JDK 21 is required** for all Gradle tasks (`compileSdk = 37`, `buildToolsVersion = "37.0.0"`, Gradle `9.9.3`, AGP `9.5.3`).
   - Always set `JAVA_HOME=/home/manuelblasaditsch/.local/share/jdks/temurin-21` (or an installed JDK 21) if the system default `java` is a JRE without `javac`.
-- **Standard Verification Commands (must all pass before any PR/merge):**
+- **Standard verification for Android changes (must pass before merge):**
   ```bash
   ./scripts/check-docs-version.sh
   ./scripts/check-spdx-headers.sh
@@ -18,6 +18,8 @@ Repository guidelines for autonomous coding agents and contributors working in `
     :app:assembleDebugAndroidTest :app:koverXmlReport :app:koverVerify --no-daemon
   JAVA_HOME=/home/manuelblasaditsch/.local/share/jdks/temurin-21 ./gradlew :app:bundleRelease --no-daemon
   ```
+- **Website changes:** Run `bash scripts/check-website.sh` with Node 22 and `./scripts/check-docs-version.sh`. No Android build is needed for website-only changes.
+- **Docs/version/privacy:** Run `./scripts/sync-docs-version.sh` when changing its inputs, and commit any generated updates in the same PR. Verify with `./scripts/check-docs-version.sh`. The required PR job also checks metadata for docs-only PRs.
 - **16 KB ELF Page Alignment Check:** Every 64-bit `.so` inside `app/build/outputs/bundle/release/app-release.aab` must have `PT_LOAD` `p_align >= 16384` (verified in CI by `.github/workflows/ci.yml` and `.github/workflows/play-store-release.yml`).
 - **R8 Release Smoke Test:** Never trust debug-only launch tests when changing dependencies, ProGuard rules, or manifest components. Always verify the R8-minified release APK (`:app:assembleRelease`) launches both `SettingsActivity` and `TapwingInputMethodService` on an emulator or device without `FATAL EXCEPTION` in `logcat`.
 
