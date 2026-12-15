@@ -3,6 +3,14 @@ name: Dependency Review
 on:
   pull_request:
     branches: [main]
+    paths:
+      - '**/*.gradle'
+      - '**/*.gradle.kts'
+      - '**/gradle.lockfile'
+      - 'gradle/**'
+      - 'gradle.properties'
+      - '.github/workflows/**'
+      - '.github/dependabot.yml'
 
 permissions:
   contents: read
