@@ -175,7 +175,7 @@
     <string name="qb_desc_writing">Proofread and rewrite text</string>
     <string name="qb_desc_clipboard">Copied text history &amp; pins</string>
     <string name="qb_desc_text_edit">D-pad cursor, select, copy &amp; paste</string>
-    <string name="qb_desc_scan_text">Capture text with camera OCR</string>
+    <string name="qb_desc_scan_text">Recognize text from a selected image</string>
     <string name="qb_desc_settings">Open Tapwing settings</string>
     <string name="qb_desc_resize">Adjust height and bottom offset live</string>
     <string name="qb_desc_emoji">Open emoji keyboard</string>
@@ -309,7 +309,7 @@
     <string name="clip_limits_header">Limits &amp; OCR</string>
     <string name="clip_max_clips">Max clips</string>
     <string name="clip_scan_photo">Scan photo / screenshot (OCR)</string>
-    <string name="clip_open_camera_ocr">Open Camera OCR</string>
+    <string name="clip_open_camera_ocr">Recognize text from image</string>
     <string name="clip_clear_now">Clear history now</string>
     <string name="clip_picker_footer">Photos are read one-by-one via Android Photo Picker without broad storage permission.</string>
     <string name="clip_clear_dialog_title">Clear clipboard history?</string>

@@ -12,6 +12,7 @@ class EditorFieldTest {
     @Test
     fun recognizesTypedAndNamedLoginFields() {
         assertEquals(EditorField.PASSWORD, EditorField.detect(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD))
+        assertEquals(EditorField.PASSWORD, EditorField.detect(InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD))
         assertEquals(EditorField.PASSWORD, EditorField.detect(InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD))
         assertEquals(EditorField.USERNAME, EditorField.detect(InputType.TYPE_CLASS_TEXT, fieldName = "account_userName"))
         assertEquals(EditorField.EMAIL, EditorField.detect(InputType.TYPE_CLASS_TEXT, hint = "E-Mail-Adresse"))

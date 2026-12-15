@@ -11,7 +11,7 @@ Repository: https://github.com/mixxermannipro/tapwing-keyboard
 
 ## 1. Was ist Tapwing? (English & Deutsch)
 
-**Deutsch:** Tapwing ist eine eigenständig entwickelte, datenschutzfreundliche Open-Source-Tastatur für Android (Android 10+, `arm64-v8a`), gestaltet im modernen **Material 3 Expressive** Design mit weichen Feder-Animationen und optionalem Liquid-Glass-Modus. Alle Kernfunktionen — Tippen, Wortvorhersage, Wörterbuch-Lernen, Zwischenablage, Kamera-OCR, Diktat und freie Sprachbearbeitung — arbeiten standardmäßig **100 % lokal auf dem Gerät**, ohne Werbung, ohne Analyse-SDKs und ohne Entwickler-Server.
+**Deutsch:** Tapwing ist eine eigenständig entwickelte, datenschutzfreundliche Open-Source-Tastatur für Android (Android 10+, `arm64-v8a`), gestaltet im modernen **Material 3 Expressive** Design mit weichen Feder-Animationen und optionalem Liquid-Glass-Modus. Alle Kernfunktionen — Tippen, Wortvorhersage, Wörterbuch-Lernen, Zwischenablage, Foto-Texterkennung aus einem gewählten Bild, Diktat und freie Sprachbearbeitung — arbeiten standardmäßig **100 % lokal auf dem Gerät**, ohne Werbung, ohne Analyse-SDKs und ohne Entwickler-Server.
 
 **English:** Tapwing (`com.tapwing.keyboard`) is an independently built, privacy-first open-source Android keyboard (`GPL-3.0-or-later`) crafted with Material 3 Expressive spring physics, 100% on-device voice dictation & free-form voice editing, on-device Audio-LLM support, Bavarian and regional German dialect normalization, zero-permission photo OCR, and hardware-backed Android Keystore encryption.
 

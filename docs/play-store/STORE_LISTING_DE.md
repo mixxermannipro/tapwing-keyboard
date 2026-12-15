@@ -24,7 +24,7 @@ OFFLINE-DIKTAT & PRIVATSPHÄRE ZUERST
 Diktiere Texte auch im Flugmodus mit lokal geladenen Modellen (Sherpa-ONNX, Whisper oder Gemma-4-Audio-LLM über LiteRT-LM). Füllwörter („ähm“), Stottern und Selbstkorrekturen („am Dienstag – nein Mittwoch“) werden lokal bereinigt, auf Wunsch auch für Bairisch, Österreichisch, Schweizerdeutsch, Schwäbisch oder Fränkisch.
 
 • Kein Tracking, keine Werbung, volle Kontrolle
-Tippen, Wortvorschläge, Autokorrektur, Zwischenablage und Kamera-OCR laufen 100 % lokal auf deinem Smartphone. Optionale Cloud-Funktionen (mit eigenem API-Key) bleiben deaktiviert, bis du pro Anbieter ausdrücklich zustimmst. In Passwort-, Karten- und OTP-Feldern lernt Tapwing niemals mit.
+Tippen, Wortvorschläge, Autokorrektur, Zwischenablage und Foto-Texterkennung aus einem gewählten Bild laufen 100 % lokal auf deinem Smartphone. Optionale Cloud-Funktionen (mit eigenem API-Key) bleiben deaktiviert, bis du pro Anbieter ausdrücklich zustimmst. In Passwort-, Karten- und OTP-Feldern lernt Tapwing niemals mit.
 
 NAHTLOSER WECHSEL VON DEINER ALTEN TASTATUR
 
@@ -37,7 +37,7 @@ ALLTAGS-FUNKTIONEN & LAYOUT
 Optional mit eigener 1–0 Zahlenreihe, direkten Umlauten (Ä/Ö/Ü), Zweitbelegungen, stufenloser Höhenanpassung (75 %–135 %), dunklem und hellem Design sowie Einhandmodus.
 
 • Produktive Werkzeuge direkt über der Tastatur
-- Anpassbare Schnellleiste mit Zwischenablage, Text-Scan (Kamera-OCR offline ohne Galerieberechtigung), Schreibhilfe, Textkürzeln (/datum, /zeit), Übersetzung und Steuerkreuz
+- Anpassbare Schnellleiste mit Zwischenablage, Text aus gewähltem Foto erkennen (offline, ohne Galerieberechtigung), Schreibhilfe, Textkürzeln (/datum, /zeit), Übersetzung und Steuerkreuz
 - Inline-Taschenrechner direkt beim Tippen (z. B. 24*7= → 168)
 - Wisch-Tippen (Glide), Leertasten-Cursor und 1-Tap Proactive Undo nach Autokorrekturen
 

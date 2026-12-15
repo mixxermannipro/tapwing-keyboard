@@ -46,6 +46,8 @@ Vor jeder Code-Änderung wurden auf dem verbundenen **HONOR WKL-AN20** (`u0a260`
 
 Durchgeführt mit [`scripts/battery-bench.sh`](../scripts/battery-bench.sh) auf dem verbundenen **HONOR WKL-AN20** (Android 17) vor und nach den Änderungen:
 
+> **Wichtig zur Einordnung:** Die Werte unten sind **Speicher- (RAM/PSS) und Frame-Messungen, keine Strommessungen**. Weniger RAM belegt für sich allein **keine** längere Akkulaufzeit. Echter Stromverbrauch wird nur über `batterystats` (mAh) belegt: §1 nennt die Ausgangswerte im Produktivbetrieb, §6 beschreibt die noch ausstehende Mehrtages-Messung nach dem Release. Das Skript erfasst zusätzlich Kaltstart-Zeit (`am start -W`) und den Speicher 5 s nach Bildschirm-Aus (Modell-Entladen bei `ACTION_SCREEN_OFF`) als wiederholbare Phasen.
+
 | Messwert (`scripts/battery-bench.sh`) | Vorher (`main`) | Nachher (`perf/battery-optimization`) | Veränderung |
 |---|---|---|---|
 | Gerenderte Frames / Janky Frames (`gfxinfo`) | 575 / **26 (4,52 %)** | 610 / **24 (3,93 %)** | **-13 %** Jank-Anteil |

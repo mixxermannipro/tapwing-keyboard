@@ -4,7 +4,7 @@
 
 # Tapwing
 
-**Private Offline-Android-Tastatur (`QWERTZ`/`QWERTY`) mit lokalem Offline-Diktat, freier Sprachbearbeitung, Kamera-OCR und null Tracking.**
+**Private Offline-Android-Tastatur (`QWERTZ`/`QWERTY`) mit lokalem Offline-Diktat, freier Sprachbearbeitung, Foto-Texterkennung aus gewähltem Bild und null Tracking.**
 
 *Privacy-first open-source Android keyboard (`GPL-3.0`) with on-device offline voice dictation, Material 3 UI, and zero ads or telemetry ([English README](docs/README.en.md)).*
 
@@ -52,7 +52,7 @@
 | **Absichtsbasiertes Diktat (3 Modi)** | Wahl zwischen **Wortwörtlich**, **Intelligent bereinigt** (Füllwörter, Stottern, Selbstkorrekturen, Satzzeichen, `•`-Listen, DE+EN Code-Switching) und **Prägnant & kompakt**. Regionaler **Dialekt-Modus** (Standard, Bairisch, Österreichisch, Schweizerdeutsch, Schwäbisch, Fränkisch). |
 | **Freie Sprachbearbeitung (Offline & Cloud)** | Natürliche Sprachbefehle wie *„ändere X zu Y“*, *„mach das professioneller“*, *„füge ein passendes Emoji hinzu“* sowie **Diktat + Bearbeitung in einer Äußerung** über deterministische JSON-Pläne (`VoiceEditPlan`), gezielt auf den letzten diktierten Block mit atomarem 1-Tap-Undo. |
 | **5-Stufen-Engine-Auswahl (`VoiceEngineTierSelector`)** | Passt sich automatisch an RAM, Akku-Sparmodus, Temperatur, Netz & Privatsphäre an: **Lokal Basis** (Sherpa-ONNX / Whisper), **Lokal Plus** (lokales LLM), **Lokales Audio-LLM** (**Gemma 4 E2B / E4B** via **LiteRT-LM**), **Gemini Nano / AICore** (**ML Kit GenAI Prompt API**) sowie optional **Cloud Free-Tier / BYO-Key** (**Gemini 3.5 Transcribe / Live**, **Groq Whisper Large v3 Turbo**, **OpenAI**). |
-| **Schreibhilfe & OCR** | Lokales Korrekturlesen, Umformulieren, Zusammenfassen und Übersetzen über eingebaute Regeln, lokale GGUF-Modelle (`Llamatik` mit automatischem Idle-Unload) oder Cloud-APIs nach expliziter Einwilligung. Live-Kamera-OCR (`ML Kit`) und Einzelbild-OCR über den System Photo Picker **ohne Speicherberechtigungen**. |
+| **Schreibhilfe & OCR** | Lokales Korrekturlesen, Umformulieren, Zusammenfassen und Übersetzen über eingebaute Regeln, lokale GGUF-Modelle (`Llamatik` mit automatischem Idle-Unload) oder Cloud-APIs nach expliziter Einwilligung. Texterkennung (OCR) aus einem einzeln gewählten Bild über den System Photo Picker (`ML Kit`, lokal) **ohne Kamera- oder Speicherberechtigungen**. |
 | **Wörterbuch, Zwischenablage & Design** | SHA-256-verifizierte `FrequencyWords`-Wörterbücher, Gboard-kompatibler Import/Export, Textkürzel (`/datum`, `/zeit`), OTP-Schutz für die Zwischenablage, **Material 3 Expressive** Oberfläche mit weichen Feder-Animationen, Predictive Back, Live-Höhenregler (`75%–135%`) und WCAG-AAA-Kontrast. |
 
 ### Highlights in `2.10.x`

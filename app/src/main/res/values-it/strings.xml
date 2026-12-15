@@ -161,7 +161,7 @@
     <string name="qb_desc_writing">Correggi e riscrivi il testo</string>
     <string name="qb_desc_clipboard">Cronologia appunti e elementi fissati</string>
     <string name="qb_desc_text_edit">Cursore, seleziona, copia e incolla</string>
-    <string name="qb_desc_scan_text">Acquisisci testo con fotocamera OCR</string>
+    <string name="qb_desc_scan_text">Riconosci il testo da un’immagine selezionata</string>
     <string name="qb_desc_settings">Apri impostazioni Tapwing</string>
     <string name="qb_desc_resize">Regola altezza e margine inferiore</string>
     <string name="qb_desc_emoji">Apri tastiera emoji</string>

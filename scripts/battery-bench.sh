@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Reproducible battery, memory, and frame-rendering benchmark for Tapwing via ADB.
+# Reproducible benchmark for Tapwing via ADB. Memory (PSS/RSS) and energy are
+# reported separately: PSS is RAM usage, NOT battery drain. Energy evidence is
+# the batterystats CPU time / mAh counters; a 15 s window is far too short for
+# meaningful mAh deltas, so treat CPU time as the short-window energy proxy and
+# use multi-day batterystats (docs/battery.md §6) for real mAh comparisons.
 set -euo pipefail
 
 ADB="${ADB:-adb}"
@@ -29,8 +33,10 @@ echo "appId:   ${APP_ID:-unknown}"
 "${ADB_CMD[@]}" shell dumpsys batterystats --reset >/dev/null
 sleep 1
 
-# Phase A: Active UI + scrolling
-"${ADB_CMD[@]}" shell am start -W -n "$PKG/com.tapwing.keyboard.settings.SettingsActivity" >/dev/null
+# Phase A: Active UI + scrolling (also captures cold-start time)
+START_OUT="$("${ADB_CMD[@]}" shell am start -W -n "$PKG/com.tapwing.keyboard.settings.SettingsActivity" || true)"
+echo "--- Cold Start (SettingsActivity, am start -W) ---"
+printf '%s\n' "$START_OUT" | grep -E "TotalTime|WaitTime|ThisTime" || true
 sleep 2
 "${ADB_CMD[@]}" shell dumpsys gfxinfo "$PKG" reset >/dev/null || true
 
@@ -60,6 +66,16 @@ echo "--- Idle (15s background) MEMINFO ---"
 echo ""
 echo "--- BatteryStats (Active + 15s Idle) ---"
 "${ADB_CMD[@]}" shell dumpsys batterystats "$PKG" | grep -E "Proc $PKG|CPU:|Total cpu time" | head -n 10 || true
+
+# Phase C: screen off -> Tapwing must unload native speech/LLM engines
+# immediately on ACTION_SCREEN_OFF. Compare PSS/Native Heap against Phase B.
+"${ADB_CMD[@]}" shell input keyevent 26 || true
+sleep 5
+
+echo ""
+echo "--- Screen-Off (5s, model-unload check) MEMINFO ---"
+"${ADB_CMD[@]}" shell dumpsys meminfo "$PKG" | grep -E "TOTAL PSS|Native Heap:|Java Heap:|Graphics:" | head -n 6 || true
+"${ADB_CMD[@]}" shell input keyevent 26 || true
 
 "${ADB_CMD[@]}" shell am force-stop "$PKG" || true
 echo "=== Benchmark complete ==="

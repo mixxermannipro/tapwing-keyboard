@@ -161,7 +161,7 @@
     <string name="qb_desc_writing">Corregir y reescribir texto</string>
     <string name="qb_desc_clipboard">Historial de copias y fijados</string>
     <string name="qb_desc_text_edit">Cruceta, seleccionar, copiar y pegar</string>
-    <string name="qb_desc_scan_text">Capturar texto con cámara OCR</string>
+    <string name="qb_desc_scan_text">Reconocer texto de una imagen seleccionada</string>
     <string name="qb_desc_settings">Abrir ajustes de Tapwing</string>
     <string name="qb_desc_resize">Ajustar altura y margen inferior</string>
     <string name="qb_desc_emoji">Abrir teclado de emojis</string>
@@ -294,7 +294,7 @@
     <string name="clip_limits_header">Límites y OCR</string>
     <string name="clip_max_clips">Máx. elementos</string>
     <string name="clip_scan_photo">Escanear foto / captura (OCR)</string>
-    <string name="clip_open_camera_ocr">Abrir OCR de cámara</string>
+    <string name="clip_open_camera_ocr">Reconocer texto de una imagen</string>
     <string name="clip_clear_now">Borrar historial ahora</string>
     <string name="clip_picker_footer">Las fotos se leen una por una mediante el selector del sistema sin permisos amplios de almacenamiento.</string>
     <string name="clip_clear_dialog_title">¿Borrar historial del portapapeles?</string>

@@ -161,7 +161,7 @@
     <string name="qb_desc_writing">Metni düzelt ve yeniden yaz</string>
     <string name="qb_desc_clipboard">Kopyalama geçmişi ve sabitlenenler</string>
     <string name="qb_desc_text_edit">Yön tuşları, seç, kopyala ve yapıştır</string>
-    <string name="qb_desc_scan_text">Kamera OCR ile metin yakala</string>
+    <string name="qb_desc_scan_text">Seçili görselden metni tanı</string>
     <string name="qb_desc_settings">Tapwing ayarlarını aç</string>
     <string name="qb_desc_resize">Yüksekliği ve alt boşluğu canlı ayarla</string>
     <string name="qb_desc_emoji">Emoji klavyesini aç</string>
@@ -294,7 +294,7 @@
     <string name="clip_limits_header">Sınırlar ve OCR</string>
     <string name="clip_max_clips">Maks. öğe</string>
     <string name="clip_scan_photo">Fotoğraf / ekran görüntüsü tara (OCR)</string>
-    <string name="clip_open_camera_ocr">Kamera OCR\'yi aç</string>
+    <string name="clip_open_camera_ocr">Görselden metin tanı</string>
     <string name="clip_clear_now">Geçmişi şimdi temizle</string>
     <string name="clip_picker_footer">Fotoğraflar, geniş depolama izni olmadan Android Fotoğraf Seçicisi üzerinden tek tek okunur.</string>
     <string name="clip_clear_dialog_title">Pano geçmişi temizlensin mi?</string>

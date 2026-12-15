@@ -1,6 +1,6 @@
 # Tapwing Tastatur (Tapwing Keyboard)
 
-> Tapwing (`com.tapwing.keyboard`) ist eine schnelle, werbefreie Open-Source-Android-Tastatur (`GPL-3.0-or-later`) im Material 3 Expressive Design mit 100 % lokalem Offline-Diktat, freier Offline-Sprachbearbeitung, On-Device-Audio-LLM, Dialekt-Modus (inkl. Bairisch), Kamera-OCR ohne Galerie-Berechtigung und Android-Keystore-AES-256-GCM-Verschlüsselung.
+> Tapwing (`com.tapwing.keyboard`) ist eine schnelle, werbefreie Open-Source-Android-Tastatur (`GPL-3.0-or-later`) im Material 3 Expressive Design mit 100 % lokalem Offline-Diktat, freier Offline-Sprachbearbeitung, On-Device-Audio-LLM, Dialekt-Modus (inkl. Bairisch), Foto-Texterkennung aus einem gewählten Bild ohne Galerie-Berechtigung und Android-Keystore-AES-256-GCM-Verschlüsselung.
 
 ## Kurzprofil (Zitierbare Fakten)
 
@@ -21,7 +21,7 @@
 - **Absichtsbasiertes Diktat (3 Modi):** `Wortwörtlich`, `Intelligent bereinigt` (entfernt Füllwörter, Stottern, Selbstkorrekturen, ergänzt Satzzeichen & `•`-Listen) und `Prägnant & kompakt`.
 - **Freie Sprachbearbeitung (Offline & Cloud):** Sprachbefehle wie „ändere X zu Y“, „mach das professioneller“ oder „füge ein passendes Emoji hinzu“ über deterministische `VoiceEditPlan`-JSON-Pläne auf dem zuletzt diktierten Block mit atomarem 1-Tap-Undo.
 - **5-Stufen-Engine-Auswahl (`VoiceEngineTierSelector`):** Passt sich automatisch an RAM, Akku-Sparmodus, Temperatur, Netz & Datenschutz an: Lokal Basis (Sherpa-ONNX / Whisper), Lokal Plus (lokales GGUF-LLM), Lokales Audio-LLM (LiteRT-LM), On-Device GenAI Prompt (ML Kit / AICore) sowie optional Cloud BYO-Key.
-- **Schreibhilfe, OCR & Wörterbuch:** Offline-Regeln + optionale lokale GGUF-Modelle (`Llamatik`) + Live-Kamera-OCR (`ML Kit`) & Einzelbild-OCR über den Android System Photo Picker (`PickVisualMedia`, ohne `READ_MEDIA_IMAGES`). Gboard-kompatibler `.zip`/`.tsv`/`.json`-Wörterbuch-Import & -Export samt SHA-256-geprüften `FrequencyWords`-Paketen.
+- **Schreibhilfe, OCR & Wörterbuch:** Offline-Regeln + optionale lokale GGUF-Modelle (`Llamatik`) + Texterkennung aus einem einzeln gewählten Bild über den Android System Photo Picker (`PickVisualMedia`, ML Kit lokal, ohne `READ_MEDIA_IMAGES`). Gboard-kompatibler `.zip`/`.tsv`/`.json`-Wörterbuch-Import & -Export samt SHA-256-geprüften `FrequencyWords`-Paketen.
 
 ## Messwerte aus dem deterministischen Benchmark
 

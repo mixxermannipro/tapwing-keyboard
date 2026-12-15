@@ -145,7 +145,7 @@ jobs:
           test -s "$RUNNER_TEMP/release-keystore.jks"
           test -s "$RUNNER_TEMP/play-service-account.json"
 
-      - name: Run unit tests, release lint and build signed AAB + APK
+      - name: Run full verification (same tasks as CI) on the exact source tree, then build signed AAB + APK
         env:
           SIGNING_KEYSTORE_PATH: ${{ runner.temp }}/release-keystore.jks
           SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
@@ -155,8 +155,13 @@ jobs:
         run: |
           set -euo pipefail
           chmod +x gradlew
-          ./gradlew :app:testDebugUnitTest --no-daemon
-          ./gradlew :app:lintRelease :app:bundleRelease :app:assembleRelease --no-daemon
+          # The APK is built from this exact tree (main + local version bump),
+          # so verify it here with the full CI task set before publishing.
+          # The bump commit pushed afterwards carries no [skip ci], so the
+          # resulting main commit also gets its own CI run.
+          echo "Release source commit: $(git rev-parse HEAD) (+ local version bump, uncommitted)"
+          ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:lintRelease :app:assembleDebugAndroidTest :app:koverXmlReport :app:koverVerify --no-daemon
+          ./gradlew :app:bundleRelease :app:assembleRelease --no-daemon
           mkdir -p "$RUNNER_TEMP/release-assets"
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/release-assets/Tapwing-v${NEW_NAME}-release.apk"
           (cd "$RUNNER_TEMP/release-assets" && sha256sum "Tapwing-v${NEW_NAME}-release.apk" > SHA256SUMS.txt)
@@ -242,13 +247,13 @@ jobs:
           git add version.properties README.md docs/README.en.md CHANGELOG.md \
             PLAY_STORE_GUIDE.md docs/play-store/DATA_SAFETY_AND_REVIEW.md \
             site/public/js/site-config.js site/public/index.html site/public/privacy.html
-          git commit -s -m "chore(release): bump version to v${NEW_NAME} (code ${NEW_CODE}) [skip ci]"
+          git commit -s -m "chore(release): bump version to v${NEW_NAME} (code ${NEW_CODE})"
           if ! git push origin HEAD:main; then
             echo "Direct push to main blocked by branch protection; creating and merging release PR..."
             release_branch="chore/release-v${NEW_NAME}-c${NEW_CODE}"
             git push -f origin "HEAD:refs/heads/${release_branch}"
             if pr_url=$(gh pr create --base main --head "${release_branch}" \
-              --title "chore(release): bump version to v${NEW_NAME} (code ${NEW_CODE}) [skip ci]" \
+              --title "chore(release): bump version to v${NEW_NAME} (code ${NEW_CODE})" \
               --body "Automated version bump from Play Store Release workflow."); then
               gh pr merge "$pr_url" --squash --delete-branch
               git fetch origin main

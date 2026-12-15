@@ -1,0 +1,159 @@
+{
+  "version": 1,
+  "description": "Raw-vs-cleaned dictation benchmark corpus (2026-12-15 reliability audit). Each case carries a simulated ASR raw hypothesis (typical engine output: lowercase, no punctuation, fillers/stutters/self-corrections, spoken punctuation words) and the intended reference text. The JVM test DictationRawVsCleanedBenchmarkTest measures WER(raw) and WER(cleaned) separately, plus proper-noun hit rate per stage. Acoustic engines (Sherpa/Whisper/Audio-LLM/Cloud) are NOT exercised here; those paths are device-only and marked untested in CI. Audio fixtures live in corpus.json (synthetic espeak-ng, DE+EN).",
+  "conditions": {
+    "harness": "JVM unit test, NaturalVoiceCleaner.cleanForMode on simulated raw hypotheses",
+    "wer": "DictationFidelityGuard.wordErrorRate (token Levenshtein, case/punctuation-insensitive)",
+    "properNounHitRate": "DictationFidelityGuard.properNounHitRate (case-insensitive token/substring)",
+    "acousticEnginesInCI": "none (native inference + downloaded models are device-only; see docs/dictation-benchmark.md)"
+  },
+  "cases": [
+    {
+      "id": "de_names_meeting",
+      "category": "proper_names",
+      "locale": "de-DE",
+      "reference": "Hallo Manuel, wir treffen uns morgen um 14:30 Uhr in Karlshuld.",
+      "raw": "hallo manuel wir treffen uns morgen um 14 uhr 30 in karlshuld",
+      "properNouns": ["Manuel", "Karlshuld"]
+    },
+    {
+      "id": "de_names_schroeder",
+      "category": "proper_names",
+      "locale": "de-DE",
+      "reference": "Schröder schickt die Unterlagen an Öztürk.",
+      "raw": "schröder schickt die unterlagen an öztürk",
+      "properNouns": ["Schröder", "Öztürk"]
+    },
+    {
+      "id": "de_name_misheard_mandel",
+      "category": "proper_names_misheard",
+      "locale": "de-DE",
+      "reference": "Hallo Manuel, der Termin steht.",
+      "raw": "hallo mandel der termin steht",
+      "properNouns": ["Manuel"]
+    },
+    {
+      "id": "de_numbers_time",
+      "category": "numbers",
+      "locale": "de-DE",
+      "reference": "Der Zug kommt um 7:45 Uhr an.",
+      "raw": "der zug kommt um 7 uhr 45 an",
+      "properNouns": []
+    },
+    {
+      "id": "de_numbers_money",
+      "category": "numbers",
+      "locale": "de-DE",
+      "reference": "Das kostet 1.250,50 €.",
+      "raw": "das kostet 1250 euro 50 cent",
+      "properNouns": []
+    },
+    {
+      "id": "de_self_correction_time",
+      "category": "self_correction",
+      "locale": "de-DE",
+      "reference": "Wir treffen uns um 15 Uhr.",
+      "raw": "wir treffen uns um 14 uhr nein um 15 uhr",
+      "properNouns": []
+    },
+    {
+      "id": "de_filler",
+      "category": "filler_stutter",
+      "locale": "de-DE",
+      "reference": "Ich schicke dir die Datei morgen.",
+      "raw": "ähm also ich schicke dir die datei morgen",
+      "properNouns": []
+    },
+    {
+      "id": "de_duplicate_stutter",
+      "category": "filler_stutter",
+      "locale": "de-DE",
+      "reference": "Kannst du mir bitte helfen?",
+      "raw": "kannst du du mir bitte helfen",
+      "properNouns": []
+    },
+    {
+      "id": "de_spoken_punctuation",
+      "category": "spoken_punctuation",
+      "locale": "de-DE",
+      "reference": "Hallo Welt, wie geht es dir?",
+      "raw": "hallo welt komma wie geht es dir fragezeichen",
+      "properNouns": []
+    },
+    {
+      "id": "de_dialect_bavarian_1",
+      "category": "dialect",
+      "locale": "de-DE",
+      "dialectProfile": "BAVARIAN",
+      "reference": "Servus Manuel ich habe heute nichts zu tun.",
+      "raw": "Servus Manuel i hob heit nix zum doa",
+      "properNouns": ["Manuel"]
+    },
+    {
+      "id": "de_dialect_bavarian_2",
+      "category": "dialect",
+      "locale": "de-DE",
+      "dialectProfile": "BAVARIAN",
+      "reference": "Das passt schon wir sind gleich daheim.",
+      "raw": "Des basst scho mia san glei dahoam",
+      "properNouns": []
+    },
+    {
+      "id": "en_names_report",
+      "category": "proper_names",
+      "locale": "en-US",
+      "reference": "Please send the report to Sarah Mitchell tomorrow.",
+      "raw": "please send the report to sarah mitchell tomorrow",
+      "properNouns": ["Sarah", "Mitchell"]
+    },
+    {
+      "id": "en_name_misheard_kovalski",
+      "category": "proper_names_misheard",
+      "locale": "en-US",
+      "reference": "Mr Kowalski will come at noon.",
+      "raw": "mr kovalski will come at noon",
+      "properNouns": ["Kowalski"]
+    },
+    {
+      "id": "en_self_correction_time",
+      "category": "self_correction",
+      "locale": "en-US",
+      "reference": "The meeting is at 3 pm.",
+      "raw": "the meeting is at 2 pm no at 3 pm",
+      "properNouns": []
+    },
+    {
+      "id": "en_filler",
+      "category": "filler_stutter",
+      "locale": "en-US",
+      "reference": "I will send you the file today.",
+      "raw": "um so i will uh send you the file today",
+      "properNouns": []
+    },
+    {
+      "id": "en_numbers_euros",
+      "category": "numbers",
+      "locale": "en-US",
+      "reference": "The ticket costs 1250 euros.",
+      "raw": "the ticket costs 1250 euros",
+      "properNouns": []
+    },
+    {
+      "id": "en_spoken_punctuation",
+      "category": "spoken_punctuation",
+      "locale": "en-US",
+      "reference": "Hello world, how are you?",
+      "raw": "hello world comma how are you question mark",
+      "properNouns": []
+    },
+    {
+      "id": "en_code_switching",
+      "category": "code_switching",
+      "locale": "en-US",
+      "multilingual": true,
+      "reference": "Das Meeting startet um three o'clock im Büro.",
+      "raw": "das meeting startet um three o'clock im büro",
+      "properNouns": []
+    }
+  ]
+}

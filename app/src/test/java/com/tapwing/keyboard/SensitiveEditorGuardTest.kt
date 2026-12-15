@@ -19,6 +19,35 @@ class SensitiveEditorGuardTest {
                 imeOptions = 0
             )
         )
+        // Visible-password and web-password fields must be just as sensitive.
+        assertTrue(
+            SensitiveEditorGuard.isSensitiveEditor(
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD,
+                imeOptions = 0
+            )
+        )
+        assertTrue(
+            SensitiveEditorGuard.isSensitiveEditor(
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD,
+                imeOptions = 0
+            )
+        )
+        // OTP autofill hint (Android AUTOFILL_HINT_ONE_TIME_CODE) is sensitive
+        // even on a plain text input type.
+        assertTrue(
+            SensitiveEditorGuard.isSensitiveEditor(
+                inputType = InputType.TYPE_CLASS_TEXT,
+                imeOptions = 0,
+                autofillHints = arrayOf("oneTimeCode")
+            )
+        )
+        assertFalse(
+            SensitiveEditorGuard.isSensitiveEditor(
+                inputType = InputType.TYPE_CLASS_TEXT,
+                imeOptions = 0,
+                hint = "Nachricht schreiben"
+            )
+        )
         assertTrue(
             SensitiveEditorGuard.isSensitiveEditor(
                 inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_VARIATION_PASSWORD,

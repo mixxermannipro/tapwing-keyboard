@@ -9,7 +9,10 @@
     { "file": "wav/emanuel_de_default.wav", "reference": "Emanuel", "voice": "espeak-ng:de", "speedWpm": 150 },
     { "file": "wav/manuela_de_default.wav", "reference": "Manuela", "voice": "espeak-ng:de", "speedWpm": 150 },
     { "file": "wav/meeting_manuel_de.wav", "reference": "Hallo Manuel, wir treffen uns um 14 Uhr 30", "voice": "espeak-ng:de", "speedWpm": 155 },
-    { "file": "wav/custom_terms_de.wav", "reference": "Hallo Manuel, Tapwing auf Kubernetes", "voice": "espeak-ng:de+m3", "speedWpm": 155 }
+    { "file": "wav/custom_terms_de.wav", "reference": "Hallo Manuel, Tapwing auf Kubernetes", "voice": "espeak-ng:de+m3", "speedWpm": 155 },
+    { "file": "wav/sarah_en.wav", "reference": "Please send the report to Sarah Mitchell tomorrow", "voice": "espeak-ng:en (resampled 22050->16000 Hz, mono s16)", "speedWpm": 150 },
+    { "file": "wav/meeting_en.wav", "reference": "The meeting is at 3 pm", "voice": "espeak-ng:en (resampled 22050->16000 Hz, mono s16)", "speedWpm": 150 },
+    { "file": "wav/numbers_en.wav", "reference": "The ticket costs 1250 euros", "voice": "espeak-ng:en (resampled 22050->16000 Hz, mono s16)", "speedWpm": 160 }
   ],
   "cases": [
     {

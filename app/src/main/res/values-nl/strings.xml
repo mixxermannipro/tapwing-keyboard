@@ -161,7 +161,7 @@
     <string name="qb_desc_writing">Tekst corrigeren en herschrijven</string>
     <string name="qb_desc_clipboard">Klembordgeschiedenis en vastgemaakt</string>
     <string name="qb_desc_text_edit">Cursor, selecteren, kopiëren en plakken</string>
-    <string name="qb_desc_scan_text">Tekst scannen met camera-OCR</string>
+    <string name="qb_desc_scan_text">Tekst uit een geselecteerde afbeelding herkennen</string>
     <string name="qb_desc_settings">Tapwing-instellingen openen</string>
     <string name="qb_desc_resize">Hoogte en ondermarge live aanpassen</string>
     <string name="qb_desc_emoji">Emojitoetsenbord openen</string>
@@ -294,7 +294,7 @@
     <string name="clip_limits_header">Limieten &amp; OCR</string>
     <string name="clip_max_clips">Max. items</string>
     <string name="clip_scan_photo">Foto / screenshot scannen (OCR)</string>
-    <string name="clip_open_camera_ocr">Camera-OCR openen</string>
+    <string name="clip_open_camera_ocr">Afbeeldingsherkenning openen</string>
     <string name="clip_clear_now">Geschiedenis nu wissen</string>
     <string name="clip_picker_footer">Foto\'s worden één voor één gelezen via de Android-fotokiezer zonder brede opslagrechten.</string>
     <string name="clip_clear_dialog_title">Klembordgeschiedenis wissen?</string>

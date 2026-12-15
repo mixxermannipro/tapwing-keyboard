@@ -161,7 +161,7 @@
     <string name="qb_desc_writing">Rever e reescrever texto</string>
     <string name="qb_desc_clipboard">Histórico de cópias e fixados</string>
     <string name="qb_desc_text_edit">Cursor, selecionar, copiar e colar</string>
-    <string name="qb_desc_scan_text">Capturar texto com câmara OCR</string>
+    <string name="qb_desc_scan_text">Reconhecer texto de uma imagem selecionada</string>
     <string name="qb_desc_settings">Abrir definições do Tapwing</string>
     <string name="qb_desc_resize">Ajustar altura e margem inferior</string>
     <string name="qb_desc_emoji">Abrir teclado de emojis</string>
@@ -294,7 +294,7 @@
     <string name="clip_limits_header">Limites e OCR</string>
     <string name="clip_max_clips">Máx. itens</string>
     <string name="clip_scan_photo">Digitalizar foto / captura (OCR)</string>
-    <string name="clip_open_camera_ocr">Abrir OCR da câmara</string>
+    <string name="clip_open_camera_ocr">Reconhecer texto da imagem</string>
     <string name="clip_clear_now">Limpar histórico agora</string>
     <string name="clip_picker_footer">As fotos são lidas uma a uma através do seletor do Android sem permissões amplas.</string>
     <string name="clip_clear_dialog_title">Limpar histórico da área de transferência?</string>

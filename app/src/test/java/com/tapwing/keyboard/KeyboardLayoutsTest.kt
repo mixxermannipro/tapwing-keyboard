@@ -86,6 +86,43 @@ class KeyboardLayoutsTest {
     }
 
     @Test
+    fun germanLongPressAlternatesContainUmlautsAndEszettForBaseKeys() {
+        // ä/ö/ü/ß must be reachable by long-pressing a/o/u/s in the German
+        // layout — with and without the direct-umlaut row, with and without
+        // the number row (compact mode merges digit hints into alternates).
+        val expected = mapOf("a" to "ä", "o" to "ö", "u" to "ü", "s" to "ß")
+        for (directUmlauts in listOf(false, true)) {
+            for (numberRow in listOf(false, true)) {
+                val rows = KeyboardLayouts.rowsFor(
+                    KeyboardLayoutPage.LETTERS, "de_DE",
+                    showGermanUmlauts = directUmlauts, showNumberRow = numberRow,
+                )
+                for ((baseLabel, umlaut) in expected) {
+                    val key = rows.flatten().first { it.label == baseLabel }
+                    assertTrue(
+                        "de_DE key '$baseLabel' must offer '$umlaut' via long-press " +
+                            "(directUmlauts=$directUmlauts, numberRow=$numberRow); alternates=${key.alternates}",
+                        umlaut in key.alternates,
+                    )
+                }
+            }
+        }
+        // With the number row visible (no digit-hint merging), the umlaut is
+        // the first long-press alternate on each base key.
+        val rows = KeyboardLayouts.rowsFor(
+            KeyboardLayoutPage.LETTERS, "de_DE",
+            showGermanUmlauts = false, showNumberRow = true,
+        )
+        for ((baseLabel, umlaut) in expected) {
+            val key = rows.flatten().first { it.label == baseLabel }
+            assertEquals(
+                "de_DE key '$baseLabel' first alternate (number row on)",
+                umlaut, key.alternates.firstOrNull(),
+            )
+        }
+    }
+
+    @Test
     fun localizedSymbolsAndLocaleSpecificAccentsArePresent() {
         val usSym = KeyboardLayouts.rowsFor(KeyboardLayoutPage.SYMBOLS, "en_US", false, false).flatten()
         assertTrue(usSym.any { it.label == "$" })

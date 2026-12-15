@@ -25,7 +25,7 @@ export const I18N_STRINGS = {
     'hero.eyebrow.platform': 'Für Android',
     'hero.title': 'Die Android-Tastatur, die auf deinem Gerät bleibt.',
     'hero.lead':
-      'Tapwing verbindet Material 3 Expressive mit 100 % lokalem Offline-Diktat, freier Sprachbearbeitung, Bairisch-Dialektmodus und Kamera-OCR — komplett ohne Werbung und ohne Tracking.',
+      'Tapwing verbindet Material 3 Expressive mit 100 % lokalem Offline-Diktat, freier Sprachbearbeitung, Bairisch-Dialektmodus und Foto-Texterkennung aus einem gewählten Bild — komplett ohne Werbung und ohne Tracking.',
     'hero.cta.primary': 'Am Play-Store-Test teilnehmen',
     'hero.cta.github': 'Code auf GitHub',
     'hero.meta.1': '100 % lokal',
@@ -99,7 +99,7 @@ export const I18N_STRINGS = {
     'bento.c4.num': '03. Werkzeuge, OCR & Wörterbuch',
     'bento.c4.title': 'Produktivität direkt in der Tastatur — ohne Galerie-Zugriff.',
     'bento.c4.desc':
-      'Scanne gedruckten Text live per Kamera (ML Kit lokal) oder aus einem einzeln gewählten Foto über den Android System Photo Picker (PickVisualMedia). READ_MEDIA_IMAGES wurde restlos entfernt.',
+      'Erkenne gedruckten Text aus einem einzeln gewählten Foto über den Android System Photo Picker (PickVisualMedia) — lokal per ML Kit, ohne Kamera- oder Galerieberechtigung. READ_MEDIA_IMAGES wurde restlos entfernt.',
     'bento.c4.s1.t': 'Wörterbuch (.zip / .tsv / .json)',
     'bento.c4.s1.m': 'Gboard-kompatibler Import & Export + SHA-256 FrequencyWords',
     'bento.c4.s2.t': 'Inline-Rechner & Textkürzel',
@@ -114,7 +114,7 @@ export const I18N_STRINGS = {
     'gallery.t1.desc': 'Klare Kapseltasten mit eigener 1–0 Zahlenreihe, Zweitbelegungen, Long-Press-Umlauten und lokalem Lernen.',
     'gallery.t2.title': '02. Offline-Diktat & Sprachmodelle (Dark Mode)',
     'gallery.t2.desc': 'Automatische Engine-Auswahl mit Sherpa-ONNX, Whisper und commit-gepinnten Gemma-4-Modellen.',
-    'gallery.t3.title': '03. Werkzeuge, Text-Edit & Kamera-OCR',
+    'gallery.t3.title': '03. Werkzeuge, Text-Edit & Foto-Texterkennung',
     'gallery.t3.desc': 'Schreibhilfe, Ablage, Bausteine, Scannen, Einhandmodus, Inkognito und frei editierbare Schnellleiste.',
     'gallery.t4.title': '04. Design, Liquid Glass & Live-Höhenregler',
     'gallery.t4.desc': 'Stufenlose Höhe (75 %–135 %), Abstand unten, Haltedauer, Expressive Lavendel, Pixel Slate & Material You.',
@@ -200,7 +200,7 @@ export const I18N_STRINGS = {
       'Alle wichtigen Fakten zu Offline-Diktat, Play-Store-Test, Dialekten, Datenschutz und Open-Source-Lizenz.',
     'faq.q1': 'Welche Android-Tastatur funktioniert komplett offline ohne Werbung?',
     'faq.a1':
-      'Tapwing (com.tapwing.keyboard) ist eine kostenlose Open-Source-Android-Tastatur unter GPL-3.0-or-later. Tippen, Wortvorhersage, Wörterbuch-Lernen, Zwischenablage, Offline-Diktat, freie Sprachbearbeitung und Kamera-OCR laufen standardmäßig zu 100 % lokal auf deinem Smartphone — ohne Werbung, ohne Analyse-SDKs und ohne Tracking.',
+      'Tapwing (com.tapwing.keyboard) ist eine kostenlose Open-Source-Android-Tastatur unter GPL-3.0-or-later. Tippen, Wortvorhersage, Wörterbuch-Lernen, Zwischenablage, Offline-Diktat, freie Sprachbearbeitung und Foto-Texterkennung aus einem gewählten Bild läuft standardmäßig zu 100 % lokal auf deinem Smartphone — ohne Werbung, ohne Analyse-SDKs und ohne Tracking.',
     'faq.q2': 'Wie trete ich dem geschlossenen Test im Google Play Store bei?',
     'faq.a2':
       'Tritt zuerst mit deiner Google-Play-E-Mail der Tapwing-Google-Gruppe bei, öffne dann den Testing-Link (play.google.com/apps/testing/com.tapwing.keyboard) und installiere die App regulär aus dem Google Play Store. Wenn du keinen Play Store nutzen möchtest, findest du signierte APKs direkt in den GitHub Releases.',
@@ -215,7 +215,7 @@ export const I18N_STRINGS = {
       'In Passwort-, Kreditkarten-, IBAN-, OTP-/TAN- und Inkognito-Feldern werden adaptives Lernen, Tippstatistiken, Zwischenablage-Speicherung und der Undo-Verlauf automatisch deaktiviert. Profildaten und optionale eigene API-Schlüssel sind im entsperrten CE-Speicher zusätzlich über den Android Keystore mit AES-256-GCM verschlüsselt.',
     'faq.q6': 'Braucht die Foto-OCR Zugriff auf meine komplette Fotogalerie?',
     'faq.a6':
-      'Nein. READ_MEDIA_IMAGES und READ_EXTERNAL_STORAGE sind komplett entfernt. Einzelbild-OCR nutzt ausschließlich den Android System Photo Picker (PickVisualMedia), und Live-Kamera-OCR erkennt Text offline direkt über ML Kit.',
+      'Nein. READ_MEDIA_IMAGES und READ_EXTERNAL_STORAGE sind komplett entfernt. Die Texterkennung nutzt ausschließlich den Android System Photo Picker (PickVisualMedia) und erkennt den Text offline direkt auf dem Gerät (ML Kit).',
     'faq.q7': 'Kann ich mein bisheriges Gboard-Wörterbuch importieren?',
     'faq.a7':
       'Ja. Tapwing importiert persönliche Wörterbücher im Gboard-kompatiblen .zip-Format (dictionary.txt / tab-getrennt) sowie als .tsv, .csv, .txt oder .json und exportiert dein Backup jederzeit wieder lokal.',
@@ -261,7 +261,7 @@ export const I18N_STRINGS = {
     'hero.eyebrow.platform': 'For Android',
     'hero.title': 'The Android keyboard that stays on your device.',
     'hero.lead':
-      'Tapwing pairs Material 3 Expressive with 100% local offline dictation, free-form voice editing, Bavarian & regional dialects, and zero-permission camera OCR — with zero ads and zero tracking.',
+      'Tapwing pairs Material 3 Expressive with 100% local offline dictation, free-form voice editing, Bavarian & regional dialects, and permission-free photo text recognition from a picked image — with zero ads and zero tracking.',
     'hero.cta.primary': 'Join Google Play Closed Test',
     'hero.cta.github': 'View on GitHub',
     'hero.meta.1': '100% on-device',
@@ -335,7 +335,7 @@ export const I18N_STRINGS = {
     'bento.c4.num': '03. Power Tools, OCR & Dictionary',
     'bento.c4.title': 'Built-in productivity — without gallery permissions.',
     'bento.c4.desc':
-      'Scan printed text live via camera (on-device ML Kit) or from a single chosen photo using Android’s System Photo Picker (PickVisualMedia). READ_MEDIA_IMAGES has been completely removed.',
+      'Recognize printed text from a single chosen photo using Android’s System Photo Picker (PickVisualMedia) — on-device via ML Kit, with no camera or gallery permission. READ_MEDIA_IMAGES has been completely removed.',
     'bento.c4.s1.t': 'Dictionary (.zip / .tsv / .json)',
     'bento.c4.s1.m': 'Gboard-compatible import & export + SHA-256 FrequencyWords',
     'bento.c4.s2.t': 'Inline Calculator & Shortcuts',
@@ -350,7 +350,7 @@ export const I18N_STRINGS = {
     'gallery.t1.desc': 'Crisp capsule keys with dedicated 1–0 number row, secondary hints, long-press umlauts, and local learning.',
     'gallery.t2.title': '02. Offline Dictation & Models (Dark Mode)',
     'gallery.t2.desc': 'Automatic engine selection with Sherpa-ONNX, Whisper, and commit-pinned Gemma 4 models.',
-    'gallery.t3.title': '03. Tools, Text-Edit & Camera OCR',
+    'gallery.t3.title': '03. Tools, Text-Edit & Photo OCR',
     'gallery.t3.desc': 'Writing helper, clipboard, snippets, OCR scan, one-handed mode, incognito, and reorderable quick bar.',
     'gallery.t4.title': '04. Themes, Liquid Glass & Live Resize',
     'gallery.t4.desc': 'Smooth height slider (75%–135%), bottom lift, hold delay, Expressive Lavender, Pixel Slate & Material You.',
@@ -436,7 +436,7 @@ export const I18N_STRINGS = {
       'Everything you need to know about offline dictation, Google Play closed testing, dialects, security, and GPL-3.0 licensing.',
     'faq.q1': 'Which Android keyboard works completely offline without ads?',
     'faq.a1':
-      'Tapwing (com.tapwing.keyboard) is a free open-source Android keyboard under GPL-3.0-or-later. Typing, predictions, dictionary learning, clipboard, offline dictation, free-form voice editing, and camera OCR all run 100% locally on your phone by default — with zero ads, zero analytics SDKs, and zero tracking.',
+      'Tapwing (com.tapwing.keyboard) is a free open-source Android keyboard under GPL-3.0-or-later. Typing, predictions, dictionary learning, clipboard, offline dictation, free-form voice editing, and photo text recognition all run 100% locally on your phone by default — with zero ads, zero analytics SDKs, and zero tracking.',
     'faq.q2': 'How do I join the Google Play closed test?',
     'faq.a2':
       'First join the Tapwing Google Group with your Google Play email, then open the testing opt-in link (play.google.com/apps/testing/com.tapwing.keyboard), and install the app directly from Google Play. If you prefer not to use Google Play, signed APKs are published on GitHub Releases.',
@@ -451,7 +451,7 @@ export const I18N_STRINGS = {
       'In password, credit-card, IBAN, OTP/TAN, and incognito fields, adaptive learning, typing stats, clipboard saving, and undo history are disabled automatically. Profile entries and optional BYO API keys are stored in unlocked CE storage and additionally encrypted via Android Keystore with AES-256-GCM.',
     'faq.q6': 'Does photo OCR require access to my entire photo gallery?',
     'faq.a6':
-      'No. READ_MEDIA_IMAGES and READ_EXTERNAL_STORAGE are completely removed. Single-photo OCR exclusively uses the Android System Photo Picker (PickVisualMedia), and live camera OCR recognizes text locally via ML Kit.',
+      'No. READ_MEDIA_IMAGES and READ_EXTERNAL_STORAGE are completely removed. Text recognition exclusively uses the Android System Photo Picker (PickVisualMedia) and recognizes the text locally on-device (ML Kit).',
     'faq.q7': 'Can I import my existing Gboard personal dictionary?',
     'faq.a7':
       'Yes. Tapwing imports personal dictionaries in Gboard-compatible .zip format (dictionary.txt / tab-separated) as well as .tsv, .csv, .txt, and .json, and exports local backups anytime.',
