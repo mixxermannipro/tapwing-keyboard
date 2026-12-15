@@ -18,7 +18,7 @@ Weitere Leitfäden:
 | `docs/play-store/` | Store-Texte (`DE`/`EN`), Data-Safety-Deklaration und Release-Setup (`RELEASE_SETUP.md`) |
 | `scripts/` | Build-, Lizenzheader-, Doku-Sync-, Benchmark- und Evaluations-Skripte |
 | `site/` | Statische Cloudflare-Workers-Website (`site/public/`) inklusive Online-Datenschutzerklärung |
-| `.github/workflows/` | CI, CodeQL, Dependabot, Site-Deploy, Doku-Sync und Play-Store-Release |
+| `.github/workflows/` | CI, CodeQL, Dependabot, Site-Deploy und Play-Store-Release. Docs-Sync läuft im PR, ohne Bot-Push auf `main`. |
 | `PRIVACY_POLICY.md` | Kanonische Datenschutzerklärung (DE + EN), synchronisiert mit `site/public/privacy.html` |
 | `PLAY_STORE_GUIDE.md` | Lokaler Release-Ablauf und Play-Console-Checkliste |
 | `AGENTS.md` | Verbindliche Toolchain-, Lizenz-, Git-, Privacy-, Akku- und Clean-Code-Regeln |
