@@ -36,6 +36,22 @@ import java.io.File
 private const val SCREENSHOT_LIFETIME_SEC = 180L
 private val WHITESPACE_COLLAPSE_REGEX = Regex("""\s+""")
 
+/**
+ * True when the source app marked this clip sensitive via
+ * `android.content.extra.IS_SENSITIVE` (Tapwing's own key copies) or the
+ * API-33+ `ClipDescription.EXTRA_IS_SENSITIVE`. Marked clips are never
+ * persisted; at most they become short-lived masked volatile chips.
+ */
+internal fun ClipDescription.isMarkedSensitive(): Boolean {
+    if (extras?.getBoolean(SENSITIVE_CLIP_EXTRA) == true) return true
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true
+    ) {
+        return true
+    }
+    return false
+}
+
 enum class ImagePasteOutcome {
     COMMITTED,
     COPIED_FALLBACK_WITH_OCR,
@@ -209,16 +225,6 @@ class ClipboardSessionController(
         if (clipboardReady) {
             clipboardStore.prune(prefs.clipboardRetention, prefs.clipboardMaxItems)
         }
-    }
-
-    private fun ClipDescription.isMarkedSensitive(): Boolean {
-        if (extras?.getBoolean(SENSITIVE_CLIP_EXTRA) == true) return true
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true
-        ) {
-            return true
-        }
-        return false
     }
 
     private fun lifetimeFor(isVerificationCode: Boolean, isSensitive: Boolean): Long = when {

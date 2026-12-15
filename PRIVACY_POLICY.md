@@ -27,6 +27,7 @@ To protect sensitive user data both when locked (`Direct Boot`) and at rest:
 ### 3. Sensitive Editors, OTP Protection & Opt-In Learning
 - **Sensitive field guard (`SensitiveEditorGuard`)**: Tapwing automatically pauses profile learning, clipboard persistence, and typing stats in password fields, credit card/CVV fields, OTP/TAN/PIN inputs, and any editor requesting `IME_FLAG_NO_PERSONALIZED_LEARNING`.
 - **OTP clipboard filter**: Detected 4–8 digit verification/OTP codes copied to the system clipboard are surfaced only ephemerally or excluded from persistent clipboard history.
+- **Clipboard marking limits**: Clips that the source app marks sensitive (`IS_SENSITIVE`) are never persisted. A plain-text password copied *without* the sensitive marking and without matching a known secret pattern (API key, card, IBAN, JWT) is indistinguishable from ordinary copied text and is handled like a normal clip until it expires — apps should use the sensitive clipboard flag for credentials.
 - **Incognito mode**: Pauses all adaptive learning, typing stats, and clipboard recording.
 - **Granular privacy toggles**: In **Settings -> Privacy**, you can independently enable/disable local word learning, per-app tone learning, and local clipboard saving.
 - **Smart profile learning is Opt-In**: `smartProfileAutoLearn` defaults to **Off (`false`)** and requires explicit user confirmation before learning profile attributes locally. Previously learned entries can be inspected individually or cleared completely in **Settings -> Autofill & Profile**.
@@ -80,6 +81,7 @@ Tapwing verarbeitet sämtliche Kernfunktionen **100 % lokal auf deinem Gerät**:
 
 ### 3. Sensible Felder, OTP-Schutz & Opt-in-Lernen
 - **Sensible Eingabefelder (`SensitiveEditorGuard`)**: Passwort-, Kreditkarten-, OTP-/TAN-/PIN-Felder sowie Felder mit `IME_FLAG_NO_PERSONALIZED_LEARNING` deaktivieren automatisch Profilerkennung, Tippstatistik und Zwischenablage-Speicherung.
+- **Grenzen der Clipboard-Kennzeichnung**: Als sensibel markierte Inhalte (`IS_SENSITIVE`) werden niemals gespeichert. Ein ohne diese Kennzeichnung kopiertes Klartext-Passwort, das keinem bekannten Geheimnis-Muster (API-Schlüssel, Karte, IBAN, JWT) entspricht, ist von normalem kopiertem Text nicht unterscheidbar und wird bis zum Ablauf wie ein normaler Clip behandelt — Apps sollten Zugangsdaten mit der Sensitive-Kennzeichnung kopieren.
 - **Inkognito-Modus**: Pausiert Lernen, Statistik und Verlauf jederzeit manuell.
 - **Einzelne Datenschutz-Schalter**: Unter **Einstellungen -> Datenschutz** lassen sich lokales Wortlernen, Pro-App-Tonfall-Lernen und Zwischenablage-Speicherung getrennt ein- und ausschalten.
 - **Opt-in für Smart-Fill-Lernen**: Automatische Profilerkennung ist standardmäßig **ausgeschaltet** und erfordert eine ausdrückliche Bestätigung. Gelernte Werte lassen sich jederzeit einsehen und restlos löschen.
