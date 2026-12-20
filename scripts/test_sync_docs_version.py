@@ -90,10 +90,11 @@ class SyncDocsVersionTest(unittest.TestCase):
 
             for html_rel in ("site/public/index.html", "site/public/en/index.html"):
                 html_text = (tmp_root / html_rel).read_text(encoding="utf-8")
-                self.assertIn("2.11.0", html_text)
+                self.assertIn("data-sync-version>v2.11.0<", html_text)
+                self.assertIn("data-sync-version-code>30<", html_text)
                 self.assertIn("versionCode = 30", html_text)
                 self.assertIn("Automatisierter Sync-Test &amp; Release-Hinweis", html_text)
-                self.assertIn("2027-01-15", html_text)
+                self.assertIn("data-sync-privacy-date>2027-01-15<", html_text)
 
             privacy_html = (tmp_root / "site/public/privacy.html").read_text(encoding="utf-8")
             self.assertIn("Stand / Effective Date: 2027-01-15", privacy_html)

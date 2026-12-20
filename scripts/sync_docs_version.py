@@ -316,17 +316,17 @@ def sync_site_page(
         text,
     )
     text = re.sub(
-        r"(<[^>]*data-sync-version[^>]*>)v?[0-9.]+(</[^>]+>)",
+        r"(<[^>]*\bdata-sync-version(?:\s[^>]*)?>)v?[0-9.]+(</[^>]+>)",
         rf"\g<1>v{name}\g<2>",
         text,
     )
     text = re.sub(
-        r"(<[^>]*data-sync-version-code[^>]*>)\d+(</[^>]+>)",
+        r"(<[^>]*\bdata-sync-version-code(?:\s[^>]*)?>)\d+(</[^>]+>)",
         rf"\g<1>{code}\g<2>",
         text,
     )
     text = re.sub(
-        r"(<[^>]*data-sync-privacy-date[^>]*>)[0-9]{4}-[0-9]{2}-[0-9]{2}(</[^>]+>)",
+        r"(<[^>]*\bdata-sync-privacy-date(?:\s[^>]*)?>)[0-9]{4}-[0-9]{2}-[0-9]{2}(</[^>]+>)",
         rf"\g<1>{p_date}\g<2>",
         text,
     )
