@@ -3,7 +3,9 @@
 package com.tapwing.keyboard.prediction
 
 import com.tapwing.keyboard.dictionary.AdaptiveDictionaryStore
+import com.tapwing.keyboard.dictionary.CandidateRanker
 import com.tapwing.keyboard.dictionary.SuggestionEngine
+import org.json.JSONObject
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -276,5 +278,241 @@ class PredictionBenchmarkTest {
             val correction = SuggestionEngine.autoCorrectionFor(word, "de", store)
             assertTrue("Expected no false correction for '$word', got '$correction'", correction == null)
         }
+    }
+
+    private data class CorpusStats(
+        var total: Int = 0,
+        var top1: Int = 0,
+        var top3: Int = 0,
+        var suggestionTotal: Int = 0,
+        var acTotal: Int = 0,
+        var acExactTp: Int = 0,
+        var acManualNeeded: Int = 0,
+        var preserveTotal: Int = 0,
+        var falseForcedEdits: Int = 0,
+        var sentenceStartTotal: Int = 0,
+        var sentenceStartWrong: Int = 0,
+        var localeTotal: Int = 0,
+        var localeWrong: Int = 0,
+        val latenciesNs: MutableList<Long> = ArrayList()
+    )
+
+    private fun loadCorpus(resourcePath: String): JSONObject {
+        val stream = checkNotNull(javaClass.getResourceAsStream(resourcePath)) {
+            "Missing prediction corpus resource: $resourcePath"
+        }
+        return stream.bufferedReader(Charsets.UTF_8).use { JSONObject(it.readText()) }
+    }
+
+    private fun evaluateCorpus(resourcePath: String): Pair<String, Map<String, CorpusStats>> {
+        val root = loadCorpus(resourcePath)
+        val locale = root.getString("locale")
+        val version = root.getString("version")
+        val cases = root.getJSONArray("cases")
+        val store = AdaptiveDictionaryStore(storageFile = null)
+        val byCategory = linkedMapOf<String, CorpusStats>()
+        val allStats = CorpusStats()
+
+        // JVM warm-up so p50/p95 reflect steady-state latency
+        repeat(8) {
+            SuggestionEngine.suggestionsFor("morg", locale, includeEmoji = false, dictionaryStore = store)
+            SuggestionEngine.autoCorrectionFor("nciht", locale, dictionaryStore = store)
+        }
+
+        fun evaluateTextAutoCorrect(textBeforeCursor: String, explicitWord: String?, secondary: List<String>): String? {
+            val word = explicitWord ?: CandidateRanker.extractTrailingWord(textBeforeCursor)
+            val prevContext = if (word.isNotEmpty() && textBeforeCursor.endsWith(word)) {
+                textBeforeCursor.dropLast(word.length)
+            } else {
+                textBeforeCursor
+            }
+            val (prevWord, prevTwoWord) = CandidateRanker.extractPreviousTwoWords(prevContext)
+            val atStart = CandidateRanker.isAtSentenceStart(textBeforeCursor, word)
+            return SuggestionEngine.autoCorrectionFor(
+                word = word,
+                locale = locale,
+                dictionaryStore = store,
+                secondaryLocales = secondary,
+                previousWord = prevWord,
+                previousTwoWord = prevTwoWord,
+                atSentenceStart = atStart
+            )
+        }
+
+        val failures = mutableListOf<String>()
+
+        for (i in 0 until cases.length()) {
+            val item = cases.getJSONObject(i)
+            val id = item.getString("id")
+            val category = item.getString("category")
+            val type = item.getString("type")
+            val text = item.getString("textBeforeCursor")
+            val secondary = item.optJSONArray("secondary")?.let { arr ->
+                List(arr.length()) { arr.getString(it) }
+            } ?: emptyList()
+            val explicitWord = item.optString("word", "").takeIf { it.isNotEmpty() }
+            val cat = byCategory.getOrPut(category) { CorpusStats() }
+            cat.total++
+            allStats.total++
+
+            when (type) {
+                "suggestion" -> {
+                    val expected = item.getString("expected")
+                    val t0 = System.nanoTime()
+                    val chips = SuggestionEngine.suggestionsFor(
+                        textBeforeCursor = text,
+                        locale = locale,
+                        includeEmoji = false,
+                        dictionaryStore = store,
+                        secondaryLocales = secondary
+                    )
+                    val dt = System.nanoTime() - t0
+                    cat.latenciesNs += dt
+                    allStats.latenciesNs += dt
+                    cat.suggestionTotal++
+                    allStats.suggestionTotal++
+                    if (chips.firstOrNull()?.text?.equals(expected, ignoreCase = true) == true) {
+                        cat.top1++
+                        allStats.top1++
+                    }
+                    if (chips.any { it.text.equals(expected, ignoreCase = true) }) {
+                        cat.top3++
+                        allStats.top3++
+                    }
+                }
+                "autocorrect" -> {
+                    val expected = item.getString("expected")
+                    val t0 = System.nanoTime()
+                    val fixed = evaluateTextAutoCorrect(text, explicitWord, secondary)
+                    val dt = System.nanoTime() - t0
+                    cat.latenciesNs += dt
+                    allStats.latenciesNs += dt
+                    cat.acTotal++
+                    allStats.acTotal++
+                    if (fixed == expected) {
+                        cat.acExactTp++
+                        allStats.acExactTp++
+                    } else {
+                        cat.acManualNeeded++
+                        allStats.acManualNeeded++
+                        failures += "$id($category): '$text' -> got='$fixed' expected='$expected'"
+                    }
+                }
+                "preserve", "preserve_token" -> {
+                    val t0 = System.nanoTime()
+                    val token = CandidateRanker.extractTrailingToken(text)
+                    val fixed = if (type == "preserve_token" && CandidateRanker.isNonWordOrTechnicalToken(token)) {
+                        null
+                    } else {
+                        evaluateTextAutoCorrect(text, explicitWord, secondary)
+                    }
+                    val dt = System.nanoTime() - t0
+                    cat.latenciesNs += dt
+                    allStats.latenciesNs += dt
+                    cat.preserveTotal++
+                    allStats.preserveTotal++
+                    if (fixed != null && fixed != (explicitWord ?: CandidateRanker.extractTrailingWord(text))) {
+                        cat.falseForcedEdits++
+                        allStats.falseForcedEdits++
+                        failures += "$id($category): '$text' -> FALSE EDIT '$fixed'"
+                    }
+                }
+                "not_sentence_start" -> {
+                    cat.sentenceStartTotal++
+                    allStats.sentenceStartTotal++
+                    if (CandidateRanker.isAtSentenceStart(text, "")) {
+                        cat.sentenceStartWrong++
+                        allStats.sentenceStartWrong++
+                        failures += "$id($category): '$text' -> WRONG sentence start=true"
+                    }
+                }
+                "locale_active" -> {
+                    val expectedLocale = item.getString("expectedLocale")
+                    val (prevWord, prevTwoWord) = CandidateRanker.extractPreviousTwoWords(text)
+                    val active = CandidateRanker.detectSentenceLocale(
+                        primaryLocale = locale,
+                        secondaryLocales = secondary,
+                        prevWord = prevWord,
+                        prevTwoWord = prevTwoWord
+                    )
+                    cat.localeTotal++
+                    allStats.localeTotal++
+                    if (!active.startsWith(expectedLocale)) {
+                        cat.localeWrong++
+                        allStats.localeWrong++
+                        failures += "$id($category): '$text' -> WRONG locale='$active' expected='$expectedLocale'"
+                    }
+                }
+            }
+        }
+
+        val sb = StringBuilder()
+        val allSortedMs = allStats.latenciesNs.map { it / 1_000_000.0 }.sorted()
+        val p50 = allSortedMs.getOrElse(((allSortedMs.size - 1) * 0.50).toInt()) { 0.0 }
+        val p95 = allSortedMs.getOrElse(((allSortedMs.size - 1) * 0.95).toInt()) { 0.0 }
+        sb.appendLine("EVAL_CORPUS version=$version locale=$locale cases=${allStats.total} " +
+            "top1=${allStats.top1}/${allStats.suggestionTotal} top3=${allStats.top3}/${allStats.suggestionTotal} " +
+            "acExactTP=${allStats.acExactTp}/${allStats.acTotal} manualNeeded=${allStats.acManualNeeded} " +
+            "falseForced=${allStats.falseForcedEdits}/${allStats.preserveTotal} " +
+            "sentStartWrong=${allStats.sentenceStartWrong}/${allStats.sentenceStartTotal} " +
+            "localeWrong=${allStats.localeWrong}/${allStats.localeTotal} " +
+            "p50Ms=${"%.3f".format(p50)} p95Ms=${"%.3f".format(p95)}")
+        for ((catName, st) in byCategory) {
+            val sMs = st.latenciesNs.map { it / 1_000_000.0 }.sorted()
+            val cp50 = sMs.getOrElse(((sMs.size - 1) * 0.50).toInt()) { 0.0 }
+            val cp95 = sMs.getOrElse(((sMs.size - 1) * 0.95).toInt()) { 0.0 }
+            sb.appendLine("  CAT $catName n=${st.total} " +
+                (if (st.suggestionTotal > 0) "top1=${st.top1}/${st.suggestionTotal} top3=${st.top3}/${st.suggestionTotal} " else "") +
+                (if (st.acTotal > 0) "acExactTP=${st.acExactTp}/${st.acTotal} manual=${st.acManualNeeded} " else "") +
+                (if (st.preserveTotal > 0) "falseForced=${st.falseForcedEdits}/${st.preserveTotal} " else "") +
+                (if (st.sentenceStartTotal > 0) "sentStartWrong=${st.sentenceStartWrong}/${st.sentenceStartTotal} " else "") +
+                (if (st.localeTotal > 0) "localeWrong=${st.localeWrong}/${st.localeTotal} " else "") +
+                "p50Ms=${"%.3f".format(cp50)} p95Ms=${"%.3f".format(cp95)}")
+        }
+        for (f in failures) {
+            sb.appendLine("  FAIL: $f")
+        }
+        return sb.toString() to byCategory
+    }
+
+    @Test
+    fun versionedDeAndEnCorporaEvaluation() {
+        val deEval = loadCorpus("/prediction/de_eval_v1.json")
+        val deTune = loadCorpus("/prediction/de_tuning_v1.json")
+        val enEval = loadCorpus("/prediction/en_eval_v1.json")
+        val enTune = loadCorpus("/prediction/en_tuning_v1.json")
+
+        assertTrue("de_eval_v1 must have >= 100 cases", deEval.getJSONArray("cases").length() >= 100)
+        assertTrue("en_eval_v1 must have >= 100 cases", enEval.getJSONArray("cases").length() >= 100)
+
+        fun textSet(obj: JSONObject): Set<String> {
+            val arr = obj.getJSONArray("cases")
+            return (0 until arr.length()).map { arr.getJSONObject(it).getString("textBeforeCursor").lowercase() }.toSet()
+        }
+        val deOverlap = textSet(deEval).intersect(textSet(deTune))
+        val enOverlap = textSet(enEval).intersect(textSet(enTune))
+        assertTrue("DE eval and tuning sets must be disjoint, overlap=$deOverlap", deOverlap.isEmpty())
+        assertTrue("EN eval and tuning sets must be disjoint, overlap=$enOverlap", enOverlap.isEmpty())
+
+        val (deReport, deStats) = evaluateCorpus("/prediction/de_eval_v1.json")
+        val (enReport, enStats) = evaluateCorpus("/prediction/en_eval_v1.json")
+        val (deTuneReport, deTuneStats) = evaluateCorpus("/prediction/de_tuning_v1.json")
+        val (enTuneReport, enTuneStats) = evaluateCorpus("/prediction/en_tuning_v1.json")
+        print(deReport)
+        print(enReport)
+        print(deTuneReport)
+        print(enTuneReport)
+
+        assertEqualsZero("DE eval falseForced", deStats.values.sumOf { it.falseForcedEdits })
+        assertEqualsZero("EN eval falseForced", enStats.values.sumOf { it.falseForcedEdits })
+        assertEqualsZero("DE eval sentStartWrong", deStats.values.sumOf { it.sentenceStartWrong })
+        assertEqualsZero("DE eval localeWrong", deStats.values.sumOf { it.localeWrong })
+        assertEqualsZero("DE tuning falseForced", deTuneStats.values.sumOf { it.falseForcedEdits })
+        assertEqualsZero("EN tuning falseForced", enTuneStats.values.sumOf { it.falseForcedEdits })
+        assertEqualsZero("DE tuning sentStartWrong", deTuneStats.values.sumOf { it.sentenceStartWrong })
+    }
+
+    private fun assertEqualsZero(label: String, actual: Int) {
+        assertTrue("Expected $label == 0, got $actual", actual == 0)
     }
 }

@@ -836,11 +836,63 @@ class AdaptiveDictionaryStore(
         }
         learnedCorrections.remove(lower)
         learnedCorrectionVotes.remove(lower)
-        learnedUnigrams[clean] = maxOf(learnedUnigrams[clean] ?: 0, 3)
-        learnedUnigramsLower[lower] = clean
-        indexWord(clean)
-        recencyClock++
-        wordRecency[lower] = recencyClock
+        saveToDisk()
+    }
+
+    /**
+     * Rolls back a word/context increment recorded immediately before an autocorrection was undone.
+     */
+    fun rollbackAutoLearnedCorrection(
+        targetWord: String,
+        previousWord: String? = null,
+        previousTwoWord: String? = null,
+        appPackage: String? = null
+    ) = rwLock.write {
+        val clean = targetWord.trim()
+        if (clean.length < 2) return@write
+        val lower = clean.lowercase()
+        val uniKey = learnedUnigramsLower[lower] ?: clean
+        val prevUni = learnedUnigrams[uniKey]
+        if (prevUni != null) {
+            if (prevUni <= 1) {
+                learnedUnigrams.remove(uniKey)
+                learnedUnigramsLower.remove(lower)
+                if (!customWords.containsKey(uniKey)) unindexWord(uniKey)
+                wordRecency.remove(lower)
+            } else {
+                learnedUnigrams[uniKey] = prevUni - 1
+            }
+        }
+        fun decrement(map: MutableMap<String, Int>?, key: String) {
+            if (map == null) return
+            val existing = map.entries.firstOrNull { it.key.equals(key, ignoreCase = true) } ?: return
+            if (existing.value <= 1) map.remove(existing.key) else map[existing.key] = existing.value - 1
+        }
+        val prevLower = previousWord?.trim()?.lowercase().orEmpty()
+        val prev2Lower = previousTwoWord?.trim()?.lowercase().orEmpty()
+        if (prevLower.isNotEmpty()) {
+            decrement(learnedBigrams[prevLower], clean)
+            if (learnedBigrams[prevLower]?.isEmpty() == true) learnedBigrams.remove(prevLower)
+            if (prev2Lower.isNotEmpty()) {
+                val triKey = "$prev2Lower $prevLower"
+                decrement(learnedTrigrams[triKey], clean)
+                if (learnedTrigrams[triKey]?.isEmpty() == true) learnedTrigrams.remove(triKey)
+            }
+        }
+        val cleanApp = appPackage?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanApp != null) {
+            decrement(perAppUnigrams[cleanApp], clean)
+            if (prevLower.isNotEmpty()) {
+                decrement(perAppBigrams[cleanApp]?.get(prevLower), clean)
+            }
+        }
+        midSentenceCaseCounts[lower]?.let { counts ->
+            val count = counts[clean]
+            if (count != null) {
+                if (count <= 1) counts.remove(clean) else counts[clean] = count - 1
+            }
+            if (counts.isEmpty()) midSentenceCaseCounts.remove(lower)
+        }
         saveToDisk()
     }
 
@@ -936,13 +988,13 @@ class AdaptiveDictionaryStore(
      * Never forces uppercase on words that were merely capitalized at sentence starts.
      */
     fun canonicalMidSentenceCasingFor(word: String, locale: String): String? = rwLock.read {
+        if (LanguageVocabularies.isNeverAutoCapitalizeMidSentence(word, locale)) {
+            return null
+        }
         val lower = word.lowercase()
         customWords[word]?.let { return word }
         customWordsLower[lower]?.let { custom ->
             if (custom != word) return custom
-        }
-        if (LanguageVocabularies.isNeverAutoCapitalizeMidSentence(word, locale)) {
-            return null
         }
         val dominant = dominantMidSentenceForm(lower)
         if (dominant != null && dominant != word) {
@@ -958,10 +1010,9 @@ class AdaptiveDictionaryStore(
         val bestUpper = counts.entries
             .filter { it.key != lower }
             .maxByOrNull { it.value } ?: return null
-        // Mixed-case brand/camelCase terms (e.g. "iPhone", "GitHub", "TapwingAI") typed mid-sentence
-        // with zero lowercase occurrences immediately establish canonical casing; TitleCase requires >= 2 uses.
-        val isMixedCaseBrand = bestUpper.key.drop(1).any { it.isUpperCase() }
-        val minCount = if (isMixedCaseBrand && lowerCount == 0) 1 else 2
+        // Require at least 2 mid-sentence occurrences even for mixed-case terms so a single
+        // Shift slip (e.g. "hAllo") never locks autocorrect into wrong casing.
+        val minCount = 2
         return if (bestUpper.value >= minCount && bestUpper.value > lowerCount * 2) {
             bestUpper.key
         } else {
@@ -1052,6 +1103,15 @@ class AdaptiveDictionaryStore(
             scored[cleanWord] = maxOf(scored[cleanWord] ?: 0.0, total)
         }
 
+        fun isEligibleLearnedCandidate(word: String, contextCount: Int): Boolean {
+            val wl = word.lowercase()
+            if (customWordsLower.containsKey(wl)) return true
+            val uniKey = learnedUnigramsLower[wl]
+            val uniCount = if (uniKey != null) learnedUnigrams[uniKey] ?: 0 else 0
+            if (uniCount >= 2 || contextCount >= 2) return true
+            return LanguageVocabularies.containsStandardWord(wl, locale ?: "de")
+        }
+
         val bucket = index.prefixBucket(lower)
         if (bucket != null) {
             for (word in bucket) {
@@ -1060,29 +1120,37 @@ class AdaptiveDictionaryStore(
                     addScore(word, 1_000.0 + customWeight)
                 }
                 val learnedCount = learnedUnigrams[word]
-                val hasContextConfirmation = (bigramMap?.get(word) ?: bigramMap?.get(word.lowercase()) ?: 0) > 0 ||
-                    (trigramMap?.get(word) ?: trigramMap?.get(word.lowercase()) ?: 0) > 0 ||
-                    (appBigramFollowers?.get(word) ?: appBigramFollowers?.get(word.lowercase()) ?: 0) > 0 ||
-                    (appMap?.get(word) ?: appMap?.get(word.lowercase()) ?: 0) >= 2
-                // Require at least 2 observations (or explicit context/custom confirmation) so 1-time typos do not pollute suggestions.
-                if (learnedCount != null && (learnedCount >= 2 || hasContextConfirmation || customWeight != null)) {
+                val maxContextCount = maxOf(
+                    bigramMap?.get(word) ?: bigramMap?.get(word.lowercase()) ?: 0,
+                    trigramMap?.get(word) ?: trigramMap?.get(word.lowercase()) ?: 0,
+                    appBigramFollowers?.get(word) ?: appBigramFollowers?.get(word.lowercase()) ?: 0,
+                    appMap?.get(word) ?: appMap?.get(word.lowercase()) ?: 0
+                )
+                // Require at least 2 observations (or custom/stock dictionary membership) so 1-time OOV typos never pollute.
+                if (learnedCount != null && (learnedCount >= 2 || maxContextCount >= 2 || customWeight != null)) {
                     addScore(word, 500.0 + learnedCount * 15.0)
                 }
             }
         }
         appMap?.forEach { (word, count) ->
-            if (count >= 2 || customWords.containsKey(word) || (learnedUnigrams[word] ?: 0) >= 2) {
+            if (isEligibleLearnedCandidate(word, count)) {
                 addScore(word, 650.0 + count * 30.0)
             }
         }
         appBigramFollowers?.forEach { (word, count) ->
-            addScore(word, 780.0 + count * 40.0)
+            if (isEligibleLearnedCandidate(word, count)) {
+                addScore(word, 780.0 + count * 40.0)
+            }
         }
         bigramMap?.forEach { (word, count) ->
-            addScore(word, 700.0 + count * 20.0)
+            if (isEligibleLearnedCandidate(word, count)) {
+                addScore(word, 700.0 + count * 20.0)
+            }
         }
         trigramMap?.forEach { (word, count) ->
-            addScore(word, 820.0 + count * 50.0)
+            if (isEligibleLearnedCandidate(word, count)) {
+                addScore(word, 820.0 + count * 50.0)
+            }
         }
 
         return scored.entries
@@ -1200,10 +1268,20 @@ class AdaptiveDictionaryStore(
         val maxClock = maxOf(1L, recencyClock).toDouble()
         val targetBaseLang = locale?.let { KeyboardLocales.baseLang(it) }
 
+        fun isEligibleNextWord(word: String, count: Int): Boolean {
+            val key = word.lowercase()
+            if (customWordsLower.containsKey(key)) return true
+            val uniKey = learnedUnigramsLower[key]
+            val uniCount = if (uniKey != null) learnedUnigrams[uniKey] ?: 0 else 0
+            if (uniCount >= 2 || count >= 2) return true
+            return LanguageVocabularies.containsStandardWord(key, locale ?: "de")
+        }
+
         fun addContext(words: Map<String, Int>?, weight: Double) {
             if (words.isNullOrEmpty()) return
             val total = words.values.sum().toDouble() + 1.0
             for ((word, count) in words.entries) {
+                if (!isEligibleNextWord(word, count)) continue
                 val key = word.lowercase()
                 forms.putIfAbsent(key, word)
                 val prob = count.toDouble() / total
@@ -1330,6 +1408,7 @@ class AdaptiveDictionaryStore(
         learnedUnigramsLower.clear()
         midSentenceCaseCounts.clear()
         wordRecency.clear()
+        recencyClock = 0L
         learnedBigrams.clear()
         learnedTrigrams.clear()
         sentenceStartWords.clear()

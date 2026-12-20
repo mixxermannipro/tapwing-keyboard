@@ -16,8 +16,32 @@ internal object CandidateRanker {
     private val sentenceDotAbbreviations = setOf(
         "dr.", "prof.", "hr.", "fr.", "mr.", "mrs.", "ms.", "st.", "ca.", "nr.", "tel.", "str.",
         "z.b.", "d.h.", "u.a.", "bzw.", "usw.", "evtl.", "inkl.", "zzgl.", "max.", "min.", "mio.", "mrd.",
+        "vgl.", "ggf.", "abb.", "abs.", "bsp.", "bspw.", "bzgl.", "u.u.", "z.t.", "z.z.", "s.",
+        "o.ä.", "i.d.r.", "v.a.", "n.chr.", "v.chr.", "a.", "b.", "d.", "h.", "u.", "z.", "o.",
         "e.g.", "i.e.", "etc.", "vs.", "fig.", "no.", "approx."
     )
+
+    private val germanOrdinalDotRegex = Regex("""^\d{1,3}\.$""")
+
+    /**
+     * Returns true when a whitespace-delimited token represents a URL, email, path, numeric value,
+     * snake_case identifier, or mixed digit/letter technical token that must not be autocorrected or learned.
+     */
+    fun isNonWordOrTechnicalToken(rawToken: String): Boolean {
+        val token = rawToken.trim().trimEnd(',', ';', '!', '?', ')', ']', '}', '"', '»', '”', '\'')
+        if (token.isEmpty()) return false
+        if (token.contains("://") || token.startsWith("www.", ignoreCase = true)) return true
+        if (token.any { it == '@' || it == '/' || it == '\\' || it == '_' || it == ':' }) return true
+        if (token.any { it.isDigit() }) return true
+        val dotIdx = token.indexOf('.')
+        if (dotIdx > 0 && dotIdx < token.lastIndex) return true
+        return false
+    }
+
+    fun shouldSkipTrailingToken(textBeforeCursor: String): Boolean {
+        val token = extractTrailingToken(textBeforeCursor)
+        return isNonWordOrTechnicalToken(token)
+    }
 
     private const val COORD_TABLE_CHARS = 384
     private val coordsTableByLanguage = ConcurrentHashMap<String, FloatArray>()
@@ -85,7 +109,7 @@ internal object CandidateRanker {
                 }
             }
             if (p1.isNotEmpty() && LanguageVocabularies.commonNextWords(loc, p1, p2).isNotEmpty()) {
-                score += if (isSecondary) 3 else 2
+                score += 2
             }
             if (cur.length >= 3) {
                 if (idx.lowerToCanonical.containsKey(cur)) {
@@ -159,7 +183,7 @@ internal object CandidateRanker {
                 tokenStart--
             }
             val token = textBeforeCursor.substring(tokenStart, i + 1).lowercase()
-            if (token in sentenceDotAbbreviations) return false
+            if (token in sentenceDotAbbreviations || germanOrdinalDotRegex.matches(token)) return false
         }
         return true
     }

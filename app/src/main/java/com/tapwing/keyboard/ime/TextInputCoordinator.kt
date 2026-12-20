@@ -11,7 +11,9 @@ import com.tapwing.keyboard.data.SmartFieldType
 import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.data.TypingStatsStore
 import com.tapwing.keyboard.dictionary.AdaptiveDictionaryStore
+import com.tapwing.keyboard.dictionary.CandidateRanker
 import com.tapwing.keyboard.dictionary.KeyCenter
+import com.tapwing.keyboard.dictionary.LanguageVocabularies
 import com.tapwing.keyboard.dictionary.LoadedDictionaryPack
 import com.tapwing.keyboard.dictionary.SuggestionChip
 import com.tapwing.keyboard.dictionary.SuggestionEngine
@@ -108,11 +110,21 @@ class TextInputCoordinator(
     private var pendingDeletedWordWasVoice: Boolean = false
     private var pendingDeletedContextBefore: String = ""
     private val activeDeleteBuffer = StringBuilder()
+    private val sessionRejectedCorrections = mutableSetOf<Pair<String, String>>()
+    private var lastAutoLearnedCorrection: AutoLearnedRecord? = null
+
+    private data class AutoLearnedRecord(
+        val targetWord: String,
+        val previousWord: String?,
+        val previousTwoWord: String?,
+        val appPackage: String?
+    )
 
     fun clearTransientState() {
         pendingSmartUndoPair = null
         pendingSuggestionSpace = null
         pendingSwipeWordUndo = null
+        lastAutoLearnedCorrection = null
         swipePreviewJob?.cancel()
         swipePreviewJob = null
         pendingSwipeDeletedChunks.clear()
@@ -131,23 +143,28 @@ class TextInputCoordinator(
     }
 
     fun resetForNewEditor() {
+        suggestionGeneration.incrementAndGet()
         clearTransientState()
+        sessionRejectedCorrections.clear()
         composingWord.clear()
         composingActive = false
         undoManager.clear()
         lastSuggestionKey = ""
         lastWordBeforeEmoji = ""
         manualShiftActive = false
+        shiftActivatedByAutoCap = false
         lastManualShiftTapUptimeMs = 0L
         lastAutoCapDismissUptimeMs = 0L
     }
 
     fun resetForInputViewStart() {
+        suggestionGeneration.incrementAndGet()
         clearTransientState()
         composingWord.clear()
         composingActive = false
         lastSuggestionKey = ""
         manualShiftActive = false
+        shiftActivatedByAutoCap = false
         lastManualShiftTapUptimeMs = 0L
         lastAutoCapDismissUptimeMs = 0L
     }
@@ -825,6 +842,10 @@ class TextInputCoordinator(
             return
         }
         val before = preFetchedBefore ?: target.getTextBeforeCursor(140)
+        if (CandidateRanker.shouldSkipTrailingToken(before)) {
+            clearDeletedWordTracking()
+            return
+        }
         val trailing = SuggestionEngine.extractTrailingWord(before)
         if (trailing.isEmpty()) {
             clearDeletedWordTracking()
@@ -891,7 +912,15 @@ class TextInputCoordinator(
             )
         } else {
             // Only learn manual typing typo -> replacement if the deleted word is not already a standard dictionary word
-            val isStandardDeleted = com.tapwing.keyboard.dictionary.LanguageVocabularies.containsStandardWord(deleted, detectedLocale)
+            val isStandardDeleted = LanguageVocabularies.containsStandardWord(deleted, detectedLocale) ||
+                host.offlinePack(detectedLocale)?.contains(deleted) == true ||
+                (KeyboardLocales.baseLang(detectedLocale) == "de" &&
+                    SuggestionEngine.isLikelyValidGermanCompoundOrInflection(
+                        deleted.lowercase(),
+                        LanguageVocabularies.indexFor(detectedLocale),
+                        host.offlinePack(detectedLocale),
+                        dict
+                    ))
             if (!isStandardDeleted) {
                 dict.recordChosenCorrection(
                     mistypedWord = deleted,
@@ -956,10 +985,8 @@ class TextInputCoordinator(
             return null
         }
         val before = preFetchedBefore ?: target.getTextBeforeCursor(96)
-        if (editor.isUrlField) {
-            val trailingToken = SuggestionEngine.extractTrailingToken(before)
-            if (SuggestionEngine.isExplicitUrlInput(before, trailingToken)) return null
-        }
+        if (editor.isUrlField || editor.isEmailField) return null
+        if (CandidateRanker.shouldSkipTrailingToken(before)) return null
         val trailing = SuggestionEngine.extractTrailingWord(before)
         if (trailing.isBlank()) return null
 
@@ -989,10 +1016,17 @@ class TextInputCoordinator(
             bavarianEnabled = prefs.bavarianTypingEnabled
         )
         if (correction != null && correction != trailing &&
+            (trailing.lowercase() to correction.lowercase()) !in sessionRejectedCorrections &&
             target.getSelectedText().isEmpty() &&
             target.replaceText(trailing.length, 0, trailing, correction)
         ) {
             host.statsStoreOrNull()?.recordAutocorrect(prefs.incognitoMode)
+            lastAutoLearnedCorrection = AutoLearnedRecord(
+                targetWord = correction,
+                previousWord = prev1.takeIf { it.isNotEmpty() },
+                previousTwoWord = prev2.takeIf { it.isNotEmpty() },
+                appPackage = if (prefs.perAppLearningEnabled) editor.packageName else null
+            )
             return trailing to correction
         }
         return null
@@ -1510,10 +1544,23 @@ class TextInputCoordinator(
         pendingSuggestionSpace = null
         lastSpaceTapUptimeMs = 0L
         val prefs = host.currentPrefs
-        if (snapshot.reason == UndoReason.AUTOCORRECT && editor.languageToolsAllowed) {
+        if (snapshot.reason == UndoReason.AUTOCORRECT) {
             val rejectedWord = snapshot.originalCorrectionWord ?: snapshot.beforeText.trim()
             val rejectedTarget = snapshot.afterText.trim().takeIf { it.isNotEmpty() }
-            if (rejectedWord.isNotEmpty()) {
+            if (rejectedWord.isNotEmpty() && rejectedTarget != null) {
+                sessionRejectedCorrections += (rejectedWord.lowercase() to rejectedTarget.lowercase())
+            }
+            val learned = lastAutoLearnedCorrection
+            if (learned != null && rejectedTarget != null && learned.targetWord.equals(rejectedTarget, ignoreCase = true)) {
+                host.dictionaryStoreOrNull()?.rollbackAutoLearnedCorrection(
+                    targetWord = learned.targetWord,
+                    previousWord = learned.previousWord,
+                    previousTwoWord = learned.previousTwoWord,
+                    appPackage = learned.appPackage
+                )
+                lastAutoLearnedCorrection = null
+            }
+            if (editor.languageToolsAllowed && rejectedWord.isNotEmpty()) {
                 host.dictionaryStoreOrNull()?.recordCorrectionRejected(
                     originalWord = rejectedWord,
                     learningEnabled = prefs.learningEnabled,
@@ -1538,14 +1585,18 @@ class TextInputCoordinator(
                 incognito = prefs.incognitoMode
             )
         }
+        val emojiLearningAllowed = prefs.learningEnabled &&
+            host.editorSnapshot.languageToolsAllowed &&
+            !host.editorSnapshot.privateEditor &&
+            !prefs.incognitoMode
         dict?.recordRecentEmoji(
             emoji = emoji,
-            learningEnabled = host.editorSnapshot.languageToolsAllowed,
-            incognito = prefs.incognitoMode
+            learningEnabled = emojiLearningAllowed,
+            incognito = prefs.incognitoMode || !emojiLearningAllowed
         )
         dict?.recordEmojiSkinTone(
             emoji = emoji,
-            incognito = prefs.incognitoMode || host.editorSnapshot.privateEditor
+            incognito = prefs.incognitoMode || !emojiLearningAllowed
         )
         host.updateUiState {
             it.copy(
@@ -1665,7 +1716,29 @@ class TextInputCoordinator(
         val before = snapshot.before
         val afterWordSuffix = snapshot.after.takeWhile(::isWordChar)
         refreshPendingProfileSnapshot(host, before, snapshot.after)
-        val contextKey = "${prefs.activeLocale}|${prefs.incognitoMode}|${editor.isEmailField}|${editor.isUrlField}|${editor.smartFieldType}|${prefs.smartFillEnabled}|${prefs.autoCapitalize}|${prefs.personalProfile.hashCode()}|$before|$afterWordSuffix"
+        val contextKey = buildString {
+            append(prefs.activeLocale).append('|')
+            append(prefs.incognitoMode).append('|')
+            append(prefs.learningEnabled).append('|')
+            append(prefs.perAppLearningEnabled).append('|')
+            append(prefs.multilingualPredictions).append('|')
+            append(prefs.enabledLocales.joinToString(",")).append('|')
+            append(prefs.candidateEmojiSuggestions).append('|')
+            append(prefs.spellGrammarChips).append('|')
+            append(prefs.inlineMathEnabled).append('|')
+            append(prefs.blockOffensiveWords).append('|')
+            append(prefs.bavarianTypingEnabled).append('|')
+            append(prefs.naturalShortcutsEnabled).append('|')
+            append(editor.languageToolsAllowed).append('|')
+            append(editor.isEmailField).append('|')
+            append(editor.isUrlField).append('|')
+            append(editor.smartFieldType).append('|')
+            append(prefs.smartFillEnabled).append('|')
+            append(prefs.autoCapitalize).append('|')
+            append(prefs.personalProfile.hashCode()).append('|')
+            append(before).append('|')
+            append(afterWordSuffix)
+        }
         if (!force && contextKey == lastSuggestionKey) return
         lastSuggestionKey = contextKey
 
@@ -1700,9 +1773,17 @@ class TextInputCoordinator(
         }
 
         val gen = suggestionGeneration.incrementAndGet()
+        val editorGen = editor.generation
         val dictSnapshot = host.dictionaryStoreOrNull()?.takeUnless { prefs.incognitoMode }
         val secondarySnapshot = secondaryLocales(prefs)
         val offlinePackSnapshot = host.offlinePack(prefs.activeLocale)
+        val secondaryOfflinePacksSnapshot = buildMap<String, LoadedDictionaryPack> {
+            for (sec in secondarySnapshot) {
+                host.offlinePack(sec)?.let { pack ->
+                    put(KeyboardLocales.baseLang(sec), pack)
+                }
+            }
+        }
         val appPkgSnapshot = if (prefs.perAppLearningEnabled) editor.packageName else null
         val latestClipText = host.latestClipboardText()
 
@@ -1728,10 +1809,11 @@ class TextInputCoordinator(
                     smartFillEnabled = prefs.smartFillEnabled,
                     blockOffensiveWords = prefs.blockOffensiveWords,
                     bavarianEnabled = prefs.bavarianTypingEnabled,
-                    includeNaturalShortcuts = prefs.naturalShortcutsEnabled && !editor.privateEditor && !prefs.incognitoMode
+                    includeNaturalShortcuts = prefs.naturalShortcutsEnabled && !editor.privateEditor && !prefs.incognitoMode,
+                    secondaryOfflinePacks = secondaryOfflinePacksSnapshot
                 )
             }
-            if (suggestionGeneration.get() == gen) {
+            if (suggestionGeneration.get() == gen && host.editorSnapshot.generation == editorGen) {
                 host.updateUiState {
                     it.copy(
                         suggestions = nextSuggestions,
