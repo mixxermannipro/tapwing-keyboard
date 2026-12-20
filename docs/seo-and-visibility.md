@@ -15,13 +15,13 @@ Leitfaden für Issue #163: organische Auffindbarkeit über Website, Google Play,
 ## 2. Website & Suchmaschinen (`site/public/`)
 
 - **Statische HTML-Seiten ohne JavaScript-Zwang:**
-  - `/` (`index.html`), `/gboard-alternative` (`gboard-alternative.html`), `/offline-diktat` (`offline-diktat.html`), `/privacy`, `/kontakt`, `/impressum`
+  - `/` (`index.html`), `/en/` (`en/index.html`), `/gboard-alternative` (`gboard-alternative.html`), `/offline-diktat` (`offline-diktat.html`), `/privacy`, `/kontakt`, `/impressum`
   - Jede Seite besitzt eigenes `<title>`, `<meta name="description">`, `<h1>`, `<link rel="canonical">`, `1200×630` OpenGraph (`og:image`), Twitter-Tags und gültiges JSON-LD (`MobileApplication` mit `price: 0` ohne künstliches `aggregateRating`, plus `FAQPage` & `BreadcrumbList`).
 - **Crawler & Sitemap:**
   - `robots.txt` erlaubt allen Suchmaschinen und KI-Crawlern (inkl. `Googlebot`, `Bingbot`, `BraveBot`, `GPTBot`, `ClaudeBot`, `PerplexityBot`, `OAI-SearchBot`) den Zugriff.
-  - `node scripts/generate-sitemap.mjs` hält `site/public/sitemap.xml` synchron; `deploy-site.yml` prüft `--check` vor jedem Deploy und meldet aktualisierte URLs automatisch über die kostenlose **IndexNow-API** (`tapwing-indexnow-9f4c2a8e7b1d4063a5e2c9f1087d3b64.txt`).
+  - `node scripts/generate-sitemap.mjs` hält `site/public/sitemap.xml` synchron; `scripts/check-website.sh` prüft `--check` in jeder Website-CI.
 - **Manuelle Einmal-Schritte (0 €) im Browser:**
-  1. **Google Search Console:** Property `https://tapwing-keyboard.mixxermannipropvp.workers.dev/` per HTML-Tag oder DNS verifizieren und `https://tapwing-keyboard.mixxermannipropvp.workers.dev/sitemap.xml` einreichen.
+  1. **Google Search Console:** Property `https://tapwing.pages.dev/` per HTML-Tag oder DNS verifizieren und `https://tapwing.pages.dev/sitemap.xml` einreichen.
   2. **Bing Webmaster Tools:** Property importieren/verifizieren und `sitemap.xml` einreichen (künftige URLs gehen über IndexNow automatisch mit raus).
   3. **Brave Search:** Startseite einmalig über das kostenlose Brave-Einreichungsformular melden; echtes Wachstum entsteht durch Traffic von Brave-Nutzern und offene Erlaubnis für `BraveBot`.
 

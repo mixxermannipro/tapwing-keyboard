@@ -246,7 +246,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add version.properties README.md docs/README.en.md CHANGELOG.md \
             PLAY_STORE_GUIDE.md docs/play-store/DATA_SAFETY_AND_REVIEW.md \
-            site/public/js/site-config.js site/public/index.html site/public/privacy.html
+            site/public/js/site-config.js site/public/index.html site/public/en/index.html site/public/privacy.html
           git commit -s -m "chore(release): bump version to v${NEW_NAME} (code ${NEW_CODE})"
           if ! git push origin HEAD:main; then
             echo "Direct push to main blocked by branch protection; creating and merging release PR..."
@@ -291,12 +291,6 @@ jobs:
               --title "Tapwing ${tag_name}" \
               --notes "$notes_text"
           fi
-
-      - name: Trigger website deploy for new release metadata
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run deploy-site.yml --ref main
 
       - name: Clean up temporary secrets
         if: always()
