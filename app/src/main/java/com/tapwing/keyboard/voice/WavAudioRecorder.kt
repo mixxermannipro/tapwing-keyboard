@@ -51,12 +51,25 @@ data class WavRecordingResult(
     val peakSampleAbs: Int,
     val stopReason: WavStopReason = WavStopReason.USER_STOP,
     val totalPcmBytes: Long = 0L,
+    val voicedFrames: Int = -1,
     val isTooShort: Boolean = durationMs < MIN_VALID_SPEECH_MS,
-    val isSilent: Boolean = peakSampleAbs < MIN_SPEECH_PEAK_ABS
+    val isSilent: Boolean = peakSampleAbs < MIN_SPEECH_PEAK_ABS ||
+        (voicedFrames in 0 until MIN_VOICED_FRAMES)
 ) {
+    val hasVoicedSpeech: Boolean
+        get() = voicedFrames < 0 || voicedFrames >= MIN_VOICED_FRAMES
+
+    /**
+     * Unified capture gate shared by production and debug evaluation:
+     * rejects too-short captures, pure silence, and isolated stop-tap transients
+     * while preserving genuine quiet human speech with sustained voiced frames.
+     */
+    fun shouldRejectCapture(): Boolean = isTooShort || isSilent || !hasVoicedSpeech
+
     companion object {
         const val MIN_VALID_SPEECH_MS: Long = 220L
-        const val MIN_SPEECH_PEAK_ABS: Int = 120
+        const val MIN_SPEECH_PEAK_ABS: Int = 45
+        const val MIN_VOICED_FRAMES: Int = 3
     }
 }
 
@@ -227,6 +240,7 @@ class WavAudioRecorder(
                 var peak = 0
                 var firstActivity = -1L
                 var lastActivityEnd = 0L
+                var voicedFrames = 0
                 var reportedSeconds = 0
                 val vad = AdaptiveSpeechDetector()
                 val boundaries = onSpeechChunk?.let {
@@ -265,6 +279,7 @@ class WavAudioRecorder(
                     val voiced = vad.observe(rms, zcr)
                     val hasSignal = vad.hasSignal(framePeak)
                     if (voiced) {
+                        voicedFrames++
                         if (firstActivity < 0) firstActivity = totalBytes
                         lastActivityEnd = totalBytes + byteCount
                     }
@@ -318,8 +333,7 @@ class WavAudioRecorder(
                     peakSampleAbs = peak,
                     stopReason = capture.stopReason,
                     totalPcmBytes = usedBytes,
-                    isTooShort = durationMs < WavRecordingResult.MIN_VALID_SPEECH_MS,
-                    isSilent = peak < WavRecordingResult.MIN_SPEECH_PEAK_ABS
+                    voicedFrames = voicedFrames
                 )
             }
         } finally {

@@ -73,8 +73,19 @@ internal data class TwoPassFinalOutcome(
  * Executes single-pass, cloud retry, two-pass finalization, and chunked local WAV transcription.
  */
 internal object VoiceCaptureTranscriber {
-    private const val SHERPA_CHUNK_SECONDS = 16
-    private const val LOCAL_FALLBACK_CHUNK_SECONDS = 24
+    private const val SHERPA_CHUNK_SECONDS = 28
+    private const val LOCAL_FALLBACK_CHUNK_SECONDS = 28
+
+    /**
+     * Returns true when a WAV recording fits inside a single continuous local ASR decode window,
+     * avoiding mid-clause chunk splits that cause false sentence breaks or dropped fragments.
+     */
+    internal fun shouldPreferWholeWavDecode(wavFile: File, spec: LocalModelSpec): Boolean {
+        if (!wavFile.isFile) return true
+        val maxSec = if (spec.kind.isSherpa) SHERPA_CHUNK_SECONDS else LOCAL_FALLBACK_CHUNK_SECONDS
+        val pcmBytes = (wavFile.length() - WavHeaderUtil.HEADER_BYTES).coerceAtLeast(0L)
+        return pcmBytes <= maxSec.toLong() * WavHeaderUtil.PCM_BYTES_PER_SECOND
+    }
 
     suspend fun transcribeWithCloudFallbackChain(
         wavFile: File,
@@ -232,11 +243,15 @@ internal object VoiceCaptureTranscriber {
                 }
             }
             localModel != null -> {
-                val incText = request.finishIncremental()
-                if (!incText.isNullOrBlank()) {
-                    Result.success(incText)
-                } else {
+                if (shouldPreferWholeWavDecode(request.wavFile, localModel.first)) {
                     transcribeLocalWavSafely(request.wavFile, localModel, request.languageHint, request.vocabHint)
+                } else {
+                    val incText = request.finishIncremental()
+                    if (!incText.isNullOrBlank()) {
+                        Result.success(incText)
+                    } else {
+                        transcribeLocalWavSafely(request.wavFile, localModel, request.languageHint, request.vocabHint)
+                    }
                 }
             }
             else -> Result.failure(IllegalStateException("Missing speech model"))

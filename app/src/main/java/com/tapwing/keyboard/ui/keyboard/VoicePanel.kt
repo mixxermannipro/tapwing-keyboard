@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -99,6 +100,11 @@ fun NaturalVoiceOnboardingSheet(
                 icon = Icons.Rounded.Language,
                 title = stringResource(R.string.voice_onboarding_f3_title),
                 subtitle = stringResource(R.string.voice_onboarding_f3_desc)
+            )
+            OnboardingFeatureCard(
+                icon = Icons.Rounded.Star,
+                title = stringResource(R.string.voice_creator_pick_title),
+                subtitle = stringResource(R.string.voice_onboarding_creator_tip)
             )
 
             Row(

@@ -33,7 +33,12 @@
     <string name="voice_onboarding_f2_desc">«Daha kısa yap» de veya cümle ortasında düzelt</string>
     <string name="voice_onboarding_f3_title" formatted="false">%100 Yerel AI seçeneği</string>
     <string name="voice_onboarding_f3_desc">Sınırsız çevrimdışı dikte için Whisper ve Qwen3 indir</string>
+    <string name="voice_onboarding_creator_tip" formatted="false">Geliştiricinin ipucu: Parakeet Ultra 0.6B + yerel kurallar Almanca, İngilizce ve karma diktede tamamen çevrimdışı en iyi kaliteyi sunar.</string>
     <string name="voice_onboarding_privacy">Yerel Whisper + LLM veya Android Konuşma Hizmetleri ile çalışır.</string>
+    <string name="voice_creator_pick_title">Tapwing Geliştiricisinin Önerisi</string>
+    <string name="voice_creator_pick_offline">Çevrimdışı ve gizli (varsayılan): Parakeet Ultra 0.6B (DE + EN + karma) + yerel kurallar — ek LLM olmadan anında net.</string>
+    <string name="voice_creator_pick_cleanup">İsteğe bağlı daha ince ayar: Uzun dikteler için yerel bir temizleme LLM veya kendi bulut API anahtarınızı ekleyin.</string>
+    <string name="voice_creator_pick_dict">İsim ipucu: Özel adları ve teknik terimleri sözlüğünüze ekleyin.</string>
     <string name="btn_get_started">Başla</string>
     <string name="btn_no_thanks">Hayır, teşekkürler</string>
     <string name="writing_tools_title">Yazma araçları</string>

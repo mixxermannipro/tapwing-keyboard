@@ -166,8 +166,10 @@ object SttAudioPreparer {
 
 private fun trimWavPauses(source: File, workDir: File): File? = runCatching {
     val rawBytes = source.readBytes()
-    if (rawBytes.size <= CompressedAudioEncoder.WAV_HEADER_BYTES) return null
-    val pcm = rawBytes.copyOfRange(CompressedAudioEncoder.WAV_HEADER_BYTES, rawBytes.size)
+    val (dataOffset, dataSize) = com.tapwing.keyboard.voice.AudioSignalProcessor.findWavDataChunk(rawBytes)
+        ?: return null
+    if (dataSize <= 0) return null
+    val pcm = rawBytes.copyOfRange(dataOffset, dataOffset + dataSize)
     val trimmedPcm = VadTrimmer.trimInternalPauses(pcm, CompressedAudioEncoder.SAMPLE_RATE_HZ)
     if (trimmedPcm.size == pcm.size) return null
     workDir.mkdirs()

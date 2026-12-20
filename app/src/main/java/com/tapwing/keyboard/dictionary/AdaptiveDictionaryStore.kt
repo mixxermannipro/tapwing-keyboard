@@ -630,6 +630,30 @@ class AdaptiveDictionaryStore(
     }
 
     /**
+     * Returns only explicit user-supplied hotwords (custom dictionary entries + learned voice
+     * corrections) for acoustic beam-search biasing, preventing ordinary frequent words from
+     * diluting hotword slots or biasing look-alike words.
+     */
+    fun topCustomHotwordsForVoice(limit: Int = 25): Set<String> = rwLock.read {
+        val out = linkedSetOf<String>()
+        val seenLower = hashSetOf<String>()
+        fun add(raw: String) {
+            val clean = raw.trim()
+            if (clean.length !in 2..36 || clean.none { it.isLetter() }) return
+            if (seenLower.add(clean.lowercase())) out += clean
+        }
+        customWords.entries
+            .sortedByDescending { it.value }
+            .forEach { (w, _) ->
+                if (out.size < limit) add(w)
+            }
+        voiceCorrections.values.reversed().forEach { target ->
+            if (out.size < limit) add(target)
+        }
+        out
+    }
+
+    /**
      * Returns the highest-signal personal vocabulary for STT biasing and LLM cleanup/writing prompts:
      * custom dictionary entries, voice-corrected spellings, per-app frequent terms, and top learned words.
      */
@@ -696,10 +720,15 @@ class AdaptiveDictionaryStore(
         var bestWeight = -1
 
         for ((customWord, weight) in customWords) {
-            if (customWord.length < 5) continue
+            // Require >=7 chars for fuzzy matches so short/medium words rely on exact match, ASR hotwords,
+            // and explicit voiceCorrections rather than risking false minimal-pair overwrites.
+            if (customWord.length < 7) continue
             val customLower = customWord.lowercase()
             if (rejectedCorrections.contains(lower) || rejectedCorrectionPairs.contains("$lower->$customLower")) continue
             if (kotlin.math.abs(customLower.length - lower.length) > maxDist) continue
+            // Universally block same-length 1-char substitutions for words < 8 chars (e.g. Mandel/Mangel/Mantel,
+            // Keller/Killer, Berger/Bürger, Martin/Marten, manual/Manuel).
+            if (lower.length == customLower.length && lower.length < 8) continue
             // Never swap words that differ solely by a trailing 1-char inflection/gender letter (e.g. Manuel vs Manuela).
             if (isSingleTrailingSuffixDiff(lower, customLower)) continue
             // Require matching first letter (or German phonetic pair c/k, f/v, v/w, s/z) to avoid false hits.
@@ -1542,8 +1571,10 @@ class AdaptiveDictionaryStore(
         private val BATCH_WORD_REGEX = Regex("""[\p{L}][\p{L}'-]*""")
         private val TRAILING_INFLECTION_CHARS = setOf('a', 'e', 'i', 'l', 'n', 'r', 's')
         private val PROTECTED_DISTINCT_WORDS = setOf(
-            // Confusable proper names & everyday German nouns/adjectives (Issue #108)
-            "manuel", "mandel", "manuell", "manuelle", "manuellen", "manueller", "manuelles",
+            // Confusable proper names & everyday German/English nouns/adjectives (Issues #108, #202)
+            "manuel", "mandel", "mangel", "mängel", "mantel", "mäntel", "handel", "wandel",
+            "manuell", "manuelle", "manuellen", "manueller", "manuelles",
+            "manual", "manuals", "almond", "almonds", "mandate", "manner",
             "manuela", "emanuel", "daniel", "daniela", "martin", "martina", "stefan", "stefanie",
             "michael", "michaela", "christian", "christiane", "thomas", "lukas", "julia", "julius",
             "tobias", "florian", "andreas", "sebastian", "alexander", "alexandra", "katharina",

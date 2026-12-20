@@ -1413,10 +1413,19 @@ object LanguageVocabularies {
         val lower = word.trim().lowercase()
         if (lower.isEmpty()) return false
         val base = KeyboardLocales.baseLang(locale)
-        if (indexFor(base).lowerToCanonical.containsKey(lower)) return true
-        if (base != "en" && indexFor("en").lowerToCanonical.containsKey(lower)) return true
+        val indices = linkedSetOf(base, "en", "de")
+        fun matchesAny(candidate: String): Boolean =
+            indices.any { indexFor(it).lowerToCanonical.containsKey(candidate) }
+        if (matchesAny(lower)) return true
+        for (suffix in INFLECTION_SUFFIXES) {
+            if (lower.endsWith(suffix) && lower.length - suffix.length >= 4) {
+                if (matchesAny(lower.dropLast(suffix.length))) return true
+            }
+        }
         return false
     }
+
+    private val INFLECTION_SUFFIXES = listOf("ing", "es", "en", "er", "ed", "s", "e", "n")
 
     fun isNeverAutoCapitalizeMidSentence(word: String, locale: String): Boolean {
         val base = KeyboardLocales.baseLang(locale)

@@ -48,6 +48,7 @@ object SherpaOnnxEngine {
     private const val TAG = "TapwingSherpa"
     private const val SAMPLE_RATE = 16_000
     private const val IDLE_UNLOAD_MS = 45_000L
+    internal const val DEFAULT_HOTWORDS_SCORE = 1.2f
     private val CANARY_LANGS = setOf("de", "en", "fr", "es")
 
     private val engineMutex = Mutex()
@@ -440,7 +441,7 @@ object SherpaOnnxEngine {
             if (allowBeam) {
                 decodingMethod = "modified_beam_search"
                 maxActivePaths = 4
-                hotwordsScore = 1.8f
+                hotwordsScore = DEFAULT_HOTWORDS_SCORE
             } else {
                 decodingMethod = "greedy_search"
             }
@@ -506,15 +507,15 @@ object SherpaOnnxEngine {
             featConfig = FeatureConfig(sampleRate = SAMPLE_RATE, featureDim = 80)
             this.modelConfig = modelConfig
             endpointConfig = EndpointConfig(
-                rule1 = EndpointRule(false, 2.4f, 0f),
-                rule2 = EndpointRule(true, 1.2f, 0f),
-                rule3 = EndpointRule(false, 0f, 18.0f)
+                rule1 = EndpointRule(false, 6.0f, 0f),
+                rule2 = EndpointRule(true, 4.0f, 0f),
+                rule3 = EndpointRule(false, 0f, 45.0f)
             )
             enableEndpoint = true
             if (useBeamHotwords) {
                 decodingMethod = "modified_beam_search"
                 maxActivePaths = 4
-                hotwordsScore = 1.8f
+                hotwordsScore = DEFAULT_HOTWORDS_SCORE
             } else {
                 decodingMethod = "greedy_search"
             }
@@ -563,7 +564,7 @@ object SherpaOnnxEngine {
             val trimmed = line.trim()
             if (trimmed.isEmpty()) return@forEachLine
             val sym = trimmed.substringBeforeLast(' ', "").trim()
-            if (sym.isNotEmpty() && !sym.startsWith("<") && sym != "▁") {
+            if (sym.isNotEmpty() && !sym.startsWith("<")) {
                 vocab += sym
                 if (sym.length > maxTokenLen) maxTokenLen = sym.length
             }
