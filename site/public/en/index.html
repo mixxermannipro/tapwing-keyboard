@@ -1,0 +1,888 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Tapwing Keyboard – Private Android Keyboard &amp; Offline Dictation</title>
+  <meta name="description" content="Tapwing is a free open-source Android keyboard (GPL-3.0-or-later) built with Material 3 Expressive: on-device typing, optional offline dictation, single-photo text recognition via Android Photo Picker, and zero tracking." />
+  <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large, max-video-preview:-1" />
+  <meta name="author" content="Manuel Blasaditsch" />
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F5F4EF" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#131419" />
+
+  <link rel="canonical" href="https://tapwing.pages.dev/en/" />
+  <link rel="alternate" hreflang="de" href="https://tapwing.pages.dev/" />
+  <link rel="alternate" hreflang="en" href="https://tapwing.pages.dev/en/" />
+  <link rel="alternate" hreflang="x-default" href="https://tapwing.pages.dev/" />
+  <link rel="icon" type="image/png" href="/assets/tapwing-icon-light.png" media="(prefers-color-scheme: light)" data-favicon="light" />
+  <link rel="icon" type="image/png" href="/assets/tapwing-icon.png" media="(prefers-color-scheme: dark)" data-favicon="dark" />
+  <link rel="apple-touch-icon" href="/assets/tapwing-icon.png" />
+  <link rel="manifest" href="/site.webmanifest" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Tapwing Keyboard" />
+  <meta property="og:locale" content="en_US" />
+  <meta property="og:locale:alternate" content="de_DE" />
+  <meta property="og:url" content="https://tapwing.pages.dev/en/" />
+  <meta property="og:title" content="Tapwing Keyboard – Private Android Keyboard &amp; Offline Dictation" />
+  <meta property="og:description" content="Open-source Android keyboard (GPL-3.0) with Material 3 Expressive design, optional offline dictation, single-image text recognition via System Photo Picker, and zero tracking. In Google Play closed testing &amp; signed GitHub APKs." />
+  <meta property="og:image" content="https://tapwing.pages.dev/assets/og-tapwing-1200x630.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="Tapwing Keyboard winged keycap sculpture on warm light stone" />
+
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Tapwing Keyboard – Private Android Keyboard &amp; Offline Dictation" />
+  <meta name="twitter:description" content="Open-source Android keyboard with Material 3 Expressive design, on-device offline dictation, and single-photo OCR without camera or gallery permissions." />
+  <meta name="twitter:image" content="https://tapwing.pages.dev/assets/og-tapwing-1200x630.jpg" />
+  <meta name="twitter:image:alt" content="Tapwing Keyboard brand artwork" />
+
+  <link rel="stylesheet" href="/fonts.css" />
+  <link rel="stylesheet" href="/styles.css" />
+  <script src="/js/theme-init.js"></script>
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebSite",
+        "@id": "https://tapwing.pages.dev/en/#website",
+        "url": "https://tapwing.pages.dev/en/",
+        "name": "Tapwing Keyboard",
+        "alternateName": ["Tapwing", "Tapwing Tastatur"],
+        "inLanguage": ["en-US", "de-DE"],
+        "description": "Official English product page for the open-source Android keyboard Tapwing (com.tapwing.keyboard)."
+      },
+      {
+        "@type": "Person",
+        "@id": "https://tapwing.pages.dev/#author",
+        "name": "Manuel Blasaditsch",
+        "address": {
+          "@type": "PostalAddress",
+          "addressLocality": "Karlshuld",
+          "postalCode": "86668",
+          "addressCountry": "DE"
+        },
+        "email": "mailto:mixxermannipropvp@gmail.com",
+        "sameAs": [
+          "https://github.com/mixxermannipro/tapwing-keyboard"
+        ]
+      },
+      {
+        "@type": "MobileApplication",
+        "@id": "https://tapwing.pages.dev/en/#app",
+        "name": "Tapwing Keyboard",
+        "alternateName": ["Tapwing", "Tapwing Tastatur"],
+        "identifier": "com.tapwing.keyboard",
+        "softwareVersion": "2.10.0",
+        "applicationCategory": "UtilitiesApplication",
+        "applicationSubCategory": "Android Keyboard & Offline Voice Dictation",
+        "operatingSystem": "Android 10.0 or higher (arm64-v8a)",
+        "isAccessibleForFree": true,
+        "license": "https://www.gnu.org/licenses/gpl-3.0.html",
+        "url": "https://tapwing.pages.dev/en/",
+        "downloadUrl": "https://play.google.com/apps/testing/com.tapwing.keyboard",
+        "codeRepository": "https://github.com/mixxermannipro/tapwing-keyboard",
+        "image": "https://tapwing.pages.dev/assets/og-tapwing-1200x630.jpg",
+        "screenshot": [
+          "https://tapwing.pages.dev/assets/screenshots/tippen.jpg",
+          "https://tapwing.pages.dev/assets/screenshots/diktat.jpg",
+          "https://tapwing.pages.dev/assets/screenshots/zwischenablage.jpg",
+          "https://tapwing.pages.dev/assets/screenshots/schreibhilfe.jpg"
+        ],
+        "author": { "@id": "https://tapwing.pages.dev/#author" },
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "EUR",
+          "availability": "https://schema.org/LimitedAvailability"
+        },
+        "featureList": [
+          "On-device typing, glide typing, autocorrect, and Gboard-compatible .zip/.tsv/.json dictionary import with zero tracking",
+          "Material 3 Expressive UI with continuous keyboard height scaling (75%–135%), one-handed and split layouts, and translucent glass mode",
+          "Optional offline speech dictation via SHA-256-verified models (Sherpa-ONNX, Whisper, Gemma 4 Audio-LLM on LiteRT-LM)",
+          "Regional German dialect typing vocabulary (Bavarian) and 5 dictation dialect profiles",
+          "On-device text recognition from a single image chosen via Android System Photo Picker with zero camera or gallery permissions",
+          "DE/CE storage separation with Android Keystore AES-256-GCM and explicit per-provider CloudConsent for optional BYOK cloud features"
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "@id": "https://tapwing.pages.dev/en/#faq",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Is Tapwing already available publicly on Google Play?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Not yet. Tapwing is currently in a Google Play closed test (join via Google Group and the testing opt-in link). Signed release APKs with SHA-256 checksums are also published on GitHub Releases."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does Tapwing work without an internet connection?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Typing, word suggestions, glide typing, clipboard history, text shortcuts, inline calculator, and single-image text recognition via Android Photo Picker work completely offline out of the box. For offline voice dictation, download one of the local speech models once; after that, dictation also works offline."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "What are the device and RAM requirements?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Tapwing requires Android 10 or higher (arm64-v8a). Lightweight models like Whisper Tiny (32 MB) or Kroko (54 MB) start at 2 GB RAM, NVIDIA FastConformer German (103 MB) at 3 GB RAM. Larger models like Parakeet Ultra (464 MB) or Gemma 4 E2B Audio (2.41 GiB) require at least 6 GB RAM, and Gemma 4 E4B (3.41 GiB) requires 8 GB RAM."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does Tapwing upload keystrokes or audio to the cloud?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Not by default. Optional BYOK cloud providers for writing assistance or dictation are disabled until you enter your own key and explicitly grant per-provider CloudConsent. Cursor context and learned vocabulary also default to Off and are never read or transmitted in private, incognito, or no-personalized-learning fields."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How does photo text recognition work without camera permission?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Tapwing declares neither CAMERA nor READ_MEDIA_IMAGES or READ_EXTERNAL_STORAGE. It uses Android's System Photo Picker (PickVisualMedia) so you explicitly select one image, and ML Kit extracts text locally on-device."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can I import my existing Gboard personal dictionary?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. Tapwing imports personal dictionaries in .zip, .tsv, .csv, .txt, and .json formats locally on-device and lets you export your backup anytime."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Why is Tapwing not on F-Droid?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Tapwing integrates Google ML Kit for optional single-image text recognition and on-device GenAI Prompt support under the documented GPLv3 Section 7 exception, so it is distributed through Google Play testing and signed GitHub Release APKs rather than F-Droid."
+            }
+          }
+        ]
+      },
+      {
+        "@type": "BreadcrumbList",
+        "@id": "https://tapwing.pages.dev/en/#breadcrumb",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Tapwing Keyboard (EN)",
+            "item": "https://tapwing.pages.dev/en/"
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Skip to main content</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand-mark" href="/en/">
+        <img class="brand-icon brand-icon-light" src="/assets/tapwing-icon-light.png" width="30" height="30" alt="" aria-hidden="true" />
+        <img class="brand-icon brand-icon-dark" src="/assets/tapwing-icon.png" width="30" height="30" alt="" aria-hidden="true" />
+        <span>Tapwing</span>
+      </a>
+
+      <nav class="primary-nav" aria-label="Primary navigation">
+        <a href="#funktionen">Features</a>
+        <a href="#demo">Web Demo</a>
+        <a href="#diktat">Offline Dictation</a>
+        <a href="#datenschutz">Privacy</a>
+        <a href="#installation">Install</a>
+      </nav>
+
+      <div class="header-actions">
+        <a class="lang-link" href="/" hreflang="de" lang="de" aria-label="Zur deutschen Website wechseln">DE</a>
+        <button type="button" class="btn btn-outline btn-sm header-theme-btn" data-header-theme-toggle aria-label="Switch to dark mode">Dark</button>
+        <a class="btn btn-primary btn-sm header-cta-desktop" href="#installation">Join Test</a>
+
+        <details class="mobile-nav-details" id="mobile-nav-details">
+          <summary class="mobile-nav-summary" aria-label="Open menu">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+              <line x1="4" y1="7" x2="20" y2="7" />
+              <line x1="4" y1="12" x2="20" y2="12" />
+              <line x1="4" y1="17" x2="20" y2="17" />
+            </svg>
+          </summary>
+          <nav class="mobile-nav-panel" aria-label="Mobile navigation">
+            <a href="#funktionen">Features</a>
+            <a href="#demo">Web Demo</a>
+            <a href="#diktat">Offline Dictation &amp; Models</a>
+            <a href="#datenschutz">Privacy Architecture</a>
+            <a href="#installation">Play Test &amp; APK</a>
+            <a href="#faq">FAQ</a>
+            <a href="/">Deutsche Version</a>
+            <a href="/privacy">Privacy Policy</a>
+            <a href="/kontakt">Contact</a>
+            <a href="/impressum">Imprint</a>
+          </nav>
+        </details>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <!-- 1. HERO -->
+    <section class="hero-section" aria-labelledby="hero-heading">
+      <div class="container">
+        <div class="hero-grid">
+          <div>
+            <div class="hero-pills">
+              <span class="pill-badge pill-badge-ok">Google Play Closed Testing</span>
+              <span class="pill-badge mono" data-sync-version>v2.10.0</span>
+              <span class="pill-badge">GPL-3.0-or-later</span>
+            </div>
+
+            <h1 class="hero-title" id="hero-heading">
+              The Android keyboard built to stay on your device.
+            </h1>
+
+            <p class="hero-lead">
+              Material 3 Expressive typing, optional on-device speech dictation, single-photo text recognition via Android Photo Picker, and zero ads or telemetry.
+            </p>
+
+            <div class="hero-actions">
+              <a class="btn btn-primary" href="#installation">Join Closed Test / Download APK</a>
+              <a class="btn btn-tonal" href="#demo">Try Web Demo</a>
+              <a class="btn btn-outline" href="https://github.com/mixxermannipro/tapwing-keyboard" data-config-link="github-repo" target="_blank" rel="noopener noreferrer" data-live-release>v2.10.0 · GitHub</a>
+            </div>
+
+            <p class="hero-meta-note">
+              Android 10+ (<code class="mono">arm64-v8a</code>) · <code class="mono">com.tapwing.keyboard</code> · Zero ads, zero analytics SDKs.
+            </p>
+          </div>
+
+          <div class="hero-visual">
+            <img
+              class="hero-motif-bg"
+              src="/assets/motif-hero.webp"
+              width="1280"
+              height="720"
+              alt="Sculptural Tapwing winged keycap artwork in matte slate blue and warm porcelain cream"
+            />
+            <div class="hero-phone-overlay">
+              <picture>
+                <source srcset="/assets/screenshots/tippen.webp" type="image/webp" />
+                <img
+                  src="/assets/screenshots/tippen.jpg"
+                  width="540"
+                  height="1080"
+                  alt="Authentic Tapwing Android screenshot showing keyboard layout, dedicated number row, and word suggestions"
+                />
+              </picture>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- PROOF STRIP -->
+    <section class="proof-strip" aria-label="Verified key facts">
+      <div class="container">
+        <div class="proof-grid">
+          <div class="proof-card">
+            <p class="proof-value">0 Trackers</p>
+            <p class="proof-label">No ads, no analytics SDKs, no background keystroke uploads</p>
+          </div>
+          <div class="proof-card">
+            <p class="proof-value">3 Permissions</p>
+            <p class="proof-label">Only <code>RECORD_AUDIO</code>, <code>VIBRATE</code>, and <code>INTERNET</code> — zero camera or gallery access</p>
+          </div>
+          <div class="proof-card">
+            <p class="proof-value">15 Layouts</p>
+            <p class="proof-label">QWERTY (US/UK), QWERTZ (DE/CH), AZERTY, Arabic (RTL), and more</p>
+          </div>
+          <div class="proof-card">
+            <p class="proof-value">19 Models</p>
+            <p class="proof-label">Sherpa-ONNX, Whisper, Llamatik &amp; Gemma 4 Audio verified via SHA-256</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. STICKY PRODUCT TOUR -->
+    <section class="section" id="funktionen" aria-labelledby="tour-heading">
+      <div class="container">
+        <div class="section-header">
+          <p class="eyebrow">Real App Screenshots</p>
+          <h2 class="section-title" id="tour-heading">Four core workflows — straight from Tapwing on Android.</h2>
+          <p class="section-desc">
+            Material 3 Expressive keycaps with a dedicated number row, glide typing, protected clipboard suggestions, and transparent local speech settings.
+          </p>
+        </div>
+
+        <div class="tour-layout">
+          <div class="tour-chapters">
+            <article class="tour-chapter is-active scroll-rise" data-tour-chapter="tippen" tabindex="0">
+              <button type="button" class="tour-chapter-btn" aria-current="step">
+                <span class="tour-num">01 / TYPING &amp; LAYOUTS</span>
+                <h3>Dynamic hitboxes, inline math, and Gboard dictionary import</h3>
+                <p>
+                  Key hitboxes adapt dynamically toward likely next letters. Swipe across the spacebar to move the cursor, type <code class="mono">24*7=</code> for inline calculation, or import Gboard-compatible <code class="mono">.zip</code>, <code class="mono">.tsv</code>, and <code class="mono">.json</code> personal dictionaries on-device.
+                </p>
+              </button>
+              <figure class="tour-inline-shot">
+                <picture>
+                  <source srcset="/assets/screenshots/tippen.webp" type="image/webp" />
+                  <img src="/assets/screenshots/tippen.jpg" width="540" height="1080" loading="lazy" alt="Tapwing keyboard layout with number row and predictions" />
+                </picture>
+              </figure>
+            </article>
+
+            <article class="tour-chapter scroll-rise" data-tour-chapter="diktat" tabindex="0">
+              <button type="button" class="tour-chapter-btn">
+                <span class="tour-num">02 / OFFLINE DICTATION</span>
+                <h3>Three dictation styles, downloadable models, honest status</h3>
+                <p>
+                  Zero heavy model weights are bundled in the APK. Download Sherpa-ONNX, Whisper, or Gemma 4 LiteRT-LM models once for offline voice dictation in <em>Verbatim</em>, <em>Smart Cleanup</em>, or <em>Concise</em> mode. If no local model is installed, Tapwing clearly displays <em>“System (may use cloud)”</em>.
+                </p>
+              </button>
+              <figure class="tour-inline-shot">
+                <picture>
+                  <source srcset="/assets/screenshots/diktat.webp" type="image/webp" />
+                  <img src="/assets/screenshots/diktat.jpg" width="540" height="1080" loading="lazy" alt="Tapwing dictation settings in dark mode" />
+                </picture>
+              </figure>
+            </article>
+
+            <article class="tour-chapter scroll-rise" data-tour-chapter="zwischenablage" tabindex="0">
+              <button type="button" class="tour-chapter-btn">
+                <span class="tour-num">03 / CLIPBOARD &amp; PHOTO OCR</span>
+                <h3>Protected clipboard chips and single-image text recognition</h3>
+                <p>
+                  Sensitive clipboard entries and detected 4–8 digit OTP codes are excluded from persistent history. Recognize printed text locally via ML Kit from a single image chosen through Android's System Photo Picker (<code class="mono">PickVisualMedia</code>) with zero camera or gallery permissions.
+                </p>
+              </button>
+              <figure class="tour-inline-shot">
+                <picture>
+                  <source srcset="/assets/screenshots/zwischenablage.webp" type="image/webp" />
+                  <img src="/assets/screenshots/zwischenablage.jpg" width="540" height="1080" loading="lazy" alt="Tapwing protected clipboard suggestion chip in dark mode" />
+                </picture>
+              </figure>
+            </article>
+
+            <article class="tour-chapter scroll-rise" data-tour-chapter="schreibhilfe" tabindex="0">
+              <button type="button" class="tour-chapter-btn">
+                <span class="tour-num">04 / WRITING AID &amp; THEMES</span>
+                <h3>Offline rule cleanup, optional BYOK cloud, and custom sizing</h3>
+                <p>
+                  Start offline with rule-based cleanup or local GGUF models via Llamatik. Optional cloud API keys (Google Gemini, Groq, OpenAI / custom HTTPS, OpenRouter, xAI) stay Keystore-encrypted and run only after explicit per-provider consent.
+                </p>
+              </button>
+              <figure class="tour-inline-shot">
+                <picture>
+                  <source srcset="/assets/screenshots/schreibhilfe.webp" type="image/webp" />
+                  <img src="/assets/screenshots/schreibhilfe.jpg" width="540" height="1080" loading="lazy" alt="Tapwing writing helper settings for offline and optional cloud providers" />
+                </picture>
+              </figure>
+            </article>
+          </div>
+
+          <div class="tour-sticky-col">
+            <div class="tour-sticky-card" id="tour-sticky-stage" aria-live="polite">
+              <div class="phone-frame">
+                <picture>
+                  <source id="tour-stage-webp" srcset="/assets/screenshots/tippen.webp" type="image/webp" />
+                  <img
+                    id="tour-stage-img"
+                    src="/assets/screenshots/tippen.jpg"
+                    width="540"
+                    height="1080"
+                    alt="Tapwing keyboard showing German QWERTZ layout, dedicated number row, and word suggestions"
+                  />
+                </picture>
+              </div>
+              <p class="tour-stage-caption" id="tour-stage-caption">
+                Typing &amp; Suggestions · Dedicated number row
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. INTERACTIVE WEB DEMO -->
+    <section class="section" id="demo" aria-labelledby="demo-heading">
+      <div class="container">
+        <div class="section-header">
+          <div class="hero-pills" style="margin-bottom:10px;">
+            <span class="pill-badge">Web Demo · Browser Simulation</span>
+          </div>
+          <h2 class="section-title" id="demo-heading">Try the keyboard and dictation cleanup demo in your browser.</h2>
+          <p class="section-desc">
+            Interactive browser preview for QWERTY typing, inline math, keyboard themes, height scaling, and sample dictation cleanup — zero network requests.
+          </p>
+        </div>
+
+        <div class="demo-card">
+          <div class="demo-header-row">
+            <strong>Tapwing Web Demo (browser simulation using sample data)</strong>
+            <span class="mono" style="font-size:0.84rem; color:var(--ink-muted);">100% client-side</span>
+          </div>
+
+          <div class="demo-grid">
+            <div class="demo-subcard">
+              <div class="editor-header">
+                <span>Keyboard Preview (Slate default)</span>
+                <span id="kb-editor-status" aria-live="polite">Try 24*7=, /date, or hold a/o/u/s</span>
+              </div>
+              <label class="sr-only" for="kb-editor-input">Test input for the Tapwing browser demo</label>
+              <textarea
+                id="kb-editor-input"
+                class="editor-input"
+                rows="2"
+                placeholder="Type here or tap the demo keys below …"
+              >Hello! Tapwing </textarea>
+
+              <div class="quick-prompts">
+                <button type="button" class="prompt-btn" data-demo-action="calc">Test 24*7=</button>
+                <button type="button" class="prompt-btn" data-demo-action="date">/date shortcut</button>
+                <button type="button" class="prompt-btn" data-demo-action="bavarian">Bavarian sample</button>
+                <button type="button" class="prompt-btn" id="kb-undo-btn" disabled>1-Tap Undo</button>
+                <button type="button" class="prompt-btn" data-demo-action="clear">Clear</button>
+              </div>
+
+              <div class="kb-shell" id="kb-shell" data-kb-theme="slate">
+                <div class="kb-strip" aria-label="Browser demo suggestion strip">
+                  <button type="button" class="kb-strip-icon" data-demo-action="calc" aria-label="Insert inline calculator sample" title="Test inline calculator">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                      <rect x="3" y="3" width="7.5" height="7.5" rx="2" />
+                      <rect x="13.5" y="3" width="7.5" height="7.5" rx="2" />
+                      <rect x="3" y="13.5" width="7.5" height="7.5" rx="2" />
+                      <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2" />
+                    </svg>
+                  </button>
+                  <button type="button" class="kb-chip" data-kb-chip="0">stays</button>
+                  <button type="button" class="kb-chip" data-kb-chip="1">local</button>
+                  <button type="button" class="kb-chip" data-kb-chip="2">private</button>
+                  <button type="button" class="kb-strip-icon" id="kb-mic-btn" aria-label="Insert simulated dictation sample" title="Insert dictation sample">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="9" y="2" width="6" height="12" rx="3" />
+                      <path d="M5 10a7 7 0 0 0 14 0" />
+                      <line x1="12" y1="19" x2="12" y2="22" />
+                    </svg>
+                  </button>
+                </div>
+                <div class="kb-rows" id="kb-rows" data-testid="interactive-keyboard-rows"></div>
+              </div>
+
+              <div class="kb-controls">
+                <div class="theme-picker" role="group" aria-label="Web demo keyboard color theme">
+                  <button type="button" class="seg-btn" data-kb-theme-btn="slate" aria-pressed="true">Slate</button>
+                  <button type="button" class="seg-btn" data-kb-theme-btn="lavender" aria-pressed="false">Lavender</button>
+                  <button type="button" class="seg-btn" data-kb-theme-btn="cobalt" aria-pressed="false">Cobalt</button>
+                  <button type="button" class="seg-btn" data-kb-theme-btn="amoled" aria-pressed="false">AMOLED</button>
+                  <button type="button" class="seg-btn" data-kb-theme-btn="dynamic" aria-pressed="false">Dynamic</button>
+                  <button type="button" class="seg-btn" data-kb-theme-btn="glass" aria-pressed="false">Glass</button>
+                </div>
+
+                <label class="height-slider-wrap" for="kb-height-slider">
+                  <span>Height</span>
+                  <input id="kb-height-slider" type="range" min="75" max="135" step="5" value="100" aria-label="Keyboard height percentage" />
+                  <span class="mono" id="kb-height-readout">100 %</span>
+                </label>
+              </div>
+
+              <p class="nojs-demo-note">
+                Interactive browser simulation requires JavaScript. Built-in Android keyboard features: 15 layouts, inline calculator (<code class="mono">24*7= → 168</code>), text shortcuts (<code class="mono">/date</code>), and 75%–135% height scaling.
+              </p>
+            </div>
+
+            <div class="demo-subcard">
+              <div class="editor-header">
+                <span>Dictation Cleanup (Web Demo)</span>
+                <span>1-Tap Undo</span>
+              </div>
+
+              <div class="dictation-controls">
+                <div class="seg-group" role="group" aria-label="Dictation mode in Web Demo">
+                  <button type="button" class="seg-btn" data-dictation-mode="verbatim" aria-pressed="false">Verbatim</button>
+                  <button type="button" class="seg-btn" data-dictation-mode="natural" aria-pressed="true">Smart Cleanup</button>
+                  <button type="button" class="seg-btn" data-dictation-mode="concise" aria-pressed="false">Concise</button>
+                </div>
+              </div>
+
+              <div class="quote-box">
+                <p class="quote-label">Spoken Sample (Raw Input)</p>
+                <p class="quote-text" id="dictation-raw">“Um hey Sam, let us meet on Thursday, wait no, make it Friday at 3 pm at the studio, please bring the prototype and the test notes.”</p>
+              </div>
+
+              <div class="quote-box">
+                <p class="quote-label" id="dictation-out-label">Output · Smart Cleanup (Demo)</p>
+                <p class="quote-text" id="dictation-output" aria-live="polite">Hey Sam, let’s meet on Friday at 3:00 PM at the studio. Please bring:
+• Prototype
+• Test notes</p>
+              </div>
+
+              <div class="dictation-controls" style="margin-bottom:0;">
+                <div class="seg-group" role="group" aria-label="Test voice editing commands in Web Demo">
+                  <button type="button" class="seg-btn" data-voice-edit="professional" aria-pressed="false">“Make it professional”</button>
+                  <button type="button" class="seg-btn" data-voice-edit="emoji" aria-pressed="false">“Add emoji”</button>
+                  <button type="button" class="seg-btn" data-voice-edit="shiftTime" aria-pressed="false">“Move time”</button>
+                  <button type="button" class="seg-btn" id="voice-edit-undo" hidden>1-Tap Undo</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. OFFLINE DICTATION & DEVICE/MODEL REQUIREMENTS -->
+    <section class="section" id="diktat" aria-labelledby="dictation-heading">
+      <div class="container">
+        <div class="split-section">
+          <div>
+            <p class="eyebrow">Local Models &amp; Hardware</p>
+            <h2 class="section-title" id="dictation-heading">Offline dictation tuned to your device RAM and battery.</h2>
+            <p class="section-desc">
+              Tapwing does not bundle large AI weights inside the APK. When you download an optional local model in Settings, its architecture, exact byte size, and SHA-256 digest are verified before installation.
+            </p>
+            <ul class="fact-list">
+              <li>
+                <strong>Battery-first model lifecycle</strong>
+                Speech models warm only when you tap the microphone — never during normal typing. Compose pauses via <code class="mono">ON_STOP</code> when the keyboard closes, and loaded native engines unload immediately on <code class="mono">ACTION_SCREEN_OFF</code>.
+              </li>
+              <li>
+                <strong>Regional German &amp; multilingual support</strong>
+                Includes an optional Bavarian typing vocabulary alongside 5 regional German dictation profiles. Acoustic transcription speed and accuracy depend on your device, speaker, and selected model.
+              </li>
+              <li>
+                <strong>Honest system fallback indicator</strong>
+                If no local speech model is installed and Android's system recognizer handles dictation, Tapwing clearly labels it <em>“System (may use cloud)”</em> instead of pretending it is offline.
+              </li>
+            </ul>
+          </div>
+
+          <div class="split-media scroll-rise">
+            <img
+              src="/assets/motif-dictation.webp"
+              width="960"
+              height="720"
+              loading="lazy"
+              alt="Sculptural ceramic acoustic ribs transitioning into matte slate and cream keycaps"
+            />
+          </div>
+        </div>
+
+        <div class="table-scroll" aria-label="Device and RAM requirements from LocalModelCatalog">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Model Family / Example</th>
+                <th>Download Size</th>
+                <th>Minimum RAM</th>
+                <th>Role &amp; Notes</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Whisper Tiny / Kroko Live DE</strong></td>
+                <td class="mono">32 MB / 54 MB</td>
+                <td class="mono">2 GB RAM</td>
+                <td>Lightweight starter &amp; live streaming on entry devices (Android 10+)</td>
+              </tr>
+              <tr>
+                <td><strong>NVIDIA FastConformer DE (Int8)</strong></td>
+                <td class="mono">103 MB</td>
+                <td class="mono">3 GB RAM</td>
+                <td>Fast German offline transcription with punctuation</td>
+              </tr>
+              <tr>
+                <td><strong>NVIDIA Parakeet Ultra 0.6B (Int8)</strong></td>
+                <td class="mono">464 MB</td>
+                <td class="mono">6 GB RAM</td>
+                <td>German, English &amp; mixed-language speech across 25 European languages</td>
+              </tr>
+              <tr>
+                <td><strong>Gemma 4 E2B / E4B Audio (LiteRT-LM)</strong></td>
+                <td class="mono">2.41 GiB / 3.41 GiB</td>
+                <td class="mono">6 GB / 8 GB RAM</td>
+                <td>On-device multimodal Audio-LLM (<code class="mono">.litertlm</code>), bypassed under thermal throttling</td>
+              </tr>
+              <tr>
+                <td><strong>Llamatik GGUF &amp; ML Kit GenAI Prompt</strong></td>
+                <td class="mono">533 MB–2.74 GB (GGUF)</td>
+                <td class="mono">3–8 GB / AICore</td>
+                <td>On-device text LLM rewrites or Android AICore system prompt support</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. PRIVACY & OPTIONAL CLOUD CONSENT -->
+    <section class="section" id="datenschutz" aria-labelledby="privacy-heading">
+      <div class="container">
+        <div class="split-section is-reversed">
+          <div>
+            <p class="eyebrow">Privacy Architecture · Effective Date <span data-sync-privacy-date>2026-12-13</span></p>
+            <h2 class="section-title" id="privacy-heading">Encrypted storage, zero-camera OCR, and explicit cloud opt-in.</h2>
+            <p class="section-desc">
+              Tapwing separates non-sensitive appearance preferences (Direct-Boot DE storage) from personal data stored after unlock (CE storage) with <code class="mono">AndroidKeyStore</code> <code class="mono">AES-256-GCM</code> encryption.
+            </p>
+            <ul class="fact-list">
+              <li>
+                <strong>Sensitive editors, incognito &amp; honest clipboard scope</strong>
+                Password, payment card, IBAN, OTP/PIN, and <code class="mono">IME_FLAG_NO_PERSONALIZED_LEARNING</code> editors plus Incognito Mode pause learning, typing stats, clipboard saving, and undo history. Source-marked sensitive clips are never saved; unmarked plain text without a secret pattern is handled like an ordinary clip until it expires.
+              </li>
+              <li>
+                <strong>Optional cloud features (BYOK — Off by default)</strong>
+                Cloud providers (Google Gemini, Groq, OpenAI / custom HTTPS, OpenRouter, xAI) require your own API key and explicit per-provider <code class="mono">CloudConsent</code>. Sending cursor context (<code class="mono">voiceCloudSendContext</code>) or learned vocabulary (<code class="mono">voiceCloudSendVocabulary</code>) defaults to Off and is never read or sent in private, incognito, or no-personalized-learning fields.
+              </li>
+              <li>
+                <strong>Transparency Log &amp; one-tap wipe</strong>
+                An encrypted 50-entry local log records only timestamp, provider, and request type. Wipe all local data in one tap or restrict Android Auto Backup to keyboard settings only.
+              </li>
+            </ul>
+            <p style="margin-top:16px;">
+              <a class="btn btn-outline" href="/privacy">Read Full Privacy Policy</a>
+            </p>
+          </div>
+
+          <div class="split-media scroll-rise">
+            <img
+              src="/assets/motif-privacy.webp"
+              width="960"
+              height="720"
+              loading="lazy"
+              alt="Interlocking matte obsidian and porcelain ceramic shield layers"
+            />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. AUTOMATICALLY SYNCED RELEASE HIGHLIGHTS -->
+    <section class="section" id="release" aria-labelledby="release-heading">
+      <div class="container">
+        <div class="release-card">
+          <!-- auto:site-release:start -->
+          <div class="release-sync-head">
+            <div>
+              <p class="eyebrow">Latest release · Synced from <code>version.properties</code> &amp; <code>CHANGELOG.md</code></p>
+              <h2 id="release-heading">Tapwing v2.10.0</h2>
+            </div>
+            <p class="release-sync-meta mono">versionCode = 29 · 2026-12-14</p>
+          </div>
+          <p class="release-lang-note">Release section headings from <code>CHANGELOG.md</code> (automatically synced on release):</p>
+          <ul class="release-highlights" lang="de">
+              <li>30-Sekunden-Start &amp; direkte Größen-/Einhand-Anpassung (#183)</li>
+              <li>Intelligentes Tippen, Wischen &amp; Zweisprachigkeit (#179, #180, #181)</li>
+              <li>Schnelle zweisprachige Offline-Emoji-Suche (#182)</li>
+              <li>Systemweites Diktat, Alltagskürzel &amp; Autofill (#174–#178)</li>
+              <li>Verschlankung, Datenschutz &amp; Architektur (#184–#187)</li>
+          </ul>
+          <div class="release-sync-actions">
+            <a class="btn btn-primary" href="https://github.com/mixxermannipro/tapwing-keyboard/releases/latest" target="_blank" rel="noopener noreferrer">Release v2.10.0 on GitHub</a>
+            <a class="btn btn-tonal" href="https://github.com/mixxermannipro/tapwing-keyboard/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Full changelog</a>
+          </div>
+          <!-- auto:site-release:end -->
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. INSTALLATION -->
+    <section class="section" id="installation" aria-labelledby="install-heading">
+      <span id="play-test"></span>
+      <div class="container">
+        <div class="section-header">
+          <p class="eyebrow">Current Install Path · Closed Testing (Not Public Launch)</p>
+          <h2 class="section-title" id="install-heading">How to install Tapwing on Android today.</h2>
+          <p class="section-desc">
+            Tapwing is in a Google Play closed test. Join via the tester group opt-in, or install the signed release APK published on GitHub.
+          </p>
+        </div>
+
+        <div class="install-grid">
+          <article class="install-card">
+            <div>
+              <p class="eyebrow">Option 1 · Google Play (Closed Test)</p>
+              <h3>Join testing in 3 steps</h3>
+              <p>Google Play requires your Google account to join the tester group before the testing link unlocks the app.</p>
+
+              <ul class="step-list">
+                <li class="step-item">
+                  <input type="checkbox" id="step-group" data-test-step="step-group" />
+                  <div>
+                    <label for="step-group"><strong>1. Join Google Group</strong></label><br />
+                    <a href="https://groups.google.com/g/tapwing-testers" data-config-link="google-group" target="_blank" rel="noopener noreferrer">groups.google.com/g/tapwing-testers</a>
+                  </div>
+                </li>
+                <li class="step-item">
+                  <input type="checkbox" id="step-optin" data-test-step="step-optin" />
+                  <div>
+                    <label for="step-optin"><strong>2. Opt in to closed test</strong></label><br />
+                    <a href="https://play.google.com/apps/testing/com.tapwing.keyboard" data-config-link="play-optin" target="_blank" rel="noopener noreferrer">play.google.com/apps/testing/com.tapwing.keyboard</a>
+                  </div>
+                </li>
+                <li class="step-item">
+                  <input type="checkbox" id="step-install" data-test-step="step-install" />
+                  <div>
+                    <label for="step-install"><strong>3. Install from Google Play</strong></label><br />
+                    <a href="https://play.google.com/store/apps/details?id=com.tapwing.keyboard" data-config-link="play-store" target="_blank" rel="noopener noreferrer">Open Play Store listing</a>
+                  </div>
+                </li>
+              </ul>
+              <p id="test-progress-readout" class="mono" style="margin:12px 0 0; font-size:0.82rem; color:var(--ink-muted);"></p>
+            </div>
+            <div>
+              <a class="btn btn-primary" href="https://groups.google.com/g/tapwing-testers" data-config-link="google-group" target="_blank" rel="noopener noreferrer">Join Tester Group</a>
+            </div>
+          </article>
+
+          <article class="install-card">
+            <div>
+              <p class="eyebrow">Option 2 · GitHub Releases (Signed APK)</p>
+              <h3>Verify SHA-256 &amp; sideload</h3>
+              <p>
+                Every GitHub release attaches <code class="mono">Tapwing-v&lt;version&gt;-release.apk</code> alongside <code class="mono">SHA256SUMS.txt</code> for Android 10+ (<code class="mono">arm64-v8a</code>, 16 KB ELF aligned).
+              </p>
+              <p style="color:var(--ink-muted); font-size:0.94rem;">
+                <strong>F-Droid note:</strong> Because Tapwing includes Google ML Kit for optional single-photo OCR and GenAI Prompt APIs (under the documented GPLv3 Section 7 exception), it is distributed via Play testing and GitHub Releases, not F-Droid.
+              </p>
+              <p style="color:var(--ink-muted); font-size:0.94rem;">
+                Further reading (DE): <a href="/gboard-alternative">Gboard Alternative Comparison</a> · <a href="/offline-diktat">Offline Dictation Guide</a>
+              </p>
+            </div>
+            <div style="display:flex; flex-wrap:wrap; gap:10px;">
+              <a class="btn btn-tonal" href="https://github.com/mixxermannipro/tapwing-keyboard/releases/latest" data-config-link="github-latest" target="_blank" rel="noopener noreferrer">Latest Release APK</a>
+              <a class="btn btn-outline" href="https://github.com/mixxermannipro/tapwing-keyboard" data-config-link="github-repo" target="_blank" rel="noopener noreferrer">Source Code</a>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8. NATIVE FAQ -->
+    <section class="section" id="faq" aria-labelledby="faq-heading">
+      <div class="container-narrow">
+        <div class="section-header">
+          <p class="eyebrow">FAQ</p>
+          <h2 class="section-title" id="faq-heading">Key questions answered in static HTML.</h2>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-details" open>
+            <summary>Is Tapwing already available publicly on Google Play?</summary>
+            <div class="faq-body">
+              <p>Not yet. Tapwing is currently in a Google Play closed test (join via Google Group and the testing opt-in link). Signed release APKs with SHA-256 checksums are also published on GitHub Releases.</p>
+            </div>
+          </details>
+
+          <details class="faq-details">
+            <summary>Does Tapwing work without an internet connection?</summary>
+            <div class="faq-body">
+              <p>Typing, word suggestions, glide typing, clipboard history, text shortcuts, inline calculator, and single-image text recognition via Android Photo Picker work completely offline out of the box. For offline voice dictation, download one of the local speech models once; after that, dictation also works offline.</p>
+            </div>
+          </details>
+
+          <details class="faq-details">
+            <summary>What are the device and RAM requirements?</summary>
+            <div class="faq-body">
+              <p>Tapwing requires Android 10 or higher (arm64-v8a). Lightweight models like Whisper Tiny (32 MB) or Kroko (54 MB) start at 2 GB RAM, NVIDIA FastConformer German (103 MB) at 3 GB RAM. Larger models like Parakeet Ultra (464 MB) or Gemma 4 E2B Audio (2.41 GiB) require at least 6 GB RAM, and Gemma 4 E4B (3.41 GiB) requires 8 GB RAM.</p>
+            </div>
+          </details>
+
+          <details class="faq-details">
+            <summary>Does Tapwing upload keystrokes or audio to the cloud?</summary>
+            <div class="faq-body">
+              <p>Not by default. Optional BYOK cloud providers for writing assistance or dictation are disabled until you enter your own key and explicitly grant per-provider <code>CloudConsent</code>. Cursor context and learned vocabulary also default to Off and are never read or transmitted in private, incognito, or no-personalized-learning fields.</p>
+            </div>
+          </details>
+
+          <details class="faq-details">
+            <summary>How does photo text recognition work without camera permission?</summary>
+            <div class="faq-body">
+              <p>Tapwing declares neither <code>CAMERA</code> nor <code>READ_MEDIA_IMAGES</code> or <code>READ_EXTERNAL_STORAGE</code>. It uses Android's System Photo Picker (<code>PickVisualMedia</code>) so you explicitly select one image, and ML Kit extracts text locally on-device.</p>
+            </div>
+          </details>
+
+          <details class="faq-details">
+            <summary>Can I import my existing Gboard personal dictionary?</summary>
+            <div class="faq-body">
+              <p>Yes. Tapwing imports personal dictionaries in <code>.zip</code>, <code>.tsv</code>, <code>.csv</code>, <code>.txt</code>, and <code>.json</code> formats locally on-device and lets you export your backup anytime.</p>
+            </div>
+          </details>
+
+          <details class="faq-details">
+            <summary>Why is Tapwing not on F-Droid?</summary>
+            <div class="faq-body">
+              <p>Tapwing integrates Google ML Kit for optional single-photo text recognition and on-device GenAI Prompt support under the documented GPLv3 Section 7 exception, so it is distributed through Google Play testing and signed GitHub Release APKs rather than F-Droid.</p>
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <a class="brand-mark" href="/en/">
+            <img class="brand-icon brand-icon-light" src="/assets/tapwing-icon-light.png" width="28" height="28" alt="" aria-hidden="true" />
+            <img class="brand-icon brand-icon-dark" src="/assets/tapwing-icon.png" width="28" height="28" alt="" aria-hidden="true" />
+            <span>Tapwing</span>
+          </a>
+          <p class="footer-brand-note">
+            Independently built open-source Android keyboard (<code class="mono">com.tapwing.keyboard</code>) — served statically on Cloudflare Pages.
+          </p>
+        </div>
+
+        <div class="footer-col">
+          <h3>Product</h3>
+          <ul class="footer-links">
+            <li><a href="#funktionen">Features</a></li>
+            <li><a href="#demo">Web Demo</a></li>
+            <li><a href="#diktat">Offline Dictation</a></li>
+            <li><a href="/gboard-alternative">Gboard Alternative (DE)</a></li>
+            <li><a href="/offline-diktat">Offline Dictation Guide (DE)</a></li>
+            <li><a href="/" hreflang="de" lang="de">Deutsche Version</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h3>Open Source</h3>
+          <ul class="footer-links">
+            <li><a href="https://github.com/mixxermannipro/tapwing-keyboard" data-config-link="github-repo" target="_blank" rel="noopener noreferrer">GitHub Repository</a></li>
+            <li><a href="https://github.com/mixxermannipro/tapwing-keyboard/releases" data-config-link="github-releases" target="_blank" rel="noopener noreferrer">Releases &amp; APKs</a></li>
+            <li><a href="https://github.com/mixxermannipro/tapwing-keyboard/issues" data-config-link="github-issues" target="_blank" rel="noopener noreferrer">Report an Issue</a></li>
+            <li><a href="/sitemap.xml">Sitemap</a></li>
+          </ul>
+        </div>
+
+        <div class="footer-col">
+          <h3>Legal</h3>
+          <ul class="footer-links">
+            <li><a href="/privacy">Privacy Policy / Datenschutz</a></li>
+            <li><a href="/kontakt">Contact &amp; Support</a></li>
+            <li><a href="/impressum">Imprint / Impressum</a></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="footer-bottom">
+        <span>&copy; <span data-current-year>2026</span> Manuel Blasaditsch · Tapwing Keyboard · <span data-sync-version>v2.10.0</span> (<code class="mono" data-sync-version-code>v2.10.0</code>) · GPL-3.0-or-later</span>
+        <span>“Tapwing” name &amp; logo reserved per <code class="mono">TRADEMARKS.md</code>.</span>
+      </div>
+    </div>
+  </footer>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
