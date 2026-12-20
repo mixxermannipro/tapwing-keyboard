@@ -656,7 +656,8 @@ class TapwingInputMethodService :
 
     private fun currentEditorKey(info: EditorInfo?): String? {
         if (info == null) return null
-        return "${info.packageName.orEmpty()}:${info.fieldId}:${info.fieldName.orEmpty()}"
+        val hintHash = info.hintText?.toString()?.hashCode() ?: 0
+        return "${info.packageName.orEmpty()}:${info.fieldId}:${info.fieldName.orEmpty()}:${info.inputType}:${info.imeOptions}:$hintHash"
     }
 
     @RequiresApi(Build.VERSION_CODES.R)
@@ -668,7 +669,8 @@ class TapwingInputMethodService :
             uiExtras = uiExtras,
             isAmoled = prefs.themeMode == ThemeMode.AMOLED_DARK,
             isHighContrast = prefs.highContrastKeys,
-            activeLocale = prefs.activeLocale
+            activeLocale = prefs.activeLocale,
+            editorKey = currentEditorKey(currentInputEditorInfo)
         )
 
     @RequiresApi(Build.VERSION_CODES.R)
@@ -677,7 +679,8 @@ class TapwingInputMethodService :
             context = this,
             response = response,
             isEnabled = { prefs.inlineAutofillEnabled },
-            editorKey = currentEditorKey(currentInputEditorInfo)
+            editorKey = currentEditorKey(currentInputEditorInfo),
+            isEditorActive = currentInputEditorInfo != null
         )
 
     override fun onConfigurationChanged(newConfig: Configuration) {

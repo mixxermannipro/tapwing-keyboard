@@ -285,4 +285,67 @@ class InlineAutofillUpgradeTest {
         assertTrue(env.hasActiveProvider)
         assertTrue(env.passkeysSupportedByOs)
     }
+
+    @Test
+    fun restartingNeverPreservesChipsAcrossDifferentEditorKeys() {
+        assertFalse(
+            InlineAutofillCoordinator.shouldPreserveResponseOnRestart(
+                hasActiveViews = true,
+                restarting = true,
+                previousEditorKey = "com.example:0::129:6:1234",
+                newEditorKey = "com.example:0::1:6:5678",
+                lastResponseElapsedMs = 10_000L,
+                nowElapsedMs = 10_100L
+            )
+        )
+        assertFalse(
+            InlineAutofillCoordinator.shouldPreserveResponseOnRestart(
+                hasActiveViews = true,
+                restarting = true,
+                previousEditorKey = "",
+                newEditorKey = "",
+                lastResponseElapsedMs = 10_000L,
+                nowElapsedMs = 10_100L
+            )
+        )
+    }
+
+    @Test
+    fun shouldAcceptResponseRejectsLateOrStaleResponsesAfterEditorChange() {
+        assertTrue(
+            InlineAutofillCoordinator.shouldAcceptResponse(
+                isEditorActive = true,
+                hasActiveRequest = true,
+                activeRequestEditorKey = "app:1:pw:129:6:0",
+                responseEditorKey = "app:1:pw:129:6:0"
+            )
+        )
+        // Late response arriving after focus moved to a new field
+        assertFalse(
+            InlineAutofillCoordinator.shouldAcceptResponse(
+                isEditorActive = true,
+                hasActiveRequest = true,
+                activeRequestEditorKey = "app:2:notes:1:6:0",
+                responseEditorKey = "app:1:pw:129:6:0"
+            )
+        )
+        // Response arriving after onFinishInput
+        assertFalse(
+            InlineAutofillCoordinator.shouldAcceptResponse(
+                isEditorActive = false,
+                hasActiveRequest = true,
+                activeRequestEditorKey = "app:1:pw:129:6:0",
+                responseEditorKey = "app:1:pw:129:6:0"
+            )
+        )
+        // Response arriving when no request is active
+        assertFalse(
+            InlineAutofillCoordinator.shouldAcceptResponse(
+                isEditorActive = true,
+                hasActiveRequest = false,
+                activeRequestEditorKey = null,
+                responseEditorKey = "app:1:pw:129:6:0"
+            )
+        )
+    }
 }

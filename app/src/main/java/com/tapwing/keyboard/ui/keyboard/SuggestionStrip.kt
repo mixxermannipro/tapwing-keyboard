@@ -237,7 +237,8 @@ fun SuggestionStrip(
     val showClipboard = !showCloudStatus && !showVoiceError && !showVoiceDraft && !showAutofill &&
         (!undoAvailable || (isProtectedClipboard && !isBulkDeleteUndo)) &&
         (!hasSmartFill || isProtectedClipboard) && !clipboardPreview.isNullOrBlank()
-    val showPasswordFallback = !showCloudStatus && !showVoiceError && !showVoiceDraft && !showAutofill &&
+    val showPasswordFallback = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R &&
+        !showCloudStatus && !showVoiceError && !showVoiceDraft && !showAutofill &&
         !showClipboard && !showUndo && isPasswordField && !isTyping && prefs.inlineAutofillEnabled &&
         onOpenPasswordManager != null
     val showShot = !showCloudStatus && !showClipboard && !showVoiceError && !showVoiceDraft && !undoAvailable &&
@@ -334,19 +335,28 @@ fun SuggestionStrip(
             )
 
             if (showAutofill) {
-                if (showOtpBesidePinnedAutofill && clipboardPreview != null && clipboardTimestamp != null) {
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        InlineAutofillStripHost(
-                            stripState = inlineAutofillState,
-                            suppressSurfaces = suppressAutofillSurfaces,
-                            modifier = Modifier.fillMaxHeight()
-                        )
+                val showOtpChip = showOtpBesidePinnedAutofill && clipboardPreview != null && clipboardTimestamp != null
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    // Single stable Compose call site so toggling the OTP chip NEVER detaches
+                    // or recreates Android InlineContentView remote surfaces.
+                    InlineAutofillStripHost(
+                        stripState = inlineAutofillState,
+                        suppressSurfaces = suppressAutofillSurfaces,
+                        modifier = if (showOtpChip) {
+                            Modifier.fillMaxHeight()
+                        } else {
+                            Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                        }
+                    )
+                    if (showOtpChip) {
                         Surface(
                             color = kbColors.actionSurface.copy(alpha = 0.32f),
                             shape = RoundedCornerShape(18.dp),
@@ -364,7 +374,7 @@ fun SuggestionStrip(
                             Row(
                                 modifier = Modifier
                                     .padding(horizontal = 10.dp)
-                                    .height(36.dp),
+                                    .heightIn(min = 36.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
@@ -385,14 +395,6 @@ fun SuggestionStrip(
                             }
                         }
                     }
-                } else {
-                    InlineAutofillStripHost(
-                        stripState = inlineAutofillState,
-                        suppressSurfaces = suppressAutofillSurfaces,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                    )
                 }
             } else {
                 AnimatedContent(
