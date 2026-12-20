@@ -155,7 +155,7 @@ class DebugTestAutofillService : AutofillService() {
             val rv = simpleRemoteView(user)
             val inlinePresentation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && inlineSpecs.isNotEmpty()) {
                 val spec = inlineSpecs[idx.coerceAtMost(inlineSpecs.lastIndex)]
-                makeInlinePresentation(user, "Tapwing Test", spec, isPinned = idx == 0)
+                makeInlinePresentation(user, "Test", spec, isPinned = false)
             } else null
 
             if (fields.usernameId != null) {

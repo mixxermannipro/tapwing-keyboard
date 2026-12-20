@@ -51,13 +51,17 @@ class SensitiveEditorInstrumentedTest {
         val tapwingMarked = ClipDescription(
             "dummy",
             arrayOf(ClipDescription.MIMETYPE_TEXT_PLAIN),
-        ).apply { extras.putBoolean(SENSITIVE_CLIP_EXTRA, true) }
+        ).apply {
+            setExtras(android.os.PersistableBundle().apply { putBoolean(SENSITIVE_CLIP_EXTRA, true) })
+        }
         assertTrue(tapwingMarked.isMarkedSensitive())
 
         val unmarked = ClipDescription(
             "dummy",
             arrayOf(ClipDescription.MIMETYPE_TEXT_PLAIN),
-        ).apply { extras.putBoolean(SENSITIVE_CLIP_EXTRA, false) }
+        ).apply {
+            setExtras(android.os.PersistableBundle().apply { putBoolean(SENSITIVE_CLIP_EXTRA, false) })
+        }
         assertFalse(unmarked.isMarkedSensitive())
 
         val noExtras = ClipData.newPlainText("dummy", "not a credential")
