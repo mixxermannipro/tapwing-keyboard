@@ -48,6 +48,7 @@ private val PASTE_DISMISS_KEYS = setOf(
 private val PUNCTUATION_OUTPUTS = setOf(".", ",", "!", "?", ":", ";", ")", "]", "}", "…")
 private val DOUBLE_SPACE_CLOSERS = setOf(')', ']', '"', '”', '“', '»', '’', '\'')
 private val FRENCH_SPACE_PUNCTUATION = setOf("!", "?", ":", ";")
+private const val SOFT_KEY_FLAGS = KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE
 
 /**
  * Host contract providing environment dependencies for [TextInputCoordinator].
@@ -82,10 +83,11 @@ class TextInputCoordinator(
     private val doubleSpaceWindowMs: Long = 420L,
     private val uptimeMsProvider: () -> Long = { SystemClock.uptimeMillis() }
 ) {
-    private val wordDeleteRegex = Regex("""[ \t]*[^\s]+[ \t]*$""")
-    private val trailingHorizontalWsRegex = Regex("""[ \t]+$""")
+    private val wordDeleteRegex = Regex("""[\p{Zs}\t]*[^\s]+[\p{Zs}\t]*$""")
+    private val trailingHorizontalWsRegex = Regex("""[\p{Zs}\t]+$""")
     private val trailingNewlineRegex = Regex("""\r?\n$""")
     private val pendingSwipeDeletedChunks = mutableListOf<String>()
+    private var pendingHoldCharCount: Int = 0
     private var swipeSelectionAnchorEnd: Int = -1
     private val swipeSelectionStarts = mutableListOf<Int>()
     private var swipeSelectionUsedFallback: Boolean = false
@@ -93,6 +95,10 @@ class TextInputCoordinator(
     private var pendingSmartUndoPair: Pair<String, String>? = null
     private var pendingSuggestionSpace: UndoAnchor? = null
     private var pendingSwipeWordUndo: Pair<String, UndoAnchor?>? = null
+    private var pendingSelfSelectionTarget: Int? = null
+    private var pendingSelfSelectionUptimeMs: Long = 0L
+    private var pastedSkipAnchor: UndoAnchor? = null
+    private var lastUndoPostAnchor: UndoAnchor? = null
     private var swipePreviewJob: Job? = null
     private var manualShiftActive: Boolean = false
     private var lastManualShiftTapUptimeMs: Long = 0L
@@ -124,15 +130,26 @@ class TextInputCoordinator(
         pendingSmartUndoPair = null
         pendingSuggestionSpace = null
         pendingSwipeWordUndo = null
+        pendingSelfSelectionTarget = null
+        pendingSelfSelectionUptimeMs = 0L
+        pastedSkipAnchor = null
+        lastUndoPostAnchor = null
         lastAutoLearnedCorrection = null
         swipePreviewJob?.cancel()
         swipePreviewJob = null
         pendingSwipeDeletedChunks.clear()
+        pendingHoldCharCount = 0
         swipeSelectionAnchorEnd = -1
         swipeSelectionStarts.clear()
         swipeSelectionUsedFallback = false
         lastSpaceTapUptimeMs = 0L
         clearDeletedWordTracking()
+    }
+
+    private fun markSelfSelectionEdit(target: TextTarget, deltaChars: Int = 0) {
+        val start = target.getSelectionStart()
+        pendingSelfSelectionTarget = start?.let { (it + deltaChars).coerceAtLeast(0) }
+        pendingSelfSelectionUptimeMs = uptimeMsProvider()
     }
 
     private fun clearDeletedWordTracking() {
@@ -267,12 +284,13 @@ class TextInputCoordinator(
     }
 
     internal fun findWordDeleteSlice(before: String): String? {
-        if (before.isEmpty()) return null
-        if (before.endsWith("\r\n")) return "\r\n"
-        if (before.endsWith("\n") || before.endsWith("\r")) return before.takeLast(1)
-        return wordDeleteRegex.find(before)?.value
-            ?: trailingHorizontalWsRegex.find(before)?.value
-            ?: trailingNewlineRegex.find(before)?.value
+        val clean = trimLeadingPartialGrapheme(before)
+        if (clean.isEmpty()) return null
+        if (clean.endsWith("\r\n")) return "\r\n"
+        if (clean.endsWith("\n") || clean.endsWith("\r")) return clean.takeLast(1)
+        return wordDeleteRegex.find(clean)?.value
+            ?: trailingHorizontalWsRegex.find(clean)?.value
+            ?: trailingNewlineRegex.find(clean)?.value
     }
 
     /** Deduplicated word deletion shared by Backspace-swipe steps and single word-delete actions. */
@@ -296,10 +314,18 @@ class TextInputCoordinator(
     ): UndoSnapshot? {
         if (pendingSwipeDeletedChunks.isEmpty()) return null
         val count = pendingSwipeDeletedChunks.size
+        val charCount = pendingHoldCharCount
         val combined = pendingSwipeDeletedChunks.joinToString(separator = "")
         pendingSwipeDeletedChunks.clear()
+        pendingHoldCharCount = 0
         if (privateEditor) return null
         val label = when {
+            charCount > 0 && charCount == count -> when {
+                charCount == 1 && isGerman -> "Zeichen wiederherstellen"
+                charCount == 1 -> "Restore character"
+                isGerman -> "$charCount Zeichen wiederherstellen"
+                else -> "Restore $charCount characters"
+            }
             count == 1 && isGerman -> "Wort wiederherstellen"
             count == 1 -> "Restore word"
             isGerman -> "$count Wörter wiederherstellen"
@@ -324,17 +350,28 @@ class TextInputCoordinator(
         val original = if (smartBackspace) snapshot.beforeText.removeSuffix(" ") else snapshot.beforeText
         if (!target.replaceText(snapshot.afterText.length, 0, snapshot.afterText, original)) return false
         undoManager.popUndo()
+        lastUndoPostAnchor = target.readUndoAnchor()
         pendingSmartUndoPair = null
         pendingSuggestionSpace = null
         lastSpaceTapUptimeMs = 0L
         return true
     }
 
-    fun performRedo(target: TextTarget): Boolean {
+    fun performRedo(target: TextTarget, privateEditor: Boolean = false): Boolean {
+        if (privateEditor) return false
         finishComposing(target)
+        val expectedAnchor = lastUndoPostAnchor
+        if (expectedAnchor != null) {
+            val currentAnchor = target.readUndoAnchor()
+            if (currentAnchor != expectedAnchor) {
+                lastUndoPostAnchor = null
+                return false
+            }
+        }
         val snapshot = undoManager.popRedo() ?: return false
         val actual = if (snapshot.beforeText.isEmpty()) "" else target.getTextBeforeCursor(snapshot.beforeText.length)
         if (actual != snapshot.beforeText) return false
+        lastUndoPostAnchor = null
         return target.replaceText(snapshot.beforeText.length, 0, snapshot.beforeText, snapshot.afterText)
     }
 
@@ -471,9 +508,7 @@ class TextInputCoordinator(
                 var committed = false
                 val hasSelection = target.getSelectedText().isNotEmpty()
                 val hasTrailingWord = target.getTextAfterCursor(1).firstOrNull()?.let(::isWordChar) == true
-                if (key.type == KeyActionType.PERIOD || key.type == KeyActionType.COMMA ||
-                    output in PUNCTUATION_OUTPUTS
-                ) {
+                if (output in PUNCTUATION_OUTPUTS) {
                     finishComposing(target)
                     val spaceAnchor = pendingSuggestionSpace
                     val keepFrenchSpace = KeyboardLocales.baseLang(prefs.activeLocale) == "fr" &&
@@ -481,11 +516,13 @@ class TextInputCoordinator(
                     val shouldDeletePendingSpace = !hasSelection && !keepFrenchSpace &&
                         spaceAnchor != null && spaceAnchor == target.readUndoAnchor() && spaceAnchor.before.endsWith(" ")
                     pendingSuggestionSpace = null
+                    val skipFromPaste = pastedSkipAnchor != null && target.readUndoAnchor() == pastedSkipAnchor
+                    pastedSkipAnchor = null
                     target.batchEdit {
                         if (shouldDeletePendingSpace) {
                             target.deleteSurroundingTextInCodePoints(1, 0)
                         }
-                        if (!hasSelection && !hasTrailingWord) {
+                        if (!hasSelection && !hasTrailingWord && !skipFromPaste) {
                             val before = target.getTextBeforeCursor(140)
                             val activeCorrection = maybeAutoCorrectTrailingWord(host, target, before)
                             correction = activeCorrection
@@ -582,7 +619,7 @@ class TextInputCoordinator(
         if (!performed) {
             if (resolved.sendEnterKeyFallback) {
                 target.sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
-            } else {
+            } else if (resolved.editorActionId == EditorInfo.IME_ACTION_UNSPECIFIED || resolved.editorActionId == EditorInfo.IME_ACTION_NONE) {
                 target.commitText("\n", 1)
             }
         }
@@ -768,21 +805,25 @@ class TextInputCoordinator(
 
         if (editor.languageToolsAllowed && prefs.doubleSpacePeriod && !hasSelection && !hasTrailingWord &&
             lastSpaceTapUptimeMs > 0L && (now - lastSpaceTapUptimeMs) <= doubleSpaceWindowMs &&
-            before.endsWith(" ") && before.length >= 2 && before[before.length - 2].isLetterOrDigit() &&
+            before.endsWith(" ") && before.length >= 2 &&
+            (before[before.length - 2].isLetterOrDigit() || before[before.length - 2] in DOUBLE_SPACE_CLOSERS) &&
             target.replaceText(1, 0, " ", ". ")
         ) {
             lastSpaceTapUptimeMs = 0L
             pendingSmartUndoPair = " " to ". "
+            markSelfSelectionEdit(target)
             recordEditorUndo(host, target, "  ", ". ", UndoReason.AUTOCORRECT, host.defaultUndoLabel())
             refreshContextAndSuggestions(host, target)
             return
         }
 
         lastSpaceTapUptimeMs = now
+        val skipFromPaste = pastedSkipAnchor != null && target.readUndoAnchor() == pastedSkipAnchor
+        pastedSkipAnchor = null
         var correctedPair: Pair<String, String>? = null
         var committed = false
         target.batchEdit {
-            if (!hasSelection && !hasTrailingWord) {
+            if (!hasSelection && !hasTrailingWord && !skipFromPaste) {
                 val activeCorrection = maybeAutoCorrectTrailingWord(host, target, before)
                 correctedPair = activeCorrection
                 val learningBefore = if (activeCorrection != null) {
@@ -791,6 +832,9 @@ class TextInputCoordinator(
                 learnCompletedTrailingWord(host, target, learningBefore)
             }
             committed = target.commitText(" ", 1)
+        }
+        if (committed) {
+            markSelfSelectionEdit(target)
         }
         if (committed && SmartLayoutBehavior.shouldAutoReturnToLettersAfterSpace(host.uiState.layoutPage, before)) {
             host.updateUiState { it.copy(layoutPage = KeyboardLayoutPage.LETTERS) }
@@ -1092,7 +1136,8 @@ class TextInputCoordinator(
         val swipeUndo = pendingSwipeWordUndo
         pendingSwipeWordUndo = null
         if (swipeUndo != null &&
-            (swipeUndo.second == null || target.readUndoAnchor() == swipeUndo.second) &&
+            swipeUndo.second != null &&
+            target.readUndoAnchor() == swipeUndo.second &&
             target.getTextBeforeCursor(swipeUndo.first.length) == swipeUndo.first &&
             target.replaceText(swipeUndo.first.length, 0, swipeUndo.first, "")
         ) {
@@ -1115,19 +1160,29 @@ class TextInputCoordinator(
         // Capture the grapheme about to be deleted *before* deleting, so the
         // "Rückgängig machen" chip (Issue #139) can restore exactly that char
         // at the cursor position, even mid-word.
-        val tailBeforeDelete = target.getTextBeforeCursor(48)
+        val tailBeforeDelete = trimLeadingPartialGrapheme(target.getTextBeforeCursor(64))
         val deletedGrapheme = if (tailBeforeDelete.isEmpty()) {
             ""
         } else {
             tailBeforeDelete.takeLast(lastGraphemeClusterLength(tailBeforeDelete).coerceAtLeast(1))
         }
         val trailingWordBeforeDelete = SuggestionEngine.extractTrailingWord(tailBeforeDelete)
-        val deleted = if (target.deleteLastGrapheme()) {
+        val deleted = if (deletedGrapheme.isNotEmpty()) {
+            target.deleteBeforeText(deletedGrapheme)
+        } else if (target.getSelectionStart() == 0) {
+            false
+        } else if (target.deleteLastGrapheme()) {
             true
         } else {
-            val now = uptimeMsProvider()
-            target.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL, 0, 0)) &&
-                target.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL, 0, 0))
+            // Avoid blind KEYCODE_DEL at offset 0 or on unreadable editors where selection start is known 0
+            val sel = target.getSelectionStart()
+            if (sel != null && sel == 0) {
+                false
+            } else {
+                val now = uptimeMsProvider()
+                target.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL, 0, 0, -1, 0, SOFT_KEY_FLAGS)) &&
+                    target.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL, 0, 0, -1, 0, SOFT_KEY_FLAGS))
+            }
         }
         if (deleted && deletedGrapheme.isNotEmpty()) {
             if (deletedGrapheme.all { it.isLetter() || it in "'’-" }) {
@@ -1158,27 +1213,50 @@ class TextInputCoordinator(
      * graphemes into [pendingSwipeDeletedChunks] so releasing Backspace creates a single Undo
      * banner instead of spamming 15+ individual single-char snapshots.
      */
-    internal fun handleHoldBackspaceChar(host: TextInputHost, target: TextTarget) {
+    internal fun handleHoldBackspaceChar(host: TextInputHost, target: TextTarget): Boolean {
         pendingSuggestionSpace = null
         lastSpaceTapUptimeMs = 0L
         pendingSmartUndoPair = null
+        val selected = target.getSelectedText()
+        if (selected.isNotEmpty()) {
+            finishComposing(target)
+            if (target.commitText("", 1)) {
+                val de = KeyboardLocales.baseLang(host.currentPrefs.activeLocale) == "de"
+                recordEditorUndo(
+                    host = host,
+                    target = target,
+                    beforeText = selected,
+                    afterText = "",
+                    reason = UndoReason.BULK_DELETE,
+                    label = if (de) "Auswahl wiederherstellen" else "Restore selection"
+                )
+                refreshContextAndSuggestions(host, target)
+                return true
+            }
+            return false
+        }
         finishComposing(target)
-        val tailBeforeDelete = target.getTextBeforeCursor(16)
+        val tailBeforeDelete = trimLeadingPartialGrapheme(target.getTextBeforeCursor(64))
+        if (tailBeforeDelete.isEmpty() && target.getSelectionStart() == 0) {
+            return false
+        }
         val deletedGrapheme = if (tailBeforeDelete.isEmpty()) {
             ""
         } else {
             tailBeforeDelete.takeLast(lastGraphemeClusterLength(tailBeforeDelete).coerceAtLeast(1))
         }
-        val deleted = if (target.deleteLastGrapheme()) {
+        val deleted = if (deletedGrapheme.isNotEmpty()) {
+            target.deleteBeforeText(deletedGrapheme)
+        } else if (target.deleteLastGrapheme()) {
             true
         } else {
-            val now = uptimeMsProvider()
-            target.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL, 0, 0)) &&
-                target.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DEL, 0, 0))
+            false
         }
         if (deleted && deletedGrapheme.isNotEmpty()) {
             pendingSwipeDeletedChunks.add(0, deletedGrapheme)
+            pendingHoldCharCount++
         }
+        return deleted
     }
 
     /**
@@ -1230,9 +1308,32 @@ class TextInputCoordinator(
             }
         } else {
             if (swipeSelectionStarts.isEmpty()) return
-            swipeSelectionStarts.removeAt(swipeSelectionStarts.lastIndex)
-            val nextStart = swipeSelectionStarts.lastOrNull() ?: swipeSelectionAnchorEnd
-            target.setSelection(nextStart, swipeSelectionAnchorEnd)
+            val nextStart = if (swipeSelectionStarts.size >= 2) {
+                swipeSelectionStarts[swipeSelectionStarts.lastIndex - 1]
+            } else {
+                swipeSelectionAnchorEnd
+            }
+            if (target.setSelection(nextStart, swipeSelectionAnchorEnd)) {
+                swipeSelectionStarts.removeAt(swipeSelectionStarts.lastIndex)
+            }
+        }
+    }
+
+    /**
+     * Cancels an active live-selection swipe-backspace without deleting highlighted text,
+     * collapsing the selection back to the original cursor position.
+     */
+    internal fun cancelBackspaceSwipeSelection(host: TextInputHost, target: TextTarget?) {
+        val anchor = swipeSelectionAnchorEnd
+        val hadSelection = swipeSelectionStarts.isNotEmpty()
+        swipeSelectionAnchorEnd = -1
+        swipeSelectionStarts.clear()
+        swipeSelectionUsedFallback = false
+        if (hadSelection && anchor >= 0 && target != null) {
+            target.setSelection(anchor, anchor)
+        }
+        if (pendingSwipeDeletedChunks.isNotEmpty()) {
+            finishBackspaceSwipe(host, target ?: return)
         }
     }
 
@@ -1313,14 +1414,35 @@ class TextInputCoordinator(
         // Chrome WebView, and rich editors move reliably without dropped DPAD key events.
         val selStart = target.getSelectionStart()
         if (selStart != null && target.getSelectedText().isEmpty()) {
-            val maxMove = if (dx > 0) {
-                target.getTextAfterCursor(abs(dx) + 1).length
+            var remainingSteps = abs(dx)
+            var utf16Delta = 0
+            if (dx > 0) {
+                val after = target.getTextAfterCursor(maxOf(64, abs(dx) * 16))
+                var pos = 0
+                while (remainingSteps > 0 && pos < after.length) {
+                    val stepLen = firstGraphemeClusterLength(after.substring(pos))
+                    pos += stepLen
+                    remainingSteps--
+                }
+                utf16Delta = pos
             } else {
-                target.getTextBeforeCursor(abs(dx) + 1).length
+                val before = trimLeadingPartialGrapheme(target.getTextBeforeCursor(maxOf(64, abs(dx) * 16)))
+                var pos = before.length
+                while (remainingSteps > 0 && pos > 0) {
+                    val stepLen = lastGraphemeClusterLength(before.substring(0, pos))
+                    pos -= stepLen
+                    remainingSteps--
+                }
+                utf16Delta = pos - before.length
             }
-            val clampedDelta = if (dx > 0) minOf(dx, maxMove) else -minOf(-dx, maxMove)
-            val newPos = (selStart + clampedDelta).coerceAtLeast(0)
-            if (target.setSelection(newPos, newPos)) {
+            if (utf16Delta != 0) {
+                val newPos = (selStart + utf16Delta).coerceAtLeast(0)
+                if (target.setSelection(newPos, newPos)) {
+                    return
+                }
+            } else if (dx < 0 && selStart == 0) {
+                return
+            } else if (dx > 0 && target.getTextAfterCursor(1).isEmpty()) {
                 return
             }
         }
@@ -1328,8 +1450,8 @@ class TextInputCoordinator(
         val hCode = if (dx > 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
         repeat(abs(dx)) {
             val now = uptimeMsProvider()
-            target.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, hCode, 0, 0))
-            target.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, hCode, 0, 0))
+            target.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, hCode, 0, 0, -1, 0, SOFT_KEY_FLAGS))
+            target.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, hCode, 0, 0, -1, 0, SOFT_KEY_FLAGS))
         }
     }
 
@@ -1338,8 +1460,8 @@ class TextInputCoordinator(
         val metaShift = if (host.uiState.textEditSelectionActive) KeyEvent.META_SHIFT_ON else 0
         fun sendNav(code: Int, meta: Int = metaShift) {
             val now = uptimeMsProvider()
-            target.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, meta))
-            target.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0, meta))
+            target.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, meta, -1, 0, SOFT_KEY_FLAGS))
+            target.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0, meta, -1, 0, SOFT_KEY_FLAGS))
         }
 
         when (action) {
@@ -1352,7 +1474,11 @@ class TextInputCoordinator(
             TextEditAction.SELECT_ALL -> target.performContextMenuAction(android.R.id.selectAll)
             TextEditAction.COPY -> target.performContextMenuAction(android.R.id.copy)
             TextEditAction.CUT -> target.performContextMenuAction(android.R.id.cut)
-            TextEditAction.PASTE -> target.performContextMenuAction(android.R.id.paste)
+            TextEditAction.PASTE -> {
+                target.performContextMenuAction(android.R.id.paste)
+                pastedSkipAnchor = target.readUndoAnchor()
+                profileLearningController.clear()
+            }
             TextEditAction.REDO -> performRedoWithSideEffects(host, target)
         }
         refreshContextAndSuggestions(host, target)
@@ -1360,7 +1486,8 @@ class TextInputCoordinator(
 
     internal fun performRedoWithSideEffects(host: TextInputHost, target: TextTarget?): Boolean {
         if (host.editorSnapshot.privateEditor || target == null) return false
-        val redone = performRedo(target) || target.performContextMenuAction(android.R.id.redo)
+        val redone = performRedo(target, privateEditor = host.editorSnapshot.privateEditor) ||
+            target.performContextMenuAction(android.R.id.redo)
         if (redone) {
             host.updateUiState { it.copy(proactiveUndo = undoManager.activeBanner()) }
             refreshContextAndSuggestions(host, target)
@@ -1521,7 +1648,19 @@ class TextInputCoordinator(
         if (target == null) return false
         val snapshot = if (undoManager.canUndo()) target.readUndoAnchor()?.let(undoManager::matchingUndo) else null
         if (snapshot == null) {
-            if (smartBackspace) return false
+            if (smartBackspace) {
+                val pair = pendingSmartUndoPair ?: return false
+                val expectedAfter = pair.second + " "
+                val actualAfter = target.getTextBeforeCursor(expectedAfter.length)
+                if (actualAfter != expectedAfter) return false
+                if (!target.replaceText(expectedAfter.length, 0, expectedAfter, pair.first)) return false
+                sessionRejectedCorrections += (pair.first.lowercase() to pair.second.lowercase())
+                pendingSmartUndoPair = null
+                pendingSuggestionSpace = null
+                lastSpaceTapUptimeMs = 0L
+                refreshContextAndSuggestions(host, target)
+                return true
+            }
             undoManager.dismissBanner()
             host.updateUiState { it.copy(proactiveUndo = null) }
             val undone = allowHostUndo && target.performContextMenuAction(android.R.id.undo)
@@ -1630,7 +1769,9 @@ class TextInputCoordinator(
         text: String,
         reason: UndoReason = UndoReason.INSERT,
         label: String = host.defaultUndoLabel(),
-        addSpace: Boolean = true
+        addSpace: Boolean = true,
+        recordUndo: Boolean = true,
+        suppressLearning: Boolean = false
     ): Boolean {
         if (text.isEmpty() || target == null) return false
         finishComposing(target)
@@ -1641,8 +1782,25 @@ class TextInputCoordinator(
             !before.last().isWhitespace() && !text.first().isWhitespace()
         val insertion = if (needsSpace) " $text" else text
         if (!target.commitText(insertion, 1)) return false
-        recordEditorUndo(host, target, selected, insertion, reason, label)
-        refreshContextAndSuggestions(host, target)
+        if (suppressLearning) {
+            pastedSkipAnchor = target.readUndoAnchor()
+            profileLearningController.clear()
+        }
+        if (recordUndo) {
+            recordEditorUndo(host, target, selected, insertion, reason, label)
+        }
+        if (!suppressLearning) {
+            refreshContextAndSuggestions(host, target)
+        } else {
+            // Keep UI suggestions in sync without staging pasted content into ProfileLearningStore.
+            val editor = host.editorSnapshot
+            if (editor.hasSmartField) {
+                host.updateUiState { it.copy(suggestions = emptyList(), isTyping = false) }
+            } else {
+                refreshContextAndSuggestions(host, target)
+                profileLearningController.clear()
+            }
+        }
         return true
     }
 
@@ -1656,7 +1814,16 @@ class TextInputCoordinator(
         candidatesStart: Int = -1,
         candidatesEnd: Int = -1
     ) {
-        if (oldSelStart == newSelStart && oldSelEnd == newSelEnd) return
+        if (oldSelStart == newSelStart && oldSelEnd == newSelEnd) {
+            // Still clear stale composing state if cursor offset is unchanged after an in-place replacement
+            if (composingActive && composingWord.isNotEmpty() &&
+                target?.getTextBeforeCursor(composingWord.length) != composingWord.toString()
+            ) {
+                composingWord.clear()
+                composingActive = false
+            }
+            return
+        }
         val isActiveComposingUpdate = composingActive &&
             candidatesStart >= 0 &&
             candidatesEnd >= candidatesStart &&
@@ -1665,17 +1832,24 @@ class TextInputCoordinator(
         if (!isActiveComposingUpdate) {
             composingWord.clear()
             composingActive = false
-            // Deliberately NO setComposingRegion() for the word under a moved
-            // cursor (Issue #139): on real editors finishComposingText() moves
-            // the cursor to the end of a composing region, so a region spanning
-            // the whole word made the next Backspace / typed char act at the
-            // end of the word instead of at the tapped cursor position.
-            // Suggestions still work from the surrounding text, see
-            // refreshContextAndSuggestions(), which reads before/after text.
         }
-        lastSpaceTapUptimeMs = 0L
-        pendingSmartUndoPair = null
-        pendingSuggestionSpace = null
+        val expectedSelf = pendingSelfSelectionTarget
+        val withinSelfWindow = pendingSelfSelectionUptimeMs > 0L &&
+            (uptimeMsProvider() - pendingSelfSelectionUptimeMs) in 0L..250L
+        val isSelfSelectionUpdate = withinSelfWindow &&
+            newSelStart == newSelEnd &&
+            (expectedSelf == null || newSelStart == expectedSelf)
+        pendingSelfSelectionTarget = null
+        pendingSelfSelectionUptimeMs = 0L
+        if (!isSelfSelectionUpdate) {
+            lastSpaceTapUptimeMs = 0L
+            pendingSmartUndoPair = null
+            pendingSuggestionSpace = null
+            pendingSwipeWordUndo = null
+            swipeSelectionAnchorEnd = -1
+            swipeSelectionStarts.clear()
+            swipeSelectionUsedFallback = false
+        }
         if (host.uiState.proactiveUndo != null &&
             target?.readUndoAnchor()?.let(undoManager::matchingUndo) == null
         ) {

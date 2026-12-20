@@ -312,8 +312,11 @@ internal fun createKeyboardComposeView(
                 onSwipeBackspaceCommit = {
                     bridge.currentTarget()?.let { bridge.textCoordinator.commitBackspaceSwipeSelection(bridge.textInputHost, it) }
                 },
+                onSwipeBackspaceCancel = {
+                    bridge.textCoordinator.cancelBackspaceSwipeSelection(bridge.textInputHost, bridge.currentTarget())
+                },
                 onHoldBackspaceChar = {
-                    bridge.currentTarget()?.let { bridge.textCoordinator.handleHoldBackspaceChar(bridge.textInputHost, it) }
+                    bridge.currentTarget()?.let { bridge.textCoordinator.handleHoldBackspaceChar(bridge.textInputHost, it) } ?: false
                 },
                 onBackspace = {
                     bridge.currentTarget()?.let { bridge.textCoordinator.handleBackspaceKey(bridge.textInputHost, it) }
@@ -889,6 +892,7 @@ internal fun createKeyboardComposeView(
             inlineTranslateTargetLocale = ui.inlineTranslateTargetLocale,
             inlineTranslatePreview = ui.inlineTranslatePreview,
             inlineTranslateLoading = ui.inlineTranslateLoading,
+            editorGeneration = ui.editorGeneration,
             inputCallbacks = inputCallbacks,
             clipboardCallbacks = clipboardCallbacks,
             voiceCallbacks = voiceCallbacks,

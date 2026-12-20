@@ -56,6 +56,7 @@ import com.tapwing.keyboard.dictionary.AdaptiveDictionaryStore
 import com.tapwing.keyboard.dictionary.LoadedDictionaryPack
 import com.tapwing.keyboard.dictionary.OfflineDictionaryPackManager
 import com.tapwing.keyboard.ui.keyboard.KeyboardPanelMode
+import com.tapwing.keyboard.ui.keyboard.ShiftState
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -224,7 +225,8 @@ class TapwingInputMethodService :
             smartFieldType = snap.smartFieldType,
             isPasswordField = snap.isPasswordField,
             fieldContext = snap.fieldContext,
-            imeActionLabel = snap.imeActionLabel
+            imeActionLabel = snap.imeActionLabel,
+            editorGeneration = snap.generation
         )
     }
 
@@ -488,7 +490,15 @@ class TapwingInputMethodService :
             voiceCoordinator.clearLastInsertedWords()
             textCoordinator.resetForNewEditor()
             autofillCoordinator.clearForEditorChange(currentEditorKey(info), restarting)
-            uiState = uiState.copy(proactiveUndo = null)
+            uiState = uiState.copy(
+                proactiveUndo = null,
+                suggestions = emptyList(),
+                isTyping = false,
+                shiftState = ShiftState.OFF,
+                layoutPage = SmartLayoutBehavior.initialPageForInputType(info?.inputType ?: InputType.TYPE_CLASS_TEXT),
+                panelMode = KeyboardPanelMode.KEYS,
+                textEditSelectionActive = false
+            )
         }
         syncEditorUiState()
         if (inputViewActive) {
@@ -507,7 +517,16 @@ class TapwingInputMethodService :
         super.onFinishInput()
         textCoordinator.finishComposing(currentTarget())
         textCoordinator.commitPendingProfileSnapshot(textInputHost)
+        textCoordinator.resetForNewEditor()
+        clipboardController.clearSensitiveVolatile()
         editorController.reset()
+        uiState = uiState.copy(
+            proactiveUndo = null,
+            suggestions = emptyList(),
+            isTyping = false,
+            shiftState = ShiftState.OFF,
+            textEditSelectionActive = false
+        )
         syncEditorUiState()
         resetWritingRequest()
         autofillCoordinator.clear()
@@ -550,7 +569,13 @@ class TapwingInputMethodService :
                 }
             }
         }
-        editorController.onStartEditor(info, prefs.enterKeyAlwaysNewline, restarting = true)
+        val changedEditor = editorController.onStartEditor(info, prefs.enterKeyAlwaysNewline, restarting)
+        if (changedEditor) {
+            textCoordinator.resetForNewEditor()
+            autofillCoordinator.clearForEditorChange(currentEditorKey(info), restarting)
+        } else {
+            textCoordinator.resetForInputViewStart()
+        }
         val rememberedLocale = AppLocaleMemory.resolveLocaleForApp(
             existing = prefs.perAppLocaleMap,
             packageName = editorController.snapshot.packageName,
@@ -566,10 +591,13 @@ class TapwingInputMethodService :
         clipboardController.pruneIfReady(prefs)
         syncClipboard(updateStrip = true)
 
-        textCoordinator.resetForInputViewStart()
         uiState = uiState.copy(
             panelMode = KeyboardPanelMode.KEYS,
             layoutPage = SmartLayoutBehavior.initialPageForInputType(info?.inputType ?: InputType.TYPE_CLASS_TEXT),
+            shiftState = if (changedEditor || uiState.shiftState == ShiftState.CAPS_LOCK) ShiftState.OFF else uiState.shiftState,
+            proactiveUndo = if (changedEditor) null else uiState.proactiveUndo,
+            suggestions = if (changedEditor) emptyList() else uiState.suggestions,
+            isTyping = if (changedEditor) false else uiState.isTyping,
             textEditSelectionActive = false,
             isPowerSaveMode = isDevicePowerSaveMode()
         )

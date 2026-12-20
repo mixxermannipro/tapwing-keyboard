@@ -78,7 +78,9 @@ class EditorSessionController {
             autofillHints = extraHints
         )
         val nextPrivate = sensitive || field.isPrivate(imeOptions)
-        val fingerprint = "$packageName|$fieldId|$inputType|$imeOptions|$hintText|$initialSelStart|$initialSelEnd"
+        val fieldName = info?.fieldName.orEmpty()
+        val label = info?.label?.toString().orEmpty()
+        val fingerprint = "$packageName|$fieldId|$fieldName|$label|$inputType|$imeOptions|$hintText|$initialSelStart|$initialSelEnd"
         val isNewEditor = !restarting || fingerprint != lastFingerprint || snapshot.privateEditor != nextPrivate
         lastFingerprint = fingerprint
 
@@ -87,8 +89,8 @@ class EditorSessionController {
             inputType = inputType,
             imeOptions = imeOptions,
             hintText = hintText,
-            fieldName = info?.fieldName.orEmpty(),
-            label = info?.label?.toString(),
+            fieldName = fieldName,
+            label = label.takeIf { it.isNotEmpty() },
             autofillHints = extraHints,
             enterKeyAlwaysNewline = enterKeyAlwaysNewline,
             incrementGeneration = isNewEditor,
