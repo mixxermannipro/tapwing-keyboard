@@ -17,8 +17,8 @@ Weitere Leitfäden:
 | `docs/` | Architektur-, Code-Review-, Lizenz-, Provenienz-, Benchmark- und Play-Store-Dokumentation |
 | `docs/play-store/` | Store-Texte (`DE`/`EN`), Data-Safety-Deklaration und Release-Setup (`RELEASE_SETUP.md`) |
 | `scripts/` | Build-, Lizenzheader-, Doku-Sync-, Benchmark- und Evaluations-Skripte |
-| `site/` | Statische Cloudflare-Workers-Website (`site/public/`) inklusive Online-Datenschutzerklärung |
-| `.github/workflows/` | CI, CodeQL, Dependabot, Site-Deploy, Doku-Sync und Play-Store-Release |
+| `site/` | Statische Website (`site/public/`) inklusive Online-Datenschutzerklärung; siehe [Deploy-Hinweise](website-deploy.md) |
+| `.github/workflows/` | CI, CodeQL, Dependabot, Site-Deploy und Play-Store-Release. Docs-Sync läuft im PR, ohne Bot-Push auf `main`. |
 | `PRIVACY_POLICY.md` | Kanonische Datenschutzerklärung (DE + EN), synchronisiert mit `site/public/privacy.html` |
 | `PLAY_STORE_GUIDE.md` | Lokaler Release-Ablauf und Play-Console-Checkliste |
 | `AGENTS.md` | Verbindliche Toolchain-, Lizenz-, Git-, Privacy-, Akku- und Clean-Code-Regeln |
@@ -65,13 +65,15 @@ Weitere Leitfäden:
 
 ## Tests & Verification
 
-- **JVM Unit Tests:** `app/src/test/java/com/tapwing/keyboard/`
-- **Instrumentation Tests:** `app/src/androidTest/`
-- **Standard Checks:**
+- **JVM Unit Tests:** `app/src/test/java/com/tapwing/keyboard/`. Den gezielten Einstieg und die Toolchain beschreibt [AGENTS.md](../AGENTS.md#setup-and-first-check).
+- **Instrumentation Tests:** `app/src/androidTest/`.
+- **Vor dem Merge von Android-Änderungen:** Mit eingerichtetem JDK 21 und Android-SDK aus dem Repo-Root ausführen:
   ```bash
   ./scripts/check-docs-version.sh
   ./scripts/check-spdx-headers.sh
-  JAVA_HOME=/home/manuelblasaditsch/.local/share/jdks/temurin-21 ./gradlew \
-    :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:lintRelease \
-    :app:assembleDebugAndroidTest :app:koverXmlReport :app:koverVerify :app:bundleRelease --no-daemon
+  ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:lintRelease \
+    :app:assembleDebugAndroidTest :app:koverXmlReport :app:koverVerify --no-daemon
+  ./gradlew :app:bundleRelease --no-daemon
   ```
+- **Release-Bundle ohne produktive Signing-Zugangsdaten bauen.** Die CI prüft jede 64-Bit-`.so` im `app/build/outputs/bundle/release/app-release.aab`: `PT_LOAD`-Alignment mindestens 16 KiB. Siehe [CI](../.github/workflows/ci.yml) und [Play-Release](../.github/workflows/play-store-release.yml).
+- **R8-Smoke-Test bei Änderungen an Abhängigkeiten, ProGuard oder Manifest-Komponenten:** Das minimierte Release-APK (`./gradlew :app:assembleRelease`) auf Emulator oder Gerät prüfen. `SettingsActivity` und `TapwingInputMethodService` müssen ohne `FATAL EXCEPTION` in `logcat` starten; ein Debug-Start genügt nicht.

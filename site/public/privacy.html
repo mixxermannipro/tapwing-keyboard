@@ -7,27 +7,30 @@
   <meta name="description" content="Datenschutzerklärung für Tapwing Tastatur (com.tapwing.keyboard): 100 % lokal, keine Werbung, CE/DE-Speichertrennung und Android Keystore AES-256-GCM." />
   <meta name="robots" content="index, follow" />
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F5F4EF" />
-  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#17181D" />
-  <link rel="canonical" href="https://tapwing-keyboard.mixxermannipropvp.workers.dev/privacy" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#131419" />
+  <link rel="canonical" href="https://tapwing.pages.dev/privacy" />
   <link rel="icon" type="image/png" href="/assets/tapwing-icon-light.png" media="(prefers-color-scheme: light)" data-favicon="light" />
   <link rel="icon" type="image/png" href="/assets/tapwing-icon.png" media="(prefers-color-scheme: dark)" data-favicon="dark" />
+  <link rel="apple-touch-icon" href="/assets/tapwing-icon.png" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="Datenschutzerklärung / Privacy Policy – Tapwing Tastatur" />
   <meta property="og:description" content="100 % lokale Verarbeitung, keine Werbung, keine Analyse-SDKs, CE-/DE-Speichertrennung und Android Keystore AES-256-GCM." />
-  <meta property="og:url" content="https://tapwing-keyboard.mixxermannipropvp.workers.dev/privacy" />
-  <meta property="og:image" content="https://tapwing-keyboard.mixxermannipropvp.workers.dev/assets/og-tapwing-1200x630.jpg" />
+  <meta property="og:url" content="https://tapwing.pages.dev/privacy" />
+  <meta property="og:image" content="https://tapwing.pages.dev/assets/og-tapwing-1200x630.jpg" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="Tapwing Tastatur Datenschutzerklärung" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:title" content="Datenschutzerklärung / Privacy Policy – Tapwing Tastatur" />
   <meta name="twitter:description" content="100 % lokale Verarbeitung, keine Werbung, keine Analyse-SDKs, CE-/DE-Speichertrennung und Android Keystore AES-256-GCM." />
-  <meta name="twitter:image" content="https://tapwing-keyboard.mixxermannipropvp.workers.dev/assets/og-tapwing-1200x630.jpg" />
+  <meta name="twitter:image" content="https://tapwing.pages.dev/assets/og-tapwing-1200x630.jpg" />
   <link rel="stylesheet" href="/fonts.css" />
   <link rel="stylesheet" href="/styles.css" />
   <script src="/js/theme-init.js"></script>
 </head>
 <body>
+  <a class="skip-link" href="#main-content">Zum Hauptinhalt springen</a>
+
   <header class="site-header">
     <div class="container header-inner">
       <a class="brand-mark" href="/">
@@ -41,30 +44,35 @@
         <a href="/privacy" aria-current="page">Datenschutz</a>
         <a href="/kontakt">Kontakt</a>
         <a href="/impressum">Impressum</a>
-        <a href="https://github.com/mixxermannipro/tapwing-keyboard" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/mixxermannipro/tapwing-keyboard" data-config-link="github-repo" target="_blank" rel="noopener noreferrer">GitHub</a>
       </nav>
 
-      <div class="header-cta-wrap">
-        <button type="button" class="btn btn-outline btn-sm header-theme-btn" data-header-theme-toggle aria-label="Farbmodus umschalten">Dunkel</button>
-        <a class="btn btn-primary btn-sm header-cta-desktop" href="/#play-test">Test beitreten</a>
-        <button type="button" class="mobile-menu-btn" id="mobile-menu-btn" aria-label="Menü öffnen" aria-expanded="false" aria-controls="mobile-drawer">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
-            <line x1="4" y1="7" x2="20" y2="7" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="17" x2="20" y2="17" />
-          </svg>
-        </button>
+      <div class="header-actions">
+        <a class="lang-link" href="/en/" hreflang="en" lang="en" aria-label="Switch website language to English">EN</a>
+        <button type="button" class="btn btn-outline btn-sm header-theme-btn" data-header-theme-toggle aria-label="Zum dunklen Modus wechseln">Dunkel</button>
+        <a class="btn btn-primary btn-sm header-cta-desktop" href="/#installation">Test &amp; APK</a>
+
+        <details class="mobile-nav-details" id="mobile-nav-details">
+          <summary class="mobile-nav-summary" aria-label="Menü öffnen">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+              <line x1="4" y1="7" x2="20" y2="7" />
+              <line x1="4" y1="12" x2="20" y2="12" />
+              <line x1="4" y1="17" x2="20" y2="17" />
+            </svg>
+          </summary>
+          <nav class="mobile-nav-panel" aria-label="Mobile Navigation">
+            <a href="/">Startseite</a>
+            <a href="/privacy">Datenschutz / Privacy</a>
+            <a href="/kontakt">Kontakt</a>
+            <a href="/impressum">Impressum</a>
+            <a href="/#installation">Geschlossener Play-Test</a>
+          </nav>
+        </details>
       </div>
     </div>
   </header>
 
-  <nav class="mobile-drawer" id="mobile-drawer" aria-label="Mobile Navigation">
-    <a href="/">Startseite</a>
-    <a href="/privacy">Datenschutz / Privacy</a>
-    <a href="/kontakt">Kontakt</a>
-    <a href="/impressum">Impressum</a>
-    <a href="/#play-test">Geschlossener Play-Test</a>
-  </nav>
-
-  <main class="legal-main">
+  <main class="legal-main" id="main-content">
     <div class="container-narrow">
       <div class="legal-header">
         <p class="section-eyebrow">Datenschutz &amp; Transparenz</p>
@@ -103,7 +111,7 @@
 
         <h3>4. Hosting dieser Website</h3>
         <ul>
-          <li><strong>Hosting (Cloudflare Workers):</strong> Diese Website wird &uuml;ber Cloudflare Workers von Cloudflare, Inc. bereitgestellt. Beim Aufruf verarbeitet Cloudflare technische Verbindungsdaten wie IP-Adresse, Zeitpunkt und aufgerufene URL zur Auslieferung und Missbrauchsabwehr (Art. 6 Abs. 1 Buchst. f DSGVO). Weitere Hinweise: <a href="https://www.cloudflare.com/de-de/privacypolicy/" target="_blank" rel="noopener noreferrer">cloudflare.com/de-de/privacypolicy/</a>.</li>
+          <li><strong>Hosting (Cloudflare Pages):</strong> Diese Website wird &uuml;ber Cloudflare Pages von Cloudflare, Inc. bereitgestellt. Beim Aufruf verarbeitet Cloudflare technische Verbindungsdaten wie IP-Adresse, Zeitpunkt und aufgerufene URL zur Auslieferung und Missbrauchsabwehr (Art. 6 Abs. 1 Buchst. f DSGVO). Weitere Hinweise: <a href="https://www.cloudflare.com/de-de/privacypolicy/" target="_blank" rel="noopener noreferrer">cloudflare.com/de-de/privacypolicy/</a>.</li>
           <li><strong>Lokale Schriftarten &amp; 0 Drittanbieter-Tracker:</strong> Alle Schriftarten (<code>Inter</code>, <code>Plus Jakarta Sans</code>, <code>JetBrains Mono</code>) werden lokal von dieser Domain ausgeliefert. Die Website l&auml;dt keine externen Schriftarten, Analyse-Skripte oder Drittanbieter-APIs beim Seitenaufruf.</li>
           <li><strong>Kontakt per E-Mail (Gmail):</strong> Wenn du uns schreibst, verarbeiten wir deine E-Mail-Adresse und Nachricht zur Bearbeitung deines Anliegens (Art. 6 Abs. 1 Buchst. f bzw. b DSGVO) &uuml;ber Google Gmail (<a href="https://policies.google.com/privacy?hl=de" target="_blank" rel="noopener noreferrer">policies.google.com/privacy?hl=de</a>) bis zum Abschluss der Bearbeitung.</li>
         </ul>

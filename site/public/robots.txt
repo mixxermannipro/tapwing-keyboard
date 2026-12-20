@@ -1,5 +1,5 @@
 # Tapwing Tastatur — Robots & AI/GEO Crawler Policy
-# Canonical Host: https://tapwing-keyboard.mixxermannipropvp.workers.dev
+# Canonical Host: https://tapwing.pages.dev
 
 User-agent: *
 Allow: /
@@ -32,8 +32,8 @@ Allow: /
 User-agent: Applebot-Extended
 Allow: /
 
-Sitemap: https://tapwing-keyboard.mixxermannipropvp.workers.dev/sitemap.xml
+Sitemap: https://tapwing.pages.dev/sitemap.xml
 
 # Machine-readable summaries for LLMs & Generative Search Engines (llmstxt.org)
-# https://tapwing-keyboard.mixxermannipropvp.workers.dev/llms.txt
-# https://tapwing-keyboard.mixxermannipropvp.workers.dev/llms-full.txt
+# https://tapwing.pages.dev/llms.txt
+# https://tapwing.pages.dev/llms-full.txt

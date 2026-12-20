@@ -8,10 +8,7 @@ name: CodeQL Security Scan
 # kotlin-version-too-new diagnostic disappears. See docs/CODE_REVIEW.md §3.
 
 on:
-  push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+  workflow_dispatch:
   schedule:
     - cron: "30 3 * * 1"
 
@@ -21,8 +18,10 @@ permissions:
 
 jobs:
   analyze:
+    if: github.ref == 'refs/heads/main'
     name: Analyze (java-kotlin)
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4

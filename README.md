@@ -12,9 +12,9 @@
 ![Android 10+](https://img.shields.io/badge/Android-10%2B-307D5D?style=flat-square&logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7451BD?style=flat-square&logo=kotlin&logoColor=white)
 ![Lizenz Open Source (GPL-3.0-or-later)](https://img.shields.io/badge/Lizenz-Open%20Source%20(GPL--3.0--or--later)-307D5D?style=flat-square)
-[![Website](https://img.shields.io/badge/Website-live-307D5D?style=flat-square&logo=cloudflare&logoColor=white)](https://tapwing-keyboard.mixxermannipropvp.workers.dev)
+[![Website](https://img.shields.io/badge/Website-live-307D5D?style=flat-square&logo=cloudflare&logoColor=white)](https://tapwing.pages.dev)
 
-[Website](https://tapwing-keyboard.mixxermannipropvp.workers.dev) · [Google Play · Geschlossener Test](https://play.google.com/apps/testing/com.tapwing.keyboard) · [Gboard Alternative](https://tapwing-keyboard.mixxermannipropvp.workers.dev/gboard-alternative) · [Offline-Diktat](https://tapwing-keyboard.mixxermannipropvp.workers.dev/offline-diktat) · [Screenshots](#screenshots) · [Diktat vs. Rambler](docs/dictation-vs-rambler.md) · [English](docs/README.en.md)
+[Website](https://tapwing.pages.dev) · [Google Play · Geschlossener Test](https://play.google.com/apps/testing/com.tapwing.keyboard) · [Gboard Alternative](https://tapwing.pages.dev/gboard-alternative) · [Offline-Diktat](https://tapwing.pages.dev/offline-diktat) · [Screenshots](#screenshots) · [Diktat vs. Rambler](docs/dictation-vs-rambler.md) · [English](docs/README.en.md)
 
 </div>
 
