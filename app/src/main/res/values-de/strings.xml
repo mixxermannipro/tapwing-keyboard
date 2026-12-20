@@ -40,7 +40,12 @@
     <string name="voice_onboarding_f2_desc">Sage z. B. „mach es freundlicher“, „kürzer“ oder korrigiere dich mitten im Satz</string>
     <string name="voice_onboarding_f3_title" formatted="false">Ohne Internet diktieren</string>
     <string name="voice_onboarding_f3_desc">Lade schnelle Sherpa-ONNX- oder Whisper-Modelle herunter, um blitzschnell und privat auf dem Gerät zu diktieren.</string>
+    <string name="voice_onboarding_creator_tip" formatted="false">Tipp vom Tapwing-Macher: Parakeet Ultra 0.6B + lokale Regeln liefert Deutsch, Englisch und gemischtes Diktieren komplett offline in Top-Qualität.</string>
     <string name="voice_onboarding_privacy">Unter Diktat wählst du, wie Tapwing deine Aufnahme verarbeitet.</string>
+    <string name="voice_creator_pick_title">Empfehlung vom Tapwing-Macher</string>
+    <string name="voice_creator_pick_offline">Offline &amp; Privat (Standard): Parakeet Ultra 0.6B (DE + EN + Mischen) + Lokale Regeln — sofort top ohne extra KI-Modell.</string>
+    <string name="voice_creator_pick_cleanup">Optional noch feiner: Für sehr lange Diktate ein lokales Bereinigungsmodell oder deinen eigenen Cloud-API-Schlüssel ergänzen.</string>
+    <string name="voice_creator_pick_dict">Tipp für Namen: Trage eigene Namen und Fachbegriffe im Wörterbuch ein.</string>
     <string name="btn_get_started">Loslegen</string>
     <string name="btn_no_thanks">Nein, danke</string>
 

@@ -1317,14 +1317,18 @@ internal class VoiceSessionCoordinator(
         ): Set<String> {
             if (prefs.incognitoMode || privateEditor) return emptySet()
             val out = LinkedHashSet<String>(36)
-            out += dictionaryStore.topVocabularyForVoice(appPackage = appPackage, limit = 24)
-            val profile = prefs.personalProfile
-            listOf(profile.firstName, profile.lastName, profile.company, profile.city).forEach { raw ->
+            val seenLower = HashSet<String>(36)
+            fun addUnique(raw: String) {
                 val clean = raw.trim()
-                if (clean.length in 2..36 && clean.any(Char::isLetter)) {
+                if (clean.length in 2..36 && clean.any(Char::isLetter) && seenLower.add(clean.lowercase())) {
                     out += clean
                 }
             }
+            // Personal profile names and explicit custom hotwords always rank strictly ahead of generic learned words.
+            val profile = prefs.personalProfile
+            listOf(profile.firstName, profile.lastName, profile.company, profile.city).forEach(::addUnique)
+            dictionaryStore.topCustomHotwordsForVoice(limit = 24).forEach(::addUnique)
+            dictionaryStore.topVocabularyForVoice(appPackage = appPackage, limit = 24).forEach(::addUnique)
             return out
         }
 

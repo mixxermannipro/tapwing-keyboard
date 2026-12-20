@@ -345,7 +345,7 @@ class VoicePipelinePolicyTest {
         )
         assertFalse(lowRamPlan.resourceLimits.allowSecondHeavyLocalDecode)
         assertEquals("low_ram_3gb", lowRamPlan.resourceLimits.skipSecondPassReason)
-        assertEquals(180, lowRamPlan.captureConfig.maxDurationSeconds)
+        assertEquals(240, lowRamPlan.captureConfig.maxDurationSeconds)
     }
 
     @Test
