@@ -102,6 +102,7 @@ class InlineAutofillCoordinator(
     private var lastResponseEditorKey: String? = null
     private var hasActiveRequest: Boolean = false
     private var activeRequestEditorKey: String? = null
+    private var lastRequestElapsedMs: Long = -1L
 
     fun clear() {
         inlineRequestGeneration++
@@ -109,6 +110,7 @@ class InlineAutofillCoordinator(
         lastResponseEditorKey = null
         hasActiveRequest = false
         activeRequestEditorKey = null
+        lastRequestElapsedMs = -1L
         if (!stripState.isEmpty) {
             stripState = InlineAutofillStripState(generation = inlineRequestGeneration)
         }
@@ -116,7 +118,8 @@ class InlineAutofillCoordinator(
 
     /**
      * Clears autofill chips on editor changes, while protecting freshly arrived responses
-     * when the same editor restarts (e.g. Chrome WebViews or returning from Bitwarden biometric unlock).
+     * when the same editor restarts (e.g. Chrome WebViews or returning from Bitwarden biometric unlock)
+     * or when an in-flight inline request belongs to the same editor.
      */
     fun clearForEditorChange(editorKey: String?, restarting: Boolean) {
         val now = elapsedRealtimeMs()
@@ -129,6 +132,19 @@ class InlineAutofillCoordinator(
                 nowElapsedMs = now
             )
         ) {
+            return
+        }
+        if (shouldPreservePendingRequestOnEditorChange(
+                hasActiveRequest = hasActiveRequest,
+                activeRequestEditorKey = activeRequestEditorKey,
+                newEditorKey = editorKey,
+                lastRequestElapsedMs = lastRequestElapsedMs,
+                nowElapsedMs = now
+            )
+        ) {
+            if (activeRequestEditorKey.isNullOrBlank()) {
+                activeRequestEditorKey = editorKey
+            }
             return
         }
         clear()
@@ -254,6 +270,7 @@ class InlineAutofillCoordinator(
 
         hasActiveRequest = true
         activeRequestEditorKey = editorKey
+        lastRequestElapsedMs = elapsedRealtimeMs()
         val localeList = buildSupportedLocales(activeLocale)
         updateDiagnostics {
             it.copy(
@@ -510,6 +527,31 @@ class InlineAutofillCoordinator(
                 return false
             }
             return true
+        }
+
+        /**
+         * Pure JVM-testable guard keeping an in-flight inline request alive when
+         * `onStartInputView` or a cold-start transition reports the same editor before
+         * `onInlineSuggestionsResponse` finishes inflating.
+         */
+        internal fun shouldPreservePendingRequestOnEditorChange(
+            hasActiveRequest: Boolean,
+            activeRequestEditorKey: String?,
+            newEditorKey: String?,
+            lastRequestElapsedMs: Long,
+            nowElapsedMs: Long,
+            graceMs: Long = RESTART_RESPONSE_GRACE_MS,
+            coldStartGraceMs: Long = 500L
+        ): Boolean {
+            if (!hasActiveRequest || lastRequestElapsedMs < 0L) return false
+            val elapsed = nowElapsedMs - lastRequestElapsedMs
+            if (elapsed !in 0L..graceMs) return false
+            if (!activeRequestEditorKey.isNullOrBlank() && !newEditorKey.isNullOrBlank()) {
+                return activeRequestEditorKey == newEditorKey
+            }
+            return activeRequestEditorKey.isNullOrBlank() &&
+                !newEditorKey.isNullOrBlank() &&
+                elapsed <= coldStartGraceMs
         }
 
         /**

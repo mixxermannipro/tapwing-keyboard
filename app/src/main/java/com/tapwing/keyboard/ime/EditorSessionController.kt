@@ -57,7 +57,8 @@ class EditorSessionController {
     fun onStartEditor(
         info: EditorInfo?,
         enterKeyAlwaysNewline: Boolean = false,
-        restarting: Boolean = false
+        restarting: Boolean = false,
+        fromInputViewStart: Boolean = false
     ): Boolean {
         currentEditorInfo = info
         val inputType = info?.inputType ?: InputType.TYPE_NULL
@@ -81,7 +82,11 @@ class EditorSessionController {
         val fieldName = info?.fieldName.orEmpty()
         val label = info?.label?.toString().orEmpty()
         val fingerprint = "$packageName|$fieldId|$fieldName|$label|$inputType|$imeOptions|$hintText|$initialSelStart|$initialSelEnd"
-        val isNewEditor = !restarting || fingerprint != lastFingerprint || snapshot.privateEditor != nextPrivate
+        val isNewEditor = if (fromInputViewStart) {
+            fingerprint != lastFingerprint || snapshot.privateEditor != nextPrivate
+        } else {
+            !restarting || fingerprint != lastFingerprint || snapshot.privateEditor != nextPrivate
+        }
         lastFingerprint = fingerprint
 
         return updateFromRaw(

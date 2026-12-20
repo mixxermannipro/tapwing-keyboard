@@ -242,7 +242,8 @@ internal class InlineAutofillStripContainer(context: Context) : LinearLayout(con
             }
             (target.parent as? ViewGroup)?.removeView(target)
             configureInlineView(target, isScrollable)
-            val lp = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+            val (chipW, chipH) = resolveChipLayoutDimensions(target.layoutParams?.width, target.layoutParams?.height)
+            val lp = LayoutParams(chipW, chipH).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 marginStart = if (index > 0) gapPx else 0
             }
@@ -487,6 +488,20 @@ internal class InlineAutofillStripContainer(context: Context) : LinearLayout(con
     )
 
     companion object {
+        /**
+         * Preserves the exact pixel dimensions assigned by `InlineSuggestion.inflate` so
+         * `InlineContentView` chips never collapse to 0px inside `HorizontalScrollView`
+         * (`MeasureSpec.UNSPECIFIED`) or stretch to full strip height inside `pinnedContainer`.
+         */
+        internal fun resolveChipLayoutDimensions(
+            existingWidth: Int?,
+            existingHeight: Int?
+        ): Pair<Int, Int> {
+            val w = existingWidth?.takeIf { it > 0 } ?: ViewGroup.LayoutParams.WRAP_CONTENT
+            val h = existingHeight?.takeIf { it > 0 } ?: ViewGroup.LayoutParams.WRAP_CONTENT
+            return w to h
+        }
+
         /**
          * Pure JVM-testable calculation of child-local crop bounds using consistent
          * IME-window coordinates (independent of where the IME window sits on screen).

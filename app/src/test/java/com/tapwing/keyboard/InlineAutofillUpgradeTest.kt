@@ -5,6 +5,7 @@ package com.tapwing.keyboard
 import com.tapwing.keyboard.ime.AutofillEnvironmentState
 import com.tapwing.keyboard.ime.AutofillProviderInfo
 import com.tapwing.keyboard.ime.AutofillProviderInspector
+import com.tapwing.keyboard.ime.EditorSessionController
 import com.tapwing.keyboard.ime.InlineAutofillCoordinator
 import com.tapwing.keyboard.ime.InlineAutofillStatus
 import com.tapwing.keyboard.ime.MAX_INLINE_SUGGESTIONS
@@ -346,6 +347,119 @@ class InlineAutofillUpgradeTest {
                 activeRequestEditorKey = null,
                 responseEditorKey = "app:1:pw:129:6:0"
             )
+        )
+    }
+
+    @Test
+    fun editorSessionControllerTreatsSameEditorInputViewStartAsUnchanged() {
+        val controller = EditorSessionController()
+        val info = android.view.inputmethod.EditorInfo().apply {
+            packageName = "com.tapwing.keyboard.debug"
+            fieldId = 42
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_NEXT
+        }
+        val firstStart = controller.onStartEditor(info, enterKeyAlwaysNewline = false, restarting = false)
+        assertTrue(firstStart)
+
+        val viewStartSameEditor = controller.onStartEditor(
+            info = info,
+            enterKeyAlwaysNewline = false,
+            restarting = false,
+            fromInputViewStart = true
+        )
+        assertFalse(viewStartSameEditor)
+
+        val viewStartDifferentEditor = controller.onStartEditor(
+            info = android.view.inputmethod.EditorInfo().apply {
+                packageName = "com.tapwing.keyboard.debug"
+                fieldId = 99
+                inputType = android.text.InputType.TYPE_CLASS_TEXT
+                imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+            },
+            enterKeyAlwaysNewline = false,
+            restarting = false,
+            fromInputViewStart = true
+        )
+        assertTrue(viewStartDifferentEditor)
+    }
+
+    @Test
+    fun pendingRequestGuardPreservesSameEditorAndColdStartButRejectsDifferentOrExpired() {
+        // Same editor in-flight request preserved within graceMs
+        assertTrue(
+            InlineAutofillCoordinator.shouldPreservePendingRequestOnEditorChange(
+                hasActiveRequest = true,
+                activeRequestEditorKey = "app:1:login:129:6:0",
+                newEditorKey = "app:1:login:129:6:0",
+                lastRequestElapsedMs = 5_000L,
+                nowElapsedMs = 6_200L
+            )
+        )
+
+        // Cold-start null -> concrete editor key preserved within 500ms
+        assertTrue(
+            InlineAutofillCoordinator.shouldPreservePendingRequestOnEditorChange(
+                hasActiveRequest = true,
+                activeRequestEditorKey = null,
+                newEditorKey = "app:1:login:129:6:0",
+                lastRequestElapsedMs = 5_000L,
+                nowElapsedMs = 5_400L
+            )
+        )
+
+        // Cold-start null -> concrete editor key rejected after 500ms
+        assertFalse(
+            InlineAutofillCoordinator.shouldPreservePendingRequestOnEditorChange(
+                hasActiveRequest = true,
+                activeRequestEditorKey = null,
+                newEditorKey = "app:1:login:129:6:0",
+                lastRequestElapsedMs = 5_000L,
+                nowElapsedMs = 5_600L
+            )
+        )
+
+        // Differing editor rejected immediately
+        assertFalse(
+            InlineAutofillCoordinator.shouldPreservePendingRequestOnEditorChange(
+                hasActiveRequest = true,
+                activeRequestEditorKey = "app:1:login:129:6:0",
+                newEditorKey = "app:2:secondary:1:6:0",
+                lastRequestElapsedMs = 5_000L,
+                nowElapsedMs = 5_050L
+            )
+        )
+
+        // Expired same-editor request rejected
+        assertFalse(
+            InlineAutofillCoordinator.shouldPreservePendingRequestOnEditorChange(
+                hasActiveRequest = true,
+                activeRequestEditorKey = "app:1:login:129:6:0",
+                newEditorKey = "app:1:login:129:6:0",
+                lastRequestElapsedMs = 5_000L,
+                nowElapsedMs = 8_500L
+            )
+        )
+    }
+
+    @Test
+    fun resolveChipLayoutDimensionsPreservesPositiveInflatedBounds() {
+        assertEquals(
+            420 to 108,
+            InlineAutofillStripContainer.resolveChipLayoutDimensions(420, 108)
+        )
+        assertEquals(
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT to 96,
+            InlineAutofillStripContainer.resolveChipLayoutDimensions(0, 96)
+        )
+        assertEquals(
+            320 to android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+            InlineAutofillStripContainer.resolveChipLayoutDimensions(320, -2)
+        )
+        assertEquals(
+            android.view.ViewGroup.LayoutParams.WRAP_CONTENT to android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+            InlineAutofillStripContainer.resolveChipLayoutDimensions(null, null)
         )
     }
 }

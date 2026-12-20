@@ -570,7 +570,12 @@ class TapwingInputMethodService :
                 }
             }
         }
-        val changedEditor = editorController.onStartEditor(info, prefs.enterKeyAlwaysNewline, restarting)
+        val changedEditor = editorController.onStartEditor(
+            info = info,
+            enterKeyAlwaysNewline = prefs.enterKeyAlwaysNewline,
+            restarting = restarting,
+            fromInputViewStart = true
+        )
         if (changedEditor) {
             textCoordinator.resetForNewEditor()
             autofillCoordinator.clearForEditorChange(currentEditorKey(info), restarting)
