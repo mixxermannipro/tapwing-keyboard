@@ -65,6 +65,7 @@ internal interface KeyboardServiceBridge {
     val context: Context
     val scope: CoroutineScope
     val prefs: TapwingPrefs
+    val prefsLoaded: Boolean
     val uiState: ImeUiState
     val inputViewActive: Boolean
     val editorController: EditorSessionController
@@ -398,14 +399,18 @@ internal fun createKeyboardComposeView(
                         scope = bridge.scope,
                         inputViewActive = bridge.inputViewActive,
                         historyAllowed = bridge.clipboardAllowed(),
-                        sensitiveChipAllowed = bridge.clipboardController.isSensitiveChipAllowed(true, bridge.prefs),
+                        sensitiveChipAllowed = bridge.clipboardController.isSensitiveChipAllowed(bridge.prefsLoaded, bridge.prefs),
                         autoClearSystemOnSensitive = bridge.prefs.clipboardAutoClearSystemSensitive,
                         commitText = { text ->
+                            val isProtected = bridge.uiState.clipboardVerificationCode ||
+                                bridge.clipboardController.pasteSuggestion?.isProtected == true
                             bridge.textCoordinator.commitTextWithUndo(
                                 bridge.textInputHost,
                                 bridge.currentTarget(),
                                 text,
-                                addSpace = false
+                                addSpace = false,
+                                recordUndo = !isProtected,
+                                suppressLearning = true
                             )
                         }
                     )
@@ -427,7 +432,8 @@ internal fun createKeyboardComposeView(
                                 bridge.textInputHost,
                                 bridge.currentTarget(),
                                 ocr,
-                                UndoReason.OCR_INSERT
+                                UndoReason.OCR_INSERT,
+                                suppressLearning = true
                             )
                         }
                     )
@@ -446,7 +452,8 @@ internal fun createKeyboardComposeView(
                                 bridge.textInputHost,
                                 bridge.currentTarget(),
                                 ocr,
-                                UndoReason.OCR_INSERT
+                                UndoReason.OCR_INSERT,
+                                suppressLearning = true
                             )
                         }
                     )
@@ -472,7 +479,8 @@ internal fun createKeyboardComposeView(
                                         bridge.textInputHost,
                                         bridge.currentTarget(),
                                         ocr,
-                                        UndoReason.OCR_INSERT
+                                        UndoReason.OCR_INSERT,
+                                        suppressLearning = true
                                     )
                                 }
                             )
@@ -488,7 +496,8 @@ internal fun createKeyboardComposeView(
                                 bridge.textInputHost,
                                 bridge.currentTarget(),
                                 clip.text,
-                                addSpace = false
+                                addSpace = false,
+                                suppressLearning = true
                             )
                         }
                         bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.KEYS) }
@@ -500,7 +509,8 @@ internal fun createKeyboardComposeView(
                             bridge.textInputHost,
                             bridge.currentTarget(),
                             text,
-                            addSpace = false
+                            addSpace = false,
+                            suppressLearning = true
                         )
                         if (closePanel) {
                             bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.KEYS) }
@@ -517,7 +527,13 @@ internal fun createKeyboardComposeView(
                         editorGeneration = bridge.editorController.snapshot.generation,
                         isCurrentEditor = bridge::isCurrentEditor,
                         commitOcr = { ocr, reason ->
-                            bridge.textCoordinator.commitTextWithUndo(bridge.textInputHost, bridge.currentTarget(), ocr, reason)
+                            bridge.textCoordinator.commitTextWithUndo(
+                                bridge.textInputHost,
+                                bridge.currentTarget(),
+                                ocr,
+                                reason,
+                                suppressLearning = true
+                            )
                         }
                     )
                     bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.KEYS) }

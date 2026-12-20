@@ -15,6 +15,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -382,132 +383,155 @@ fun ClipboardPanel(
                 }
             }
         } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onBack, modifier = Modifier.size(34.dp)) {
-                    Icon(
-                        Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = stringResource(R.string.cd_back),
-                        tint = kbColors.keyText
-                    )
-                }
-                val titleText = if (pinnedCount > 0) {
-                    "${stringResource(R.string.clipboard_title)} ($unpinnedCount/${prefs.clipboardMaxItems} · ★$pinnedCount)"
-                } else {
-                    "${stringResource(R.string.clipboard_title)} ($unpinnedCount/${prefs.clipboardMaxItems})"
-                }
-                Text(
-                    text = titleText,
-                    color = kbColors.keyText,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 14.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                IconButton(
-                    onClick = {
-                        if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        startSearch()
-                    },
-                    modifier = Modifier.size(34.dp)
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        Icons.Rounded.Search,
-                        contentDescription = stringResource(R.string.clipboard_search_hint),
-                        tint = if (searchQuery.isNotBlank()) kbColors.actionSurface else kbColors.keyText,
-                        modifier = Modifier.size(19.dp)
-                    )
-                }
-                IconButton(
-                    onClick = {
-                        if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        startAddClip()
-                    },
-                    modifier = Modifier.size(34.dp)
-                ) {
-                    Icon(
-                        Icons.Rounded.Add,
-                        contentDescription = stringResource(R.string.clipboard_add_clip),
-                        tint = kbColors.keyText,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                if (clips.isNotEmpty() && onPasteRawText != null) {
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = if (stayOpenMultiPaste) kbColors.actionSurface.copy(alpha = 0.24f) else kbColors.cardSurface,
-                        border = if (stayOpenMultiPaste) BorderStroke(1.dp, kbColors.actionSurface) else null,
-                        modifier = Modifier
-                            .padding(end = 2.dp)
-                            .clickable(role = Role.Switch) {
-                                if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                stayOpenMultiPaste = !stayOpenMultiPaste
-                            }
-                    ) {
-                        Text(
-                            text = stringResource(R.string.clipboard_multi_paste),
-                            color = if (stayOpenMultiPaste) kbColors.actionSurface else kbColors.keyHintText,
-                            fontSize = 10.5.sp,
-                            fontWeight = if (stayOpenMultiPaste) FontWeight.SemiBold else FontWeight.Medium,
-                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+                    IconButton(onClick = onBack, modifier = Modifier.size(36.dp)) {
+                        Icon(
+                            Icons.AutoMirrored.Rounded.ArrowBack,
+                            contentDescription = stringResource(R.string.cd_back),
+                            tint = kbColors.keyText
                         )
                     }
-                }
-                if (clips.isNotEmpty()) {
+                    val titleText = if (pinnedCount > 0) {
+                        "${stringResource(R.string.clipboard_title)} ($unpinnedCount/${prefs.clipboardMaxItems} · ★$pinnedCount)"
+                    } else {
+                        "${stringResource(R.string.clipboard_title)} ($unpinnedCount/${prefs.clipboardMaxItems})"
+                    }
+                    Text(
+                        text = titleText,
+                        color = kbColors.keyText,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 14.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
                     IconButton(
                         onClick = {
                             if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                            selectionMode = true
-                            selectedIds = emptySet()
+                            startSearch()
                         },
-                        modifier = Modifier.size(34.dp)
+                        modifier = Modifier.size(36.dp)
                     ) {
                         Icon(
-                            Icons.Rounded.Checklist,
-                            contentDescription = stringResource(R.string.clipboard_multi_select),
-                            tint = kbColors.keyText,
+                            Icons.Rounded.Search,
+                            contentDescription = stringResource(R.string.clipboard_search_hint),
+                            tint = if (searchQuery.isNotBlank()) kbColors.accentForeground else kbColors.keyText,
                             modifier = Modifier.size(19.dp)
                         )
                     }
-                }
-                if (unpinnedCount > 0) {
-                    TextButton(
+                    IconButton(
                         onClick = {
                             if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                            val removed = onClearUnpinnedWithUndo?.invoke() ?: run {
-                                onClearUnpinned()
-                                emptyList()
-                            }
-                            if (removed.isNotEmpty()) {
-                                undoBuffer = removed
-                            }
-                        }
+                            startAddClip()
+                        },
+                        modifier = Modifier.size(36.dp)
                     ) {
-                        Text(stringResource(R.string.clipboard_clear), fontSize = 11.5.sp)
+                        Icon(
+                            Icons.Rounded.Add,
+                            contentDescription = stringResource(R.string.clipboard_add_clip),
+                            tint = kbColors.keyText,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    if (onToggleClipboardEnabled != null) {
+                        val toggleCd = stringResource(R.string.clipboard_toggle_cd)
+                        Switch(
+                            checked = prefs.clipboardEnabled,
+                            onCheckedChange = { enabled ->
+                                if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                onToggleClipboardEnabled(enabled)
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = kbColors.actionText,
+                                checkedTrackColor = kbColors.actionSurface,
+                                uncheckedThumbColor = kbColors.keyHintText,
+                                uncheckedTrackColor = kbColors.cardSurface,
+                                uncheckedBorderColor = kbColors.keyBorder
+                            ),
+                            modifier = Modifier
+                                .scale(0.76f)
+                                .semantics { contentDescription = toggleCd }
+                        )
                     }
                 }
-                if (onToggleClipboardEnabled != null) {
-                    val toggleCd = stringResource(R.string.clipboard_toggle_cd)
-                    Switch(
-                        checked = prefs.clipboardEnabled,
-                        onCheckedChange = { enabled ->
-                            if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            onToggleClipboardEnabled(enabled)
-                        },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = kbColors.actionText,
-                            checkedTrackColor = kbColors.actionSurface,
-                            uncheckedThumbColor = kbColors.keyHintText,
-                            uncheckedTrackColor = kbColors.cardSurface,
-                            uncheckedBorderColor = kbColors.keyBorder
-                        ),
+                if (clips.isNotEmpty() || unpinnedCount > 0) {
+                    Row(
                         modifier = Modifier
-                            .scale(0.76f)
-                            .semantics { contentDescription = toggleCd }
-                    )
+                            .fillMaxWidth()
+                            .padding(horizontal = 4.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (clips.isNotEmpty() && onPasteRawText != null) {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (stayOpenMultiPaste) kbColors.actionSurface.copy(alpha = 0.24f) else kbColors.cardSurface,
+                                border = if (stayOpenMultiPaste) BorderStroke(1.dp, kbColors.accentForeground) else null,
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .clickable(role = Role.Switch) {
+                                        if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                        stayOpenMultiPaste = !stayOpenMultiPaste
+                                    }
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.clipboard_multi_paste),
+                                    color = if (stayOpenMultiPaste) kbColors.accentForeground else kbColors.keyHintText,
+                                    fontSize = 11.sp,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                    fontWeight = if (stayOpenMultiPaste) FontWeight.SemiBold else FontWeight.Medium,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                        if (clips.isNotEmpty()) {
+                            IconButton(
+                                onClick = {
+                                    if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                    selectionMode = true
+                                    selectedIds = emptySet()
+                                },
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Icon(
+                                    Icons.Rounded.Checklist,
+                                    contentDescription = stringResource(R.string.clipboard_multi_select),
+                                    tint = kbColors.keyText,
+                                    modifier = Modifier.size(19.dp)
+                                )
+                            }
+                        }
+                        Spacer(Modifier.weight(1f))
+                        if (unpinnedCount > 0) {
+                            TextButton(
+                                onClick = {
+                                    if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                    val removed = onClearUnpinnedWithUndo?.invoke() ?: run {
+                                        onClearUnpinned()
+                                        emptyList()
+                                    }
+                                    if (removed.isNotEmpty()) {
+                                        undoBuffer = removed
+                                    }
+                                },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.clipboard_clear),
+                                    color = kbColors.accentForeground,
+                                    fontSize = 11.5.sp,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -842,7 +866,7 @@ fun ClipboardPanel(
                                     )
                                 } else {
                                     Text(
-                                        text = clip.text,
+                                        text = clip.text.trimStart('\r', '\n').ifEmpty { clip.text },
                                         color = kbColors.keyText,
                                         fontSize = 13.sp,
                                         maxLines = 3,
@@ -909,21 +933,27 @@ fun ClipboardPanel(
                                         Surface(
                                             shape = RoundedCornerShape(8.dp),
                                             color = kbColors.actionSurface.copy(alpha = 0.18f),
-                                            modifier = Modifier.clickable {
-                                                if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                                onPasteClipOcr(clip)
-                                            }
+                                            modifier = Modifier
+                                                .weight(1f, fill = false)
+                                                .clickable {
+                                                    if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                                    onPasteClipOcr(clip)
+                                                }
                                         ) {
                                             Text(
                                                 text = stringResource(R.string.strip_screenshot_ocr),
                                                 color = kbColors.keyText,
                                                 fontSize = 10.sp,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis,
                                                 fontWeight = FontWeight.SemiBold,
                                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
                                             )
                                         }
                                     } else {
                                         Row(
+                                            modifier = Modifier.weight(1f, fill = false),
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(2.dp)
                                         ) {
@@ -948,18 +978,23 @@ fun ClipboardPanel(
                                                 Surface(
                                                     shape = RoundedCornerShape(7.dp),
                                                     color = kbColors.cardAltSurface,
-                                                    modifier = Modifier.clickable {
-                                                        if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                                        onPasteRawText(
-                                                            ClipboardClassifier.normalizePlainText(clip.text),
-                                                            !stayOpenMultiPaste
-                                                        )
-                                                    }
+                                                    modifier = Modifier
+                                                        .weight(1f, fill = false)
+                                                        .clickable {
+                                                            if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                                            onPasteRawText(
+                                                                ClipboardClassifier.normalizePlainText(clip.text),
+                                                                !stayOpenMultiPaste
+                                                            )
+                                                        }
                                                 ) {
                                                     Text(
                                                         text = stringResource(R.string.clipboard_paste_plain),
                                                         color = kbColors.keyHintText,
                                                         fontSize = 9.5.sp,
+                                                        maxLines = 1,
+                                                        softWrap = false,
+                                                        overflow = TextOverflow.Ellipsis,
                                                         modifier = Modifier.padding(horizontal = 5.dp, vertical = 3.dp)
                                                     )
                                                 }
@@ -982,7 +1017,7 @@ fun ClipboardPanel(
                                                 contentDescription = stringResource(
                                                     if (clip.pinned) R.string.cd_unpin else R.string.cd_pin
                                                 ),
-                                                tint = if (clip.pinned) kbColors.actionSurface else kbColors.keyHintText,
+                                                tint = if (clip.pinned) kbColors.accentForeground else kbColors.keyHintText,
                                                 modifier = Modifier.size(17.dp)
                                             )
                                         }
@@ -1039,13 +1074,14 @@ private fun ClipboardInlineInputView(
     var page by remember { mutableStateOf(KeyboardLayoutPage.LETTERS) }
     var shift by remember { mutableStateOf(ShiftState.OFF) }
     val lastShiftTapMsHolder = remember { longArrayOf(0L) }
-    val maxLen = if (mode == ClipboardInputMode.SEARCH) 160 else 2048
+    val maxLen = if (mode == ClipboardInputMode.SEARCH) 160 else com.tapwing.keyboard.clipboard.ClipboardStore.MAX_CLIP_CHARS
 
     fun replaceSelection(text: String, start: Int = field.selection.min) {
         val safeStart = start.coerceIn(0, field.text.length)
         val safeEnd = field.selection.max.coerceIn(safeStart, field.text.length)
         val result = field.text.replaceRange(safeStart, safeEnd, text)
-        if (result.length <= maxLen) {
+        // Always allow shrinking edits (e.g. Backspace) even if an imported clip exceeded maxLen
+        if (result.length <= maxLen || result.length < field.text.length) {
             onFieldChange(TextFieldValue(result, TextRange(safeStart + text.length)))
         }
     }
@@ -1053,7 +1089,8 @@ private fun ClipboardInlineInputView(
     fun backspace() {
         val cursor = field.selection.min.coerceIn(0, field.text.length)
         val from = if (field.selection.collapsed && cursor > 0) {
-            field.text.offsetByCodePoints(cursor, -1)
+            val len = com.tapwing.keyboard.ime.lastGraphemeClusterLength(field.text.substring(0, cursor)).coerceAtLeast(1)
+            (cursor - len).coerceAtLeast(0)
         } else {
             cursor
         }

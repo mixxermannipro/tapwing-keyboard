@@ -43,6 +43,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -232,8 +233,10 @@ fun SuggestionStrip(
     val isBulkDeleteUndo = proactiveUndo?.reason == UndoReason.BULK_DELETE
     val showUndo = !showCloudStatus && !showVoiceError && !showVoiceDraft && !showAutofill &&
         undoAvailable && (isBulkDeleteUndo || (!showNextWords && !hasSmartFill))
-    val showClipboard = !showCloudStatus && !showVoiceError && !showVoiceDraft && !showAutofill && !undoAvailable &&
-        (!hasSmartFill || clipboardSensitive || clipboardVerificationCode) && !clipboardPreview.isNullOrBlank()
+    val isProtectedClipboard = clipboardSensitive || clipboardVerificationCode
+    val showClipboard = !showCloudStatus && !showVoiceError && !showVoiceDraft && !showAutofill &&
+        (!undoAvailable || (isProtectedClipboard && !isBulkDeleteUndo)) &&
+        (!hasSmartFill || isProtectedClipboard) && !clipboardPreview.isNullOrBlank()
     val showPasswordFallback = !showCloudStatus && !showVoiceError && !showVoiceDraft && !showAutofill &&
         !showClipboard && !showUndo && isPasswordField && !isTyping && prefs.inlineAutofillEnabled &&
         onOpenPasswordManager != null
@@ -252,7 +255,7 @@ fun SuggestionStrip(
         showSuggestions -> 2
         else -> 0
     }
-    val stripHeight = if (showAutofill) {
+    val stripHeight = if (showAutofill || showClipboard) {
         InlineAutofillCoordinator.computeStripHeightDp(density.fontScale).dp
     } else {
         44.dp
@@ -492,7 +495,7 @@ fun SuggestionStrip(
                                     )
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp).height(36.dp),
+                                        modifier = Modifier.padding(horizontal = 12.dp).heightIn(min = 36.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {

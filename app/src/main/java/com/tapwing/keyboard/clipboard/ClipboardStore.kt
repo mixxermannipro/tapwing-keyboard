@@ -5,6 +5,7 @@ package com.tapwing.keyboard.clipboard
 import android.content.Context
 import androidx.core.content.ContextCompat
 import com.tapwing.keyboard.data.ClipboardRetention
+import com.tapwing.keyboard.dictionary.SuggestionEngine
 import com.tapwing.keyboard.ime.SensitiveEditorGuard
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -13,6 +14,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.security.MessageDigest
+import java.text.BreakIterator
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 
@@ -51,9 +53,33 @@ class ClipboardStore(
     private var pendingFlush: java.util.concurrent.ScheduledFuture<*>? = null
     private var seenClearGeneration: Long = clearGeneration.get()
     private val pendingDeletedImagePaths = LinkedHashSet<String>()
+    private val diskWriteLock = Any()
+    private val writeGeneration = AtomicLong(0L)
 
     init {
         loadFromDisk()
+    }
+
+    private fun isBlockedSecretOrOtp(text: String): Boolean =
+        SensitiveEditorGuard.isSensitiveClipboardText(text) ||
+            SuggestionEngine.extractOtpFromClipboard(text) != null
+
+    private fun truncateByGrapheme(text: String, maxChars: Int): String {
+        if (text.length <= maxChars) return text
+        val iterator = BreakIterator.getCharacterInstance()
+        iterator.setText(text)
+        var lastSafe = 0
+        var next = iterator.next()
+        while (next != BreakIterator.DONE && next <= maxChars) {
+            lastSafe = next
+            next = iterator.next()
+        }
+        return if (lastSafe > 0) {
+            text.substring(0, lastSafe)
+        } else {
+            val end = if (maxChars > 0 && text[maxChars - 1].isHighSurrogate()) maxChars - 1 else maxChars
+            text.substring(0, end.coerceAtLeast(0))
+        }
     }
 
     @Synchronized
@@ -64,12 +90,8 @@ class ClipboardStore(
     ) {
         syncClearGenerationIfNeeded()
         if (rawText.isBlank()) return
-        if (SensitiveEditorGuard.isSensitiveClipboardText(rawText)) return
-        val boundedText = if (rawText.length > MAX_CLIP_CHARS) {
-            rawText.take(MAX_CLIP_CHARS)
-        } else {
-            rawText
-        }
+        if (isBlockedSecretOrOtp(rawText)) return
+        val boundedText = truncateByGrapheme(rawText, MAX_CLIP_CHARS)
         val now = clockMs()
         val existing = _items.value.firstOrNull { !it.isImage && it.text == boundedText }
         val clip = existing?.copy(timestampMs = now) ?: ClipboardClip(
@@ -102,16 +124,25 @@ class ClipboardStore(
         val existing = _items.value.firstOrNull {
             it.imagePath == imagePath || (digest != null && it.imageDigest == digest)
         }
+        val existingPathValid = existing?.imagePath?.let { File(it).isFile } == true
         val recognized = ocrText?.trim()?.takeIf { it.isNotEmpty() }
-        val clip = existing?.copy(timestampMs = now, ocrText = existing.ocrText ?: recognized) ?: ClipboardClip(
-            id = UUID.randomUUID().toString(),
-            text = displayLabel,
-            timestampMs = now,
-            imagePath = imagePath,
-            mimeType = mimeType,
-            ocrText = recognized,
-            imageDigest = digest
-        )
+        val clip = if (existing != null) {
+            existing.copy(
+                timestampMs = now,
+                imagePath = if (existingPathValid) existing.imagePath else imagePath,
+                ocrText = existing.ocrText ?: recognized
+            )
+        } else {
+            ClipboardClip(
+                id = UUID.randomUUID().toString(),
+                text = displayLabel,
+                timestampMs = now,
+                imagePath = imagePath,
+                mimeType = mimeType,
+                ocrText = recognized,
+                imageDigest = digest
+            )
+        }
         val saved = applyAndSave(
             listOf(clip) + _items.value.filterNot { it.id == clip.id },
             retention,
@@ -148,12 +179,8 @@ class ClipboardStore(
     ): ClipboardClip? {
         syncClearGenerationIfNeeded()
         if (rawText.isBlank()) return null
-        if (SensitiveEditorGuard.isSensitiveClipboardText(rawText)) return null
-        val boundedText = if (rawText.length > MAX_CLIP_CHARS) {
-            rawText.take(MAX_CLIP_CHARS)
-        } else {
-            rawText
-        }
+        if (isBlockedSecretOrOtp(rawText)) return null
+        val boundedText = truncateByGrapheme(rawText, MAX_CLIP_CHARS)
         val now = clockMs()
         val existing = _items.value.firstOrNull { !it.isImage && it.text == boundedText }
         val clip = existing?.copy(timestampMs = now, pinned = existing.pinned || pinned) ?: ClipboardClip(
@@ -180,13 +207,9 @@ class ClipboardStore(
     ): Boolean {
         syncClearGenerationIfNeeded()
         if (rawText.isBlank()) return false
-        if (SensitiveEditorGuard.isSensitiveClipboardText(rawText)) return false
+        if (isBlockedSecretOrOtp(rawText)) return false
         val target = _items.value.firstOrNull { it.id == id && !it.isImage } ?: return false
-        val boundedText = if (rawText.length > MAX_CLIP_CHARS) {
-            rawText.take(MAX_CLIP_CHARS)
-        } else {
-            rawText
-        }
+        val boundedText = truncateByGrapheme(rawText, MAX_CLIP_CHARS)
         if (target.text == boundedText) return true
         val now = clockMs()
         // Merge cleanly if an identical text clip already exists
@@ -327,13 +350,21 @@ class ClipboardStore(
                     File(path).isFile
                 } == true
             } else {
-                clip.text.isNotBlank() && !SensitiveEditorGuard.isSensitiveClipboardText(clip.text)
+                clip.text.isNotBlank() && !isBlockedSecretOrOtp(clip.text)
             }
         }
         if (restorable.isEmpty()) return
         val existingIds = _items.value.map { it.id }.toSet()
-        val merged = _items.value + restorable.filterNot { it.id in existingIds }
+        val existingContentKeys = _items.value.map { it.isImage to (it.imageDigest ?: it.text) }.toSet()
+        val merged = _items.value + restorable.filterNot {
+            it.id in existingIds || (it.isImage to (it.imageDigest ?: it.text)) in existingContentKeys
+        }
         applyAndSave(merged, retention, maxUnpinnedItems, clockMs())
+    }
+
+    @Synchronized
+    fun commitPendingDeletions() {
+        flushPendingDeletedImages(_items.value)
     }
 
     @Synchronized
@@ -346,7 +377,8 @@ class ClipboardStore(
         pendingDeletedImagePaths.clear()
         _items.value = emptyList()
         seenClearGeneration = clearGeneration.get()
-        saveToDisk(emptyList())
+        val clearGen = writeGeneration.incrementAndGet()
+        saveToDisk(emptyList(), clearGen)
         removedPaths.forEach { path -> runCatching { File(path).delete() } }
         sweepOrphanImages(emptyList())
     }
@@ -455,6 +487,7 @@ class ClipboardStore(
 
     fun flush() {
         val snapshot: List<ClipboardClip>?
+        val targetGen: Long
         synchronized(this) {
             pendingFlush?.cancel(false)
             pendingFlush = null
@@ -462,26 +495,28 @@ class ClipboardStore(
             snapshot = pendingSnapshot ?: _items.value
             dirty = false
             pendingSnapshot = null
+            targetGen = writeGeneration.incrementAndGet()
         }
         if (snapshot != null) {
-            saveToDisk(snapshot)
+            saveToDisk(snapshot, targetGen)
         }
     }
 
     private fun scheduleSave(list: List<ClipboardClip>) {
         if (storageFile == null) return
+        val gen = writeGeneration.incrementAndGet()
         dirty = true
         pendingSnapshot = list
         pendingFlush?.cancel(false)
         pendingFlush = ioExecutor.schedule({
-            val snapshot = synchronized(this) {
-                if (!dirty) return@schedule
+            val snapshot: List<ClipboardClip>
+            synchronized(this) {
+                if (!dirty || writeGeneration.get() != gen) return@schedule
                 dirty = false
-                val s = pendingSnapshot ?: _items.value
+                snapshot = pendingSnapshot ?: _items.value
                 pendingSnapshot = null
-                s
             }
-            saveToDisk(snapshot)
+            saveToDisk(snapshot, gen)
         }, PERSIST_DEBOUNCE_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
     }
 
@@ -494,7 +529,7 @@ class ClipboardStore(
         runCatching {
             val decoded = com.tapwing.keyboard.data.EncryptedFileStore.readDecrypted(file, codec)
             if (decoded == null) {
-                sweepOrphanImages(emptyList())
+                // Transient Keystore failure: preserve cached images on disk instead of wiping them.
                 return
             }
             val arr = JSONArray(decoded.plaintext)
@@ -506,6 +541,10 @@ class ClipboardStore(
                 val imgPath = obj.optString("imagePath", "").takeIf { it.isNotBlank() }
                 if (imgPath != null && !File(imgPath).isFile) continue
                 val text = obj.optString("text")
+                if (imgPath == null && isBlockedSecretOrOtp(text)) {
+                    needsMigration = true
+                    continue
+                }
                 if (imgPath != null && !obj.has("imageDigest")) needsMigration = true
                 if (text.isBlank() && imgPath == null) continue
                 list += ClipboardClip(
@@ -559,32 +598,35 @@ class ClipboardStore(
         }
     }
 
-    private fun saveToDisk(list: List<ClipboardClip>): Boolean {
+    private fun saveToDisk(list: List<ClipboardClip>, gen: Long = writeGeneration.incrementAndGet()): Boolean {
         val file = storageFile ?: return true
-        return runCatching {
-            file.parentFile?.mkdirs()
-            val arr = JSONArray()
-            for (clip in list) {
-                arr.put(
-                    JSONObject().apply {
-                        put("id", clip.id)
-                        put("text", clip.text)
-                        put("ts", clip.timestampMs)
-                        put("pinned", clip.pinned)
-                        clip.imagePath?.let { put("imagePath", it) }
-                        clip.mimeType?.let { put("mimeType", it) }
-                        clip.ocrText?.let { put("ocrText", it) }
-                        clip.imageDigest?.let { put("imageDigest", it) }
-                    }
+        return synchronized(diskWriteLock) {
+            if (gen < writeGeneration.get()) return@synchronized true
+            runCatching {
+                file.parentFile?.mkdirs()
+                val arr = JSONArray()
+                for (clip in list) {
+                    arr.put(
+                        JSONObject().apply {
+                            put("id", clip.id)
+                            put("text", clip.text)
+                            put("ts", clip.timestampMs)
+                            put("pinned", clip.pinned)
+                            clip.imagePath?.let { put("imagePath", it) }
+                            clip.mimeType?.let { put("mimeType", it) }
+                            clip.ocrText?.let { put("ocrText", it) }
+                            clip.imageDigest?.let { put("imageDigest", it) }
+                        }
+                    )
+                }
+                com.tapwing.keyboard.data.EncryptedFileStore.writeEncryptedAtomically(
+                    file = file,
+                    plaintext = arr.toString(),
+                    codec = codec,
+                    tempPrefix = "clipboard-"
                 )
-            }
-            return com.tapwing.keyboard.data.EncryptedFileStore.writeEncryptedAtomically(
-                file = file,
-                plaintext = arr.toString(),
-                codec = codec,
-                tempPrefix = "clipboard-"
-            )
-        }.getOrDefault(false)
+            }.getOrDefault(false)
+        }
     }
 
     companion object {

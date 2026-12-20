@@ -68,10 +68,10 @@ internal object AutoCorrectAndGrammarRules {
     )
 
     private val verificationLabel = Regex(
-        """\b(?:bestätigungs-?code|verifizierungs-?code|sicherheits-?code|einmal-?(?:code|passwort)|anmelde-?code|prüf-?code|tan|otp|2fa|(?:verification|security|authentication|sign[- ]in|login|one[- ]time)\s+(?:code|password|pin)|passcode|2fa code)\b""",
+        """\b(?:bestätigungs-?code|verifizierungs-?code|sicherheits-?code|einmal-?(?:code|passwort)|anmelde-?code|prüf-?code|tan|otp|2fa|mfa|totp|pin|(?:dein|your)\s+code\s+(?:ist|is)|(?:verification|security|authentication|sign[- ]in|login|one[- ]time)\s+(?:code|password|pin)|passcode|2fa code)\b""",
         RegexOption.IGNORE_CASE
     )
-    private val verificationDigits = Regex("""(?<![\p{L}\d/@])(?:[0-9]{3}[- ][0-9]{3}|[0-9]{4,8})(?![\p{L}\d/@])""")
+    private val verificationDigits = Regex("""(?<![\p{L}\d/@])(?:[0-9]{3}[- ][0-9]{3}|[0-9]{4}[- ][0-9]{4}|[0-9]{4,8})(?![\p{L}\d/@])""")
 
     fun isExplicitUrlInput(textBeforeCursor: String, trailingToken: String): Boolean {
         val candidate = trailingToken.ifEmpty { CandidateRanker.extractTrailingToken(textBeforeCursor) }
@@ -665,7 +665,12 @@ internal object AutoCorrectAndGrammarRules {
     fun extractOtpFromClipboard(clipText: String): String? {
         val clean = clipText.trim()
         if (clean.length !in 4..500) return null
-        if (verificationDigits.matches(clean)) return clean.filter(Char::isDigit)
+        // Require 6..8 digits for unlabeled standalone strings so years ("2026") and
+        // 5-digit postal codes ("10115") are not falsely masked/auto-cleared as OTPs.
+        if (verificationDigits.matches(clean)) {
+            val digits = clean.filter(Char::isDigit)
+            if (digits.length >= 6) return digits
+        }
         val labels = verificationLabel.findAll(clean).toList()
         if (labels.isEmpty()) return null
         val candidates = verificationDigits.findAll(clean).mapNotNull { digits ->

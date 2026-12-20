@@ -160,6 +160,7 @@ class TapwingInputMethodService :
         override val context: Context get() = this@TapwingInputMethodService
         override val scope: CoroutineScope get() = serviceScope
         override val prefs: TapwingPrefs get() = this@TapwingInputMethodService.prefs
+        override val prefsLoaded: Boolean get() = this@TapwingInputMethodService.prefsLoaded
         override val uiState: ImeUiState get() = this@TapwingInputMethodService.uiState
         override val inputViewActive: Boolean get() = this@TapwingInputMethodService.inputViewActive
         override val editorController get() = this@TapwingInputMethodService.editorController
@@ -635,6 +636,7 @@ class TapwingInputMethodService :
         serviceScope.launch(Dispatchers.IO) {
             dictToFlush?.flush()
             statsToFlush?.flush()
+            clipboardController.clipboardStore.commitPendingDeletions()
             clipboardController.flushIfReady()
         }
         if (finishingInput) autofillCoordinator.clear()
