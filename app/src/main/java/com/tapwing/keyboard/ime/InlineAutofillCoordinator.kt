@@ -196,9 +196,9 @@ class InlineAutofillCoordinator(
             isDark -> 0xFFA6ADB8.toInt()
             else -> 0xFF5A6068.toInt()
         }
-        val padH = (11f * density).toInt()
-        val padV = (4f * density).toInt()
-        val marginH = (2f * density).toInt()
+        val padH = (12f * density).toInt()
+        val padV = (5f * density).toInt()
+        val marginH = (3f * density).toInt()
         val marginV = (2f * density).toInt()
 
         val style = InlineSuggestionUi.newStyleBuilder()

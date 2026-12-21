@@ -159,14 +159,14 @@ class DebugTestAutofillService : AutofillService() {
             } else null
 
             if (fields.usernameId != null) {
-                if (inlinePresentation != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && inlinePresentation != null) {
                     ds.setValue(fields.usernameId, AutofillValue.forText(user), rv, inlinePresentation)
                 } else {
                     ds.setValue(fields.usernameId, AutofillValue.forText(user), rv)
                 }
             }
             if (fields.passwordId != null) {
-                if (inlinePresentation != null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && inlinePresentation != null) {
                     ds.setValue(fields.passwordId, AutofillValue.forText(pass), rv, inlinePresentation)
                 } else {
                     ds.setValue(fields.passwordId, AutofillValue.forText(pass), rv)
