@@ -12,9 +12,9 @@ Repository: https://github.com/mixxermannipro/tapwing-keyboard
 
 ## 1. Übersicht (Deutsch & English)
 
-**Deutsch:** Tapwing ist eine eigenständig entwickelte Open-Source-Tastatur für Android (Android 10+, `minSdk = 29`, `targetSdk = 36`, `arm64-v8a`), gestaltet im Material-3-Expressive-Design mit stufenloser Höhenanpassung (`75 %–135 %`), Einhand- und Split-Modus sowie optionalem durchscheinendem Glas-Modus. Tippen, Wortvorhersage, Wörterbuch-Lernen, Zwischenablage und Einzelbild-Texterkennung über den System Photo Picker laufen lokal auf dem Gerät — ohne Werbung und ohne Analyse-SDKs.
+**Deutsch:** Tapwing ist eine eigenständig entwickelte Open-Source-Tastatur für Android (Android 10–17, `minSdk = 29`, `targetSdk = 36`, `arm64-v8a`), gestaltet im Material-3-Expressive-Design mit stufenloser Höhenanpassung (`75 %–135 %`), Einhand- und Split-Modus sowie optionalem durchscheinendem Glas-Modus. Tippen, graphem-sicheres Löschen, DE/EN-Wortvorhersage, Wörterbuch-Lernen, geschützte Zwischenablage mit OTP-Filter, modernes Inline-Autofill (Android 11+) & Passkey-Unterstützung sowie Einzelbild-Texterkennung über den System Photo Picker laufen lokal auf dem Gerät — ohne Werbung und ohne Analyse-SDKs.
 
-**English:** Tapwing (`com.tapwing.keyboard`) is an open-source Android keyboard (`GPL-3.0-or-later`, Android 10+, `arm64-v8a`) featuring Material 3 Expressive design, continuous height scaling (`75%–135%`), optional on-device speech dictation models, single-photo text recognition via Android System Photo Picker without camera or gallery permissions, and Android Keystore `AES-256-GCM` encryption.
+**English:** Tapwing (`com.tapwing.keyboard`) is an open-source Android keyboard (`GPL-3.0-or-later`, Android 10–17, `arm64-v8a`) featuring Material 3 Expressive design, continuous height scaling (`75%–135%`), grapheme-safe editing, reliable DE/EN typing, modern Android 11+ Inline Autofill & Passkey support, protected clipboard with OTP filtering, optional on-device speech dictation models, single-photo text recognition via Android System Photo Picker without camera or gallery permissions, and Android Keystore `AES-256-GCM` encryption.
 
 ---
 
