@@ -10,18 +10,18 @@
 ![Android 10+](https://img.shields.io/badge/Android-10%2B-307D5D?style=flat-square&logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7451BD?style=flat-square&logo=kotlin&logoColor=white)
 ![License Open Source (GPL-3.0-or-later)](https://img.shields.io/badge/License-Open%20Source%20(GPL--3.0--or--later)-307D5D?style=flat-square)
-[![Website](https://img.shields.io/badge/Website-live-307D5D?style=flat-square&logo=cloudflare&logoColor=white)](https://tapwing-keyboard.mixxermannipropvp.workers.dev)
+[![Website](https://img.shields.io/badge/Website-live-307D5D?style=flat-square&logo=cloudflare&logoColor=white)](https://tapwing.pages.dev/en/)
 
-[Website](https://tapwing-keyboard.mixxermannipropvp.workers.dev) · [Google Play · Closed test](https://play.google.com/apps/testing/com.tapwing.keyboard) · [Gboard Alternative](https://tapwing-keyboard.mixxermannipropvp.workers.dev/gboard-alternative) · [Offline Dictation](https://tapwing-keyboard.mixxermannipropvp.workers.dev/offline-diktat) · [Screenshots](../README.md#screenshots) · [Dictation Benchmarks](dictation-vs-rambler.md) · [Deutsch](../README.md)
+[Website](https://tapwing.pages.dev/en/) · [Google Play · Closed test](https://play.google.com/apps/testing/com.tapwing.keyboard) · [Gboard Alternative](https://tapwing.pages.dev/gboard-alternative) · [Offline Dictation](https://tapwing.pages.dev/offline-diktat) · [Screenshots](../README.md#screenshots) · [Dictation Benchmarks](dictation-vs-rambler.md) · [Deutsch](../README.md)
 
 </div>
 
-Tapwing `2.10.0` (`versionCode = 29`) supports Android 10+ (`arm64-v8a`) with verified 16 KB ELF page alignment, focusing on private on-device dictation, local AI writing tools, and strict data isolation.
+Tapwing `2.10.0` (`versionCode = 29`) supports Android 10–17 (`arm64-v8a`) with verified 16 KB ELF page alignment, focusing on private on-device dictation, reliable DE/EN typing, modern Inline Autofill & Passkeys, local AI writing tools, and strict data isolation.
 
 <!-- auto:latest-changes:start -->
-### Latest Changes
+### Upcoming Changes
 
-**2.10.0** · 2026-12-14 · [Full changelog](../CHANGELOG.md)
+**Work in progress** · [Full changelog](../CHANGELOG.md)
 <!-- auto:latest-changes:end -->
 
 ## What You Can Do

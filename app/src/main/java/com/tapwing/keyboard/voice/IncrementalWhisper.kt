@@ -59,15 +59,15 @@ internal class AdaptiveSpeechDetector(
 
     companion object {
         private const val INITIAL_NOISE_FLOOR = 24.0
-        private const val MIN_FLOOR = 15.0
+        private const val MIN_FLOOR = 4.0
         private const val MAX_FLOOR = 260.0
         private const val MAX_TRACK_FLOOR = 160.0
-        private const val MIN_VOICED_RMS = 42.0
+        private const val MIN_VOICED_RMS = 12.0
         private const val SNR_MULTIPLIER = 2.35
         private const val STRONG_SNR_MULTIPLIER = 3.6
         private const val MIN_SPEECH_ZCR = 0.008
         private const val MAX_SPEECH_ZCR = 0.48
-        private const val ALPHA_DOWN = 0.20
+        private const val ALPHA_DOWN = 0.25
         private const val ALPHA_UP = 0.04
         private const val ALPHA_TRACK_MIN = 0.14
         private const val WINDOW_FRAMES = 25
@@ -81,20 +81,25 @@ internal class AdaptiveSpeechDetector(
  * so both Whisper (30 s window) and Parakeet/FastConformer (15-20 s optimal window) stay blazing fast on long speech.
  */
 internal class SpeechChunkBoundaries(
-    softMaxSeconds: Int = 16,
-    hardMaxSeconds: Int = 24
+    softMaxSeconds: Int = 22,
+    hardMaxSeconds: Int = 28
 ) {
     private val softMaxChunkBytes = PCM_BYTES_PER_SECOND * softMaxSeconds.coerceAtLeast(4)
     private val hardMaxChunkBytes = PCM_BYTES_PER_SECOND * hardMaxSeconds.coerceAtLeast(softMaxSeconds + 2)
     private var nextOffset = 0L
     private var firstVoicedEnd = -1L
     private var lastVoicedEnd = 0L
-    private var lastSignalEnd = 0L
+    private var voicedBytesAfterOffset = 0L
+    private var lastVoicedFrameStart = 0L
 
-    fun observe(end: Long, voiced: Boolean, decoderReady: Boolean, hasSignal: Boolean = voiced): LongRange? {
-        if (hasSignal) lastSignalEnd = end
+    fun observe(end: Long, voiced: Boolean, decoderReady: Boolean, @Suppress("UNUSED_PARAMETER") hasSignal: Boolean = voiced): LongRange? {
         if (voiced) {
             if (firstVoicedEnd < 0) firstVoicedEnd = end
+            val frameStep = (end - lastVoicedFrameStart).coerceIn(0L, PCM_BYTES_PER_SECOND / 4)
+            if (end > nextOffset) {
+                voicedBytesAfterOffset += if (lastVoicedFrameStart == 0L) 0L else frameStep
+            }
+            lastVoicedFrameStart = end
             lastVoicedEnd = end
             if (decoderReady && firstVoicedEnd >= 0 && end - firstVoicedEnd >= hardMaxChunkBytes) {
                 val start = if (nextOffset == 0L) (firstVoicedEnd - PADDING_BYTES).coerceAtLeast(0) else nextOffset
@@ -102,10 +107,12 @@ internal class SpeechChunkBoundaries(
                 // Overlap hard cuts by 0.5s so mid-word splits are stitched cleanly by joinTranscriptSegments.
                 nextOffset = (end - HARD_CUT_OVERLAP_BYTES).coerceAtLeast(start)
                 firstVoicedEnd = -1L
+                voicedBytesAfterOffset = 0L
                 return range
             }
             return null
         }
+        lastVoicedFrameStart = end
         if (!decoderReady || firstVoicedEnd < 0) return null
 
         val speechBytes = lastVoicedEnd - firstVoicedEnd
@@ -118,24 +125,28 @@ internal class SpeechChunkBoundaries(
         val range = start until cut
         nextOffset = cut
         firstVoicedEnd = -1L
+        voicedBytesAfterOffset = 0L
         return range
     }
 
     fun tail(end: Long): LongRange? {
         // With no earlier cut, transcribe the original WAV once.
-        if (nextOffset == 0L || lastSignalEnd <= nextOffset) return null
-        return nextOffset until minOf(end, lastSignalEnd + PADDING_BYTES)
+        if (nextOffset == 0L) return null
+        // Require genuine voiced audio after the last cut so trailing noise/clicks never spawn empty hallucination chunks.
+        if (lastVoicedEnd <= nextOffset || lastVoicedEnd - nextOffset < MIN_TAIL_VOICED_BYTES) return null
+        return nextOffset until minOf(end, lastVoicedEnd + PADDING_BYTES)
     }
 
     companion object {
         internal const val PCM_BYTES_PER_SECOND = 32_000L
-        internal const val SOFT_MAX_CHUNK_BYTES = PCM_BYTES_PER_SECOND * 16
-        internal const val HARD_MAX_CHUNK_BYTES = PCM_BYTES_PER_SECOND * 24
+        internal const val SOFT_MAX_CHUNK_BYTES = PCM_BYTES_PER_SECOND * 22
+        internal const val HARD_MAX_CHUNK_BYTES = PCM_BYTES_PER_SECOND * 28
         private const val MIN_SPEECH_BYTES = PCM_BYTES_PER_SECOND * 2
-        private const val PAUSE_BYTES = PCM_BYTES_PER_SECOND * 45 / 100
-        private const val MICRO_PAUSE_BYTES = PCM_BYTES_PER_SECOND * 20 / 100
+        private const val PAUSE_BYTES = PCM_BYTES_PER_SECOND * 240 / 100
+        private const val MICRO_PAUSE_BYTES = PCM_BYTES_PER_SECOND * 30 / 100
         private const val PADDING_BYTES = PCM_BYTES_PER_SECOND * 20 / 100
         private const val HARD_CUT_OVERLAP_BYTES = PCM_BYTES_PER_SECOND / 2
+        private const val MIN_TAIL_VOICED_BYTES = PCM_BYTES_PER_SECOND * 16 / 100
     }
 }
 
@@ -248,7 +259,11 @@ internal class IncrementalWhisper(
                 .toCollection(LinkedHashSet())
         }
 
-        internal fun joinTranscriptSegments(existing: String, next: String): String {
+        internal fun joinTranscriptSegments(
+            existing: String,
+            next: String,
+            stitchMidClausePeriodContinuation: Boolean = true
+        ): String {
             val left = existing.trim()
             val right = next.trim()
             if (left.isEmpty()) return right
@@ -265,7 +280,37 @@ internal class IncrementalWhisper(
                     return if (remainder.isEmpty()) left else "$left $remainder"
                 }
             }
+            if (stitchMidClausePeriodContinuation && left.endsWith('.') && !left.endsWith("..")) {
+                val firstRightToken = rightWords.firstOrNull()?.let(::normalizeWordForOverlap).orEmpty()
+                val rawFirstWord = rightWords.firstOrNull().orEmpty()
+                if (firstRightToken in DE_SUBORDINATE_CONTINUATIONS) {
+                    val trimmedLeft = left.dropLast(1).trimEnd()
+                    val loweredRight = lowercaseLeadingCharUnlessPronounI(right, rawFirstWord)
+                    return "$trimmedLeft, $loweredRight"
+                }
+                if (firstRightToken in CLAUSE_CONTINUATIONS) {
+                    val trimmedLeft = left.dropLast(1).trimEnd()
+                    val loweredRight = lowercaseLeadingCharUnlessPronounI(right, rawFirstWord)
+                    return "$trimmedLeft $loweredRight"
+                }
+            }
             return "$left $right"
+        }
+
+        private val DE_SUBORDINATE_CONTINUATIONS = setOf(
+            "dass", "weil", "obwohl", "damit", "wenn", "bevor", "nachdem", "während", "ob", "sondern", "denn"
+        )
+
+        private val CLAUSE_CONTINUATIONS = setOf(
+            "und", "oder", "aber",
+            "if", "that", "because", "although", "unless", "and", "or", "but",
+            "before", "after", "while", "whether", "which", "who", "where"
+        )
+
+        private fun lowercaseLeadingCharUnlessPronounI(text: String, rawFirstWord: String): String {
+            if (text.isEmpty() || rawFirstWord == "I") return text
+            val first = text[0]
+            return if (first.isUpperCase()) first.lowercaseChar() + text.substring(1) else text
         }
 
         private fun normalizeWordForOverlap(word: String): String =

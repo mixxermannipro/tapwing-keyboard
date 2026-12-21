@@ -10,7 +10,7 @@ Native 16 KB page alignment: **Verified OK** (`arm64-v8a` ELF `PT_LOAD` alignmen
 
 | Section | Selection / Answer |
 | :--- | :--- |
-| **Privacy Policy URL** | `https://tapwing-keyboard.mixxermannipropvp.workers.dev/privacy` (hosted live via Cloudflare Workers; support via contact in [PRIVACY_POLICY.md](../../PRIVACY_POLICY.md)). |
+| **Privacy Policy URL** | `https://tapwing.pages.dev/privacy` (hosted live via Cloudflare Pages; support via contact in [PRIVACY_POLICY.md](../../PRIVACY_POLICY.md)). |
 | **App Access** | *All functionality is available without special access* (all offline features and built-in rules require no login or account; cloud API keys are optional BYO-key). |
 | **Ads** | *No, my app does not contain ads.* |
 | **Content Rating (IARC)** | General Utilities / Tools -> **PEGI 3 / Everyone** (no UGC feed, no violence, no gambling). |

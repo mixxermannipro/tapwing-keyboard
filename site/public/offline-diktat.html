@@ -4,11 +4,11 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Android Tastatur mit Offline-Diktat ohne Cloud – Tapwing</title>
-  <meta name="description" content="So funktioniert 100 % lokales Offline-Diktat mit Tapwing auf Android: Sherpa-ONNX, Whisper &amp; Gemma 4 LiteRT-LM ohne Cloud-Upload – inkl. Bairisch &amp; Sprachbereinigung." />
+  <meta name="description" content="So funktioniert lokales Offline-Diktat mit Tapwing auf Android: Sherpa-ONNX, Whisper &amp; Gemma 4 LiteRT-LM nach einmaligem Download ohne Cloud-Upload — inkl. Dialekten &amp; Modellgrößen." />
   <meta name="robots" content="index, follow, max-snippet:-1, max-image-preview:large" />
   <meta name="theme-color" media="(prefers-color-scheme: light)" content="#F5F4EF" />
-  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#17181D" />
-  <link rel="canonical" href="https://tapwing-keyboard.mixxermannipropvp.workers.dev/offline-diktat" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#131419" />
+  <link rel="canonical" href="https://tapwing.pages.dev/offline-diktat" />
   <link rel="icon" type="image/png" href="/assets/tapwing-icon-light.png" media="(prefers-color-scheme: light)" data-favicon="light" />
   <link rel="icon" type="image/png" href="/assets/tapwing-icon.png" media="(prefers-color-scheme: dark)" data-favicon="dark" />
   <link rel="apple-touch-icon" href="/assets/tapwing-icon.png" />
@@ -16,18 +16,18 @@
   <meta property="og:type" content="article" />
   <meta property="og:site_name" content="Tapwing Tastatur" />
   <meta property="og:locale" content="de_DE" />
-  <meta property="og:url" content="https://tapwing-keyboard.mixxermannipropvp.workers.dev/offline-diktat" />
+  <meta property="og:url" content="https://tapwing.pages.dev/offline-diktat" />
   <meta property="og:title" content="Android Tastatur mit Offline-Diktat ohne Cloud – Tapwing" />
-  <meta property="og:description" content="Spracheingabe komplett lokal auf deinem Smartphone: Sherpa-ONNX, Whisper, Gemma 4 Audio-LLM, F&uuml;llwort-Bereinigung &amp; Bairisch-Dialektmodus." />
-  <meta property="og:image" content="https://tapwing-keyboard.mixxermannipropvp.workers.dev/assets/og-tapwing-1200x630.jpg" />
+  <meta property="og:description" content="Spracheingabe lokal auf deinem Smartphone: Sherpa-ONNX, Whisper, Gemma 4 Audio-LLM, Füllwort-Bereinigung &amp; Dialekt-Profile nach einmaligem Download." />
+  <meta property="og:image" content="https://tapwing.pages.dev/assets/og-tapwing-1200x630.jpg" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
   <meta property="og:image:alt" content="Tapwing Offline-Diktat auf Android" />
 
   <meta name="twitter:card" content="summary_large_image" />
-  <meta name="twitter:title" content="Offline-Diktat f&uuml;r Android ohne Cloud – Tapwing Tastatur" />
-  <meta name="twitter:description" content="Spracheingabe lokal via Sherpa-ONNX, Whisper &amp; Gemma 4 LiteRT-LM – SHA-256-verifiziert, ohne Tracking und mit ehrlicher Engine-Anzeige." />
-  <meta name="twitter:image" content="https://tapwing-keyboard.mixxermannipropvp.workers.dev/assets/og-tapwing-1200x630.jpg" />
+  <meta name="twitter:title" content="Offline-Diktat für Android ohne Cloud – Tapwing Tastatur" />
+  <meta name="twitter:description" content="Spracheingabe lokal via Sherpa-ONNX, Whisper &amp; Gemma 4 LiteRT-LM — SHA-256-verifiziert, ohne Tracking und mit ehrlicher Engine-Anzeige." />
+  <meta name="twitter:image" content="https://tapwing.pages.dev/assets/og-tapwing-1200x630.jpg" />
 
   <link rel="stylesheet" href="/fonts.css" />
   <link rel="stylesheet" href="/styles.css" />
@@ -40,8 +40,8 @@
       {
         "@type": "BreadcrumbList",
         "itemListElement": [
-          { "@type": "ListItem", "position": 1, "name": "Startseite", "item": "https://tapwing-keyboard.mixxermannipropvp.workers.dev/" },
-          { "@type": "ListItem", "position": 2, "name": "Offline-Diktat", "item": "https://tapwing-keyboard.mixxermannipropvp.workers.dev/offline-diktat" }
+          { "@type": "ListItem", "position": 1, "name": "Startseite", "item": "https://tapwing.pages.dev/" },
+          { "@type": "ListItem", "position": 2, "name": "Offline-Diktat", "item": "https://tapwing.pages.dev/offline-diktat" }
         ]
       },
       {
@@ -52,7 +52,7 @@
             "name": "Braucht Tapwing für Spracheingabe eine Internetverbindung?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Nein. Nach dem einmaligen Download eines lokalen Sprachmodells (z. B. Sherpa-ONNX FastConformer, Whisper oder Gemma 4 LiteRT-LM) arbeitet das gesamte Diktat im Flugmodus komplett offline auf dem Gerät."
+              "text": "Nein, sobald du einmalig ein lokales Sprachmodell (z. B. Sherpa-ONNX FastConformer, Whisper oder Gemma 4 LiteRT-LM) heruntergeladen hast. Danach arbeitet das lokale Diktat im Flugmodus komplett auf dem Gerät."
             }
           },
           {
@@ -60,7 +60,7 @@
             "name": "Wann wird trotzdem ein Cloud- oder Systemdienst genutzt?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Eigene Cloud-Anbieter wie Groq oder Google Gemini werden erst aktiv, wenn du einen eigenen API-Key hinterlegst und dem Anbieter explizit zustimmst. Ist kein lokales Modell installiert und weicht Tapwing auf Android SpeechRecognizer aus, zeigt Tapwing ehrlich 'System (evtl. Cloud)' statt fälschlich 'Lokal'."
+              "text": "Eigene Cloud-Anbieter wie Groq oder Google Gemini werden erst aktiv, wenn du einen eigenen API-Key hinterlegst und dem Anbieter explizit zustimmst. Ist kein lokales Modell installiert und weicht Tapwing auf Android SpeechRecognizer aus, zeigt Tapwing sichtbar 'System (evtl. Cloud)' statt fälschlich 'Lokal'."
             }
           }
         ]
@@ -70,6 +70,8 @@
   </script>
 </head>
 <body>
+  <a class="skip-link" href="#main-content">Zum Hauptinhalt springen</a>
+
   <header class="site-header">
     <div class="container header-inner">
       <a class="brand-mark" href="/">
@@ -83,41 +85,47 @@
         <a href="/gboard-alternative">Gboard Alternative</a>
         <a href="/offline-diktat" aria-current="page">Offline-Diktat</a>
         <a href="/privacy">Datenschutz</a>
-        <a href="https://github.com/mixxermannipro/tapwing-keyboard" target="_blank" rel="noopener noreferrer">GitHub</a>
+        <a href="https://github.com/mixxermannipro/tapwing-keyboard" data-config-link="github-repo" target="_blank" rel="noopener noreferrer">GitHub</a>
       </nav>
 
-      <div class="header-cta-wrap">
-        <button type="button" class="btn btn-outline btn-sm header-theme-btn" data-header-theme-toggle aria-label="Farbmodus umschalten">Dunkel</button>
-        <a class="btn btn-primary btn-sm header-cta-desktop" href="/#play-test">Test beitreten</a>
-        <button type="button" class="mobile-menu-btn" id="mobile-menu-btn" aria-label="Menü öffnen" aria-expanded="false" aria-controls="mobile-drawer">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
-            <line x1="4" y1="7" x2="20" y2="7" /><line x1="4" y1="12" x2="20" y2="12" /><line x1="4" y1="17" x2="20" y2="17" />
-          </svg>
-        </button>
+      <div class="header-actions">
+        <a class="lang-link" href="/en/" hreflang="en" lang="en" aria-label="Switch website language to English">EN</a>
+        <button type="button" class="btn btn-outline btn-sm header-theme-btn" data-header-theme-toggle aria-label="Zum dunklen Modus wechseln">Dunkel</button>
+        <a class="btn btn-primary btn-sm header-cta-desktop" href="/#installation">Test &amp; APK</a>
+
+        <details class="mobile-nav-details" id="mobile-nav-details">
+          <summary class="mobile-nav-summary" aria-label="Menü öffnen">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+              <line x1="4" y1="7" x2="20" y2="7" />
+              <line x1="4" y1="12" x2="20" y2="12" />
+              <line x1="4" y1="17" x2="20" y2="17" />
+            </svg>
+          </summary>
+          <nav class="mobile-nav-panel" aria-label="Mobile Navigation">
+            <a href="/">Startseite</a>
+            <a href="/gboard-alternative">Gboard Alternative</a>
+            <a href="/offline-diktat">Offline-Diktat</a>
+            <a href="/privacy">Datenschutz / Privacy</a>
+            <a href="/kontakt">Kontakt</a>
+            <a href="/impressum">Impressum</a>
+            <a href="/#installation">Geschlossener Play-Test</a>
+          </nav>
+        </details>
       </div>
     </div>
   </header>
 
-  <nav class="mobile-drawer" id="mobile-drawer" aria-label="Mobile Navigation">
-    <a href="/">Startseite</a>
-    <a href="/gboard-alternative">Gboard Alternative</a>
-    <a href="/offline-diktat">Offline-Diktat</a>
-    <a href="/privacy">Datenschutz / Privacy</a>
-    <a href="/kontakt">Kontakt</a>
-    <a href="/#play-test">Geschlossener Play-Test</a>
-  </nav>
-
-  <main class="legal-main">
+  <main class="legal-main" id="main-content">
     <div class="container-narrow">
       <div class="legal-header">
-        <p class="section-eyebrow">100 % lokale Spracheingabe</p>
-        <h1>Offline-Diktat auf Android &mdash; ohne Cloud-Zwang</h1>
+        <p class="eyebrow">Lokale Spracheingabe</p>
+        <h1>Offline-Diktat auf Android — ohne Cloud-Zwang</h1>
         <p class="legal-sub">
-          Mit <strong>Tapwing</strong> (<code class="mono">com.tapwing.keyboard</code>) funktioniert <strong>Spracheingabe komplett offline auf deinem Android-Ger&auml;t</strong>. Gesprochene Notizen, E-Mails und Nachrichten verlassen dein Smartphone nie: Nach einem einmaligen, per SHA-256 gepr&uuml;ften Modell-Download transkribiert Tapwing im Flugmodus mit lokalem KI-Schutz und automatischer Bereinigung von F&uuml;llw&ouml;rtern.
+          Mit <strong>Tapwing</strong> (<code class="mono">com.tapwing.keyboard</code>) funktioniert <strong>Spracheingabe lokal auf deinem Android-Gerät</strong>. Nach einem einmaligen, per SHA-256 und exakter Bytegröße geprüften Modell-Download transkribiert Tapwing im Flugmodus — ohne Werbung und ohne automatische Cloud-Uploads.
         </p>
         <div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:18px;">
-          <a class="btn btn-primary" href="https://play.google.com/apps/testing/com.tapwing.keyboard" target="_blank" rel="noopener noreferrer">Geschlossener Play-Test</a>
-          <a class="btn btn-tonal" href="https://github.com/mixxermannipro/tapwing-keyboard/releases/latest" target="_blank" rel="noopener noreferrer">GitHub Releases</a>
+          <a class="btn btn-primary" href="/#installation">Geschlossener Play-Test</a>
+          <a class="btn btn-tonal" href="https://github.com/mixxermannipro/tapwing-keyboard/releases/latest" data-config-link="github-latest" target="_blank" rel="noopener noreferrer">GitHub Releases</a>
           <a class="btn btn-outline" href="/gboard-alternative">Vergleich vs. Gboard</a>
         </div>
       </div>
@@ -125,29 +133,35 @@
       <section class="legal-card">
         <h2>Welche lokalen Sprachmodelle stehen bereit?</h2>
         <ul>
-          <li><strong>Sherpa-ONNX (FastConformer DE, Nemotron Streaming, Parakeet, Canary):</strong> Ultrafast On-Device-Transkription (ab ca. 0,25 s Latenz nach Sprechende), optimiert f&uuml;r Deutsch, Englisch &amp; europ&auml;ische Sprachen.</li>
-          <li><strong>Whisper (<code class="mono">tiny</code> bis <code class="mono">large-v3-turbo</code> Q5):</strong> Bew&auml;hrte mehrsprachige Spracherkennung f&uuml;r ruhige Genauigkeit auf vielen Ger&auml;ten.</li>
-          <li><strong>Gemma 4 E2B / E4B Audio-LLM (<code class="mono">.litertlm</code>):</strong> Multimodales On-Device-Audio-Modell &uuml;ber LiteRT-LM f&uuml;r nat&uuml;rliche Zeichensetzung, Dialekte und Kontextverst&auml;ndnis ohne Server.</li>
-          <li><strong>Gepr&uuml;fte Integrit&auml;t &amp; Akkuschutz:</strong> Jeder Download ist an exakte Dateigr&ouml;&szlig;e und SHA-256-Pr&uuml;fsumme gepinnt. Modelle werden erst beim Tipp aufs Mikrofon geladen und bei ausgeschaltetem Bildschirm sofort entladen.</li>
+          <li><strong>Sherpa-ONNX (FastConformer DE 103 MB, Kroko 54 MB, Parakeet Ultra 464 MB, Nemotron 470 MB, Canary 146 MB):</strong> Lokale Transkription für Deutsch, Englisch &amp; europäische Sprachen, je nach Modell ab 2–6 GB RAM.</li>
+          <li><strong>Whisper (<code class="mono">tiny</code> 32 MB bis <code class="mono">large-v3-turbo</code> Q5 574 MB):</strong> Mehrsprachige Spracherkennung für Geräte ab 2–8 GB RAM.</li>
+          <li><strong>Gemma 4 E2B (2,41 GiB, min. 6 GB RAM) / E4B (3,41 GiB, min. 8 GB RAM) Audio-LLM (<code class="mono">.litertlm</code>):</strong> Multimodales On-Device-Audio-Modell über LiteRT-LM ohne Cloud-Upload.</li>
+          <li><strong>Geprüfte Integrität &amp; Akkuschutz:</strong> Jeder Download ist per Commit, exakter Dateigröße und SHA-256-Prüfsumme gepinnt. Modelle werden erst beim Tipp aufs Mikrofon geladen und bei ausgeschaltetem Bildschirm sofort entladen.</li>
         </ul>
       </section>
 
       <section class="legal-card">
         <h2>3 Diktier-Stile, Dialekte &amp; ehrliche Anzeige</h2>
         <ul>
-          <li><strong>Wortw&ouml;rtlich / Intelligent bereinigt / Pr&auml;gnant:</strong> Entfernt „&auml;hm“, Stottern und Selbstkorrekturen (<em>„Treffen am Dienstag &auml;h nein Mittwoch“ &rarr; „Mittwoch“</em>), erkennt Aufz&auml;hlungen und beherrscht Deutsch/Englisch-Mischs&auml;tze.</li>
-          <li><strong>Regionale Dialekt-Profile:</strong> Normalisiert Begriffe f&uuml;r Bairisch, &Ouml;sterreichisch, Schweizerdeutsch, Schw&auml;bisch und Fr&auml;nkisch direkt auf dem Ger&auml;t.</li>
-          <li><strong>Ehrliche Kennzeichnung ohne Etikettenschwindel:</strong> Wenn kein lokales Modell installiert ist und die Android-Systemerkennung einspringt, zeigt Tapwing sichtbar <em>„System (evtl. Cloud)“</em> samt 1-Tap-Download-Hinweis f&uuml;r das fehlende Offline-Modell.</li>
+          <li><strong>Wortwörtlich / Intelligent bereinigt / Prägnant:</strong> Entfernt Füllwörter, Stottern und Selbstkorrekturen (<em>„Treffen am Dienstag – nein Mittwoch“ → „Mittwoch“</em>) und formatiert Aufzählungen.</li>
+          <li><strong>Regionale Dialekt-Profile:</strong> Unterstützt beim Diktat Profile für Bairisch, Österreichisch, Schweizerdeutsch, Schwäbisch und Fränkisch direkt auf dem Gerät.</li>
+          <li><strong>Ehrliche Kennzeichnung:</strong> Wenn kein lokales Modell installiert ist und die Android-Systemerkennung einspringt, zeigt Tapwing sichtbar <em>„System (evtl. Cloud)“</em> samt Download-Hinweis für ein Offline-Modell.</li>
         </ul>
 
         <div class="seo-shots">
           <figure class="seo-shot">
-            <img src="/assets/screenshots/diktat.jpg" width="460" height="920" alt="Tapwing Modellauswahl für Offline-Diktat" loading="lazy" />
-            <figcaption>Modell-Manager mit lokalem Status &amp; exakten Download-Gr&ouml;&szlig;en.</figcaption>
+            <picture>
+              <source srcset="/assets/screenshots/diktat.webp" type="image/webp" />
+              <img src="/assets/screenshots/diktat.jpg" width="540" height="1080" alt="Tapwing Modellauswahl für Offline-Diktat" loading="lazy" />
+            </picture>
+            <figcaption>Diktat-Einstellungen mit lokalem Status &amp; Modell-Größen.</figcaption>
           </figure>
           <figure class="seo-shot">
-            <img src="/assets/screenshots/werkzeuge.jpg" width="460" height="920" alt="Tapwing Schreibhilfe und Werkzeuge" loading="lazy" />
-            <figcaption>Lokale Schreibhilfe, Foto-Texterkennung &amp; Sprachbearbeitung direkt im Editor.</figcaption>
+            <picture>
+              <source srcset="/assets/screenshots/schreibhilfe.webp" type="image/webp" />
+              <img src="/assets/screenshots/schreibhilfe.jpg" width="540" height="1080" alt="Tapwing Schreibhilfe für lokale Regeln und optionale Cloud-Keys" loading="lazy" />
+            </picture>
+            <figcaption>Schreibhilfe-Auswahl zwischen Offline-Regeln, lokalem LLM und Opt-in-API.</figcaption>
           </figure>
         </div>
       </section>
@@ -160,6 +174,7 @@
         <span>&copy; <span data-current-year>2026</span> Manuel Blasaditsch · Tapwing Tastatur · GPL-3.0-or-later</span>
         <div style="display:flex; flex-wrap:wrap; gap:16px;">
           <a href="/">Startseite</a>
+          <a href="/en/" hreflang="en" lang="en">English</a>
           <a href="/gboard-alternative">Gboard Alternative</a>
           <a href="/privacy">Datenschutz</a>
           <a href="/impressum">Impressum</a>

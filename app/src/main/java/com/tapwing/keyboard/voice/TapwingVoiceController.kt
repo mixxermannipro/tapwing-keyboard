@@ -1206,7 +1206,7 @@ internal class TapwingVoiceController(
                 recording?.file?.delete()
                 return@launch
             }
-            if (recording == null || recording.durationMs < 250L || recording.peakSampleAbs < 35) {
+            if (recording == null || recording.shouldRejectCapture()) {
                 recording?.file?.delete()
                 finishSession()
                 showError(

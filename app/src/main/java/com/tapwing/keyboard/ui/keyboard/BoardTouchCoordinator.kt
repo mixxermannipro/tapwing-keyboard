@@ -227,11 +227,24 @@ class BoardTouchCoordinator(
         return bestBox
     }
 
+    fun removeHitbox(keyId: String) {
+        hitboxes.remove(keyId)
+    }
+
+    fun isPointerCommittedOrCancelled(pointerId: Long): Boolean {
+        val touch = activePointers[pointerId] ?: return true
+        return touch.alreadyCommitted || touch.cancelledByDrift
+    }
+
     /** Commits any earlier held non-modifier keys in press order before an external key (e.g. Space/Backspace). */
-    fun flushPendingRollover(): List<BoardTouchAction> {
+    fun flushPendingRollover(markExternalChord: Boolean = false): List<BoardTouchAction> {
         val actions = mutableListOf<BoardTouchAction>()
         val shiftHeld = isShiftChordHeld()
         val symbolsHeld = isSymbolsChordHeld()
+        if (markExternalChord) {
+            if (shiftHeld) markModifierChordUsed(KeyActionType.SHIFT)
+            if (symbolsHeld) markModifierChordUsed(KeyActionType.SYMBOLS_TOGGLE)
+        }
         for (other in activePointers.values) {
             if (!other.isModifierHold && !other.alreadyCommitted && !other.isSwiping &&
                 !other.isAltPopup && !other.cancelledByDrift

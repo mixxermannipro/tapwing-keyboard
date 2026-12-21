@@ -6,4 +6,15 @@
     <string name="autofill_diag_passkeys_needs_android_14">Passkey-Anbieter benötigen Android 14 oder neuer</string>
     <string name="autofill_browser_tip_title">Tipp für Brave, Chrome &amp; Passkeys</string>
     <string name="autofill_browser_tip_body">1. Tippe oben auf „Passwortmanager in Android auswählen“ und wähle Bitwarden, Google Passwortmanager oder deinen Tresor.\n2. Öffne in Brave oder Chrome: Einstellungen → Autofill-Dienste → „Mit einem anderen Dienst automatisch ausfüllen“ aktivieren.\n3. Gespeicherte Passkeys erscheinen automatisch im Android-Anmeldefenster, sobald dein Passwort-Manager aktiv ist.</string>
+    <string name="autofill_hero_ready_title">%1$s bereit</string>
+    <string name="autofill_hero_ready_generic">Passwort-Manager bereit</string>
+    <string name="autofill_hero_paused_title">Inline-Vorschläge pausiert</string>
+    <string name="autofill_hero_setup_title">Passwort-Manager einrichten</string>
+    <string name="autofill_hero_ready_subtitle">Passwörter und Passkeys erscheinen direkt über der Tastatur, sobald du ein Anmeldefeld antippst.</string>
+    <string name="autofill_hero_paused_subtitle">Aktiviere die Vorschläge über den Tasten, damit Anmeldedaten direkt in der Tastatur erscheinen.</string>
+    <string name="autofill_hero_setup_subtitle">Wähle deinen Passwort-Manager in Android aus, um Logins und Passkeys sicher direkt über den Tasten zu nutzen.</string>
+    <string name="autofill_action_choose_provider">Passwort-Manager wählen</string>
+    <string name="autofill_action_system_settings">System-Autofill</string>
+    <string name="autofill_details_toggle">Status &amp; Browser-Hilfe</string>
+    <string name="autofill_privacy_chip">Lokal · keine Daten in Tapwing gespeichert</string>
 </resources>

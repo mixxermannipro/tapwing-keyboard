@@ -211,4 +211,51 @@ class ClipboardStoreTest {
         val stored = store.items.value.first()
         assertEquals("Rechnung 42 EUR", stored.ocrText)
     }
+
+    @Test
+    fun rejectsOtpsAndSecretsAcrossAddEditRestoreAndPreservesUnicodeOnTruncate() {
+        val store = ClipboardStore(storageFile = null, clockMs = { 10_000L })
+        store.addClip("482910")
+        store.addClip("Dein Code ist 918273")
+        store.addManualClip("1234 5678")
+        assertTrue("OTPs must never persist in ClipboardStore", store.items.value.isEmpty())
+
+        // Plain 4-digit year and 5-digit German postal code must still be allowed
+        store.addClip("2026")
+        store.addClip("10115")
+        assertEquals(2, store.items.value.size)
+
+        // Editing a clip to an OTP must be rejected
+        val id = store.items.value.first().id
+        assertTrue(!store.editClip(id, "654321"))
+
+        // Truncating long emoji text must never leave lone UTF-16 surrogates
+        val longEmoji = "😀".repeat(ClipboardStore.MAX_CLIP_CHARS)
+        store.addClip(longEmoji)
+        val saved = store.items.value.first { it.text.startsWith("😀") }.text
+        assertTrue(saved.length <= ClipboardStore.MAX_CLIP_CHARS)
+        assertTrue(!saved.last().isHighSurrogate())
+    }
+
+    @Test
+    fun clearAllPreventsStaleAsyncSaveResurrection() {
+        val tmp = java.io.File.createTempFile("tapwing_clip_race_", ".json")
+        tmp.deleteOnExit()
+        val store = ClipboardStore(storageFile = tmp, synchronousPersistence = false, clockMs = { 10_000L })
+        store.addClip("first-clip")
+        store.clearAll()
+        Thread.sleep(950L)
+        val reloaded = ClipboardStore(storageFile = tmp, synchronousPersistence = true, clockMs = { 11_000L })
+        assertTrue("Cleared history must never resurrect after debounce", reloaded.items.value.isEmpty())
+    }
+
+    @Test
+    fun restoreClipsDeduplicatesByContent() {
+        val store = ClipboardStore(storageFile = null, clockMs = { 10_000L })
+        store.addClip("Alpha")
+        val deleted = store.deleteClip(store.items.value.first().id, ClipboardRetention.DAYS_7, 100)!!
+        store.addClip("Alpha")
+        store.restoreClips(listOf(deleted), ClipboardRetention.DAYS_7, 100)
+        assertEquals(1, store.items.value.count { it.text == "Alpha" })
+    }
 }

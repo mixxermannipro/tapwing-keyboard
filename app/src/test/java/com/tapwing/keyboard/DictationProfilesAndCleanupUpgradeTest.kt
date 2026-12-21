@@ -186,7 +186,7 @@ class DictationProfilesAndCleanupUpgradeTest {
         // Hardware-aware local recommendations across RAM tiers
         assertEquals("sherpa-streaming-zipformer-de", DictationSetupAdvisor.recommendedLocalStt("de", false, 2).id)
         assertEquals("sherpa-fastconformer-de-pc-int8", DictationSetupAdvisor.recommendedLocalStt("de", false, 4).id)
-        assertEquals("sherpa-nemotron-3.5-streaming-multilingual-int8", DictationSetupAdvisor.recommendedLocalStt("de", true, 6).id)
+        assertEquals("sherpa-parakeet-ultra-0.6b-int8", DictationSetupAdvisor.recommendedLocalStt("de", true, 6).id)
         assertEquals("llm-qwen3.5-0.8b-q4km", DictationSetupAdvisor.recommendedLocalLlm(3).id)
         assertEquals("llm-lfm2.5-1.2b-q4km", DictationSetupAdvisor.recommendedLocalLlm(4).id)
         assertEquals("llm-qwen3.5-2b-q4km", DictationSetupAdvisor.recommendedLocalLlm(8).id)

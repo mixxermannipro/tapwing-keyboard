@@ -1,7 +1,7 @@
 # Privacy Policy — Tapwing Keyboard (`com.tapwing.keyboard`)
 
 **Effective Date / Stand:** `2026-12-13` (Version `2.9.9`, `versionCode = 27`)
-**Hosted Privacy Policy URL:** `https://tapwing-keyboard.mixxermannipropvp.workers.dev/privacy`
+**Hosted Privacy Policy URL:** `https://tapwing.pages.dev/privacy`
 **Contact:** `mixxermannipropvp@gmail.com`
 
 ---
@@ -113,4 +113,4 @@ Tapwing verarbeitet sämtliche Kernfunktionen **100 % lokal auf deinem Gerät**:
 
 ### 8. Zentrale Komplettlöschung & Kontakt
 Unter **Einstellungen -> Datenschutz -> Alle lokalen Daten löschen** lassen sich Profil, gelerntes Wörterbuch, Zwischenablage, Tippstatistik, API-Schlüssel, Backup-Kopien, Transparenz-Protokoll und Cloud-Freigaben zentral und unwiderruflich löschen (alternativ per Deinstallation).
-Datenschutz-Kontakt: `mixxermannipropvp@gmail.com` • Online unter: `https://tapwing-keyboard.mixxermannipropvp.workers.dev/privacy`
+Datenschutz-Kontakt: `mixxermannipropvp@gmail.com` • Online unter: `https://tapwing.pages.dev/privacy`

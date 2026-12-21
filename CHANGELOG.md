@@ -4,6 +4,23 @@ All notable changes to Tapwing are documented in this file.
 
 ## [Unreleased]
 
+### Zuverlässiges Tippen, DE/EN-Vorhersage & lokales Lernen (#212)
+- **Weniger falsche Autokorrekturen in DE & EN**: Versionierte Auswertungskorpora (`de_eval_v1.json`, `en_eval_v1.json`, je 20 Tuning-Fälle); erzwungene Fehlkorrekturen sanken von `15/59` auf `0/59` (DE) bzw. `10/58` auf `0/58` (EN), Satzanfang-Fehler von `8/10` auf `0/10` und Sprachzuordnungsfehler von `3/3` auf `0/3`.
+- **Zweisprachige Phrasen, Marken & Kontraktionen**: Exakte 2-Wort-Phrasen (`I am → ready`) erhalten im Ranking Vorrang, deutsches „im“ bleibt geschützt, englische Kontraktionen funktionieren im EN-Kontext, und Markenschreibweisen (`iPhone`, `GitHub`) werden ohne Shift-Rutscher (`hAllo`) gelernt.
+- **Sicheres Löschen & Cursor-Steuerung**: Graphem-sicheres Löschen (Emoji-ZWJ, Flaggen, kombinierende Akzente), Rückwärts-Auswahl-Normalisierung, geschütztes Rückgängig nach `onSelectionChanged`, kein blindes `KEYCODE_DEL` am Textanfang und sauberes Touch-Hitbox-Aufräumen in `KeyCap`.
+
+### Modernes Inline-Autofill & Passkey-Erlebnis (#212)
+- **Neue Material-3-Expressive-Setup-Karte**: *Passwörter & Ausfüllen* zeigt jetzt eine verständliche Status-Karte mit Schutz-Hinweis (*„Lokal · keine Daten in Tapwing gespeichert“*), direkten Aktionsknöpfen (*Passwort-Manager wählen* / *System-Autofill*) und einklappbarer Diagnose- & Browser-Hilfe (Brave, Chrome, Passkeys).
+- **Zuverlässigere & modernere Inline-Chips**: Überarbeitete Pill-Optik im Dunkel- und Hellmodus, Schutz laufender Inline-Anfragen über `onStartInputView`/Kaltstart-Sequenzen hinweg (u. a. Android 17) sowie Erhalt der inflatierten `InlineContentView`-Maße, damit scrollbare Chips nicht mehr auf `0px` kollabieren.
+
+### Zwischenablage, Datenschutz & Diktat-Zuverlässigkeit (#212, #213)
+- **Zwischenablage & Secret-/OTP-Schutz**: Schreib-Generation verhindert das Wiederauftauchen gelöschter Einträge bei asynchronem Speichern, Eingefügtes wird nicht mehr fälschlich gelernt, Secret-Erkennung erweitert (`gsk_`, `gho_`/`ghs_`/`github_pat_`, `glpat-`, `AKIA`, `xox[bpa]-`, `hf_`, PEM, Bearer) und OTP-Filter präzisiert (ohne Fehlalarme bei `2026`/`10115`).
+- **Diktat ohne Stille-Halluzinationen (#213)**: Stille-Erkennung, sauberere Pausen-Übergänge und Schutz gegen Überschreiben von Minimalpaaren.
+
+### Neue Screenshots, Banner & Website-Aktualisierung
+- **Frische App-Screenshots & dunkle Banner**: Alle Screenshots in `README.md` und auf `tapwing.pages.dev` sowie Header-, Social-Preview- und OG-Grafiken spiegeln jetzt das aktuelle dunkle Schiefer-Design und die neuen Autofill- & Diktat-Ansichten wider.
+- **Aktuelle Produkttexte**: Website (DE/EN & `llms.txt`/`llms-full.txt`) an Android 10–17, Inline-Autofill/Passkeys, Diktat-Verbesserungen und den echten Funktionsstand angepasst.
+
 ## [2.10.0] — `versionCode = 29` (2026-12-14)
 
 ### 30-Sekunden-Start & direkte Größen-/Einhand-Anpassung (#183)
