@@ -6,5 +6,22 @@
             android:exported="false"
             android:label="Tapwing Debug IME Test"
             android:windowSoftInputMode="adjustResize" />
+        <activity
+            android:name=".debug.DebugKeyboardMatrixActivity"
+            android:exported="true"
+            android:label="Tapwing Debug Keyboard Matrix"
+            android:windowSoftInputMode="adjustResize" />
+        <service
+            android:name=".debug.DebugTestAutofillService"
+            android:exported="true"
+            android:label="Tapwing Debug Test Autofill"
+            android:permission="android.permission.BIND_AUTOFILL_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.autofill.AutofillService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.autofill"
+                android:resource="@xml/debug_autofill_service" />
+        </service>
     </application>
 </manifest>

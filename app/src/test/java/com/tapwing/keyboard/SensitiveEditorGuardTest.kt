@@ -5,6 +5,7 @@ package com.tapwing.keyboard
 import android.text.InputType
 import android.view.inputmethod.EditorInfo
 import com.tapwing.keyboard.ime.SensitiveEditorGuard
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -155,5 +156,26 @@ class SensitiveEditorGuardTest {
         // Valid-Luhn non-card identifiers (15-digit IMEI starting with 86, 16-digit tracking starting with 12) MUST be allowed
         assertFalse(SensitiveEditorGuard.isSensitiveClipboardText("IMEI 867530912345674"))
         assertFalse(SensitiveEditorGuard.isSensitiveClipboardText("Sendungsnummer 1234567890123452"))
+    }
+
+    @Test
+    fun detectsExtendedSecretTokenFormatsAndNaturalOtpPhrasings() {
+        assertTrue(SensitiveEditorGuard.isSensitiveClipboardText("gsk_12345678901234567890abcd"))
+        assertTrue(SensitiveEditorGuard.isSensitiveClipboardText("gho_12345678901234567890abcd"))
+        assertTrue(SensitiveEditorGuard.isSensitiveClipboardText("github_pat_12345678901234567890abcd"))
+        assertTrue(SensitiveEditorGuard.isSensitiveClipboardText("glpat-1234567890abcdef"))
+        assertTrue(SensitiveEditorGuard.isSensitiveClipboardText("AKIAIOSFODNN7EXAMPLE"))
+        assertTrue(SensitiveEditorGuard.isSensitiveClipboardText("xoxp-123456789012-abcdef"))
+        assertTrue(SensitiveEditorGuard.isSensitiveClipboardText("Bearer abcdef1234567890abcdef1234567890"))
+        assertTrue(SensitiveEditorGuard.isSensitiveClipboardText("https://admin:secretpass@example.com/api"))
+        assertTrue(SensitiveEditorGuard.isSensitiveClipboardText("passwort: MySecretValue1"))
+        assertTrue(SensitiveEditorGuard.isSensitiveClipboardText("-----BEGIN OPENSSH PRIVATE KEY-----"))
+
+        assertEquals("482910", com.tapwing.keyboard.dictionary.SuggestionEngine.extractOtpFromClipboard("Dein Code ist 482910"))
+        assertEquals("738291", com.tapwing.keyboard.dictionary.SuggestionEngine.extractOtpFromClipboard("Your code is 738291"))
+        assertEquals("12345678", com.tapwing.keyboard.dictionary.SuggestionEngine.extractOtpFromClipboard("MFA 1234 5678"))
+        assertEquals("4829", com.tapwing.keyboard.dictionary.SuggestionEngine.extractOtpFromClipboard("PIN: 4829"))
+        assertEquals(null, com.tapwing.keyboard.dictionary.SuggestionEngine.extractOtpFromClipboard("2026"))
+        assertEquals(null, com.tapwing.keyboard.dictionary.SuggestionEngine.extractOtpFromClipboard("10115"))
     }
 }

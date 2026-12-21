@@ -112,7 +112,9 @@ object SwipeGestureDecoder {
             if (seenLower.add(lower)) candidatesPool += word
         }
 
-        dictionaryStore?.swipeCandidatesForBuckets(bucketKeys)?.forEach(::addIfMatches)
+        dictionaryStore?.swipeCandidatesForBuckets(bucketKeys)
+            ?.filter { dictionaryStore.isKnownWord(it) }
+            ?.forEach(::addIfMatches)
         for (key in bucketKeys) {
             primaryIndex.swipeBuckets[key]?.forEach(::addIfMatches)
             offlinePack?.swipeBuckets?.get(key)?.forEach(::addIfMatches)
@@ -146,7 +148,8 @@ object SwipeGestureDecoder {
                 previousWord = previousWord,
                 limit = 10,
                 previousTwoWord = previousTwoWord,
-                appPackage = appPackage
+                appPackage = appPackage,
+                locale = locale
             )?.forEachIndexed { idx, w -> recordContextNext(w, idx) }
             LanguageVocabularies.commonNextWords(locale, previousWord, previousTwoWord.orEmpty())
                 .forEachIndexed { idx, w -> recordContextNext(w, idx) }
@@ -211,7 +214,9 @@ object SwipeGestureDecoder {
                 baseLang = baseLang,
                 atSentenceStart = atSentenceStart,
                 previousWord = previousWord,
-                primaryIndex = primaryIndex
+                primaryIndex = primaryIndex,
+                secondaryIndices = secondaryIndices,
+                dictionaryStore = dictionaryStore
             )
             val finalWord = LanguageVocabularies.applySwissGermanOrthography(casedWord, locale)
             scored += finalWord to totalCost
@@ -231,7 +236,9 @@ object SwipeGestureDecoder {
         baseLang: String,
         atSentenceStart: Boolean,
         previousWord: String?,
-        primaryIndex: LanguageVocabularies.VocabIndex
+        primaryIndex: LanguageVocabularies.VocabIndex,
+        secondaryIndices: List<Pair<String, LanguageVocabularies.VocabIndex>>,
+        dictionaryStore: AdaptiveDictionaryStore?
     ): String {
         if (atSentenceStart) {
             return clean.replaceFirstChar { it.uppercaseChar() }
@@ -246,13 +253,22 @@ object SwipeGestureDecoder {
         if (LanguageVocabularies.isNeverAutoCapitalizeMidSentence(clean, locale)) {
             return clean.lowercase()
         }
+        val userCanonical = dictionaryStore?.canonicalMidSentenceCasingFor(clean, locale)
+        if (userCanonical != null) {
+            return userCanonical
+        }
+        val knownInSecondary = secondaryIndices.any { (_, secIdx) ->
+            secIdx.lowerToCanonical.containsKey(lower)
+        }
         if (baseLang == "de") {
             val stockCanonical = primaryIndex.lowerToCanonical[lower]
             if (stockCanonical != null && stockCanonical.firstOrNull()?.isUpperCase() == true) {
                 return stockCanonical
             }
-            if (lower in LanguageVocabularies.germanCapitalNouns ||
-                LanguageVocabularies.isLikelyGermanNounBySuffix(lower)
+            if (!knownInSecondary && (
+                lower in LanguageVocabularies.germanCapitalNouns ||
+                    LanguageVocabularies.isLikelyGermanNounBySuffix(lower)
+                )
             ) {
                 return clean.replaceFirstChar { it.uppercaseChar() }
             }
