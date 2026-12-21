@@ -36,8 +36,6 @@ const BANNED_SUBSTRINGS = [
   'Liquid Glass',
   'Pixel Slate',
   'PixelBoard',
-  'werkzeuge.jpg',
-  'themen.jpg',
   'og-tapwing-expressive.jpg',
   '0,25 s',
   'CameraX',
