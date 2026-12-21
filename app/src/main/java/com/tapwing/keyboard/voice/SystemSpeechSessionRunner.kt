@@ -344,7 +344,18 @@ internal class SystemSpeechSessionRunner(
             "dass", "weil", "wenn", "obwohl", "damit", "sodass", "sobald", "falls", "nachdem", "bevor", "während",
             "und", "oder", "aber", "denn", "sondern", "um", "zu", "in", "mit", "für", "auf", "bei", "von",
             "that", "because", "when", "if", "although", "since", "while", "before", "after", "unless", "until",
-            "and", "or", "but", "so", "for", "with", "to", "in", "on", "at", "from", "by", "as"
+            "and", "or", "but", "so", "for", "with", "to", "in", "on", "at", "from", "by", "as",
+            // fr, es, it, pt, nl, pl, tr, ru, uk, el (unambiguous mid-clause continuations)
+            "que", "qui", "parce", "mais", "donc", "quand", "pendant", "avant", "après",
+            "porque", "pero", "aunque", "cuando", "mientras", "antes", "después", "sino",
+            "che", "perché", "però", "quando", "mentre", "dopo",
+            "mas", "embora", "enquanto", "depois",
+            "omdat", "hoewel", "zodat", "wanneer", "terwijl", "voordat", "nadat", "maar",
+            "że", "ponieważ", "chociaż", "żeby", "kiedy", "ale", "lecz", "oraz", "albo",
+            "çünkü", "ama", "fakat", "ancak", "eğer", "veya",
+            "что", "чтобы", "потому", "хотя", "если", "когда", "но", "или",
+            "що", "щоб", "тому", "хоча", "якщо", "коли", "але", "або",
+            "ότι", "επειδή", "αλλά", "όταν", "και", "γιατί"
         )
 
         /**
