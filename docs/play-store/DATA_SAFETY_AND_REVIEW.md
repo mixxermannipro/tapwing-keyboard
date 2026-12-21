@@ -1,6 +1,6 @@
 # Google Play Console — Data Safety, App Content & Review Guide
 
-Target release: **Tapwing 2.10.0 (`versionCode = 29`, `applicationId = com.tapwing.keyboard`)**
+Target release: **Tapwing 2.11.0 (`versionCode = 30`, `applicationId = com.tapwing.keyboard`)**
 SDK targets: `minSdk = 29`, `targetSdk = 36`, `compileSdk = 37`, ABI: `arm64-v8a`
 Native 16 KB page alignment: **Verified OK** (`arm64-v8a` ELF `PT_LOAD` alignment `>= 16384`)
 

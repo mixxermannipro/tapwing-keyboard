@@ -6,7 +6,7 @@
 
 **Fast, privacy-first Android keyboard with intent-based offline dictation, free-form voice editing, on-device Audio-LLM, and text OCR.**
 
-![Version 2.10.0](https://img.shields.io/badge/Version-2.10.0-6750A4?style=flat-square)
+![Version 2.11.0](https://img.shields.io/badge/Version-2.11.0-6750A4?style=flat-square)
 ![Android 10+](https://img.shields.io/badge/Android-10%2B-307D5D?style=flat-square&logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7451BD?style=flat-square&logo=kotlin&logoColor=white)
 ![License Open Source (GPL-3.0-or-later)](https://img.shields.io/badge/License-Open%20Source%20(GPL--3.0--or--later)-307D5D?style=flat-square)
@@ -16,12 +16,12 @@
 
 </div>
 
-Tapwing `2.10.0` (`versionCode = 29`) supports Android 10–17 (`arm64-v8a`) with verified 16 KB ELF page alignment, focusing on private on-device dictation, reliable DE/EN typing, modern Inline Autofill & Passkeys, local AI writing tools, and strict data isolation.
+Tapwing `2.11.0` (`versionCode = 30`) supports Android 10–17 (`arm64-v8a`) with verified 16 KB ELF page alignment, focusing on private on-device dictation, reliable DE/EN typing, modern Inline Autofill & Passkeys, local AI writing tools, and strict data isolation.
 
 <!-- auto:latest-changes:start -->
-### Upcoming Changes
+### Latest Changes
 
-**Work in progress** · [Full changelog](../CHANGELOG.md)
+**2.11.0** · 2026-12-21 · [Full changelog](../CHANGELOG.md)
 <!-- auto:latest-changes:end -->
 
 ## What You Can Do
@@ -35,7 +35,7 @@ Tapwing `2.10.0` (`versionCode = 29`) supports Android 10–17 (`arm64-v8a`) wit
 | **Writing aid & OCR** | Proofread, rephrase, summarize, or translate using offline rules, local GGUF models (`Llamatik` with automatic idle unloading), or explicitly consented cloud providers. On-device ML Kit text recognition from a single image you pick via the system Photo Picker (**no camera or storage permissions**). |
 | **Dictionaries, clipboard & Material 3 UI** | SHA-256 verified offline `FrequencyWords` packs, Gboard-compatible import/export, snippets (`/date`, `/time`), OTP clipboard filtering, **Material 3 Expressive** cards & springs, predictive back, live height scaling (`75%–135%`), and WCAG-AAA contrast. |
 
-## Highlights in `2.10.x`
+## Highlights in `2.11.x`
 - **R8 Release Crash Fixes**: Added explicit keep rules for `ComponentRegistrar`, `RoomDatabase` (`WorkDatabase_Impl`), `androidx.startup.Initializer`, and `LiteRT-LM` under AGP 9 / R8 full mode, preventing startup crashes in minified release builds.
 - **Voice Quality & Security Benchmarks (`docs/dictation-vs-rambler.md`)**: In the deterministic `scripts/dictation-eval/` benchmark, entity preservation improved from `98.75%` to **`100%`**, DE/EN self-correction accuracy from `31.25%` to **`100%`**, offline voice editing accuracy from `36.67%` to **`100%`**, and `<FIELD_DATA>` prompt-injection blocking from `66.67%` to **`100%`** at `0.41 ms` p50 rules latency. *(Note: Live acoustic cloud WER requires a user API key and local audio, marked `SKIPPED_NO_API_KEY_OR_WAV_MANIFEST` in headless CI.)*
 - **On-Device Audio-LLM, GenAI Prompt & Cloud Fixes**: Commit-pinned Apache-2.0 **Gemma 4 E2B / E4B** (`.litertlm`, verified exact byte size & SHA-256), **ML Kit GenAI Prompt API**, **Gemini 3.5 Transcribe** via `/v1beta/interactions` (`custom_vocabulary`) with automatic `:generateContent` fallback, and `customVocabulary` for **Gemini Live**.
