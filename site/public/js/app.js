@@ -132,6 +132,30 @@ const TOUR_SCREENS = {
       en: 'Dictation Settings · On-device speech models & cleanup',
     },
   },
+  werkzeuge: {
+    webp: '/assets/screenshots/werkzeuge.webp',
+    jpg: '/assets/screenshots/werkzeuge.jpg',
+    alt: {
+      de: 'Tapwing Einstellungen für Passwörter und Ausfüllen mit Android-Passwort-Manager, Inline-Autofill und Passkeys',
+      en: 'Tapwing password and autofill settings with Android password manager, inline autofill, and passkeys',
+    },
+    caption: {
+      de: 'Passwörter & Ausfüllen · Passkeys, Inline-Autofill & Manager-Status',
+      en: 'Passwords & Autofill · Passkeys, inline autofill & manager status',
+    },
+  },
+  themen: {
+    webp: '/assets/screenshots/themen.webp',
+    jpg: '/assets/screenshots/themen.jpg',
+    alt: {
+      de: 'Tapwing Design-Einstellungen mit Farbschemata wie Schiefer, Material You, AMOLED Dunkel und Glas-Modus',
+      en: 'Tapwing design settings with color schemes such as Slate, Material You, AMOLED Dark, and Glass Mode',
+    },
+    caption: {
+      de: 'Aussehen & Farben · Schiefer, Material You, AMOLED & Glas-Modus',
+      en: 'Look & Colors · Slate, Material You, AMOLED & Glass Mode',
+    },
+  },
   zwischenablage: {
     webp: '/assets/screenshots/zwischenablage.webp',
     jpg: '/assets/screenshots/zwischenablage.jpg',

@@ -28,6 +28,7 @@
 **In Arbeit** · [Vollständiges Changelog](CHANGELOG.md)
 
 - Lizenz-Konsistenz, REUSE & DCO (`chore/license-consistency`)
+- Website zeigt alle sechs aktuellen Screenshots
 <!-- auto:latest-changes:end -->
 
 ## Screenshots

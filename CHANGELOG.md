@@ -7,9 +7,12 @@ All notable changes to Tapwing are documented in this file.
 ### Lizenz-Konsistenz, REUSE & DCO (`chore/license-consistency`)
 - **Kanonischer Lizenzwortlaut überall**: Alle öffentlichen Stellen (README DE/EN, Website DE/EN inkl. Meta-Tags, Store-Texte, App-Lizenzbildschirm in allen 9 Sprachen, Leitfäden) nennen jetzt einheitlich „Freie Open-Source-Software (GPL-3.0-or-later)“ bzw. „Free and open-source software (GPL-3.0-or-later)“ statt des verkürzten `(GPL-3.0)`; fehlende Lizenzzeilen auf den Seiten Kontakt/Datenschutz/Impressum und in den Store-Beschreibungen ergänzt (inkl. Quellcode-Link und Markenhinweis), markenrechtliche Formulierungen neutralisiert.
 - **Section-7-Status dokumentiert**: `docs/licensing.md` vermerkt geprüft, dass die Ausnahme für Google ML Kit / Play services aktuell benötigt wird (`releaseRuntimeClasspath`); Gemma-3- (Terms of Use) vs. Gemma-4-Lizenz (Apache-2.0 upstream) im Katalog eindeutig getrennt.
-- **REUSE-Lint in CI**: `reuse lint` grün (474/474 Dateien), als eigener CI-Job; ungültige SPDX-Prosa-Ausdrücke in Doku/Skripten per REUSE-Ignore bereinigt, SPDX-Header-Skript prüft jetzt exakt `GPL-3.0-or-later`.
+- **REUSE-Lint in CI**: `reuse lint` grün, als eigener CI-Job; ungültige SPDX-Prosa-Ausdrücke in Doku/Skripten per REUSE-Ignore bereinigt, SPDX-Header-Skript prüft jetzt exakt `GPL-3.0-or-later`.
 - **Konsistenztest**: Neuer Unit-Test `LicenseConsistencyTest` prüft REUSE.toml, SPDX-Header, LICENSE-Kopf, App-Strings aller Sprachen, Website, Manifest-Berechtigungen gegen `DATA_SAFETY_AND_REVIEW.md` sowie die Abdeckung aller direkten Laufzeit-Abhängigkeiten, Modelle und Wörterbücher im Lizenzkatalog.
 - **DCO gehärtet**: Pull-Request-Template mit DCO-Checkbox und CI-Check, der PR-Commits ohne `Signed-off-by` markiert (Bots und Repo-Inhaber ausgenommen); GitHub-Repo-Beschreibung auf den kanonischen Wortlaut aktualisiert (`license.spdx_id = GPL-3.0`).
+
+### Website zeigt alle sechs aktuellen Screenshots
+- **Passwörter & Ausfüllen und Aussehen & Farben ergänzt**: Die Produkt-Tour auf `tapwing.pages.dev` (DE/EN) zeigt jetzt alle sechs aktuellen App-Screenshots wie in der `README.md` — inklusive Tour-Beschriftungen, Bildliste für Suchmaschinen und der Seite zur Gboard-Alternative.
 
 ## [2.11.0] — `versionCode = 30` (2026-12-21)
 
