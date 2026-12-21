@@ -60,7 +60,8 @@ object SuggestionEngine {
         smartFillEnabled: Boolean = true,
         blockOffensiveWords: Boolean = true,
         bavarianEnabled: Boolean = false,
-        includeNaturalShortcuts: Boolean = true
+        includeNaturalShortcuts: Boolean = true,
+        secondaryOfflinePacks: Map<String, LoadedDictionaryPack> = emptyMap()
     ): List<SuggestionChip> {
         val results = ArrayList<SuggestionChip>(4)
         val baseLocale = KeyboardLocales.baseLang(locale)
@@ -281,6 +282,10 @@ object SuggestionEngine {
             }
         }
 
+        if (trailingToken.isNotEmpty() && CandidateRanker.isNonWordOrTechnicalToken(trailingToken)) {
+            return results
+        }
+
         val currentWord = extractTrailingWord(textBeforeCursor)
         val atSentenceStart = isAtSentenceStart(textBeforeCursor, currentWord)
         val prefixEndIdx = textBeforeCursor.length - currentWord.length
@@ -333,7 +338,7 @@ object SuggestionEngine {
                             locale = primaryLang
                         ).orEmpty()
                     } else emptyList()
-                    (learnedStarts + LanguageVocabularies.defaultEmptyChipsFor(locale))
+                    (learnedStarts + LanguageVocabularies.defaultEmptyChipsFor(primaryLang))
                         .distinctBy { it.lowercase() }
                 }
                 else -> emptyList()
@@ -448,7 +453,12 @@ object SuggestionEngine {
             val prefixes = BavarianVocabulary.prefixMatches(lower, limit = 4)
             listOfNotNull(typo) + prefixes
         } else emptyList()
-        val packPrefixes = if (primaryBase == baseLocale) offlinePack?.prefixMatches(lower, limit = 6).orEmpty() else emptyList()
+        val activeOfflinePack = if (primaryBase == baseLocale) {
+            offlinePack
+        } else {
+            secondaryOfflinePacks[primaryBase] ?: secondaryOfflinePacks[primaryLang]
+        }
+        val packPrefixes = activeOfflinePack?.prefixMatches(lower, limit = 6).orEmpty()
 
         // O(1) diacritic/umlaut restoration across ALL 9 languages (e.g. "uber"->"über", "francais"->"français", "manana"->"mañana")
         val diacriticMatches = if (lower.length >= 2) {
@@ -469,8 +479,8 @@ object SuggestionEngine {
                     }
                 }
             }
-            if (found.size < 4 && primaryBase == baseLocale && offlinePack != null && normLower.length >= 3) {
-                offlinePack.foldedPrefixMatches(normLower, limit = 4).forEach { cand ->
+            if (found.size < 4 && activeOfflinePack != null && normLower.length >= 3) {
+                activeOfflinePack.foldedPrefixMatches(normLower, limit = 4).forEach { cand ->
                     if (found.size < 4 && !cand.equals(currentWord, ignoreCase = true) && cand !in found) found += cand
                 }
             }
@@ -532,14 +542,14 @@ object SuggestionEngine {
         // Algorithmic Missing-Space Word Split (Gboard-grade: "ichbin" -> "ich bin", "thankyou" -> "thank you")
         val isKnownInVocab = knownByUser ||
             primaryIndex.lowerToCanonical.containsKey(lower) ||
-            (primaryBase == baseLocale && offlinePack?.contains(lower) == true) ||
-            (primaryBase == "de" && isLikelyValidGermanCompoundOrInflection(lower, primaryIndex, offlinePack, dictionaryStore))
+            activeOfflinePack?.contains(lower) == true ||
+            (primaryBase == "de" && isLikelyValidGermanCompoundOrInflection(lower, primaryIndex, activeOfflinePack, dictionaryStore))
         if (results.size < 3 && lower.length in 4..22 && !isKnownInVocab) {
             val splitFix = findWordSplitCorrection(
                 lower = lower,
                 locale = primaryLang,
                 primaryIndex = primaryIndex,
-                offlinePack = if (primaryBase == baseLocale) offlinePack else null,
+                offlinePack = activeOfflinePack,
                 dictionaryStore = dictionaryStore
             )
             if (splitFix != null) {
@@ -578,9 +588,9 @@ object SuggestionEngine {
                 val rank = primaryIndex.frequencyRank[cand.lowercase()] ?: 500
                 considerCandidate(cand, (40 - rank / 20).coerceAtLeast(0))
             }
-            if (primaryBase == baseLocale && offlinePack != null) {
-                for (cand in offlinePack.symSpellCandidates(lower, limit = 48)) {
-                    val freq = offlinePack.wordFreq[cand] ?: 1
+            if (activeOfflinePack != null) {
+                for (cand in activeOfflinePack.symSpellCandidates(lower, limit = 48)) {
+                    val freq = activeOfflinePack.wordFreq[cand] ?: 1
                     considerCandidate(cand, (kotlin.math.ln1p(freq.toDouble()) * 3.0).toInt())
                 }
             }
@@ -588,7 +598,7 @@ object SuggestionEngine {
             val collapsed = AutoCorrectAndGrammarRules.collapseRepeatedLetters(lower)
             if (collapsed != lower && collapsed.length >= 2) {
                 primaryIndex.lowerToCanonical[collapsed]?.let { considerCandidate(it, 55) }
-                if (primaryBase == baseLocale && offlinePack?.contains(collapsed) == true) {
+                if (activeOfflinePack?.contains(collapsed) == true) {
                     considerCandidate(collapsed, 45)
                 }
                 for (cand in primaryIndex.symSpellCandidates(collapsed)) {
@@ -596,9 +606,11 @@ object SuggestionEngine {
                 }
             }
             // 3. User's learned vocabulary via O(1) SymSpell 1-delete index (no 8,000-word set copy)
-            dictionaryStore?.symSpellCandidates(lower, limit = 32)?.forEach { w ->
-                considerCandidate(w, 30)
-            }
+            dictionaryStore?.symSpellCandidates(lower, limit = 32)
+                ?.filter { dictionaryStore.isKnownWord(it) }
+                ?.forEach { w ->
+                    considerCandidate(w, 30)
+                }
             // 4. Primary built-in vocab fallback for distance ~2 typos not caught by 1-delete SymSpell
             for (w in primaryIndex.words) {
                 considerCandidate(w, 10)

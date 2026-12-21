@@ -50,5 +50,6 @@ data class ImeUiState(
     val inlineTranslateEnabled: Boolean = false,
     val inlineTranslateTargetLocale: String = "en",
     val inlineTranslatePreview: String = "",
-    val inlineTranslateLoading: Boolean = false
+    val inlineTranslateLoading: Boolean = false,
+    val editorGeneration: Long = 0L
 )

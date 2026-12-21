@@ -125,98 +125,118 @@ internal object DictionaryPersistenceCodec {
             }
         }
 
-        state.midSentenceCaseCounts.clear()
+        if (!mergeWithExisting) state.midSentenceCaseCounts.clear()
         root.optJSONObject("midSentenceCases")?.let { obj ->
             obj.keys().forEach { lower ->
                 val sub = obj.optJSONObject(lower) ?: return@forEach
-                val map = linkedMapOf<String, Int>()
-                sub.keys().forEach { form -> map[form] = sub.optInt(form, 1) }
+                val map = if (mergeWithExisting) state.midSentenceCaseCounts.getOrPut(lower) { linkedMapOf() } else linkedMapOf()
+                sub.keys().forEach { form ->
+                    val diskCount = sub.optInt(form, 1)
+                    map[form] = if (mergeWithExisting) ((map[form] ?: 0) + diskCount).coerceAtMost(50_000) else diskCount
+                }
                 if (map.isNotEmpty()) state.midSentenceCaseCounts[lower] = map
             }
         }
 
-        state.wordRecency.clear()
+        if (!mergeWithExisting) state.wordRecency.clear()
         var recencyClock = root.optLong("recencyClock", 0L)
         root.optJSONObject("wordRecency")?.let { obj ->
             obj.keys().forEach { k ->
                 val v = obj.optLong(k, 0L)
                 if (v > 0L) {
-                    state.wordRecency[k] = v
+                    if (!mergeWithExisting || (state.wordRecency[k] ?: 0L) < v) {
+                        state.wordRecency[k] = v
+                    }
                     if (v > recencyClock) recencyClock = v
                 }
             }
         }
 
-        readNestedIntMap(root, "learnedBigrams", state.learnedBigrams)
-        readNestedIntMap(root, "learnedTrigrams", state.learnedTrigrams)
-        readNestedIntMap(root, "learnedEmojis", state.learnedEmojis)
-        readNestedIntMap(root, "perAppUnigrams", state.perAppUnigrams)
+        readNestedIntMap(root, "learnedBigrams", state.learnedBigrams, mergeWithExisting)
+        readNestedIntMap(root, "learnedTrigrams", state.learnedTrigrams, mergeWithExisting)
+        readNestedIntMap(root, "learnedEmojis", state.learnedEmojis, mergeWithExisting)
+        readNestedIntMap(root, "perAppUnigrams", state.perAppUnigrams, mergeWithExisting)
 
-        state.perAppBigrams.clear()
+        if (!mergeWithExisting) state.perAppBigrams.clear()
         root.optJSONObject("perAppBigrams")?.let { obj ->
             obj.keys().forEach { pkg ->
                 val headsObj = obj.optJSONObject(pkg) ?: return@forEach
-                val headMap = linkedMapOf<String, LinkedHashMap<String, Int>>()
+                val headMap = if (mergeWithExisting) state.perAppBigrams.getOrPut(pkg) { linkedMapOf() } else linkedMapOf()
                 headsObj.keys().forEach { prev ->
                     val follObj = headsObj.optJSONObject(prev) ?: return@forEach
-                    val follMap = linkedMapOf<String, Int>()
-                    follObj.keys().forEach { next -> follMap[next] = follObj.optInt(next, 1) }
+                    val follMap = if (mergeWithExisting) headMap.getOrPut(prev) { linkedMapOf() } else linkedMapOf()
+                    follObj.keys().forEach { next ->
+                        val diskCount = follObj.optInt(next, 1)
+                        follMap[next] = if (mergeWithExisting) ((follMap[next] ?: 0) + diskCount).coerceAtMost(50_000) else diskCount
+                    }
                     if (follMap.isNotEmpty()) headMap[prev] = follMap
                 }
                 if (headMap.isNotEmpty()) state.perAppBigrams[pkg] = headMap
             }
         }
 
-        state.sentenceStartWords.clear()
+        if (!mergeWithExisting) state.sentenceStartWords.clear()
         root.optJSONObject("sentenceStartWords")?.let { obj ->
             obj.keys().forEach { w ->
                 val count = obj.optInt(w, 1)
-                if (count > 0) state.sentenceStartWords[w] = count
+                if (count > 0) {
+                    state.sentenceStartWords[w] = if (mergeWithExisting) {
+                        ((state.sentenceStartWords[w] ?: 0) + count).coerceAtMost(50_000)
+                    } else count
+                }
             }
         }
 
-        readPositiveNestedIntMap(root, "perAppSentenceStarts", state.perAppSentenceStarts)
-        readPositiveNestedIntMap(root, "learnedWordLocales", state.learnedWordLocales)
+        readPositiveNestedIntMap(root, "perAppSentenceStarts", state.perAppSentenceStarts, mergeWithExisting)
+        readPositiveNestedIntMap(root, "learnedWordLocales", state.learnedWordLocales, mergeWithExisting)
 
-        state.learnedCorrections.clear()
+        if (!mergeWithExisting) state.learnedCorrections.clear()
         root.optJSONObject("learnedCorrections")?.let { obj ->
             obj.keys().forEach { k ->
                 val v = obj.optString(k, "").trim()
-                if (v.isNotEmpty()) state.learnedCorrections[k] = v
+                if (v.isNotEmpty() && (!mergeWithExisting || !state.learnedCorrections.containsKey(k))) {
+                    state.learnedCorrections[k] = v
+                }
             }
         }
 
-        readPositiveNestedIntMap(root, "learnedCorrectionVotes", state.learnedCorrectionVotes)
+        readPositiveNestedIntMap(root, "learnedCorrectionVotes", state.learnedCorrectionVotes, mergeWithExisting)
 
-        state.voiceCorrections.clear()
+        if (!mergeWithExisting) state.voiceCorrections.clear()
         root.optJSONObject("voiceCorrections")?.let { obj ->
             obj.keys().forEach { k ->
                 val v = obj.optString(k, "").trim()
-                if (v.isNotEmpty()) state.voiceCorrections[k] = v
+                if (v.isNotEmpty() && (!mergeWithExisting || !state.voiceCorrections.containsKey(k))) {
+                    state.voiceCorrections[k] = v
+                }
             }
         }
 
-        state.recentEmojis.clear()
+        if (!mergeWithExisting) state.recentEmojis.clear()
         root.optJSONArray("recentEmojis")?.let { arr ->
             for (i in 0 until arr.length()) {
                 val e = arr.optString(i, "").trim()
-                if (e.isNotEmpty()) state.recentEmojis += e
+                if (e.isNotEmpty() && (!mergeWithExisting || e !in state.recentEmojis)) state.recentEmojis += e
             }
         }
 
-        state.perAppTones.clear()
+        if (!mergeWithExisting) state.perAppTones.clear()
         root.optJSONObject("perAppTones")?.let { obj ->
             obj.keys().forEach { pkg ->
                 val tone = obj.optString(pkg, "").trim()
-                if (tone.isNotEmpty()) state.perAppTones[pkg] = tone
+                if (tone.isNotEmpty() && (!mergeWithExisting || !state.perAppTones.containsKey(pkg))) {
+                    state.perAppTones[pkg] = tone
+                }
             }
         }
 
-        state.emojiSkinTones.clear()
+        if (!mergeWithExisting) state.emojiSkinTones.clear()
         root.optJSONObject("emojiSkinTones")?.let { obj ->
             obj.keys().forEach { base ->
                 val toned = obj.optString(base, "").trim()
-                if (base.isNotEmpty() && toned.isNotEmpty()) state.emojiSkinTones[base] = toned
+                if (base.isNotEmpty() && toned.isNotEmpty() && (!mergeWithExisting || !state.emojiSkinTones.containsKey(base))) {
+                    state.emojiSkinTones[base] = toned
+                }
             }
         }
 
@@ -355,14 +375,18 @@ internal object DictionaryPersistenceCodec {
     private fun readNestedIntMap(
         root: JSONObject,
         key: String,
-        target: MutableMap<String, LinkedHashMap<String, Int>>
+        target: MutableMap<String, LinkedHashMap<String, Int>>,
+        mergeWithExisting: Boolean = false
     ) {
-        target.clear()
+        if (!mergeWithExisting) target.clear()
         root.optJSONObject(key)?.let { obj ->
             obj.keys().forEach { outer ->
                 val sub = obj.optJSONObject(outer) ?: return@forEach
-                val map = linkedMapOf<String, Int>()
-                sub.keys().forEach { inner -> map[inner] = sub.optInt(inner, 1) }
+                val map = if (mergeWithExisting) target.getOrPut(outer) { linkedMapOf() } else linkedMapOf()
+                sub.keys().forEach { inner ->
+                    val diskCount = sub.optInt(inner, 1)
+                    map[inner] = if (mergeWithExisting) ((map[inner] ?: 0) + diskCount).coerceAtMost(50_000) else diskCount
+                }
                 if (map.isNotEmpty()) target[outer] = map
             }
         }
@@ -371,16 +395,19 @@ internal object DictionaryPersistenceCodec {
     private fun readPositiveNestedIntMap(
         root: JSONObject,
         key: String,
-        target: MutableMap<String, LinkedHashMap<String, Int>>
+        target: MutableMap<String, LinkedHashMap<String, Int>>,
+        mergeWithExisting: Boolean = false
     ) {
-        target.clear()
+        if (!mergeWithExisting) target.clear()
         root.optJSONObject(key)?.let { obj ->
             obj.keys().forEach { outer ->
                 val sub = obj.optJSONObject(outer) ?: return@forEach
-                val map = linkedMapOf<String, Int>()
+                val map = if (mergeWithExisting) target.getOrPut(outer) { linkedMapOf() } else linkedMapOf()
                 sub.keys().forEach { inner ->
                     val count = sub.optInt(inner, 1)
-                    if (count > 0) map[inner] = count
+                    if (count > 0) {
+                        map[inner] = if (mergeWithExisting) ((map[inner] ?: 0) + count).coerceAtMost(50_000) else count
+                    }
                 }
                 if (map.isNotEmpty()) target[outer] = map
             }

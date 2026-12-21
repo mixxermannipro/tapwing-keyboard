@@ -213,4 +213,89 @@ class AdaptiveDictionaryTest {
         )
         assertTrue("Blocked stock word must not appear in suggestions: $suggestions", suggestions.none { it.text.equals("morgen", ignoreCase = true) })
     }
+
+    @Test
+    fun oneTimeOovTypoWithPreviousWordNeverPollutesPredictionsOrAutocorrect() {
+        val store = AdaptiveDictionaryStore(storageFile = null)
+        // Single accidental OOV typo after a common German word
+        store.recordTypedWord(
+            word = "Projekttypo",
+            previousWord = "mein",
+            previousTwoWord = "das",
+            learningEnabled = true,
+            incognito = false,
+            locale = "de",
+            appPackage = "com.whatsapp"
+        )
+        assertTrue(store.predictNextWords("mein", previousTwoWord = "das", appPackage = "com.whatsapp", locale = "de").none { it == "Projekttypo" })
+        assertTrue(store.rankedPrefixCandidates("Projek", previousWord = "mein", previousTwoWord = "das", appPackage = "com.whatsapp", locale = "de").none { it == "Projekttypo" })
+        assertNull(SuggestionEngine.autoCorrectionFor("Projekttypu", "de", store))
+    }
+
+    @Test
+    fun personalizedLearningBeforeAfterRestartAndResetDeAndEn() {
+        val tempFile = java.io.File.createTempFile("tapwing_learn_ba_", ".json")
+        tempFile.deleteOnExit()
+        val fresh = AdaptiveDictionaryStore(storageFile = tempFile, synchronousPersistence = true)
+
+        val deBefore = SuggestionEngine.suggestionsFor("Konz", "de", includeEmoji = false, dictionaryStore = fresh)
+        val enBefore = SuggestionEngine.suggestionsFor("Deploy", "en", includeEmoji = false, dictionaryStore = fresh)
+        assertTrue("Untrained fresh profile must not predict Konzepterstellung: $deBefore", deBefore.none { it.text == "Konzepterstellung" })
+        assertTrue("Untrained fresh profile must not predict Deploymentplan: $enBefore", enBefore.none { it.text == "Deploymentplan" })
+
+        val controlBefore = SuggestionEngine.suggestionsFor("morg", "de", includeEmoji = false, dictionaryStore = fresh)
+        repeat(3) {
+            fresh.recordTypedWord("Konzepterstellung", previousWord = "unsere", learningEnabled = true, incognito = false, locale = "de")
+            fresh.recordTypedWord("Deploymentplan", previousWord = "review", learningEnabled = true, incognito = false, locale = "en")
+        }
+        // Single mixed-case slip must NOT lock canonical mid-sentence casing
+        fresh.recordTypedWord("hAllo", previousWord = "und", learningEnabled = true, incognito = false, wasSentenceStart = false, locale = "de")
+        assertNull(fresh.canonicalMidSentenceCasingFor("hallo", "de"))
+
+        val deAfter = SuggestionEngine.suggestionsFor("Konz", "de", includeEmoji = false, dictionaryStore = fresh)
+        val enAfter = SuggestionEngine.suggestionsFor("Deploy", "en", includeEmoji = false, dictionaryStore = fresh)
+        val controlAfter = SuggestionEngine.suggestionsFor("morg", "de", includeEmoji = false, dictionaryStore = fresh)
+        assertTrue("DE learned word must appear in Top 3: $deAfter", deAfter.any { it.text == "Konzepterstellung" })
+        assertTrue("EN learned word must appear in Top 3: $enAfter", enAfter.any { it.text == "Deploymentplan" })
+        assertEquals(controlBefore.map { it.text }, controlAfter.map { it.text })
+
+        // Verify persistence across restart
+        val reloaded = AdaptiveDictionaryStore(storageFile = tempFile, synchronousPersistence = true)
+        assertTrue(SuggestionEngine.suggestionsFor("Konz", "de", includeEmoji = false, dictionaryStore = reloaded).any { it.text == "Konzepterstellung" })
+        assertTrue(SuggestionEngine.suggestionsFor("Deploy", "en", includeEmoji = false, dictionaryStore = reloaded).any { it.text == "Deploymentplan" })
+
+        // Verify learningDisabled and incognito do not pollute
+        repeat(3) {
+            reloaded.recordTypedWord("Geheimwortoff", previousWord = "test", learningEnabled = false, incognito = false, locale = "de")
+            reloaded.recordTypedWord("Geheimwortinc", previousWord = "test", learningEnabled = true, incognito = true, locale = "de")
+        }
+        assertTrue(SuggestionEngine.suggestionsFor("Geheim", "de", includeEmoji = false, dictionaryStore = reloaded).none { it.text.startsWith("Geheimwort") })
+
+        // Verify reset clears learned data completely across restart
+        reloaded.clearLearnedData()
+        val afterReset = AdaptiveDictionaryStore(storageFile = tempFile, synchronousPersistence = true)
+        assertTrue(SuggestionEngine.suggestionsFor("Konz", "de", includeEmoji = false, dictionaryStore = afterReset).none { it.text == "Konzepterstellung" })
+        assertTrue(SuggestionEngine.suggestionsFor("Deploy", "en", includeEmoji = false, dictionaryStore = afterReset).none { it.text == "Deploymentplan" })
+    }
+
+    @Test
+    fun rollbackAutoLearnedCorrectionDecrementsWithoutForcingRejectedTarget() {
+        val store = AdaptiveDictionaryStore(storageFile = null)
+        store.recordTypedWord("Fremdziel", previousWord = "mein", previousTwoWord = "ist", learningEnabled = true, incognito = false, locale = "de", appPackage = "com.example")
+        store.recordTypedWord("Fremdziel", previousWord = "mein", previousTwoWord = "ist", learningEnabled = true, incognito = false, locale = "de", appPackage = "com.example")
+        assertTrue(store.isKnownWord("Fremdziel"))
+        store.rollbackAutoLearnedCorrection("Fremdziel", previousWord = "mein", previousTwoWord = "ist", appPackage = "com.example")
+        assertTrue(!store.isKnownWord("Fremdziel"))
+        store.recordCorrectionRejected("Fremdtypp", learningEnabled = true, incognito = false, rejectedTarget = "Fremdziel")
+        assertTrue(store.isKnownWord("Fremdtypp"))
+        assertTrue("Rejected word must not be artificially boosted into learnedUnigrams", store.listTopLearnedWords().none { it.first.equals("Fremdtypp", ignoreCase = true) })
+    }
+
+    @Test
+    fun customUppercaseUndNeverForcesMidSentenceUnd() {
+        val store = AdaptiveDictionaryStore(storageFile = null)
+        store.addCustomWord("Und")
+        assertNull(store.canonicalMidSentenceCasingFor("und", "de"))
+        assertNull(SuggestionEngine.autoCorrectionFor("und", "de", store, atSentenceStart = false))
+    }
 }
