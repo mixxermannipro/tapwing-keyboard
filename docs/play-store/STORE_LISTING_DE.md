@@ -1,6 +1,6 @@
 # Google Play Store Listing — Deutsch (`de-DE`)
 
-> Bereit für Copy & Paste in die Google Play Console (markenrechtlich sauber, innerhalb der Google-Play-Zeichenlimits). Aktuelle Serie: `2.10.x` (Nachfolger von `2.9.x`).
+> Bereit für Copy & Paste in die Google Play Console (markenrechtlich sauber, innerhalb der Google-Play-Zeichenlimits). Aktuelle Serie: `2.11.x` (Nachfolger von `2.10.x`).
 
 ---
 
@@ -48,13 +48,13 @@ AKTIVIERUNG IN 3 SCHRITTEN
 3. Tapwing als aktive Tastatur auswählen und loslegen (auf Wunsch direkt ein lokales Diktiermodell laden).
 ```
 
-## Versionshinweise (`2.10.x` — max. 500 Zeichen)
+## Versionshinweise (`2.11.x` — max. 500 Zeichen)
 ```text
-Neu in Tapwing 2.10.x:
-• 30-Sekunden-Start in 3 einfachen Schritten plus direkte Größen- & Einhand-Steuerung direkt auf der Tastatur
-• Dynamische Tasten-Hitboxen, Kontext-Autokorrektur, Live-Wischvorschau & 1-Tap-Wort-Rückgängig
-• Nahtloses DE+EN-Mischen, Pro-App-Sprachgedächtnis & zweisprachige Offline-Emoji-Suche mit Hautton-Merker
-• Systemweiter Offline-Sprachdienst & Verschlankung ohne Kamera-Berechtigung
+Neu in Tapwing 2.11.x:
+• Diktat-Upgrade: keine Stille-Halluzinationen, bis 10 Min. & 2,4 s Denkpausen, universeller Namensschutz, 10 weitere Sprachen + Empfehlung vom Tapwing-Macher
+• Tippen & Vorhersage: DE/EN stark verbessert + Alltagsfixes für alle 15 Tastatur- & 9 App-Sprachen
+• Modernes Inline-Autofill & Passkeys (Material 3 Expressive)
+• Zwischenablage: besserer Secret-/OTP-Schutz & kein Wiederauftauchen gelöschter Einträge
 ```
 
 ## Store-Kategorie & Tags
