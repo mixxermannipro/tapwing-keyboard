@@ -29,7 +29,7 @@
 
 - Zuverlässiges Tippen, DE/EN-Vorhersage & lokales Lernen (#212)
 - Modernes Inline-Autofill & Passkey-Erlebnis (#212)
-- Zwischenablage, Datenschutz & Diktat-Zuverlässigkeit (#212, #213)
+- Zwischenablage, Datenschutz & Diktat-Zuverlässigkeit (#212, #213, #216)
 - Neue Screenshots, Banner & Website-Aktualisierung
 <!-- auto:latest-changes:end -->
 

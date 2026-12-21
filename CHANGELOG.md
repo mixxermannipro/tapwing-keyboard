@@ -14,9 +14,13 @@ All notable changes to Tapwing are documented in this file.
 - **Neue Material-3-Expressive-Setup-Karte**: *Passwörter & Ausfüllen* zeigt jetzt eine verständliche Status-Karte mit Schutz-Hinweis (*„Lokal · keine Daten in Tapwing gespeichert“*), direkten Aktionsknöpfen (*Passwort-Manager wählen* / *System-Autofill*) und einklappbarer Diagnose- & Browser-Hilfe (Brave, Chrome, Passkeys).
 - **Zuverlässigere & modernere Inline-Chips**: Überarbeitete Pill-Optik im Dunkel- und Hellmodus, Schutz laufender Inline-Anfragen über `onStartInputView`/Kaltstart-Sequenzen hinweg (u. a. Android 17) sowie Erhalt der inflatierten `InlineContentView`-Maße, damit scrollbare Chips nicht mehr auf `0px` kollabieren.
 
-### Zwischenablage, Datenschutz & Diktat-Zuverlässigkeit (#212, #213)
+### Zwischenablage, Datenschutz & Diktat-Zuverlässigkeit (#212, #213, #216)
 - **Zwischenablage & Secret-/OTP-Schutz**: Schreib-Generation verhindert das Wiederauftauchen gelöschter Einträge bei asynchronem Speichern, Eingefügtes wird nicht mehr fälschlich gelernt, Secret-Erkennung erweitert (`gsk_`, `gho_`/`ghs_`/`github_pat_`, `glpat-`, `AKIA`, `xox[bpa]-`, `hf_`, PEM, Bearer) und OTP-Filter präzisiert (ohne Fehlalarme bei `2026`/`10115`).
-- **Diktat ohne Stille-Halluzinationen (#213)**: Stille-Erkennung, sauberere Pausen-Übergänge und Schutz gegen Überschreiben von Minimalpaaren.
+- **Diktat ohne Stille-Halluzinationen (#213)**: Stille- & Stopp-Klick-Unterdrückung (keine Phantom-Wörter am Ende), Noise-Gate & robustes WAV-Header-Parsing.
+- **Lange Aufnahmen & längere Denkpausen (#213)**: Bis zu 10 Minuten Aufnahmedauer, 2,4 s Pausen-Toleranz, 28 s Einzelpass-Fenster, nahtloses Zusammenfügen ohne falsche Satzbrüche sowie saubere Aufzählungen ohne hängendes „und“/„and“.
+- **Universeller Minimalpaar- & Eigennamen-Schutz (#213)**: Universeller Schutz für alle kurzen/mittleren Wörter (DE/EN + Beugungsstämme, keine blinden Überschreibungen bei Eigennamen), `▁`-Hotword-Tokenisierung für Umlaute, priorisierte Profil-/Wörterbuch-Hotwords und englische Kompakt-Uhrzeiten (`before 430` → `before 4:30`).
+- **Gehärteter Bereinigungs-Prompt & Empfehlung vom Tapwing-Macher (#213)**: No-Degradation-Regel für lokale & Cloud-LLMs sowie neue Empfehlungskarte im Diktat-Einstellungsmenü und im Sprach-Onboarding in 9 Sprachen (`Parakeet Ultra 0.6B` als Mehrsprach-Empfehlung ab 6 GB RAM).
+- **10 weitere Sprachen beim Diktat (#216)**: Pausen- und Fortsetzungs-Fixes auf `fr`, `es`, `it`, `pt`, `nl`, `pl`, `tr`, `ru`, `uk` und `el` ausgeweitet (inkl. Unicode-Wortgrenzen; `de`/`en` unverändert).
 
 ### Neue Screenshots, Banner & Website-Aktualisierung
 - **Frische App-Screenshots & dunkle Banner**: Alle Screenshots in `README.md` und auf `tapwing.pages.dev` sowie Header-, Social-Preview- und OG-Grafiken spiegeln jetzt das aktuelle dunkle Schiefer-Design und die neuen Autofill- & Diktat-Ansichten wider.

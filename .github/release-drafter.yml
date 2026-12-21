@@ -2,12 +2,16 @@ name-template: "v$NEXT_PATCH_VERSION"
 tag-template: "v$NEXT_PATCH_VERSION"
 categories:
   - title: "Neue Funktionen"
-    labels: ["enhancement", "feature"]
+    when:
+      labels: ["enhancement", "feature"]
   - title: "Fehlerbehebungen"
-    labels: ["bug", "fix"]
+    when:
+      labels: ["bug", "fix"]
   - title: "Wartung"
-    labels: ["chore", "dependencies", "documentation"]
-change-template: "- $TITLE (#$NUMBER) @$AUTHOR"
+    when:
+      labels: ["chore", "dependencies", "documentation"]
+pr-template: "- $CHANGE_TITLE (#$PR_NUMBER) @$CHANGE_AUTHOR"
+commit-template: "- $CHANGE_TITLE ($COMMIT_SHA) @$CHANGE_AUTHOR"
 change-title-escapes: '<*_&'
 template: |
   ## Änderungen
