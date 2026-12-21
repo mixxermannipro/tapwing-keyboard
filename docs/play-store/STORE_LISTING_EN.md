@@ -26,10 +26,10 @@ Dictate messages and notes even in airplane mode using locally downloaded models
 • Zero Ads, Zero Trackers, Explicit Cloud Consent
 Typing, predictions, autocorrect, clipboard history, and photo text recognition from a picked image run 100% locally on your device. Optional BYO-key cloud providers remain completely off until you explicitly consent per provider. Password, credit card, OTP/PIN, and incognito fields never learn or log input.
 
-EASY SWITCH WITH GBOARD DICTIONARY IMPORT
+EASY SWITCH FROM YOUR PREVIOUS KEYBOARD
 
 • Seamless .zip Dictionary Import
-Bring your personal words and shortcuts with you: Tapwing imports dictionaries locally from Gboard-compatible .zip exports (dictionary.txt), .tsv, .csv, .txt, and .json files.
+Bring your personal words and shortcuts with you: Tapwing imports dictionaries locally from standard .zip exports (dictionary.txt), .tsv, .csv, .txt, and .json files.
 
 EVERYDAY TYPING & PRODUCTIVITY TOOLS
 
@@ -46,6 +46,9 @@ GET STARTED IN 3 STEPS
 1. Install and open Tapwing — the built-in setup assistant guides you through every step.
 2. Enable Tapwing in Android System On-Screen Keyboard settings.
 3. Select Tapwing as your active keyboard (and optionally download an offline dictation model).
+
+LICENSE & SOURCE CODE
+Free and open-source software (GPL-3.0-or-later), with a GPLv3 Section 7 additional permission for Google ML Kit / Google Play services libraries. Source code: https://github.com/mixxermannipro/tapwing-keyboard — The name and logo "Tapwing" are trademarks and are not licensed under the GPL (see TRADEMARKS.md in the repository).
 ```
 
 ## Release Notes (`2.11.x` — max 500 chars)

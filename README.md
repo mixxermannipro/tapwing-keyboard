@@ -6,7 +6,7 @@
 
 **Private Offline-Android-Tastatur (`QWERTZ`/`QWERTY`) mit lokalem Offline-Diktat, freier Sprachbearbeitung, Foto-Texterkennung aus gewähltem Bild und null Tracking.**
 
-*Privacy-first open-source Android keyboard (`GPL-3.0`) with on-device offline voice dictation, Material 3 UI, and zero ads or telemetry ([English README](docs/README.en.md)).*
+*Privacy-first Android keyboard — free and open-source software (GPL-3.0-or-later) with on-device offline voice dictation, Material 3 UI, and zero ads or telemetry ([English README](docs/README.en.md)).*
 
 ![Version 2.11.0](https://img.shields.io/badge/Version-2.11.0-6750A4?style=flat-square)
 ![Android 10+](https://img.shields.io/badge/Android-10%2B-307D5D?style=flat-square&logo=android&logoColor=white)
@@ -23,14 +23,11 @@
 > Tapwing `2.11.0` (`versionCode = 30`) unterstützt Android 10 bis Android 17 (`arm64-v8a`) inklusive verifiziertem 16-KB-ELF-Alignment für Google Play.
 
 <!-- auto:latest-changes:start -->
-### Letzte Änderungen
+### Nächste Änderungen
 
-**2.11.0** · 2026-12-21 · [Vollständiges Changelog](CHANGELOG.md)
+**In Arbeit** · [Vollständiges Changelog](CHANGELOG.md)
 
-- Zuverlässiges Tippen, DE/EN-Vorhersage & lokales Lernen (#212)
-- Modernes Inline-Autofill & Passkey-Erlebnis (#212)
-- Zwischenablage, Datenschutz & Diktat-Zuverlässigkeit (#212, #213, #216)
-- Neue Screenshots, Banner & Website-Aktualisierung
+- Lizenz-Konsistenz, REUSE & DCO (`chore/license-consistency`)
 <!-- auto:latest-changes:end -->
 
 ## Screenshots
@@ -95,4 +92,4 @@ Weitere Details: [docs/seo-and-visibility.md](docs/seo-and-visibility.md), [docs
 ## Lizenz & Mitwirken
 
 Fehler und Vorschläge können über [GitHub Issues](https://github.com/mixxermannipro/tapwing-keyboard/issues) gemeldet werden; Hinweise für Beiträge stehen in [CONTRIBUTING.md](CONTRIBUTING.md) (DCO `Signed-off-by`).
-Tapwing ist **Open Source (`GPL-3.0-or-later`)** gemäß [LICENSE](LICENSE), mit Zusatzerlaubnis für Google ML Kit / Google Play services in [LICENSE-EXCEPTION.md](LICENSE-EXCEPTION.md) (historische Basis bis einschließlich Commit `299dc28b80e791e750cff20ff10694b031d6604e` zusätzlich unter Apache-2.0; Markenregeln in [TRADEMARKS.md](TRADEMARKS.md)).
+Tapwing ist **freie Open-Source-Software (GPL-3.0-or-later)** gemäß [LICENSE](LICENSE), mit Zusatzerlaubnis für Google ML Kit / Google Play services in [LICENSE-EXCEPTION.md](LICENSE-EXCEPTION.md) (historische Basis bis einschließlich Commit `299dc28b80e791e750cff20ff10694b031d6604e` zusätzlich unter Apache-2.0; Markenregeln in [TRADEMARKS.md](TRADEMARKS.md)).

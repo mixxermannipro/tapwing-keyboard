@@ -23,7 +23,7 @@ Tapwing has a mature security, privacy, and battery-engineering foundation paire
    - *Fix:* Extracted `ShiftGlyphVisual` and `resolveShiftGlyphVisual(shiftState)`: `OFF` renders an outline arrow, `ONCE` renders a **filled** arrow without underline bar, and `CAPS_LOCK` renders a **filled** arrow with the horizontal underline bar.
 2. **Keyboard Height Jump in `?123` Symbols & Numpad Modes:**
    - *Finding:* When the 5-row number-row `LETTERS` page switched to 4-row `SYMBOLS` (`?123`), `SYMBOLS_EXT` (`=\<`), `NUMPAD`, or `PHONE_PAD`, total grid height shrank sharply (up to ~53 dp).
-   - *Fix:* Added `computeKeyboardGridMetrics(...)` to lock `totalGridHeightDp` across all layout pages and convert the extra vertical space in 4-row modes into larger vertical row spacing (`keyInnerPaddingVerticalDp`) matching Pixelboard feel, backed by `KeyboardGridMetricsTest.kt`.
+   - *Fix:* Added `computeKeyboardGridMetrics(...)` to lock `totalGridHeightDp` across all layout pages and convert the extra vertical space in 4-row modes into larger vertical row spacing (`keyInnerPaddingVerticalDp`) with evenly spaced full-height rows, backed by `KeyboardGridMetricsTest.kt`.
 
 ### PR #171 — `refactor/keyboard-ui-modularity`
 3. **2,021-line `KeyboardGrid.kt` Monolith:**

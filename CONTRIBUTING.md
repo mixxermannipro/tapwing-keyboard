@@ -7,6 +7,7 @@ or assets. Before submitting code, run:
 ```sh
 ./scripts/check-docs-version.sh
 ./scripts/check-spdx-headers.sh
+reuse lint
 ./gradlew testDebugUnitTest assembleDebug
 git diff --check
 ```
@@ -48,7 +49,9 @@ Signed-off-by: Your Name <you@example.com>
 You can add this automatically with `git commit -s`. By adding `Signed-off-by`,
 you certify that you wrote the contribution or otherwise have the right to
 submit it under `GPL-3.0-or-later`. Identify any separately licensed portions
-and their notices in the pull request.
+and their notices in the pull request. Tick the DCO checkbox in the pull
+request template; CI marks pull-request commits without a `Signed-off-by`
+line (bots and the repository owner are exempt).
 
 See [TRADEMARKS.md](TRADEMARKS.md) for trademark and branding rules.
 Keep keys, signing files and personal data out of commits and screenshots.

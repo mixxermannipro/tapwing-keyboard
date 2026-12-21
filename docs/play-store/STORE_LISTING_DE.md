@@ -28,8 +28,8 @@ Tippen, Wortvorschläge, Autokorrektur, Zwischenablage und Foto-Texterkennung au
 
 NAHTLOSER WECHSEL VON DEINER ALTEN TASTATUR
 
-• Gboard-Wörterbuch direkt importieren (.zip)
-Nimm deine persönlichen Wörter und Kürzel einfach mit: Tapwing importiert bestehende Wörterbücher lokal aus .zip (dictionary.txt), .tsv, .csv, .txt und .json.
+• Wörterbuch deiner alten Tastatur direkt importieren (.zip)
+Nimm deine persönlichen Wörter und Kürzel einfach mit: Tapwing importiert bestehende Wörterbücher lokal aus Standard-.zip-Exporten (dictionary.txt), .tsv, .csv, .txt und .json.
 
 ALLTAGS-FUNKTIONEN & LAYOUT
 
@@ -46,6 +46,9 @@ AKTIVIERUNG IN 3 SCHRITTEN
 1. Tapwing installieren und öffnen – der geführte Assistent begleitet dich Schritt für Schritt.
 2. In Android unter „Bildschirmtastatur“ Tapwing aktivieren.
 3. Tapwing als aktive Tastatur auswählen und loslegen (auf Wunsch direkt ein lokales Diktiermodell laden).
+
+LIZENZ & QUELLCODE
+Freie Open-Source-Software (GPL-3.0-or-later) mit GPLv3-Zusatzerlaubnis nach Abschnitt 7 für Bibliotheken von Google ML Kit / Google Play services. Quellcode: https://github.com/mixxermannipro/tapwing-keyboard — Name und Logo „Tapwing“ sind Marken und nicht unter der GPL lizenziert (siehe TRADEMARKS.md im Repository).
 ```
 
 ## Versionshinweise (`2.11.x` — max. 500 Zeichen)

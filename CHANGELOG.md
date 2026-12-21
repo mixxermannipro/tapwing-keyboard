@@ -4,6 +4,13 @@ All notable changes to Tapwing are documented in this file.
 
 ## [Unreleased]
 
+### Lizenz-Konsistenz, REUSE & DCO (`chore/license-consistency`)
+- **Kanonischer Lizenzwortlaut überall**: Alle öffentlichen Stellen (README DE/EN, Website DE/EN inkl. Meta-Tags, Store-Texte, App-Lizenzbildschirm in allen 9 Sprachen, Leitfäden) nennen jetzt einheitlich „Freie Open-Source-Software (GPL-3.0-or-later)“ bzw. „Free and open-source software (GPL-3.0-or-later)“ statt des verkürzten `(GPL-3.0)`; fehlende Lizenzzeilen auf den Seiten Kontakt/Datenschutz/Impressum und in den Store-Beschreibungen ergänzt (inkl. Quellcode-Link und Markenhinweis), markenrechtliche Formulierungen neutralisiert.
+- **Section-7-Status dokumentiert**: `docs/licensing.md` vermerkt geprüft, dass die Ausnahme für Google ML Kit / Play services aktuell benötigt wird (`releaseRuntimeClasspath`); Gemma-3- (Terms of Use) vs. Gemma-4-Lizenz (Apache-2.0 upstream) im Katalog eindeutig getrennt.
+- **REUSE-Lint in CI**: `reuse lint` grün (474/474 Dateien), als eigener CI-Job; ungültige SPDX-Prosa-Ausdrücke in Doku/Skripten per REUSE-Ignore bereinigt, SPDX-Header-Skript prüft jetzt exakt `GPL-3.0-or-later`.
+- **Konsistenztest**: Neuer Unit-Test `LicenseConsistencyTest` prüft REUSE.toml, SPDX-Header, LICENSE-Kopf, App-Strings aller Sprachen, Website, Manifest-Berechtigungen gegen `DATA_SAFETY_AND_REVIEW.md` sowie die Abdeckung aller direkten Laufzeit-Abhängigkeiten, Modelle und Wörterbücher im Lizenzkatalog.
+- **DCO gehärtet**: Pull-Request-Template mit DCO-Checkbox und CI-Check, der PR-Commits ohne `Signed-off-by` markiert (Bots und Repo-Inhaber ausgenommen); GitHub-Repo-Beschreibung auf den kanonischen Wortlaut aktualisiert (`license.spdx_id = GPL-3.0`).
+
 ## [2.11.0] — `versionCode = 30` (2026-12-21)
 
 ### Zuverlässiges Tippen, DE/EN-Vorhersage & lokales Lernen (#212)
@@ -161,7 +168,9 @@ All notable changes to Tapwing are documented in this file.
 ### AI Models, Security & Privacy (`#101`, `#104`, `#107`, `#121`)
 - **Up-to-Date AI Model Catalog (`#101`)**: Replaced deprecated/retired OpenAI, xAI, Gemini, and OpenRouter models with active 2026 models plus automatic startup migration (`migrateDeprecatedModelId`).
 - **Undo & Live Privacy Compliance (`#104`, `#121`)**: Blocked `UndoManager` capture in sensitive/incognito editors, cleared undo history on editor change/hide, and deployed the updated `2026-12-06` privacy policy site (`site/public/*`) live to Cloudflare Workers.
+<!-- REUSE-IgnoreStart -->
 - **Provenance & GPL-3.0 SPDX Enforcement (`#107`)**: Documented independent provenance (`docs/provenance.md`), standardized `// SPDX-License-Identifier: GPL-3.0-or-later` across `app/src/`, and enforced `scripts/check-spdx-headers.sh` in CI.
+<!-- REUSE-IgnoreEnd -->
 
 ### Battery & Performance
 - **On-Demand Model Loading & Idle Lifecycle (`#110`)**: Stopped eagerly warming speech/Whisper models and probing on-device `SpeechRecognizer` on every `onStartInputView` / preference emission; throttled disk state refreshes (`PowerEfficiencyPolicy`, 30s cooldown), skipped redundant snippet/emoji UI state copies, paused Compose's frame clock via `ON_STOP` when the keyboard hides, unloaded native models immediately on `ACTION_SCREEN_OFF`, tightened idle model unload timers (45s speech / 60s LLM), and gated/layer-isolated `SuggestionStrip` infinite animations (including Power Save Mode support).
