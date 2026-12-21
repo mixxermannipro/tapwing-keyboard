@@ -70,7 +70,7 @@ internal fun AboutSettingsScreen(
                 }
                 Text("Tapwing", fontWeight = FontWeight.Bold, fontSize = 22.sp)
                 Text(
-                    "Version ${BuildConfig.VERSION_NAME} • Open Source (GPL-3.0-or-later)",
+                    "Version ${BuildConfig.VERSION_NAME} • Free and open-source software (GPL-3.0-or-later)",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 13.sp
                 )
@@ -87,7 +87,7 @@ internal fun AboutSettingsScreen(
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalValueRow(
                         stringResource(R.string.about_license),
-                        "Open Source (GPL-3.0-or-later)"
+                        "Free and open-source software (GPL-3.0-or-later)"
                     )
                 }
             }
@@ -147,7 +147,8 @@ internal fun LicensesScreen() {
         license = stringResource(R.string.license_tapwing_license),
         copyrightOrAuthor = stringResource(R.string.license_tapwing_copyright),
         url = stringResource(R.string.license_tapwing_url),
-        note = stringResource(R.string.license_tapwing_note)
+        note = stringResource(R.string.license_tapwing_note) + "\n" +
+            stringResource(R.string.license_tapwing_trademark_note)
     )
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),

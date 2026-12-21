@@ -50,7 +50,7 @@ internal fun computeKeyboardGridMetrics(
     val rowSlotHeightDp = totalGridHeightDp / safeActiveRows
     val baseInnerPaddingVerticalDp = if (roundedExpressiveKeys) 2.5f else referenceRowGapDp / 2f
     val extraSlotPerRowDp = (rowSlotHeightDp - referenceSlotHeightDp).coerceAtLeast(0f)
-    // Pixelboard-style: keep total height identical when switching from 5-row LETTERS
+    // Keep total height identical when switching from 5-row LETTERS
     // to 4-row ?123 / =\< / NUMPAD by turning ~85% of the extra slot height into
     // larger vertical spacing (Abstände) while keeping key pills balanced and natural.
     val keyInnerPaddingVerticalDp = baseInnerPaddingVerticalDp + (extraSlotPerRowDp * 0.85f) / 2f
@@ -70,7 +70,7 @@ internal fun computeKeyCornerRadiusDp(
     appleLiquidGlass: Boolean
 ): Float = when {
     appleLiquidGlass -> if (pressed) 12f else 22f
-    // Pixelboard Material 3 Expressive: every key is a full stadium/pill at rest,
+    // Material 3 Expressive: every key is a full stadium/pill at rest,
     // easing smoothly to 14dp on press.
     roundedExpressiveKeys -> if (pressed) 14f else 28f
     isNumpadKey -> if (pressed) 7f else 11f
@@ -83,7 +83,7 @@ internal fun computeRowHeightForIndexDp(
     @Suppress("UNUSED_PARAMETER") showNumberRow: Boolean,
     @Suppress("UNUSED_PARAMETER") layoutPage: KeyboardLayoutPage
 ): Float {
-    // PixelBoard/Gboard-style: every row has the same height, including the
+    // Every row has the same height, including the
     // number row (no shrunken first row).
     return rowHeightDp
 }
@@ -99,7 +99,7 @@ internal fun computeScaledRowHeightDp(
     rowGapDp: Float = if (showNumberRow && !isNumpadPage) 5f else 6f
 ): Float {
     // Same base height with and without the number row: all rows equal,
-    // exactly like PixelBoard/Gboard (the number row is a full row).
+    // (the number row is a full row).
     val baseDp = when {
         isNumpadPage -> 54f
         else -> 48f

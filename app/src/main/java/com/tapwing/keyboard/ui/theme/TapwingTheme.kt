@@ -111,7 +111,7 @@ fun pixelCardColor(): Color {
 /**
  * Official Material 3 Expressive spring physics tokens for spatial movement and smooth effects.
  *
- * Tuned "buttery" (PixelBoard-feel pass): higher damping ratios with brisk
+ * Tuned "buttery" pass: higher damping ratios with brisk
  * stiffness give a tiny, controlled settle instead of a jelly bounce, and
  * effects springs keep a hint of life (0.92-0.95) rather than dead critically
  * damped snaps — fast, but never abrupt.
