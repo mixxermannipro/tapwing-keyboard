@@ -7,7 +7,7 @@
 - **Name:** Tapwing / Tapwing Tastatur / Tapwing Keyboard
 - **Android-Paket-ID:** `com.tapwing.keyboard`
 - **Aktuellstes Release & Changelog:** https://github.com/mixxermannipro/tapwing-keyboard/releases/latest
-- **Plattform:** Android 10+ (`minSdk = 29`, `targetSdk = 36`, `arm64-v8a`, 16-KB-ELF-Page-Alignment)
+- **Plattform:** Android 10–17 (`minSdk = 29`, `targetSdk = 36`, `arm64-v8a`, 16-KB-ELF-Page-Alignment)
 - **Lizenz:** Open Source (`GPL-3.0-or-later` mit Section-7-Ausnahme für Google ML Kit / Google Play services)
 - **Entwickler:** Manuel Blasaditsch (Karlshuld, Deutschland)
 - **Verfügbarkeit:** Geschlossener Google-Play-Test (Google Group + Opt-in) sowie signierte Release-APKs samt `SHA256SUMS.txt` über GitHub Releases (nicht auf F-Droid)
@@ -15,7 +15,8 @@
 
 ## Kernfunktionen
 
-- **Tippen & Layouts:** 15 Tastatur-Layouts (`de` QWERTZ, `de_CH` QWERTZ CH, `en` QWERTY, `en_GB`, `fr` AZERTY, `es`, `it`, `pt`, `nl`, `pl`, `tr`, `ru`, `uk`, `ar` RTL, `el`), eigene `1–0`-Zahlenreihe, Long-Press-Umlaute (`a/o/u/s` -> `ä/ö/ü/ß`), Wisch-Tippen (Glide), Leertasten-Cursor, Inline-Taschenrechner (`24*7= → 168`) und frei sortierbare Schnellleiste.
+- **Tippen & Layouts:** 15 Tastatur-Layouts (`de` QWERTZ, `de_CH` QWERTZ CH, `en` QWERTY, `en_GB`, `fr` AZERTY, `es`, `it`, `pt`, `nl`, `pl`, `tr`, `ru`, `uk`, `ar` RTL, `el`), graphem-sicheres Löschen (Emoji-ZWJ, Flaggen, Akzente), präzise DE/EN-Vorhersage & zweisprachige Phrasen, Long-Press-Umlaute (`a/o/u/s` -> `ä/ö/ü/ß`), Wisch-Tippen (Glide), Leertasten-Cursor, Inline-Taschenrechner (`24*7= → 168`) und frei sortierbare Schnellleiste.
+- **Inline-Autofill & Passkeys (Android 11+):** Moderne Setup-Karte für deinen Android-Passwort-Manager (z. B. Bitwarden, Google Passwort-Manager oder kompatible Tresore) mit direkten Inline-Chips, Passkey-Integration über Credential Manager, lokalem Schutz-Hinweis und einklappbarer Diagnose- & Browser-Hilfe.
 - **Dialekt & Bairisch:** Zuschaltbares Bairisch-Vokabular beim Tippen (`Servus`, `Griaß di`, `dahoam`, `bisserl`, `Semmel`, `Brezn`) sowie 5 regionale Diktat-Profile (Bairisch, Österreichisch, Schweizerdeutsch, Schwäbisch, Fränkisch).
 - **Offline-Diktat & lokale Modelle:** 19 herunterladbare, per Commit, exakter Bytegröße und SHA-256 gepinnte Modelle (`LocalModelCatalog.kt`: Sherpa-ONNX 54–470 MB ab 2–6 GB RAM, Whisper 32–574 MB ab 2–8 GB RAM, Llamatik GGUF 533 MB–2,74 GB ab 3–8 GB RAM, Gemma 4 E2B/E4B Audio `.litertlm` 2,41–3,41 GiB ab 6–8 GB RAM) plus ML Kit GenAI Prompt auf AICore-Geräten. Ohne Lokalmodell wird ehrlich `System (evtl. Cloud)` angezeigt.
 - **Schreibhilfe, Foto-OCR & Wörterbuch:** Offline-Regeln + optionale lokale GGUF-Modelle + Texterkennung aus einem einzelnen über `PickVisualMedia` gewählten Bild (ML Kit lokal, ohne `CAMERA` / `READ_MEDIA_IMAGES`). Gboard-kompatibler `.zip`/`.tsv`/`.csv`/`.txt`/`.json`-Wörterbuch-Import & -Export.
