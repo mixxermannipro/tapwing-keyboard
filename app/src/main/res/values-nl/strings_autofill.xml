@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="autofill_diag_passkeys_label">Passkeys en biometrie</string>
+    <string name="autofill_diag_passkeys_ready">Actief via Android Credential Manager</string>
+    <string name="autofill_diag_passkeys_choose_provider">Selecteer hierboven een wachtwoordmanager</string>
+    <string name="autofill_diag_passkeys_needs_android_14">Passkey-integratie vereist Android 14 of nieuwer</string>
+    <string name="autofill_browser_tip_title">Tip voor Brave, Chrome en Passkeys</string>
+    <string name="autofill_browser_tip_body">1. Tik hierboven op «Wachtwoordmanager kiezen in Android» en kies Bitwarden, Google Wachtwoordmanager of je kluis.\n2. Open in Brave of Chrome Instellingen → Automatisch invullen → kies «Automatisch invullen met een andere service».\n3. Opgeslagen Passkeys verschijnen automatisch in het Android-aanmeldscherm zodra je manager actief is.</string>
+    <string name="autofill_hero_ready_title">%1$s gereed</string>
+    <string name="autofill_hero_ready_generic">Wachtwoordmanager gereed</string>
+    <string name="autofill_hero_paused_title">Inline-suggesties gepauzeerd</string>
+    <string name="autofill_hero_setup_title">Wachtwoordmanager instellen</string>
+    <string name="autofill_hero_ready_subtitle">Aanmeldingen en Passkeys verschijnen direct boven de toetsen zodra je een inlogveld aantikt.</string>
+    <string name="autofill_hero_paused_subtitle">Schakel suggesties boven de toetsen in om inloggegevens direct in de toetsenbordbalk te zien.</string>
+    <string name="autofill_hero_setup_subtitle">Kies je wachtwoordmanager in Android om logins en Passkeys veilig boven de toetsen in te vullen.</string>
+    <string name="autofill_action_choose_provider">Kies manager</string>
+    <string name="autofill_action_system_settings">Systeem-autofill</string>
+    <string name="autofill_details_toggle">Status &amp; browserhulp</string>
+    <string name="autofill_privacy_chip">Lokaal · geen gegevens opgeslagen in Tapwing</string>
+</resources>

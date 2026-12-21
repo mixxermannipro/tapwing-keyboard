@@ -20,7 +20,9 @@ object SensitiveEditorGuard {
     private val PEM_KEY_REGEX = Regex("""-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----""")
     private val BEARER_TOKEN_REGEX = Regex("""(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{20,}""")
     private val BASIC_AUTH_URL_REGEX = Regex("""https?://[^\s:@/]+:[^\s@/]+@[^\s/]+""")
-    private val PASSWORD_KV_REGEX = Regex("""(?i)\b(?:password|passwort|pwd)\s*[:=]\s*\S{4,}""")
+    private val PASSWORD_KV_REGEX = Regex(
+        """(?iu)(?<![\p{L}\d])(?:password|passwort|kennwort|pwd|mot de passe|mdp|contraseña|contrasena|senha|wachtwoord|hasło|haslo|şifre|sifre|parola|пароль|كلمة المرور|كلمة السر|κωδικός|κωδικος)\s*[:=]\s*\S{4,}"""
+    )
     private val JWT_REGEX = Regex(
         """(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}(?![A-Za-z0-9_-])"""
     )
@@ -61,8 +63,11 @@ object SensitiveEditorGuard {
         "cvv", "cvc", "iban", "bic", "swift", "otp", "tan", "2fa", "mfa", "totp",
         "seed", "mnemonic", "pincode", "pinnummer",
         // FR / ES / IT / PT / NL / PL / TR
-        "mdp", "contraseña", "contrasena", "senha", "wachtwoord",
-        "hasło", "haslo", "şifre", "sifre", "parola"
+        "mdp", "motdepasse", "contraseña", "contrasena", "senha", "wachtwoord",
+        "hasło", "haslo", "şifre", "sifre", "parola",
+        // RU / UK / EL
+        "пароль", "пин", "пинкод", "пін", "пінкод",
+        "κωδικός", "κωδικος", "συνθηματικό", "συνθηματικο"
     )
 
     private val SENSITIVE_PHRASES = setOf(
@@ -75,12 +80,20 @@ object SensitiveEditorGuard {
         "pin eingeben", "pin nummer", "seed phrase", "recovery phrase", "secret key",
         // FR / ES / IT / PT / NL / PL / TR
         "mot de passe", "code pin", "numéro de carte", "numero de carte",
+        "code de vérification", "code de sécurité",
         "clave de acceso", "código pin", "codigo pin", "tarjeta de crédito", "tarjeta de credito",
-        "parola chiave", "parola segreta", "codice pin", "carta di credito",
-        "cartão de crédito", "cartao de credito", "código de verificação",
-        "wachtwoord bevestigen", "beveiligingscode", "creditcardnummer",
-        "kod pin", "numer karty", "hasło dostępu",
-        "kredi kartı", "kredi karti", "doğrulama kodu", "dogrulama kodu"
+        "código de verificación", "codigo de verificacion",
+        "parola chiave", "parola segreta", "codice pin", "carta di credito", "codice di verifica",
+        "cartão de crédito", "cartao de credito", "código de verificação", "codigo de verificacao",
+        "wachtwoord bevestigen", "beveiligingscode", "verificatiecode", "creditcardnummer",
+        "kod pin", "numer karty", "hasło dostępu", "kod weryfikacyjny",
+        "kredi kartı", "kredi karti", "doğrulama kodu", "dogrulama kodu", "güvenlik kodu",
+        // RU / UK / AR / EL
+        "код подтверждения", "номер карты", "кредитная карта", "одноразовый пароль",
+        "код підтвердження", "номер картки", "кредитна картка", "одноразовий пароль",
+        "كلمة المرور", "كلمة السر", "رمز التحقق", "رقم البطاقة", "بطاقة الائتمان",
+        "رمز الأمان", "الرمز السري",
+        "κωδικός πρόσβασης", "κωδικός επαλήθευσης", "αριθμός κάρτας", "πιστωτική κάρτα"
     )
 
     private val PIN_ACTION_PHRASES = setOf(

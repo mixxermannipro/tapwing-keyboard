@@ -67,8 +67,22 @@ internal object AutoCorrectAndGrammarRules {
         'ā', 'Ā', 'ī', 'Ī', 'ū', 'Ū', 'ḥ', 'Ḥ', 'ṣ', 'Ṣ', 'ṭ', 'Ṭ', 'ḍ', 'Ḍ', 'ẓ', 'Ẓ'
     )
 
+    private val TURKISH_NATIVE_DIACRITICS: Set<Char> = setOf('ç', 'Ç', 'ğ', 'Ğ', 'ı', 'İ', 'ş', 'Ş')
+    private val POLISH_NATIVE_DIACRITICS: Set<Char> = setOf(
+        'ć', 'Ć', 'ł', 'Ł', 'ń', 'Ń', 'ś', 'Ś', 'ź', 'Ź', 'ż', 'Ż'
+    )
+    private val CEDILLA_NATIVE_DIACRITICS: Set<Char> = setOf('ç', 'Ç')
+    private val LATIN_FOLD_RESTORE_LOCALES: Set<String> = setOf("fr", "es", "it", "pt", "nl", "pl", "tr")
+
+    private fun nativeExtendedDiacriticsFor(baseLang: String): Set<Char> = when (baseLang) {
+        "tr" -> TURKISH_NATIVE_DIACRITICS
+        "pl" -> POLISH_NATIVE_DIACRITICS
+        "fr", "pt" -> CEDILLA_NATIVE_DIACRITICS
+        else -> emptySet()
+    }
+
     private val verificationLabel = Regex(
-        """\b(?:bestätigungs-?code|verifizierungs-?code|sicherheits-?code|einmal-?(?:code|passwort)|anmelde-?code|prüf-?code|tan|otp|2fa|mfa|totp|pin|(?:dein|your)\s+code\s+(?:ist|is)|(?:verification|security|authentication|sign[- ]in|login|one[- ]time)\s+(?:code|password|pin)|passcode|2fa code)\b""",
+        """(?<![\p{L}\d])(?:bestätigungs-?code|verifizierungs-?code|sicherheits-?code|einmal-?(?:code|passwort)|anmelde-?code|prüf-?code|tan|otp|2fa|mfa|totp|pin|(?:dein|your)\s+code\s+(?:ist|is)|(?:verification|security|authentication|sign[- ]in|login|one[- ]time)\s+(?:code|password|pin)|passcode|2fa code|code de (?:vérification|confirmation|sécurité|connexion)|code à usage unique|código de (?:verificación|confirmación|seguridad|acceso|inicio)|codice di (?:verifica|conferma|sicurezza|accesso)|código de (?:verificação|confirmação|segurança|acesso)|verificatiecode|bevestigingscode|beveiligingscode|eenmalige code|kod (?:weryfikacyjny|potwierdzający|bezpieczeństwa|jednorazowy)|doğrulama kodu|onay kodu|güvenlik kodu|tek kullanımlık (?:şifre|kod)|код (?:подтверждения|проверки|безопасности|доступа)|одноразовый (?:код|пароль)|код (?:підтвердження|перевірки|безпеки|доступу)|одноразовий (?:код|пароль)|رمز (?:التحقق|التأكيد|الأمان|الدخول)|كود (?:التحقق|التأكيد)|κωδικός (?:επαλήθευσης|επιβεβαίωσης|ασφαλείας|πρόσβασης))(?![\p{L}\d])""",
         RegexOption.IGNORE_CASE
     )
     private val verificationDigits = Regex("""(?<![\p{L}\d/@])(?:[0-9]{3}[- ][0-9]{3}|[0-9]{4}[- ][0-9]{4}|[0-9]{4,8})(?![\p{L}\d/@])""")
@@ -222,7 +236,7 @@ internal object AutoCorrectAndGrammarRules {
         return sb.toString()
     }
 
-    fun shouldSkipAutoCorrectToken(word: String): Boolean {
+    fun shouldSkipAutoCorrectToken(word: String, locale: String = ""): Boolean {
         if (word.length < 2) return true
         for (i in word.indices) {
             val ch = word[i]
@@ -235,8 +249,13 @@ internal object AutoCorrectAndGrammarRules {
         for (i in 1 until word.length) {
             if (word[i].isUpperCase()) return true
         }
+        val nativeAllowed = if (locale.isNotEmpty()) {
+            nativeExtendedDiacriticsFor(KeyboardLocales.baseLang(locale))
+        } else {
+            emptySet()
+        }
         for (ch in word) {
-            if (ch in EXTENDED_NAME_DIACRITICS) return true
+            if (ch in EXTENDED_NAME_DIACRITICS && ch !in nativeAllowed) return true
         }
         return false
     }
@@ -276,7 +295,7 @@ internal object AutoCorrectAndGrammarRules {
             return "I"
         }
         if (word.length < 2) return null
-        if (shouldSkipAutoCorrectToken(word)) return null
+        if (shouldSkipAutoCorrectToken(word, locale)) return null
         if (dictionaryStore?.isKnownWord(word) == true) {
             return null
         }
@@ -413,6 +432,22 @@ internal object AutoCorrectAndGrammarRules {
                 ?.firstOrNull { LanguageVocabularies.foldDiacritics(it, isGerman = true) == lower }
                 ?: offlinePack?.foldedPrefixMatches(lower, limit = 4)
                     ?.firstOrNull { LanguageVocabularies.foldDiacritics(it, isGerman = true) == lower }
+            if (foldedMatch != null && !foldedMatch.equals(word, ignoreCase = true)) {
+                return finalizeCandidate(CandidateRanker.adjustCandidateCase(word, foldedMatch, locale, atSentenceStart, dictionaryStore))
+            }
+        }
+
+        if (baseLocale in LATIN_FOLD_RESTORE_LOCALES && lower.length >= 4 &&
+            !LanguageVocabularies.hasSpecialDiacritic(lower)
+        ) {
+            val stockMatches = primaryIndex.foldedExact[lower]
+            val foldedMatch = when {
+                stockMatches != null -> stockMatches.singleOrNull()
+                offlinePack != null -> offlinePack.foldedPrefixMatches(lower, limit = 4)
+                    .filter { LanguageVocabularies.foldDiacritics(it, isGerman = false) == lower }
+                    .singleOrNull()
+                else -> null
+            }
             if (foldedMatch != null && !foldedMatch.equals(word, ignoreCase = true)) {
                 return finalizeCandidate(CandidateRanker.adjustCandidateCase(word, foldedMatch, locale, atSentenceStart, dictionaryStore))
             }
