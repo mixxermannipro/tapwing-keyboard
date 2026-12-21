@@ -8,7 +8,7 @@
 
 *Privacy-first Android keyboard — free and open-source software (GPL-3.0-or-later) with on-device offline voice dictation, Material 3 UI, and zero ads or telemetry ([English README](docs/README.en.md)).*
 
-![Version 2.11.0](https://img.shields.io/badge/Version-2.11.0-6750A4?style=flat-square)
+![Version 2.11.1](https://img.shields.io/badge/Version-2.11.1-6750A4?style=flat-square)
 ![Android 10+](https://img.shields.io/badge/Android-10%2B-307D5D?style=flat-square&logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7451BD?style=flat-square&logo=kotlin&logoColor=white)
 ![Lizenz Open Source (GPL-3.0-or-later)](https://img.shields.io/badge/Lizenz-Open%20Source%20(GPL--3.0--or--later)-307D5D?style=flat-square)
@@ -20,12 +20,12 @@
 
 ---
 
-> Tapwing `2.11.0` (`versionCode = 30`) unterstützt Android 10 bis Android 17 (`arm64-v8a`) inklusive verifiziertem 16-KB-ELF-Alignment für Google Play.
+> Tapwing `2.11.1` (`versionCode = 31`) unterstützt Android 10 bis Android 17 (`arm64-v8a`) inklusive verifiziertem 16-KB-ELF-Alignment für Google Play.
 
 <!-- auto:latest-changes:start -->
-### Nächste Änderungen
+### Letzte Änderungen
 
-**In Arbeit** · [Vollständiges Changelog](CHANGELOG.md)
+**2.11.1** · 2026-12-21 · [Vollständiges Changelog](CHANGELOG.md)
 
 - Stabiler Wechsel auf die Symbol-Tastatur (`?123`)
 - Lizenz-Konsistenz, REUSE & DCO (`chore/license-consistency`)

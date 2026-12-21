@@ -4,6 +4,8 @@ All notable changes to Tapwing are documented in this file.
 
 ## [Unreleased]
 
+## [2.11.1] — `versionCode = 31` (2026-12-21)
+
 ### Stabiler Wechsel auf die Symbol-Tastatur (`?123`)
 - **`?123`-Umschaltung bei aktiver Zahlenreihe behoben**: Beim Tippen auf `?123` wechselt Tapwing jetzt wieder zuverlässig zwischen der 5-zeiligen Buchstaben-Ansicht (mit Zahlenreihe) und der 4-zeiligen Symbol-Ansicht. Zeilen- und Tasten-Identitäten in `KeyboardGrid` werden nun von unten gezählt, damit die gedrückte Taste beim Layout-Wechsel nicht vorzeitig verworfen wird.
 
