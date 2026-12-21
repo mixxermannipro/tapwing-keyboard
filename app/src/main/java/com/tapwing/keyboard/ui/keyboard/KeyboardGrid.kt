@@ -211,6 +211,7 @@ fun KeyboardGrid(
                     .padding(horizontal = 3.dp, vertical = 2.dp)
             ) {
                 rows.forEachIndexed { rowIndex, row ->
+                    composeKey(keyboardRowIdentity(rowIndex, rows.size)) {
                     val isNumberRow = rowIndex == 0 && prefs.showNumberRow && effectiveLayoutPage == KeyboardLayoutPage.LETTERS
                     val isIndentedAlphaRow = !isSplitActive && !isNumpadPage && row.size == 9 && row.first().type == KeyActionType.CHAR
                     val renderRowKeys = remember(row, isSplitActive) {
@@ -285,11 +286,14 @@ fun KeyboardGrid(
                                         keySpec.type == KeyActionType.CHAR &&
                                         keySpec.label.length == 1 &&
                                         keySpec.label[0].isLetter()
-                                    val keyIdentity = if (keySpec.type == KeyActionType.SYMBOLS_TOGGLE) {
-                                        "KEY_SYMBOLS_TOGGLE_${rowIndex}_${halfIdx}_${keyIdx}"
-                                    } else {
-                                        "${effectiveLayoutPage.name}_${rowIndex}_${halfIdx}_${keyIdx}_${keySpec.type.name}_${keySpec.label}"
-                                    }
+                                    val keyIdentity = keyboardKeyIdentity(
+                                        effectiveLayoutPage = effectiveLayoutPage,
+                                        rowIndex = rowIndex,
+                                        totalRows = rows.size,
+                                        halfIdx = halfIdx,
+                                        keyIdx = keyIdx,
+                                        keySpec = keySpec
+                                    )
                                     val isLeftIndentedEdge = isIndentedAlphaRow && halfIdx == 0 && keyIdx == 0
                                     val isRightIndentedEdge = isIndentedAlphaRow &&
                                         halfIdx == renderRowKeys.lastIndex &&
@@ -497,6 +501,7 @@ fun KeyboardGrid(
                             }
                         }
                     }
+                    }
                 }
             }
 
@@ -589,4 +594,20 @@ private fun SpacebarCursorOverlayPill(
             }
         }
     }
+}
+
+internal fun keyboardRowIdentity(rowIndex: Int, totalRows: Int): String =
+    "ROW_FROM_BOTTOM_${totalRows - 1 - rowIndex}"
+
+internal fun keyboardKeyIdentity(
+    effectiveLayoutPage: KeyboardLayoutPage,
+    rowIndex: Int,
+    totalRows: Int,
+    halfIdx: Int,
+    keyIdx: Int,
+    keySpec: KeySpec
+): String = if (keySpec.type == KeyActionType.SYMBOLS_TOGGLE) {
+    "KEY_SYMBOLS_TOGGLE_${totalRows - 1 - rowIndex}_${halfIdx}_${keyIdx}"
+} else {
+    "${effectiveLayoutPage.name}_${rowIndex}_${halfIdx}_${keyIdx}_${keySpec.type.name}_${keySpec.label}"
 }

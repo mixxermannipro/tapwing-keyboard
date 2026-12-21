@@ -27,6 +27,7 @@
 
 **In Arbeit** · [Vollständiges Changelog](CHANGELOG.md)
 
+- Stabiler Wechsel auf die Symbol-Tastatur (`?123`)
 - Lizenz-Konsistenz, REUSE & DCO (`chore/license-consistency`)
 - Website zeigt alle sechs aktuellen Screenshots
 <!-- auto:latest-changes:end -->

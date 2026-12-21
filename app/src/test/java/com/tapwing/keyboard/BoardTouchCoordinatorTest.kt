@@ -8,7 +8,12 @@ import com.tapwing.keyboard.ui.keyboard.ShiftState
 import com.tapwing.keyboard.ui.keyboard.BoardTouchAction
 import com.tapwing.keyboard.ui.keyboard.BoardTouchCoordinator
 import com.tapwing.keyboard.ui.keyboard.KeyHitbox
+import com.tapwing.keyboard.ui.keyboard.KeyboardLayoutPage
+import com.tapwing.keyboard.ui.keyboard.KeyboardLayouts
+import com.tapwing.keyboard.ui.keyboard.keyboardKeyIdentity
+import com.tapwing.keyboard.ui.keyboard.keyboardRowIdentity
 import com.tapwing.keyboard.ui.keyboard.resolveShiftTap
+import com.tapwing.keyboard.ui.keyboard.splitKeyboardRow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -251,5 +256,124 @@ class BoardTouchCoordinatorTest {
         assertEquals("https://", com.tapwing.keyboard.ui.keyboard.applyShiftCase("https://", ShiftState.ONCE, "en"))
         assertEquals("Ä", com.tapwing.keyboard.ui.keyboard.applyShiftCase("ä", ShiftState.ONCE, "de"))
         assertEquals("ẞ", com.tapwing.keyboard.ui.keyboard.applyShiftCase("ß", ShiftState.CAPS_LOCK, "de"))
+    }
+
+    @Test
+    fun symbolsToggleRowAndKeyIdentityRemainStableAcrossNumberRowTransition() {
+        val locales = listOf("de", "en", "fr", "ar")
+        for (locale in locales) {
+            for (showNumberRow in listOf(true, false)) {
+                for (isSplit in listOf(false, true)) {
+                    val lettersRows = KeyboardLayouts.rowsFor(
+                        page = KeyboardLayoutPage.LETTERS,
+                        locale = locale,
+                        showGermanUmlauts = false,
+                        showNumberRow = showNumberRow
+                    )
+                    val symbolsRows = KeyboardLayouts.rowsFor(
+                        page = KeyboardLayoutPage.SYMBOLS,
+                        locale = locale,
+                        showGermanUmlauts = false,
+                        showNumberRow = showNumberRow
+                    )
+
+                    val lettersToggle = findSymbolsToggle(lettersRows, isSplit)
+                    val symbolsToggle = findSymbolsToggle(symbolsRows, isSplit)
+
+                    assertEquals(
+                        "Row identity mismatch for locale=$locale showNumberRow=$showNumberRow isSplit=$isSplit",
+                        keyboardRowIdentity(lettersToggle.rowIndex, lettersRows.size),
+                        keyboardRowIdentity(symbolsToggle.rowIndex, symbolsRows.size)
+                    )
+                    assertEquals(
+                        "Key identity mismatch for locale=$locale showNumberRow=$showNumberRow isSplit=$isSplit",
+                        keyboardKeyIdentity(
+                            effectiveLayoutPage = KeyboardLayoutPage.LETTERS,
+                            rowIndex = lettersToggle.rowIndex,
+                            totalRows = lettersRows.size,
+                            halfIdx = lettersToggle.halfIdx,
+                            keyIdx = lettersToggle.keyIdx,
+                            keySpec = lettersToggle.keySpec
+                        ),
+                        keyboardKeyIdentity(
+                            effectiveLayoutPage = KeyboardLayoutPage.SYMBOLS,
+                            rowIndex = symbolsToggle.rowIndex,
+                            totalRows = symbolsRows.size,
+                            halfIdx = symbolsToggle.halfIdx,
+                            keyIdx = symbolsToggle.keyIdx,
+                            keySpec = symbolsToggle.keySpec
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun symbolsToggleTapCommitsAfterHeightChangeAndChordSnapsBackWithoutCommit() {
+        val coord = BoardTouchCoordinator()
+        val symToggleKey = KeySpec(label = "?123", type = KeyActionType.SYMBOLS_TOGGLE)
+        val atKey = KeySpec(label = "@", output = "@", type = KeyActionType.CHAR)
+        val toggleKeyId = "KEY_SYMBOLS_TOGGLE_0_0_0"
+        val atKeyId = "SYMBOLS_1_0_0_CHAR_@"
+
+        // 5-row LETTERS bottom key hitbox
+        coord.registerHitbox(KeyHitbox(toggleKeyId, symToggleKey, 0f, 400f, 60f, 500f))
+        val downActions = coord.onPointerDown(1L, toggleKeyId, symToggleKey, 30f, 450f)
+        assertTrue(downActions.any { it is BoardTouchAction.ModifierChordStarted && it.key.type == KeyActionType.SYMBOLS_TOGGLE })
+        assertTrue(coord.isSymbolsChordHeld())
+
+        // Simulate 4-row SYMBOLS layout resizing the bottom key hitbox in-place and adding '@'
+        coord.registerHitbox(KeyHitbox(toggleKeyId, KeySpec(label = "ABC", type = KeyActionType.SYMBOLS_TOGGLE), 0f, 375f, 60f, 500f))
+        coord.registerHitbox(KeyHitbox(atKeyId, atKey, 0f, 125f, 60f, 250f))
+
+        val tapUpActions = coord.onPointerUp(1L, 30f, 450f)
+        assertTrue(
+            "Expected CommitKey(SYMBOLS_TOGGLE) on tap release: $tapUpActions",
+            tapUpActions.any { it is BoardTouchAction.CommitKey && it.key.type == KeyActionType.SYMBOLS_TOGGLE }
+        )
+        assertTrue(
+            "Expected ModifierChordEnded on tap release: $tapUpActions",
+            tapUpActions.any { it is BoardTouchAction.ModifierChordEnded && it.key.type == KeyActionType.SYMBOLS_TOGGLE }
+        )
+
+        // Second sequence: hold ?123, tap '@', release ?123 -> chord ends without CommitKey(SYMBOLS_TOGGLE)
+        coord.onPointerDown(2L, toggleKeyId, symToggleKey, 30f, 450f)
+        assertTrue(coord.isSymbolsChordHeld())
+        coord.onPointerDown(3L, atKeyId, atKey, 30f, 180f)
+        val atUpActions = coord.onPointerUp(3L, 30f, 180f)
+        assertTrue(atUpActions.any { it is BoardTouchAction.CommitKey && it.key.output == "@" })
+
+        val chordUpActions = coord.onPointerUp(2L, 30f, 450f)
+        assertTrue(
+            "Expected ModifierChordEnded on chord release: $chordUpActions",
+            chordUpActions.any { it is BoardTouchAction.ModifierChordEnded && it.key.type == KeyActionType.SYMBOLS_TOGGLE }
+        )
+        assertTrue(
+            "Releasing ?123 after chording '@' must NOT commit SYMBOLS_TOGGLE: $chordUpActions",
+            chordUpActions.none { it is BoardTouchAction.CommitKey }
+        )
+        assertFalse(coord.isSymbolsChordHeld())
+    }
+
+    private data class ToggleLocation(
+        val rowIndex: Int,
+        val halfIdx: Int,
+        val keyIdx: Int,
+        val keySpec: KeySpec
+    )
+
+    private fun findSymbolsToggle(rows: List<List<KeySpec>>, isSplit: Boolean): ToggleLocation {
+        rows.forEachIndexed { rowIndex, row ->
+            val halves = if (isSplit) splitKeyboardRow(row) else listOf(row)
+            halves.forEachIndexed { halfIdx, half ->
+                half.forEachIndexed { keyIdx, keySpec ->
+                    if (keySpec.type == KeyActionType.SYMBOLS_TOGGLE) {
+                        return ToggleLocation(rowIndex, halfIdx, keyIdx, keySpec)
+                    }
+                }
+            }
+        }
+        error("No SYMBOLS_TOGGLE key found in layout (isSplit=$isSplit)")
     }
 }
