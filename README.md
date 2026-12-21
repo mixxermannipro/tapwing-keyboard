@@ -20,27 +20,26 @@
 
 ---
 
-> Tapwing `2.10.0` (`versionCode = 29`) unterstützt Android 10 bis Android 16+ (`arm64-v8a`) inklusive verifiziertem 16-KB-ELF-Alignment für Google Play.
+> Tapwing `2.10.0` (`versionCode = 29`) unterstützt Android 10 bis Android 17 (`arm64-v8a`) inklusive verifiziertem 16-KB-ELF-Alignment für Google Play.
 
 <!-- auto:latest-changes:start -->
-### Letzte Änderungen
+### Nächste Änderungen
 
-**2.10.0** · 2026-12-14 · [Vollständiges Changelog](CHANGELOG.md)
+**In Arbeit** · [Vollständiges Changelog](CHANGELOG.md)
 
-- 30-Sekunden-Start & direkte Größen-/Einhand-Anpassung (#183)
-- Intelligentes Tippen, Wischen & Zweisprachigkeit (#179, #180, #181)
-- Schnelle zweisprachige Offline-Emoji-Suche (#182)
-- Systemweites Diktat, Alltagskürzel & Autofill (#174–#178)
-- Verschlankung, Datenschutz & Architektur (#184–#187)
+- Zuverlässiges Tippen, DE/EN-Vorhersage & lokales Lernen (#212)
+- Modernes Inline-Autofill & Passkey-Erlebnis (#212)
+- Zwischenablage, Datenschutz & Diktat-Zuverlässigkeit (#212, #213)
+- Neue Screenshots, Banner & Website-Aktualisierung
 <!-- auto:latest-changes:end -->
 
 ## Screenshots
 
-| Tippen (QWERTZ) | Diktat & Offline-Modelle | Werkzeuge & OCR |
+| Tippen (QWERTZ · Dunkel) | Diktat & Offline-Modelle | Passwörter, Passkeys & Autofill |
 | :---: | :---: | :---: |
-| <img src="docs/screenshots/tippen.jpg" width="230" alt="Deutsches QWERTZ-Layout mit Wortvorschlägen" /> | <img src="docs/screenshots/diktat.jpg" width="230" alt="Diktat-Einstellungen mit lokalen Sherpa-ONNX-, Whisper- und Gemma-4-Modellen" /> | <img src="docs/screenshots/werkzeuge.jpg" width="230" alt="Werkzeugübersicht mit Schreibhilfe, Scannen und Text-Edit" /> |
-| **Themes & Material 3** | **Zwischenablage** | **Schreibhilfe & API-Tresor** |
-| <img src="docs/screenshots/themen.jpg" width="230" alt="Design-Einstellungen mit Farbschema und Höhenregler" /> | <img src="docs/screenshots/zwischenablage.jpg" width="230" alt="Tastatur mit Einfügevorschlag aus der Zwischenablage" /> | <img src="docs/screenshots/schreibhilfe.jpg" width="230" alt="Einstellungen für lokale und optionale Cloud-Schreibhilfe" /> |
+| <img src="docs/screenshots/tippen.jpg" width="230" alt="Aktuelle dunkle QWERTZ-Tastatur mit Wortvorschlägen und DE/EN-Leertaste" /> | <img src="docs/screenshots/diktat.jpg" width="230" alt="Sprechen statt Tippen mit lokalen Sherpa-ONNX-Modellen und Diktat-Bereinigung" /> | <img src="docs/screenshots/werkzeuge.jpg" width="230" alt="Moderne Material-3-Karte für Passwörter, Passkeys und Inline-Autofill" /> |
+| **Aussehen & Farben** | **Kopierte Texte & OCR** | **Schreibhilfe & Korrektur** |
+| <img src="docs/screenshots/themen.jpg" width="230" alt="Design-Einstellungen mit Schiefer, Material You, AMOLED und Glas-Modus" /> | <img src="docs/screenshots/zwischenablage.jpg" width="230" alt="Einstellungen für Verlauf, automatisches Löschen und Einzelbild-OCR" /> | <img src="docs/screenshots/schreibhilfe.jpg" width="230" alt="Einstellungen für Autokorrektur, Rückgängig, Rechner und Alltagskürzel" /> |
 
 ---
 

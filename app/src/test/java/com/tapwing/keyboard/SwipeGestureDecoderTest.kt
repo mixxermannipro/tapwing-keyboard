@@ -137,4 +137,40 @@ class SwipeGestureDecoderTest {
         val candidates = SwipeGestureDecoder.decodeSwipe(points, centers, locale = "de_CH")
         assertTrue("de_CH swipe must never emit ß: $candidates", candidates.none { it.contains('ß') })
     }
+
+    @Test
+    fun germanLayoutSwipeKeepsEnglishMentTionWordsLowercaseAndExcludesOneTimeTypos() {
+        val row1 = "qwertzuiopü"
+        val row2 = "asdfghjklöä"
+        val row3 = "yxcvbnm"
+        val centers = buildList {
+            row1.forEachIndexed { idx, ch -> add(KeyCenter(ch, 45f + idx * 90f, 50f)) }
+            row2.forEachIndexed { idx, ch -> add(KeyCenter(ch, 45f + idx * 90f, 150f)) }
+            row3.forEachIndexed { idx, ch -> add(KeyCenter(ch, 160f + idx * 90f, 250f)) }
+        }
+        val byChar = centers.associateBy { it.char }
+        val store = com.tapwing.keyboard.dictionary.AdaptiveDictionaryStore(storageFile = null)
+        // 1-time OOV typo must not be decoded by swipe
+        store.recordTypedWord("hallocx", previousWord = "und", learningEnabled = true, incognito = false, locale = "de")
+
+        val actionPts = "action".map { ch -> byChar.getValue(ch).let { SwipePoint(it.x, it.y) } }
+        val actionCandidates = SwipeGestureDecoder.decodeSwipe(
+            points = actionPts,
+            keyCenters = centers,
+            locale = "de",
+            secondaryLocales = listOf("en"),
+            atSentenceStart = false,
+            dictionaryStore = store
+        )
+        assertTrue("English 'action' swiped mid-sentence on DE layout must stay lowercase: $actionCandidates", actionCandidates.none { it == "Action" })
+
+        val typoPts = "hallocx".map { ch -> byChar.getValue(ch).let { SwipePoint(it.x, it.y) } }
+        val typoCandidates = SwipeGestureDecoder.decodeSwipe(
+            points = typoPts,
+            keyCenters = centers,
+            locale = "de",
+            dictionaryStore = store
+        )
+        assertTrue("1-time OOV typo must not appear in swipe candidates: $typoCandidates", typoCandidates.none { it.equals("hallocx", ignoreCase = true) })
+    }
 }

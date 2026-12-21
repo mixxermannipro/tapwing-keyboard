@@ -110,6 +110,7 @@ fun TapwingKeyboardRoot(
     inlineTranslateTargetLocale: String = "en",
     inlineTranslatePreview: String = "",
     inlineTranslateLoading: Boolean = false,
+    editorGeneration: Long = 0L,
     inputCallbacks: KeyboardInputCallbacks,
     clipboardCallbacks: ClipboardCallbacks,
     voiceCallbacks: VoiceCallbacks,
@@ -134,7 +135,8 @@ fun TapwingKeyboardRoot(
             val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             val footerHeight = KEYBOARD_FOOTER_HEIGHT_DP.dp
             val density = LocalDensity.current
-            var keysHeightPx by remember { mutableIntStateOf(0) }
+            val orientation = androidx.compose.ui.platform.LocalConfiguration.current.orientation
+            var keysHeightPx by remember(orientation) { mutableIntStateOf(0) }
             val panelHeight = if (keysHeightPx > 0) with(density) { keysHeightPx.toDp() } else 270.dp
 
             val customBgBitmap by produceState<ImageBitmap?>(
@@ -467,7 +469,9 @@ fun TapwingKeyboardRoot(
                                             onSwipeBackspaceEnd = inputCallbacks.onSwipeBackspaceEnd,
                                             onSwipeBackspaceSelectDelta = inputCallbacks.onSwipeBackspaceSelectDelta,
                                             onSwipeBackspaceCommit = inputCallbacks.onSwipeBackspaceCommit,
+                                            onSwipeBackspaceCancel = inputCallbacks.onSwipeBackspaceCancel,
                                             onHoldBackspaceChar = inputCallbacks.onHoldBackspaceChar,
+                                            editorGeneration = editorGeneration,
                                             onAltPopupVisibilityChanged = { visible -> altPopupVisible = visible },
                                             nextCharWeights = nextCharWeights,
                                             onSwitchLanguage = inputCallbacks.onSwitchLanguage,

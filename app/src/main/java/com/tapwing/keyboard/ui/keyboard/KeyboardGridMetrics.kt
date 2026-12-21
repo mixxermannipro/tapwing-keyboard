@@ -151,6 +151,8 @@ internal fun splitKeyboardRow(row: List<KeySpec>): List<List<KeySpec>> {
 internal fun applyShiftCase(raw: String, shiftState: ShiftState, locale: String = "en"): String {
     if (shiftState == ShiftState.OFF) return raw
     if (raw == "ß") return "ẞ"
+    // Preserve URL/domain/abbreviation multi-char alternates (e.g. ".de", ".com", "www.", "https://", "Fr.")
+    if (raw.length > 1 && raw.any { !it.isLetter() }) return raw
     val javaLocale = java.util.Locale.forLanguageTag(KeyboardLocales.specFor(locale).bcp47Tag)
     return raw.uppercase(javaLocale)
 }

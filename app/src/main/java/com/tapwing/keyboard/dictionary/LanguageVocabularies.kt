@@ -27,7 +27,7 @@ object LanguageVocabularies {
         "kann", "können", "muss", "müssen", "soll", "sollen", "will", "wollen", "darf", "möchte",
         "hier", "dort", "da", "dann", "danach", "jetzt", "heute", "morgen", "gestern", "immer",
         "nie", "oft", "gerne", "gern", "bitte", "danke", "ja", "nein", "okay", "ok",
-        "genug", "jung", "kurz", "lang", "schnell", "einfach", "richtig", "falsch", "wichtig"
+        "genug", "jung", "kurz", "lang", "schnell", "einfach", "richtig", "falsch", "wichtig", "alter"
     )
 
     val germanNounPrecursors = setOf(
@@ -52,11 +52,11 @@ object LanguageVocabularies {
 
     val germanCapitalNouns = setOf(
         "zeit", "tag", "jahr", "woche", "monat", "stunde", "minute", "sekunde", "uhr", "termin",
-        "nachricht", "text", "bild", "foto", "video", "handy", "telefon", "anruf", "antwort", "frage",
+        "nachricht", "text", "bild", "foto", "video", "handy", "telefon", "anruf", "antwort",
         "problem", "lösung", "projekt", "arbeit", "büro", "firma", "team", "chef", "haus", "wohnung",
         "zimmer", "küche", "auto", "fahrrad", "bus", "freund", "freundin", "familie", "mutter", "vater",
         "bruder", "schwester", "kind", "kinder", "kollege", "kollegin", "kunde", "meeting", "kaffee",
-        "tee", "wasser", "essen", "frühstück", "mittagessen", "abendessen", "restaurant", "supermarkt",
+        "tee", "wasser", "frühstück", "mittagessen", "abendessen", "restaurant", "supermarkt",
         "idee", "grund", "beispiel", "dokument", "datei", "ordner", "link", "seite", "app", "system",
         "tastatur", "sprache", "einstellung", "einstellungen", "update", "version", "fehler", "funktion",
         "rechnung", "vertrag", "angebot", "bestellung", "lieferung", "paket", "preis", "geld", "euro",
@@ -66,16 +66,16 @@ object LanguageVocabularies {
         "oktober", "november", "dezember", "wochenende", "urlaub", "ferien", "reise", "hotel", "flug",
         "flughafen", "zug", "bahnhof", "straße", "platz", "stadt", "dorf", "land", "welt", "wetter",
         "sonne", "regen", "schnee", "wind", "sommer", "winter", "frühling", "herbst", "abend", "nacht",
-        "mittag", "nachmittag", "vormittag", "grüße", "gruß", "dank", "hilfe", "erfolg", "glück",
-        "spaß", "freude", "liebe", "herz", "kopf", "hand", "auge", "augen", "arzt", "krankenhaus",
+        "mittag", "nachmittag", "vormittag", "gruß", "hilfe", "erfolg", "glück",
+        "spaß", "freude", "herz", "kopf", "hand", "auge", "augen", "arzt", "krankenhaus",
         "apotheke", "schule", "uni", "universität", "prüfung", "kurs", "buch", "film", "musik", "spiel",
-        "sport", "training", "verein", "party", "geburtstag", "geschenk", "plan", "ziel", "weg",
+        "sport", "training", "verein", "party", "geburtstag", "geschenk", "plan", "ziel",
         "richtung", "anfang", "ende", "mitte", "pause", "chance", "meinung", "erfahrung", "gefühl",
         "gedanke", "entscheidung", "überraschung", "möglichkeit", "situation", "moment", "augenblick",
-        "danke", "ahnung", "stress", "ding", "sache", "sachen", "thema", "punkt", "liste", "aufgabe",
+        "ahnung", "stress", "ding", "sache", "sachen", "thema", "punkt", "liste", "aufgabe",
         "aufgaben", "notiz", "notizen", "erinnerung", "vorschlag", "status", "details", "info", "infos",
         "informationen", "kontakt", "profil", "e-mail", "email", "telefonnummer", "handynummer",
-        "postleitzahl", "geburtsdatum", "alter", "wohnort", "anschrift", "suche", "ergebnis",
+        "postleitzahl", "geburtsdatum", "wohnort", "anschrift", "ergebnis",
         "ergebnisse", "browser", "internet", "wlan", "akku", "speicher", "kamera", "mikrofon"
     )
 
@@ -94,7 +94,13 @@ object LanguageVocabularies {
      */
     fun isLikelyGermanNounBySuffix(lowerWord: String): Boolean {
         if (lowerWord.length < 5) return false
-        if (lowerWord in germanNeverAutoCapMidSentence || lowerWord in germanNounSuffixExceptions) return false
+        if (lowerWord in germanNeverAutoCapMidSentence ||
+            lowerWord in germanNounSuffixExceptions ||
+            isKnownBilingualLoanword(lowerWord) ||
+            indexFor("en").lowerToCanonical.containsKey(lowerWord)
+        ) {
+            return false
+        }
         return lowerWord.endsWith("ung") ||
             lowerWord.endsWith("ungen") ||
             lowerWord.endsWith("heit") ||
@@ -216,8 +222,6 @@ object LanguageVocabularies {
         "packete" to "Pakete",
         "reflektion" to "Reflexion",
         "spass" to "Spaß",
-        "weis" to "weiß",
-        "heist" to "heißt",
         "heisst" to "heißt",
         "ausserdem" to "außerdem",
         "draussen" to "draußen",
@@ -279,7 +283,6 @@ object LanguageVocabularies {
         "lets" to "let's",
         "im" to "I'm",
         "ive" to "I've",
-        "id" to "I'd",
         "youre" to "you're",
         "youve" to "you've",
         "youll" to "you'll",
@@ -779,6 +782,8 @@ object LanguageVocabularies {
     }
 
     private val germanNextWords = mapOf(
+        "in" to listOf("der", "die", "dem", "den", "Ordnung", "einem"),
+        "so" to listOf("wie", "gut", "schnell", "etwas", "viel", "weit"),
         "ich" to listOf("bin", "habe", "kann"),
         "du" to listOf("bist", "hast", "kannst"),
         "er" to listOf("ist", "hat", "kann"),
@@ -1145,6 +1150,13 @@ object LanguageVocabularies {
         )
     )
 
+    fun hasPhraseNextWords(locale: String, previousWord: String, previousTwoWord: String): Boolean {
+        if (previousWord.isBlank() || previousTwoWord.isBlank()) return false
+        val language = KeyboardLocales.baseLang(locale)
+        val phrase = "${previousTwoWord.lowercase()} ${previousWord.lowercase()}"
+        return nextWordPhrases[language]?.containsKey(phrase) == true
+    }
+
     fun commonNextWords(locale: String, previousWord: String, previousTwoWord: String = ""): List<String> {
         val language = KeyboardLocales.baseLang(locale)
         val word = previousWord.lowercase()
@@ -1413,10 +1425,19 @@ object LanguageVocabularies {
         val lower = word.trim().lowercase()
         if (lower.isEmpty()) return false
         val base = KeyboardLocales.baseLang(locale)
-        if (indexFor(base).lowerToCanonical.containsKey(lower)) return true
-        if (base != "en" && indexFor("en").lowerToCanonical.containsKey(lower)) return true
+        val indices = linkedSetOf(base, "en", "de")
+        fun matchesAny(candidate: String): Boolean =
+            indices.any { indexFor(it).lowerToCanonical.containsKey(candidate) }
+        if (matchesAny(lower)) return true
+        for (suffix in INFLECTION_SUFFIXES) {
+            if (lower.endsWith(suffix) && lower.length - suffix.length >= 4) {
+                if (matchesAny(lower.dropLast(suffix.length))) return true
+            }
+        }
         return false
     }
+
+    private val INFLECTION_SUFFIXES = listOf("ing", "es", "en", "er", "ed", "s", "e", "n")
 
     fun isNeverAutoCapitalizeMidSentence(word: String, locale: String): Boolean {
         val base = KeyboardLocales.baseLang(locale)

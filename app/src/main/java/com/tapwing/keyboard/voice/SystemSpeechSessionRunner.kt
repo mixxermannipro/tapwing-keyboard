@@ -302,7 +302,7 @@ internal class SystemSpeechSessionRunner(
         val clean = text.trim()
         segmentPartial = ""
         if (clean.isEmpty()) return
-        val joined = IncrementalWhisper.joinTranscriptSegments(accumulated.toString(), clean)
+        val joined = joinContinuationSegment(accumulated.toString(), clean)
         accumulated.setLength(0)
         accumulated.append(joined)
     }
@@ -339,6 +339,42 @@ internal class SystemSpeechSessionRunner(
             error: Int,
             consecutiveErrors: Int
         ): Boolean = !stopRequested && error in RESTARTABLE_ERRORS && consecutiveErrors < MAX_CONSECUTIVE_SPEECH_ERRORS
+
+        private val LOWERCASE_CONTINUATION_WORDS = setOf(
+            "dass", "weil", "wenn", "obwohl", "damit", "sodass", "sobald", "falls", "nachdem", "bevor", "während",
+            "und", "oder", "aber", "denn", "sondern", "um", "zu", "in", "mit", "für", "auf", "bei", "von",
+            "that", "because", "when", "if", "although", "since", "while", "before", "after", "unless", "until",
+            "and", "or", "but", "so", "for", "with", "to", "in", "on", "at", "from", "by", "as"
+        )
+
+        /**
+         * Joins a restarted speech recognizer segment onto [accumulated] without turning a
+         * technical pause boundary into a false sentence break when [accumulated] ended mid-clause
+         * and [next] opens with a conjunction/preposition accidentally capitalized by the recognizer.
+         */
+        internal fun joinContinuationSegment(accumulated: String, next: String): String {
+            val left = accumulated.trim()
+            val right = next.trim()
+            if (left.isEmpty()) return right
+            if (right.isEmpty()) return left
+            val lastChar = left.last()
+            val endsSentence = lastChar == '.' || lastChar == '!' || lastChar == '?' || lastChar == '\n'
+            val normalizedRight = if (!endsSentence && right[0].isUpperCase()) {
+                val firstWord = right.substringBefore(' ').trimEnd(',', '.', '!', '?', ':', ';')
+                if (firstWord.lowercase() in LOWERCASE_CONTINUATION_WORDS) {
+                    right[0].lowercaseChar() + right.substring(1)
+                } else {
+                    right
+                }
+            } else {
+                right
+            }
+            return IncrementalWhisper.joinTranscriptSegments(
+                left,
+                normalizedRight,
+                stitchMidClausePeriodContinuation = !endsSentence
+            )
+        }
 
         internal fun mapSpeechError(code: Int, locale: String): String {
             val de = KeyboardLocales.baseLang(locale) == "de"

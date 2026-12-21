@@ -185,14 +185,14 @@ object NaturalVoiceCleaner {
     private val germanOrdinalFirst = Regex("""\berstens\b""", RegexOption.IGNORE_CASE)
     private val germanOrdinalSecond = Regex("""\bzweitens\b""", RegexOption.IGNORE_CASE)
     private val germanOrdinalSplit = Regex(
-        """\s*,?\s*\b(erstens|zweitens|drittens|viertens|fünftens|sechstens|siebtens|achtens)\b[:,]?\s*""",
+        """\s*,?\s*(?:und\s+)?\b(erstens|zweitens|drittens|viertens|fünftens|sechstens|siebtens|achtens)\b[:,]?\s*""",
         RegexOption.IGNORE_CASE
     )
 
     private val englishOrdinalPair = Regex("""(?:^|[.,:]\s*)\bfirst(?:ly)?[,:]\s+.+\bsecond(?:ly)?\b""", RegexOption.IGNORE_CASE)
     private val englishOrdinalTriple = Regex("""\bfirst(?:ly)?\b.+\bsecond(?:ly)?\b.+\bthird(?:ly)?\b""", RegexOption.IGNORE_CASE)
     private val englishOrdinalSplit = Regex(
-        """\s*,?\s*\b(firstly|first|secondly|second|thirdly|third|fourthly|fourth|fifthly|fifth|sixthly|sixth)\b[:,]?\s*""",
+        """\s*,?\s*(?:and\s+)?\b(firstly|first|secondly|second|thirdly|third|fourthly|fourth|fifthly|fifth|sixthly|sixth)\b[:,]?\s*""",
         RegexOption.IGNORE_CASE
     )
 
@@ -232,6 +232,10 @@ object NaturalVoiceCleaner {
     )
     private val germanPercentRegex = Regex(
         """\b(\d+(?:,\d+)?)\s+prozent\b""",
+        RegexOption.IGNORE_CASE
+    )
+    private val englishCompactClockTimeRegex = Regex(
+        """\b(before|at|by|around|after|until|til)\s+([1-9]|1[0-2])([1-5][0-9]|0[5-9])\b""",
         RegexOption.IGNORE_CASE
     )
     private val englishPercentRegex = Regex(
@@ -585,7 +589,7 @@ object NaturalVoiceCleaner {
             text = BavarianVocabulary.cautiousPhoneticNormalize(text, dialectProfile)
         }
 
-        text = formatSmartEntities(text, baseLang)
+        text = formatSmartEntities(text, baseLang, multilingual)
         text = replaceSpokenPunctuation(text, baseLang, multilingual)
         text = formatSpokenOrdinalLists(text, baseLang, multilingual)
         if (autoBulletLists) {
@@ -601,6 +605,7 @@ object NaturalVoiceCleaner {
             text = insertGreetingCommas(text)
             if (baseLang == "de") {
                 text = insertGermanSubordinateCommas(text)
+                text = normalizeMidSentenceSubordinateCase(text)
             }
             text = capitalizeSentences(text)
             text = ensureTerminalPunctuation(text, baseLang, multilingual)
@@ -716,7 +721,7 @@ object NaturalVoiceCleaner {
         return text[i] == '.' || text[i] == '!' || text[i] == '?'
     }
 
-    private fun formatSmartEntities(input: String, baseLang: String): String {
+    private fun formatSmartEntities(input: String, baseLang: String, multilingual: Boolean): String {
         var text = input
         // Fast-path guards so sub-millisecond benchmark stays untouched for ordinary prose
         if (text.contains(" at ", ignoreCase = true) || text.contains('@')) {
@@ -744,6 +749,11 @@ object NaturalVoiceCleaner {
         if (baseLang == "de" && text.contains("euro", ignoreCase = true)) {
             text = germanEuroWithCentsRegex.replace(text) { m ->
                 "${m.groupValues[1]},${m.groupValues[2]} €"
+            }
+        }
+        if (baseLang == "en" || multilingual) {
+            text = englishCompactClockTimeRegex.replace(text) { m ->
+                "${m.groupValues[1]} ${m.groupValues[2]}:${m.groupValues[3]}"
             }
         }
         if (text.contains("prozent", ignoreCase = true)) {
@@ -972,6 +982,15 @@ object NaturalVoiceCleaner {
         }
         return input
     }
+
+    private val germanCommaCapSubordinateRegex = Regex(
+        """,\s+(Dass|Weil|Obwohl|Damit|Sodass|Sobald|Falls|Nachdem|Bevor|Während|Wenn)\b"""
+    )
+
+    private fun normalizeMidSentenceSubordinateCase(input: String): String =
+        germanCommaCapSubordinateRegex.replace(input) { m ->
+            ", ${m.groupValues[1].lowercase()}"
+        }
 
     private fun insertGermanSubordinateCommas(input: String): String {
         if (input.length < 18) return input

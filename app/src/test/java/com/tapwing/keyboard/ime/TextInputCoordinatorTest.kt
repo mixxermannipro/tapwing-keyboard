@@ -38,7 +38,8 @@ class TextInputCoordinatorTest {
             privateEditor = false,
             languageToolsAllowed = true,
             interactiveTypingAllowed = true
-        )
+        ),
+        private val dictStore: AdaptiveDictionaryStore? = null
     ) : TextInputHost {
         override val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         override val resolvedImeAction: ResolvedImeAction = ResolvedImeAction(
@@ -49,7 +50,7 @@ class TextInputCoordinatorTest {
         override fun updateUiState(transform: (ImeUiState) -> ImeUiState) {
             uiState = transform(uiState)
         }
-        override fun dictionaryStoreOrNull(): AdaptiveDictionaryStore? = null
+        override fun dictionaryStoreOrNull(): AdaptiveDictionaryStore? = dictStore
         override fun offlinePack(locale: String): LoadedDictionaryPack? = null
         override fun statsStoreOrNull(): TypingStatsStore? = null
         override fun latestClipboardText(): String = ""
@@ -676,5 +677,201 @@ class TextInputCoordinatorTest {
         assertTrue(coord.handleSpace(quoteTarget, nowUptimeMs = 2_000L, doubleSpacePeriodEnabled = true, languageToolsAllowed = true))
         assertTrue(coord.handleSpace(quoteTarget, nowUptimeMs = 2_200L, doubleSpacePeriodEnabled = true, languageToolsAllowed = true))
         assertEquals("Er sagte \"Hi\". ", quoteTarget.text)
+    }
+
+    @Test
+    fun selfSelectionUpdatePreservesSmartBackspaceUndoAndDoubleSpacePeriod() {
+        var now = 1_000L
+        val coord = TextInputCoordinator(uptimeMsProvider = { now })
+        val host = FakeTextInputHost(currentPrefs = TapwingPrefs(activeLocale = "de", autoCorrect = true, doubleSpacePeriod = true))
+        try {
+            val target = FakeTextTarget("nciht")
+            coord.handleSpaceKey(host, target)
+            assertEquals("nicht ", target.text)
+            // Simulate Android's async onUpdateSelection right after Tapwing's own commit
+            coord.onSelectionChanged(host, target, oldSelStart = 5, oldSelEnd = 5, newSelStart = 6, newSelEnd = 6)
+            // Smart Backspace undo must still restore exact typed "nciht"
+            coord.handleBackspaceKey(host, target)
+            assertEquals("nciht", target.text)
+            // Rejected correction must NOT be re-forced on next Space (even in same session!)
+            now += 1_000L
+            coord.handleSpaceKey(host, target)
+            assertEquals("nciht ", target.text)
+
+            // Double-space period across async self onUpdateSelection
+            val dTarget = FakeTextTarget("Hallo")
+            now = 5_000L
+            coord.handleSpaceKey(host, dTarget)
+            coord.onSelectionChanged(host, dTarget, oldSelStart = 5, oldSelEnd = 5, newSelStart = 6, newSelEnd = 6)
+            now = 5_180L
+            coord.handleSpaceKey(host, dTarget)
+            assertEquals("Hallo. ", dTarget.text)
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun moveCursor2DStepsByFullGraphemeClustersAndBackspaceAtStartSendsNoKeyEvent() {
+        val coord = TextInputCoordinator()
+        val host = FakeTextInputHost(currentPrefs = TapwingPrefs(activeLocale = "de"))
+        try {
+            val family = "👨\u200D👩\u200D👧\u200D👦"
+            val flag = "🇩🇪"
+            val skin = "👍🏽"
+            val combining = "e\u0301"
+            val text = "a${combining}${skin}${flag}${family}b"
+            val target = FakeTextTarget(text)
+
+            // Move left one grapheme at a time and verify cursor lands strictly on grapheme boundaries
+            coord.moveCursor2D(target, dx = -1, dy = 0)
+            assertEquals(text.length - 1, target.selStart)
+            coord.moveCursor2D(target, dx = -1, dy = 0)
+            assertEquals(text.length - 1 - family.length, target.selStart)
+            coord.moveCursor2D(target, dx = -1, dy = 0)
+            assertEquals(text.length - 1 - family.length - flag.length, target.selStart)
+            coord.moveCursor2D(target, dx = -1, dy = 0)
+            assertEquals(text.length - 1 - family.length - flag.length - skin.length, target.selStart)
+            coord.moveCursor2D(target, dx = -1, dy = 0)
+            assertEquals(1, target.selStart)
+
+            // Move right back across combining mark
+            coord.moveCursor2D(target, dx = +1, dy = 0)
+            assertEquals(1 + combining.length, target.selStart)
+
+            // Backspace at offset 0 must not send blind KEYCODE_DEL
+            val startTarget = FakeTextTarget("abc").apply { setSelection(0, 0) }
+            coord.handleBackspaceKey(host, startTarget)
+            assertEquals("abc", startTarget.text)
+            assertTrue("Expected zero KEYCODE_DEL events at start of buffer", startTarget.sentKeyEvents.isEmpty())
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun holdBackspaceDeletesSelectionFirstLabelsCharsAndStopsAtStart() {
+        val selCoord = TextInputCoordinator()
+        val charCoord = TextInputCoordinator()
+        val host = FakeTextInputHost(currentPrefs = TapwingPrefs(activeLocale = "de"))
+        try {
+            val selTarget = FakeTextTarget("Hallo Welt").apply { setSelection(6, 10) }
+            assertTrue(selCoord.handleHoldBackspaceChar(host, selTarget))
+            assertEquals("Hallo ", selTarget.text)
+
+            val charTarget = FakeTextTarget("abc")
+            assertTrue(charCoord.handleHoldBackspaceChar(host, charTarget))
+            assertTrue(charCoord.handleHoldBackspaceChar(host, charTarget))
+            assertTrue(charCoord.handleHoldBackspaceChar(host, charTarget))
+            assertTrue("Hold repeat must return false at start of buffer", !charCoord.handleHoldBackspaceChar(host, charTarget))
+            assertEquals("", charTarget.text)
+            charCoord.finishBackspaceSwipe(host, charTarget)
+            assertEquals("3 Zeichen wiederherstellen", host.uiState.proactiveUndo?.label)
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun cancelBackspaceSwipeSelectionRestoresCursorWithoutDeletingText() {
+        val coord = TextInputCoordinator()
+        val host = FakeTextInputHost(currentPrefs = TapwingPrefs(activeLocale = "de"))
+        try {
+            val target = FakeTextTarget("Hallo liebe Welt")
+            coord.adjustBackspaceSwipeSelection(target, -1)
+            assertEquals(" Welt", target.getSelectedText())
+            coord.cancelBackspaceSwipeSelection(host, target)
+            assertEquals("Hallo liebe Welt", target.text)
+            assertEquals("", target.getSelectedText())
+            assertEquals(target.text.length, target.selStart)
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun urlsEmailsAndTechnicalTokensAreNotAutocorrectedOrLearnedDuringTyping() {
+        val store = com.tapwing.keyboard.dictionary.AdaptiveDictionaryStore(storageFile = null)
+        val coord = TextInputCoordinator()
+        val host = FakeTextInputHost(
+            currentPrefs = TapwingPrefs(activeLocale = "de", autoCorrect = true, learningEnabled = true),
+            dictStore = store
+        )
+        try {
+            val urlTarget = FakeTextTarget("https://example.com/zeit")
+            coord.handleSpaceKey(host, urlTarget)
+            assertEquals("https://example.com/zeit ", urlTarget.text)
+
+            val snakeTarget = FakeTextTarget("get_zeit")
+            coord.handleSpaceKey(host, snakeTarget)
+            assertEquals("get_zeit ", snakeTarget.text)
+
+            val emailTarget = FakeTextTarget("info@schoen")
+            coord.handleSpaceKey(host, emailTarget)
+            assertEquals("info@schoen ", emailTarget.text)
+
+            assertTrue(store.listTopLearnedWords().none { it.first.equals("zeit", ignoreCase = true) || it.first.equals("schoen", ignoreCase = true) })
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun performRedoRejectsAfterCursorMovedAndInPrivateEditor() {
+        val coord = TextInputCoordinator()
+        val host = FakeTextInputHost(currentPrefs = TapwingPrefs(activeLocale = "de"))
+        try {
+            val target = FakeTextTarget("Hallo Welt")
+            assertTrue(coord.commitTextWithUndo(host, target, "!", addSpace = false))
+            assertEquals("Hallo Welt!", target.text)
+            assertTrue(coord.performUndo(target))
+            assertEquals("Hallo Welt", target.text)
+
+            // Private editor must refuse redo
+            assertTrue(!coord.performRedo(target, privateEditor = true))
+            // Moving cursor elsewhere must refuse stale redo
+            target.setSelection(0, 0)
+            assertTrue(!coord.performRedo(target, privateEditor = false))
+            assertEquals("Hallo Welt", target.text)
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun sessionRejectedCorrectionDoesNotReforceWhenLearningDisabledOrIncognito() {
+        val coord = TextInputCoordinator()
+        val host = FakeTextInputHost(currentPrefs = TapwingPrefs(activeLocale = "de", autoCorrect = true, learningEnabled = false, incognitoMode = true))
+        try {
+            val target = FakeTextTarget("nciht")
+            coord.handleSpaceKey(host, target)
+            assertEquals("nicht ", target.text)
+            assertTrue(coord.performUndoWithSideEffects(host, target, smartBackspace = true))
+            assertEquals("nciht", target.text)
+            coord.handleSpaceKey(host, target)
+            assertEquals("nciht ", target.text)
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun pastedTextSkipsAutocorrectAndLearningAndProtectedPasteSkipsUndo() {
+        val store = com.tapwing.keyboard.dictionary.AdaptiveDictionaryStore(storageFile = null)
+        val coord = TextInputCoordinator()
+        val host = FakeTextInputHost(
+            currentPrefs = TapwingPrefs(activeLocale = "de", autoCorrect = true, learningEnabled = true),
+            dictStore = store
+        )
+        try {
+            val target = FakeTextTarget("")
+            assertTrue(coord.commitTextWithUndo(host, target, "nciht", addSpace = false, recordUndo = false, suppressLearning = true))
+            assertTrue("Protected paste must not record Undo", !coord.undoManager.canUndo())
+            coord.handleSpaceKey(host, target)
+            assertEquals("Pasted text must not be autocorrected on next Space", "nciht ", target.text)
+            assertTrue("Pasted text must not be learned", store.listTopLearnedWords().isEmpty())
+        } finally {
+            host.close()
+        }
     }
 }

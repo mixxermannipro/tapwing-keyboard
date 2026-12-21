@@ -40,7 +40,12 @@
     <string name="voice_onboarding_f2_desc">Say ‘make it friendly’, ‘make it shorter’ or self-correct mid-sentence</string>
     <string name="voice_onboarding_f3_title" formatted="false">Offline options</string>
     <string name="voice_onboarding_f3_desc">Download fast Sherpa-ONNX or Whisper models to dictate cleanly and privately on your device.</string>
+    <string name="voice_onboarding_creator_tip" formatted="false">Creator’s tip: Parakeet Ultra 0.6B + local rules gives top-quality German, English, and mixed dictation completely offline.</string>
     <string name="voice_onboarding_privacy" formatted="false">Choose how Tapwing handles your audio in Dictation settings.</string>
+    <string name="voice_creator_pick_title">Tapwing Creator’s Pick</string>
+    <string name="voice_creator_pick_offline">Offline &amp; Private (Default): Parakeet Ultra 0.6B (DE + EN + code-switching) + Local rules — crisp results right away without an extra LLM.</string>
+    <string name="voice_creator_pick_cleanup">Optional extra polish: Add a local cleanup LLM or your own cloud API key for extra refinement on long dictations.</string>
+    <string name="voice_creator_pick_dict">Name tip: Add personal names and domain terms to your dictionary.</string>
     <string name="btn_get_started">Get started</string>
     <string name="btn_no_thanks">No, thanks</string>
 
