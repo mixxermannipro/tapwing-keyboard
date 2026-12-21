@@ -71,7 +71,9 @@ fun KeyboardGrid(
     onSwipeBackspaceEnd: () -> Unit = {},
     onSwipeBackspaceSelectDelta: ((Int) -> Unit)? = null,
     onSwipeBackspaceCommit: (() -> Unit)? = null,
-    onHoldBackspaceChar: (() -> Unit)? = null,
+    onSwipeBackspaceCancel: (() -> Unit)? = null,
+    onHoldBackspaceChar: (() -> Boolean)? = null,
+    editorGeneration: Long = 0L,
     onAltPopupVisibilityChanged: (Boolean) -> Unit = {},
     nextCharWeights: Map<Char, Float> = emptyMap(),
     @Suppress("UNUSED_PARAMETER") onSwitchLanguage: () -> Unit,
@@ -143,16 +145,21 @@ fun KeyboardGrid(
         onAltPopupVisibilityChanged(altPopupState.value != null)
     }
 
-    // Clear stale hitboxes when chording ?123 -> SYMBOLS without wiping activePointers/symbolsChordActive!
-    LaunchedEffect(effectiveLayoutPage) {
-        touchCoordinator.clearHitboxes()
-    }
+    val isNumpadPage = effectiveLayoutPage == KeyboardLayoutPage.NUMPAD || effectiveLayoutPage == KeyboardLayoutPage.PHONE_PAD
+    val config = LocalConfiguration.current
 
-    LaunchedEffect(layoutPage, prefs.activeLocale, prefs.showNumberRow, prefs.showGermanUmlautKeys, isPasswordField) {
+    LaunchedEffect(
+        layoutPage,
+        prefs.activeLocale,
+        prefs.showNumberRow,
+        prefs.showGermanUmlautKeys,
+        isPasswordField,
+        editorGeneration,
+        config.orientation
+    ) {
         activePreviews.clear()
         altPopupState.value = null
         touchCoordinator.reset()
-        touchCoordinator.clearHitboxes()
         shiftChordActive = false
         symbolsChordActive = false
         trackpadModeActive = false
@@ -161,9 +168,6 @@ fun KeyboardGrid(
         swipeTrail.clear()
         keyCenterMap.clear()
     }
-
-    val isNumpadPage = effectiveLayoutPage == KeyboardLayoutPage.NUMPAD || effectiveLayoutPage == KeyboardLayoutPage.PHONE_PAD
-    val config = LocalConfiguration.current
     val gridMetrics = computeKeyboardGridMetrics(
         presetRowHeightDp = prefs.keyboardHeight.rowHeightDp,
         scalePercent = prefs.keyboardScalePercent,
@@ -478,6 +482,7 @@ fun KeyboardGrid(
                                             onSwipeBackspaceEnd = onSwipeBackspaceEnd,
                                             onSwipeBackspaceSelectDelta = onSwipeBackspaceSelectDelta,
                                             onSwipeBackspaceCommit = onSwipeBackspaceCommit,
+                                            onSwipeBackspaceCancel = onSwipeBackspaceCancel,
                                             onHoldBackspaceChar = onHoldBackspaceChar,
                                             nextCharWeightsProvider = {
                                                 if (currentIsPasswordField || currentLayoutPage != KeyboardLayoutPage.LETTERS) {

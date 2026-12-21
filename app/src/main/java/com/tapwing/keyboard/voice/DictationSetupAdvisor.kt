@@ -61,7 +61,7 @@ object DictationSetupAdvisor {
         if (multilingual) {
             return when {
                 totalRamGb >= 6 ->
-                    LocalModelCatalog.findById("sherpa-nemotron-3.5-streaming-multilingual-int8")
+                    LocalModelCatalog.findById("sherpa-parakeet-ultra-0.6b-int8")
                         ?: LocalModelCatalog.recommendedForLocale(locale, true)
                 base in setOf("de", "en", "fr", "es") ->
                     LocalModelCatalog.findById("sherpa-canary-180m-flash-int8")

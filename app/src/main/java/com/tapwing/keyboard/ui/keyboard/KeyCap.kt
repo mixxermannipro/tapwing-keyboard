@@ -256,7 +256,8 @@ internal fun ExpressiveKeyCap(
     onSwipeBackspaceEnd: () -> Unit = {},
     onSwipeBackspaceSelectDelta: ((Int) -> Unit)? = null,
     onSwipeBackspaceCommit: (() -> Unit)? = null,
-    onHoldBackspaceChar: (() -> Unit)? = null,
+    onSwipeBackspaceCancel: (() -> Unit)? = null,
+    onHoldBackspaceChar: (() -> Boolean)? = null,
     nextCharWeightsProvider: () -> Map<Char, Float> = { emptyMap() }
 ) {
     val kbColors = LocalTapwingKeyboardColors.current
@@ -285,6 +286,7 @@ internal fun ExpressiveKeyCap(
     val currentOnSwipeBackspaceEndState = rememberUpdatedState(onSwipeBackspaceEnd)
     val currentOnSwipeBackspaceSelectDeltaState = rememberUpdatedState(onSwipeBackspaceSelectDelta)
     val currentOnSwipeBackspaceCommitState = rememberUpdatedState(onSwipeBackspaceCommit)
+    val currentOnSwipeBackspaceCancelState = rememberUpdatedState(onSwipeBackspaceCancel)
     val currentOnHoldBackspaceCharState = rememberUpdatedState(onHoldBackspaceChar)
     val currentNextCharWeightsProviderState = rememberUpdatedState(nextCharWeightsProvider)
 
@@ -426,6 +428,7 @@ internal fun ExpressiveKeyCap(
             currentOnSwipeBackspaceEnd = currentOnSwipeBackspaceEndState,
             currentOnSwipeBackspaceSelectDelta = currentOnSwipeBackspaceSelectDeltaState,
             currentOnSwipeBackspaceCommit = currentOnSwipeBackspaceCommitState,
+            currentOnSwipeBackspaceCancel = currentOnSwipeBackspaceCancelState,
             currentOnHoldBackspaceChar = currentOnHoldBackspaceCharState,
             onPressedChanged = { pressed = it }
         )
@@ -476,6 +479,12 @@ internal fun ExpressiveKeyCap(
     val iconSize = if (largeLabels) 23.dp else 20.dp
 
     // Gapless hitbox wrapper: pointerInput covers the full cell including spacing so fast taps between keys never miss!
+    androidx.compose.runtime.DisposableEffect(keyIdentity, touchCoordinator) {
+        onDispose {
+            touchCoordinator.removeHitbox(keyIdentity)
+        }
+    }
+
     Box(
         modifier = modifier
             .semantics(mergeDescendants = true) {
@@ -728,7 +737,7 @@ private fun Modifier.spacebarTouchModifier(
         val down = awaitFirstDown(requireUnconsumed = false)
         val pid: PointerId = down.id
         onPressedChanged(true)
-        currentOnCoordinatorActions.value(touchCoordinator.flushPendingRollover())
+        currentOnCoordinatorActions.value(touchCoordinator.flushPendingRollover(markExternalChord = true))
         if (currentPrefs.value.hapticFeedback) {
             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         }
@@ -743,13 +752,22 @@ private fun Modifier.spacebarTouchModifier(
         var lastY = down.position.y
         var lastTimeMs = down.uptimeMillis
         var announcedCursorMode = false
+        var cancelled = false
 
         // Holding the spacebar never switches language (that only happens in Settings / via
         // the globe key). Sliding left/right moves the cursor; a plain tap inserts a space.
         try {
             while (true) {
                 val event = awaitPointerEvent()
-                val change = event.changes.firstOrNull { it.id == pid } ?: break
+                val change = event.changes.firstOrNull { it.id == pid }
+                if (change == null) {
+                    cancelled = true
+                    break
+                }
+                if (change.isConsumed && !tracker.isQuickHorizontalSwiping) {
+                    cancelled = true
+                    break
+                }
                 if (!change.pressed) break
                 val dx = change.position.x - lastX
                 val dy = change.position.y - lastY
@@ -757,6 +775,11 @@ private fun Modifier.spacebarTouchModifier(
                 lastX = change.position.x
                 lastY = change.position.y
                 lastTimeMs = change.uptimeMillis
+
+                if (!tracker.isQuickHorizontalSwiping && abs(change.position.y - down.position.y) > cursorStepYPx * 2.5f) {
+                    cancelled = true
+                    break
+                }
 
                 val step = tracker.onDragDelta(dx, dy, dtMs = dtMs)
                 if (tracker.isQuickHorizontalSwiping && !announcedCursorMode) {
@@ -773,7 +796,7 @@ private fun Modifier.spacebarTouchModifier(
                     change.consume()
                 }
             }
-            if (!tracker.isQuickHorizontalSwiping) {
+            if (!cancelled && !tracker.isQuickHorizontalSwiping) {
                 currentOnPress.value(" ")
             }
         } finally {
@@ -801,14 +824,15 @@ private fun Modifier.backspaceTouchModifier(
     currentOnSwipeBackspaceEnd: State<() -> Unit>,
     currentOnSwipeBackspaceSelectDelta: State<((Int) -> Unit)?>,
     currentOnSwipeBackspaceCommit: State<(() -> Unit)?>,
-    currentOnHoldBackspaceChar: State<(() -> Unit)?>,
+    currentOnSwipeBackspaceCancel: State<(() -> Unit)?>,
+    currentOnHoldBackspaceChar: State<(() -> Boolean)?>,
     onPressedChanged: (Boolean) -> Unit
 ): Modifier = pointerInput(keyIdentity) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false)
         val pid: PointerId = down.id
         onPressedChanged(true)
-        currentOnCoordinatorActions.value(touchCoordinator.flushPendingRollover())
+        currentOnCoordinatorActions.value(touchCoordinator.flushPendingRollover(markExternalChord = true))
         if (currentPrefs.value.hapticFeedback) {
             view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         }
@@ -817,6 +841,7 @@ private fun Modifier.backspaceTouchModifier(
         var isHoldRepeating = false
         var usedWordSwipe = false
         var usedSelectionSwipe = false
+        var completedCleanly = false
         val startX = down.position.x
         val startY = down.position.y
         var anchorX = down.position.x
@@ -832,8 +857,9 @@ private fun Modifier.backspaceTouchModifier(
                 } else {
                     val holdHandler = currentOnHoldBackspaceChar.value
                     if (holdHandler != null) {
+                        val progressed = holdHandler()
+                        if (!progressed) break
                         usedWordSwipe = true
-                        holdHandler()
                     } else {
                         currentOnPress.value("")
                     }
@@ -849,7 +875,11 @@ private fun Modifier.backspaceTouchModifier(
             while (true) {
                 val event = awaitPointerEvent()
                 val change = event.changes.firstOrNull { it.id == pid } ?: break
-                if (!change.pressed) break
+                if (change.isConsumed && !usedWordSwipe && !usedSelectionSwipe) break
+                if (!change.pressed) {
+                    completedCleanly = true
+                    break
+                }
                 if (currentPrefs.value.swipeBackspaceDeleteWord && !isHoldRepeating) {
                     val selectDeltaCb = currentOnSwipeBackspaceSelectDelta.value
                     if (!usedWordSwipe && !usedSelectionSwipe) {
@@ -901,13 +931,17 @@ private fun Modifier.backspaceTouchModifier(
                     }
                 }
             }
-            if (!triggeredRepeatOrSwipe) {
+            if (completedCleanly && !triggeredRepeatOrSwipe) {
                 currentOnPress.value("")
             }
         } finally {
             holdJob.cancel()
             if (usedSelectionSwipe) {
-                currentOnSwipeBackspaceCommit.value?.invoke()
+                if (completedCleanly) {
+                    currentOnSwipeBackspaceCommit.value?.invoke()
+                } else {
+                    currentOnSwipeBackspaceCancel.value?.invoke()
+                }
             } else if (usedWordSwipe) {
                 currentOnSwipeBackspaceEnd.value()
             }
@@ -969,7 +1003,7 @@ private fun Modifier.standardKeyTouchModifier(
         val holdJob: Job = scope.launch {
             if (currentKey.value.alternates.isNotEmpty()) {
                 delay(currentPrefs.value.longPressDelayMs.toLong())
-                if (!isSwiping) {
+                if (!isSwiping && !touchCoordinator.isPointerCommittedOrCancelled(pid.value)) {
                     triggeredLong = true
                     touchCoordinator.markPointerAltPopup(pid.value)
                     currentOnCoordinatorActions.value(listOf(BoardTouchAction.HidePreview(pid.value)))
@@ -986,19 +1020,24 @@ private fun Modifier.standardKeyTouchModifier(
             }
         }
         try {
+            var completedCleanly = false
             while (true) {
                 val event = awaitPointerEvent()
                 val change = event.changes.firstOrNull { it.id == pid } ?: break
+                if (change.isConsumed && !isSwiping && !triggeredLong) break
                 val curRootX = bounds.leftRoot + change.position.x
                 val curRootY = bounds.topRoot + change.position.y
                 lastRootX = curRootX
                 lastRootY = curRootY
-                if (!change.pressed) break
+                if (!change.pressed) {
+                    completedCleanly = true
+                    break
+                }
 
                 if (triggeredLong) {
                     currentOnAltDrag.value(curRootX, curRootY)
                     change.consume()
-                } else if (currentCanSwipe.value) {
+                } else if (currentCanSwipe.value && !touchCoordinator.isPointerCommittedOrCancelled(pid.value)) {
                     val dist = hypot(curRootX - startRootX, curRootY - startRootY)
                     if (!isSwiping && dist > swipeSlopPx) {
                         isSwiping = true
@@ -1017,21 +1056,23 @@ private fun Modifier.standardKeyTouchModifier(
                     )
                 }
             }
-            upHandled = true
-            when {
-                isSwiping -> {
-                    swipeFinished = true
-                    touchCoordinator.onPointerUp(pid.value, lastRootX, lastRootY)
-                    currentOnSwipeFinish.value()
-                }
-                triggeredLong -> {
-                    touchCoordinator.onPointerUp(pid.value, lastRootX, lastRootY)
-                    currentOnAltRelease.value()
-                }
-                else -> {
-                    currentOnCoordinatorActions.value(
+            if (completedCleanly) {
+                upHandled = true
+                when {
+                    isSwiping -> {
+                        swipeFinished = true
                         touchCoordinator.onPointerUp(pid.value, lastRootX, lastRootY)
-                    )
+                        currentOnSwipeFinish.value()
+                    }
+                    triggeredLong -> {
+                        touchCoordinator.onPointerUp(pid.value, lastRootX, lastRootY)
+                        currentOnAltRelease.value()
+                    }
+                    else -> {
+                        currentOnCoordinatorActions.value(
+                            touchCoordinator.onPointerUp(pid.value, lastRootX, lastRootY)
+                        )
+                    }
                 }
             }
         } finally {

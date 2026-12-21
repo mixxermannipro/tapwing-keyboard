@@ -8,10 +8,11 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, '..');
 const publicDir = path.join(rootDir, 'site', 'public');
 const sitemapPath = path.join(publicDir, 'sitemap.xml');
-const baseUrl = 'https://tapwing-keyboard.mixxermannipropvp.workers.dev';
+const baseUrl = 'https://tapwing.pages.dev';
 
 const ROUTE_META = {
   'index.html': { route: '/', changefreq: 'weekly', priority: '1.0', hreflang: true },
+  'en/index.html': { route: '/en/', changefreq: 'weekly', priority: '1.0', hreflang: true },
   'gboard-alternative.html': { route: '/gboard-alternative', changefreq: 'monthly', priority: '0.9', hreflang: false },
   'offline-diktat.html': { route: '/offline-diktat', changefreq: 'monthly', priority: '0.9', hreflang: false },
   'privacy.html': { route: '/privacy', changefreq: 'yearly', priority: '0.8', hreflang: false },
@@ -24,15 +25,25 @@ const EXTRA_DOCS = [
   { route: '/llms-full.txt', changefreq: 'monthly', priority: '0.7' },
 ];
 
-const htmlFiles = fs
-  .readdirSync(publicDir)
-  .filter((name) => name.endsWith('.html'))
-  .sort((a, b) => {
-    const pa = Number(ROUTE_META[a]?.priority ?? '0.5');
-    const pb = Number(ROUTE_META[b]?.priority ?? '0.5');
-    if (pb !== pa) return pb - pa;
-    return a.localeCompare(b);
-  });
+function collectHtmlFiles(dir, prefix = '') {
+  const collected = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) {
+      collected.push(...collectHtmlFiles(path.join(dir, entry.name), rel));
+    } else if (entry.isFile() && entry.name.endsWith('.html')) {
+      collected.push(rel);
+    }
+  }
+  return collected;
+}
+
+const htmlFiles = collectHtmlFiles(publicDir).sort((a, b) => {
+  const pa = Number(ROUTE_META[a]?.priority ?? '0.5');
+  const pb = Number(ROUTE_META[b]?.priority ?? '0.5');
+  if (pb !== pa) return pb - pa;
+  return a.localeCompare(b);
+});
 
 const entries = [];
 for (const file of htmlFiles) {
@@ -51,7 +62,7 @@ for (const file of htmlFiles) {
   if (meta.hreflang) {
     lines.push(
       `    <xhtml:link rel="alternate" hreflang="de" href="${baseUrl}/" />`,
-      `    <xhtml:link rel="alternate" hreflang="en" href="${baseUrl}/?lang=en" />`,
+      `    <xhtml:link rel="alternate" hreflang="en" href="${baseUrl}/en/" />`,
       `    <xhtml:link rel="alternate" hreflang="x-default" href="${baseUrl}/" />`,
     );
   }

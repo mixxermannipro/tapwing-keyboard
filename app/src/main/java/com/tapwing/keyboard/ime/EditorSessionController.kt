@@ -57,7 +57,8 @@ class EditorSessionController {
     fun onStartEditor(
         info: EditorInfo?,
         enterKeyAlwaysNewline: Boolean = false,
-        restarting: Boolean = false
+        restarting: Boolean = false,
+        fromInputViewStart: Boolean = false
     ): Boolean {
         currentEditorInfo = info
         val inputType = info?.inputType ?: InputType.TYPE_NULL
@@ -78,8 +79,14 @@ class EditorSessionController {
             autofillHints = extraHints
         )
         val nextPrivate = sensitive || field.isPrivate(imeOptions)
-        val fingerprint = "$packageName|$fieldId|$inputType|$imeOptions|$hintText|$initialSelStart|$initialSelEnd"
-        val isNewEditor = !restarting || fingerprint != lastFingerprint || snapshot.privateEditor != nextPrivate
+        val fieldName = info?.fieldName.orEmpty()
+        val label = info?.label?.toString().orEmpty()
+        val fingerprint = "$packageName|$fieldId|$fieldName|$label|$inputType|$imeOptions|$hintText|$initialSelStart|$initialSelEnd"
+        val isNewEditor = if (fromInputViewStart) {
+            fingerprint != lastFingerprint || snapshot.privateEditor != nextPrivate
+        } else {
+            !restarting || fingerprint != lastFingerprint || snapshot.privateEditor != nextPrivate
+        }
         lastFingerprint = fingerprint
 
         return updateFromRaw(
@@ -87,8 +94,8 @@ class EditorSessionController {
             inputType = inputType,
             imeOptions = imeOptions,
             hintText = hintText,
-            fieldName = info?.fieldName.orEmpty(),
-            label = info?.label?.toString(),
+            fieldName = fieldName,
+            label = label.takeIf { it.isNotEmpty() },
             autofillHints = extraHints,
             enterKeyAlwaysNewline = enterKeyAlwaysNewline,
             incrementGeneration = isNewEditor,

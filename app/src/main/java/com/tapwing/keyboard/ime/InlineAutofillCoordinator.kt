@@ -100,11 +100,17 @@ class InlineAutofillCoordinator(
     private var inlineRequestGeneration: Long = 0L
     private var lastResponseElapsedMs: Long = -1L
     private var lastResponseEditorKey: String? = null
+    private var hasActiveRequest: Boolean = false
+    private var activeRequestEditorKey: String? = null
+    private var lastRequestElapsedMs: Long = -1L
 
     fun clear() {
         inlineRequestGeneration++
         lastResponseElapsedMs = -1L
         lastResponseEditorKey = null
+        hasActiveRequest = false
+        activeRequestEditorKey = null
+        lastRequestElapsedMs = -1L
         if (!stripState.isEmpty) {
             stripState = InlineAutofillStripState(generation = inlineRequestGeneration)
         }
@@ -112,7 +118,8 @@ class InlineAutofillCoordinator(
 
     /**
      * Clears autofill chips on editor changes, while protecting freshly arrived responses
-     * when the same editor restarts (e.g. Chrome WebViews or returning from Bitwarden biometric unlock).
+     * when the same editor restarts (e.g. Chrome WebViews or returning from Bitwarden biometric unlock)
+     * or when an in-flight inline request belongs to the same editor.
      */
     fun clearForEditorChange(editorKey: String?, restarting: Boolean) {
         val now = elapsedRealtimeMs()
@@ -125,6 +132,19 @@ class InlineAutofillCoordinator(
                 nowElapsedMs = now
             )
         ) {
+            return
+        }
+        if (shouldPreservePendingRequestOnEditorChange(
+                hasActiveRequest = hasActiveRequest,
+                activeRequestEditorKey = activeRequestEditorKey,
+                newEditorKey = editorKey,
+                lastRequestElapsedMs = lastRequestElapsedMs,
+                nowElapsedMs = now
+            )
+        ) {
+            if (activeRequestEditorKey.isNullOrBlank()) {
+                activeRequestEditorKey = editorKey
+            }
             return
         }
         clear()
@@ -141,7 +161,8 @@ class InlineAutofillCoordinator(
         uiExtras: Bundle,
         isAmoled: Boolean = false,
         isHighContrast: Boolean = false,
-        activeLocale: String? = null
+        activeLocale: String? = null,
+        editorKey: String? = null
     ): InlineSuggestionsRequest? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             updateDiagnostics { it.copy(status = InlineAutofillStatus.UNSUPPORTED) }
@@ -154,6 +175,7 @@ class InlineAutofillCoordinator(
         val res = context.resources
         val density = res.displayMetrics.density
         val fontScale = res.configuration.fontScale
+        val safeFontScale = fontScale.coerceIn(1f, 1.4f)
         val dims = computeSpecDimensions(
             screenWidthDp = res.configuration.screenWidthDp,
             density = density,
@@ -174,9 +196,9 @@ class InlineAutofillCoordinator(
             isDark -> 0xFFA6ADB8.toInt()
             else -> 0xFF5A6068.toInt()
         }
-        val padH = (11f * density).toInt()
-        val padV = (4f * density).toInt()
-        val marginH = (2f * density).toInt()
+        val padH = (12f * density).toInt()
+        val padV = (5f * density).toInt()
+        val marginH = (3f * density).toInt()
         val marginV = (2f * density).toInt()
 
         val style = InlineSuggestionUi.newStyleBuilder()
@@ -190,13 +212,13 @@ class InlineAutofillCoordinator(
             .setTitleStyle(
                 TextViewStyle.Builder()
                     .setTextColor(titleColor)
-                    .setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+                    .setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13f * safeFontScale)
                     .build()
             )
             .setSubtitleStyle(
                 TextViewStyle.Builder()
                     .setTextColor(subtitleColor)
-                    .setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+                    .setTextSize(TypedValue.COMPLEX_UNIT_DIP, 11f * safeFontScale)
                     .build()
             )
             .setStartIconStyle(
@@ -246,6 +268,9 @@ class InlineAutofillCoordinator(
             .setStyle(stylesBundle)
             .build()
 
+        hasActiveRequest = true
+        activeRequestEditorKey = editorKey
+        lastRequestElapsedMs = elapsedRealtimeMs()
         val localeList = buildSupportedLocales(activeLocale)
         updateDiagnostics {
             it.copy(
@@ -271,8 +296,18 @@ class InlineAutofillCoordinator(
         context: Context,
         response: InlineSuggestionsResponse,
         isEnabled: () -> Boolean,
-        editorKey: String? = null
+        editorKey: String? = null,
+        isEditorActive: Boolean = true
     ): Boolean {
+        if (!shouldAcceptResponse(
+                isEditorActive = isEditorActive,
+                hasActiveRequest = hasActiveRequest,
+                activeRequestEditorKey = activeRequestEditorKey,
+                responseEditorKey = editorKey
+            )
+        ) {
+            return false
+        }
         val nextGen = ++inlineRequestGeneration
         val nowWall = wallClockMs()
 
@@ -333,6 +368,9 @@ class InlineAutofillCoordinator(
             if (inflatedTotal > 0) {
                 lastResponseElapsedMs = elapsedRealtimeMs()
                 lastResponseEditorKey = editorKey
+            } else if (completed >= requested) {
+                lastResponseElapsedMs = -1L
+                lastResponseEditorKey = null
             }
             stripState = InlineAutofillStripState(
                 pinnedViews = pinned,
@@ -377,6 +415,8 @@ class InlineAutofillCoordinator(
         }
 
         if (requested == 0) {
+            lastResponseElapsedMs = -1L
+            lastResponseEditorKey = null
             stripState = InlineAutofillStripState(generation = nextGen)
             updateDiagnostics {
                 it.copy(
@@ -473,12 +513,55 @@ class InlineAutofillCoordinator(
         }
 
         /**
+         * Pure JVM-testable guard ensuring late/stale autofill responses arriving after
+         * focus moved to a different editor or after `onFinishInput` are rejected.
+         */
+        internal fun shouldAcceptResponse(
+            isEditorActive: Boolean,
+            hasActiveRequest: Boolean,
+            activeRequestEditorKey: String?,
+            responseEditorKey: String?
+        ): Boolean {
+            if (!isEditorActive || !hasActiveRequest) return false
+            if (!activeRequestEditorKey.isNullOrBlank() && activeRequestEditorKey != responseEditorKey) {
+                return false
+            }
+            return true
+        }
+
+        /**
+         * Pure JVM-testable guard keeping an in-flight inline request alive when
+         * `onStartInputView` or a cold-start transition reports the same editor before
+         * `onInlineSuggestionsResponse` finishes inflating.
+         */
+        internal fun shouldPreservePendingRequestOnEditorChange(
+            hasActiveRequest: Boolean,
+            activeRequestEditorKey: String?,
+            newEditorKey: String?,
+            lastRequestElapsedMs: Long,
+            nowElapsedMs: Long,
+            graceMs: Long = RESTART_RESPONSE_GRACE_MS,
+            coldStartGraceMs: Long = 500L
+        ): Boolean {
+            if (!hasActiveRequest || lastRequestElapsedMs < 0L) return false
+            val elapsed = nowElapsedMs - lastRequestElapsedMs
+            if (elapsed !in 0L..graceMs) return false
+            if (!activeRequestEditorKey.isNullOrBlank() && !newEditorKey.isNullOrBlank()) {
+                return activeRequestEditorKey == newEditorKey
+            }
+            return activeRequestEditorKey.isNullOrBlank() &&
+                !newEditorKey.isNullOrBlank() &&
+                elapsed <= coldStartGraceMs
+        }
+
+        /**
          * Pure JVM-testable guard preventing transient focus restarts (e.g. WebViews or returning
          * from Bitwarden biometric unlock) from wiping freshly delivered inline autofill chips.
+         * Never preserves chips across differing editor keys, even when `restarting == true`.
          */
         internal fun shouldPreserveResponseOnRestart(
             hasActiveViews: Boolean,
-            restarting: Boolean,
+            @Suppress("UNUSED_PARAMETER") restarting: Boolean,
             previousEditorKey: String?,
             newEditorKey: String?,
             lastResponseElapsedMs: Long,
@@ -488,8 +571,8 @@ class InlineAutofillCoordinator(
             if (!hasActiveViews || lastResponseElapsedMs < 0L) return false
             val elapsed = nowElapsedMs - lastResponseElapsedMs
             if (elapsed !in 0L..graceMs) return false
-            if (restarting) return true
-            return !previousEditorKey.isNullOrBlank() && previousEditorKey == newEditorKey
+            if (previousEditorKey.isNullOrBlank() || newEditorKey.isNullOrBlank()) return false
+            return previousEditorKey == newEditorKey
         }
     }
 }

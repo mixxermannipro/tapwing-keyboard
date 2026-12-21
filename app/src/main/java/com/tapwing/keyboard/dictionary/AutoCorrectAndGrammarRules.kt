@@ -56,7 +56,6 @@ internal object AutoCorrectAndGrammarRules {
         "heres" to "here's",
         "theres" to "there's",
         "ive" to "I've",
-        "id" to "I'd",
         "im" to "I'm"
     )
 
@@ -69,19 +68,17 @@ internal object AutoCorrectAndGrammarRules {
     )
 
     private val verificationLabel = Regex(
-        """\b(?:bestätigungs-?code|verifizierungs-?code|sicherheits-?code|einmal-?(?:code|passwort)|anmelde-?code|prüf-?code|tan|otp|2fa|(?:verification|security|authentication|sign[- ]in|login|one[- ]time)\s+(?:code|password|pin)|passcode|2fa code)\b""",
+        """\b(?:bestätigungs-?code|verifizierungs-?code|sicherheits-?code|einmal-?(?:code|passwort)|anmelde-?code|prüf-?code|tan|otp|2fa|mfa|totp|pin|(?:dein|your)\s+code\s+(?:ist|is)|(?:verification|security|authentication|sign[- ]in|login|one[- ]time)\s+(?:code|password|pin)|passcode|2fa code)\b""",
         RegexOption.IGNORE_CASE
     )
-    private val verificationDigits = Regex("""(?<![\p{L}\d/@])(?:[0-9]{3}[- ][0-9]{3}|[0-9]{4,8})(?![\p{L}\d/@])""")
+    private val verificationDigits = Regex("""(?<![\p{L}\d/@])(?:[0-9]{3}[- ][0-9]{3}|[0-9]{4}[- ][0-9]{4}|[0-9]{4,8})(?![\p{L}\d/@])""")
 
     fun isExplicitUrlInput(textBeforeCursor: String, trailingToken: String): Boolean {
-        if (trailingToken.isEmpty()) return false
-        for (i in textBeforeCursor.indices) {
-            if (textBeforeCursor[i].isWhitespace()) return false
-        }
-        return trailingToken.contains("://") ||
-            trailingToken.startsWith("www.", ignoreCase = true) ||
-            trailingToken.contains('.')
+        val candidate = trailingToken.ifEmpty { CandidateRanker.extractTrailingToken(textBeforeCursor) }
+        if (candidate.isEmpty()) return false
+        return candidate.contains("://") ||
+            candidate.startsWith("www.", ignoreCase = true) ||
+            candidate.contains('.')
     }
 
     fun isLikelyValidGermanCompoundOrInflection(
@@ -145,6 +142,7 @@ internal object AutoCorrectAndGrammarRules {
     ): String? {
         if (lower.length !in 4..22) return null
         if (primaryIndex.lowerToCanonical.containsKey(lower)) return null
+        if (LanguageVocabularies.isKnownBilingualLoanword(lower)) return null
         if (offlinePack?.contains(lower) == true) return null
         if (dictionaryStore?.isKnownWord(lower) == true) return null
 
@@ -260,6 +258,7 @@ internal object AutoCorrectAndGrammarRules {
     ): String? {
         val baseLocale = KeyboardLocales.baseLang(locale)
         val hasEnglishSecondary = secondaryLocales.any { KeyboardLocales.baseLang(it) == "en" }
+        val hasGermanLocale = baseLocale == "de" || secondaryLocales.any { KeyboardLocales.baseLang(it) == "de" }
         val prevLower = previousWord?.trim()?.lowercase().orEmpty()
         val prev2Lower = previousTwoWord?.trim()?.lowercase().orEmpty()
 
@@ -290,7 +289,17 @@ internal object AutoCorrectAndGrammarRules {
 
         val personalCorrection = dictionaryStore?.preferredCorrectionFor(word)
         if (personalCorrection != null && personalCorrection != word) {
-            return finalizeCandidate(CandidateRanker.preserveLeadingCase(word, personalCorrection))
+            val guarded = if (!atSentenceStart &&
+                hasGermanLocale &&
+                LanguageVocabularies.isNeverAutoCapitalizeMidSentence(personalCorrection, "de")
+            ) {
+                personalCorrection.lowercase()
+            } else {
+                CandidateRanker.preserveLeadingCase(word, personalCorrection)
+            }
+            if (guarded != word) {
+                return finalizeCandidate(guarded)
+            }
         }
 
         val primaryIndex = LanguageVocabularies.indexFor(locale)
@@ -319,7 +328,7 @@ internal object AutoCorrectAndGrammarRules {
         )
         if (activeSentenceBase == "en") {
             val contraction = englishContractionFixes[lower]
-            if (contraction != null && !(baseLocale != "en" && (lower == "im" || lower == "id"))) {
+            if (contraction != null && !(lower == "im" && baseLocale != "en")) {
                 val cased = if (contraction.startsWith("I'")) contraction else CandidateRanker.preserveLeadingCase(word, contraction)
                 return finalizeCandidate(cased)
             }
@@ -344,7 +353,7 @@ internal object AutoCorrectAndGrammarRules {
 
         val typoMap = LanguageVocabularies.typoMapFor(locale)
         val mapped = typoMap[lower]
-        if (mapped != null) {
+        if (mapped != null && !(lower == "im" && (baseLocale != "en" || activeSentenceBase != "en"))) {
             return finalizeCandidate(CandidateRanker.preserveLeadingCase(word, mapped))
         }
 
@@ -392,7 +401,9 @@ internal object AutoCorrectAndGrammarRules {
         for (sec in secondaryLocales) {
             if (KeyboardLocales.baseLang(sec) == baseLocale) continue
             val secMapped = LanguageVocabularies.typoMapFor(sec)[lower]
-            if (secMapped != null) return finalizeCandidate(CandidateRanker.preserveLeadingCase(word, secMapped))
+            if (secMapped != null && !(hasGermanLocale && lower == "im")) {
+                return finalizeCandidate(CandidateRanker.preserveLeadingCase(word, secMapped))
+            }
         }
 
         if (baseLocale == "de" && lower.length >= 4 &&
@@ -423,7 +434,7 @@ internal object AutoCorrectAndGrammarRules {
                 appPackage = appPackage,
                 locale = activeSentenceBase
             )?.forEach { contextNext += it.lowercase() }
-            LanguageVocabularies.commonNextWords(locale, prevLower, prev2Lower)
+            LanguageVocabularies.commonNextWords(activeSentenceBase, prevLower, prev2Lower)
                 .forEach { contextNext += it.lowercase() }
         }
 
@@ -434,26 +445,40 @@ internal object AutoCorrectAndGrammarRules {
         }
 
         if (word.length >= 4 && dictionaryStore != null) {
-            val learnedMatch = dictionaryStore.symSpellCandidates(lower, limit = 32)
-                .asSequence()
-                .filter { abs(it.length - word.length) <= 1 && dictionaryStore.wordScore(it) >= 15 }
-                .map { cand ->
-                    val rawDist = CandidateRanker.weightedKeyboardDistance(
-                        lower,
-                        cand.lowercase(),
-                        locale,
-                        maxDistance = 0.85,
-                        liveKeyCenters = liveKeyCenters,
-                        precomputedCoordTable = coordTable
-                    )
-                    val ctxDiscount = if (cand.lowercase() in contextNext) 0.18 else 0.0
-                    cand to (rawDist - ctxDiscount).coerceAtLeast(0.01)
+            var bestLearned: String? = null
+            var bestDist = 99.0
+            var secondDist = 99.0
+            val candidates = dictionaryStore.symSpellCandidates(lower, limit = 32)
+            for (cand in candidates) {
+                if (abs(cand.length - word.length) > 1) continue
+                // Never let a 1-time unconfirmed typo become an autocorrect target via recency boost.
+                if (!dictionaryStore.isKnownWord(cand)) continue
+                val rawDist = CandidateRanker.weightedKeyboardDistance(
+                    lower,
+                    cand.lowercase(),
+                    locale,
+                    maxDistance = 0.85,
+                    liveKeyCenters = liveKeyCenters,
+                    precomputedCoordTable = coordTable
+                )
+                if (rawDist <= 0.0) continue
+                val ctxDiscount = if (cand.lowercase() in contextNext) 0.18 else 0.0
+                val score = (rawDist - ctxDiscount).coerceAtLeast(0.01)
+                if (score <= 0.85) {
+                    if (score < bestDist) {
+                        secondDist = bestDist
+                        bestDist = score
+                        bestLearned = cand
+                    } else if (score < secondDist) {
+                        secondDist = score
+                    }
                 }
-                .filter { (_, dist) -> dist > 0.0 && dist <= 0.85 }
-                .minWithOrNull(compareBy<Pair<String, Double>> { it.second }.thenByDescending { dictionaryStore.wordScore(it.first) })
-                ?.first
-            if (learnedMatch != null && !learnedMatch.equals(word, ignoreCase = true)) {
-                return finalizeCandidate(CandidateRanker.adjustCandidateCase(word, learnedMatch, locale, atSentenceStart, dictionaryStore))
+            }
+            if (bestLearned != null &&
+                (secondDist - bestDist) >= 0.12 &&
+                !bestLearned.equals(word, ignoreCase = true)
+            ) {
+                return finalizeCandidate(CandidateRanker.adjustCandidateCase(word, bestLearned, locale, atSentenceStart, dictionaryStore))
             }
         }
 
@@ -470,7 +495,7 @@ internal object AutoCorrectAndGrammarRules {
             val candidates = LinkedHashSet<String>(96).apply {
                 addAll(primaryIndex.symSpellCandidates(lower))
                 dictionaryStore?.symSpellCandidates(lower, limit = 24)
-                    ?.filter { dictionaryStore.wordScore(it) >= 10 }
+                    ?.filter { dictionaryStore.isKnownWord(it) }
                     ?.let { addAll(it) }
                 offlinePack?.symSpellCandidates(lower, limit = 32)?.let { addAll(it) }
                 for (sec in secondaryLocales) {
@@ -556,7 +581,7 @@ internal object AutoCorrectAndGrammarRules {
         if (capMatch != null) {
             val sep = capMatch.groupValues[1]
             val word = capMatch.groupValues[2]
-            if (word.length >= 2) {
+            if (word.length >= 2 && CandidateRanker.isAtSentenceStart(window, word)) {
                 val fixed = word.replaceFirstChar { it.uppercaseChar() }
                 return GrammarHint(
                     description = if (base == "de") "Satzanfang groß" else "Capitalize sentence start",
@@ -640,7 +665,12 @@ internal object AutoCorrectAndGrammarRules {
     fun extractOtpFromClipboard(clipText: String): String? {
         val clean = clipText.trim()
         if (clean.length !in 4..500) return null
-        if (verificationDigits.matches(clean)) return clean.filter(Char::isDigit)
+        // Require 6..8 digits for unlabeled standalone strings so years ("2026") and
+        // 5-digit postal codes ("10115") are not falsely masked/auto-cleared as OTPs.
+        if (verificationDigits.matches(clean)) {
+            val digits = clean.filter(Char::isDigit)
+            if (digits.length >= 6) return digits
+        }
         val labels = verificationLabel.findAll(clean).toList()
         if (labels.isEmpty()) return null
         val candidates = verificationDigits.findAll(clean).mapNotNull { digits ->

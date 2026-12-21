@@ -129,6 +129,9 @@ object ScreenshotMonitor {
                     .addOnFailureListener {
                         cont.resume("")
                     }
+                    .addOnCanceledListener {
+                        if (cont.isActive) cont.resume("")
+                    }
                     .addOnCompleteListener { recognizer.close() }
             }
         }.getOrDefault("")

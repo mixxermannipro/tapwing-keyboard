@@ -56,6 +56,7 @@ import com.tapwing.keyboard.dictionary.AdaptiveDictionaryStore
 import com.tapwing.keyboard.dictionary.LoadedDictionaryPack
 import com.tapwing.keyboard.dictionary.OfflineDictionaryPackManager
 import com.tapwing.keyboard.ui.keyboard.KeyboardPanelMode
+import com.tapwing.keyboard.ui.keyboard.ShiftState
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -159,6 +160,7 @@ class TapwingInputMethodService :
         override val context: Context get() = this@TapwingInputMethodService
         override val scope: CoroutineScope get() = serviceScope
         override val prefs: TapwingPrefs get() = this@TapwingInputMethodService.prefs
+        override val prefsLoaded: Boolean get() = this@TapwingInputMethodService.prefsLoaded
         override val uiState: ImeUiState get() = this@TapwingInputMethodService.uiState
         override val inputViewActive: Boolean get() = this@TapwingInputMethodService.inputViewActive
         override val editorController get() = this@TapwingInputMethodService.editorController
@@ -224,7 +226,8 @@ class TapwingInputMethodService :
             smartFieldType = snap.smartFieldType,
             isPasswordField = snap.isPasswordField,
             fieldContext = snap.fieldContext,
-            imeActionLabel = snap.imeActionLabel
+            imeActionLabel = snap.imeActionLabel,
+            editorGeneration = snap.generation
         )
     }
 
@@ -488,7 +491,15 @@ class TapwingInputMethodService :
             voiceCoordinator.clearLastInsertedWords()
             textCoordinator.resetForNewEditor()
             autofillCoordinator.clearForEditorChange(currentEditorKey(info), restarting)
-            uiState = uiState.copy(proactiveUndo = null)
+            uiState = uiState.copy(
+                proactiveUndo = null,
+                suggestions = emptyList(),
+                isTyping = false,
+                shiftState = ShiftState.OFF,
+                layoutPage = SmartLayoutBehavior.initialPageForInputType(info?.inputType ?: InputType.TYPE_CLASS_TEXT),
+                panelMode = KeyboardPanelMode.KEYS,
+                textEditSelectionActive = false
+            )
         }
         syncEditorUiState()
         if (inputViewActive) {
@@ -507,7 +518,16 @@ class TapwingInputMethodService :
         super.onFinishInput()
         textCoordinator.finishComposing(currentTarget())
         textCoordinator.commitPendingProfileSnapshot(textInputHost)
+        textCoordinator.resetForNewEditor()
+        clipboardController.clearSensitiveVolatile()
         editorController.reset()
+        uiState = uiState.copy(
+            proactiveUndo = null,
+            suggestions = emptyList(),
+            isTyping = false,
+            shiftState = ShiftState.OFF,
+            textEditSelectionActive = false
+        )
         syncEditorUiState()
         resetWritingRequest()
         autofillCoordinator.clear()
@@ -550,7 +570,18 @@ class TapwingInputMethodService :
                 }
             }
         }
-        editorController.onStartEditor(info, prefs.enterKeyAlwaysNewline, restarting = true)
+        val changedEditor = editorController.onStartEditor(
+            info = info,
+            enterKeyAlwaysNewline = prefs.enterKeyAlwaysNewline,
+            restarting = restarting,
+            fromInputViewStart = true
+        )
+        if (changedEditor) {
+            textCoordinator.resetForNewEditor()
+            autofillCoordinator.clearForEditorChange(currentEditorKey(info), restarting)
+        } else {
+            textCoordinator.resetForInputViewStart()
+        }
         val rememberedLocale = AppLocaleMemory.resolveLocaleForApp(
             existing = prefs.perAppLocaleMap,
             packageName = editorController.snapshot.packageName,
@@ -566,10 +597,13 @@ class TapwingInputMethodService :
         clipboardController.pruneIfReady(prefs)
         syncClipboard(updateStrip = true)
 
-        textCoordinator.resetForInputViewStart()
         uiState = uiState.copy(
             panelMode = KeyboardPanelMode.KEYS,
             layoutPage = SmartLayoutBehavior.initialPageForInputType(info?.inputType ?: InputType.TYPE_CLASS_TEXT),
+            shiftState = if (changedEditor || uiState.shiftState == ShiftState.CAPS_LOCK) ShiftState.OFF else uiState.shiftState,
+            proactiveUndo = if (changedEditor) null else uiState.proactiveUndo,
+            suggestions = if (changedEditor) emptyList() else uiState.suggestions,
+            isTyping = if (changedEditor) false else uiState.isTyping,
             textEditSelectionActive = false,
             isPowerSaveMode = isDevicePowerSaveMode()
         )
@@ -607,6 +641,7 @@ class TapwingInputMethodService :
         serviceScope.launch(Dispatchers.IO) {
             dictToFlush?.flush()
             statsToFlush?.flush()
+            clipboardController.clipboardStore.commitPendingDeletions()
             clipboardController.flushIfReady()
         }
         if (finishingInput) autofillCoordinator.clear()
@@ -626,7 +661,8 @@ class TapwingInputMethodService :
 
     private fun currentEditorKey(info: EditorInfo?): String? {
         if (info == null) return null
-        return "${info.packageName.orEmpty()}:${info.fieldId}:${info.fieldName.orEmpty()}"
+        val hintHash = info.hintText?.toString()?.hashCode() ?: 0
+        return "${info.packageName.orEmpty()}:${info.fieldId}:${info.fieldName.orEmpty()}:${info.inputType}:${info.imeOptions}:$hintHash"
     }
 
     @RequiresApi(Build.VERSION_CODES.R)
@@ -638,7 +674,8 @@ class TapwingInputMethodService :
             uiExtras = uiExtras,
             isAmoled = prefs.themeMode == ThemeMode.AMOLED_DARK,
             isHighContrast = prefs.highContrastKeys,
-            activeLocale = prefs.activeLocale
+            activeLocale = prefs.activeLocale,
+            editorKey = currentEditorKey(currentInputEditorInfo)
         )
 
     @RequiresApi(Build.VERSION_CODES.R)
@@ -647,7 +684,8 @@ class TapwingInputMethodService :
             context = this,
             response = response,
             isEnabled = { prefs.inlineAutofillEnabled },
-            editorKey = currentEditorKey(currentInputEditorInfo)
+            editorKey = currentEditorKey(currentInputEditorInfo),
+            isEditorActive = currentInputEditorInfo != null
         )
 
     override fun onConfigurationChanged(newConfig: Configuration) {

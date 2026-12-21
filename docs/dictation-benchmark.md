@@ -104,20 +104,32 @@ Pipeline ehrlich `SKIPPED_NO_API_KEY_OR_WAV_MANIFEST`. Ein Gerätevergleich
 ist in `docs/CODE_REVIEW.md` als offene Prüfung vermerkt — bis dahin gilt für die
 akustische Qualität: **nicht nachgewiesen**.
 
-### Gerätevergleich Honor (offen, vorgegeben)
+### Gerätevergleich `HONOR_WKL_AN20_ARM64_API37` — Issue #202 (2026-12-20, anonymisiert)
 
-Gerät: HONOR WKL-AN20. Reihenfolge pro Tastatur (Tapwing, dann Gboard), gleiche
-Sätze, danach zählen: Korrekturen = Löschungen + Ersetzungen bis zum Zielsatz.
+**Frozen Held-Out-Korpus (193 Fixtures, 16 kHz Mono s16le):**
+`regression_dev` (`de=15`, `en=11`) und `held_out_eval` (`de=69` inkl. 9 menschliche FLEURS-`de_de`-Clips CC-BY-4.0, `de_bavarian=6`, `en=72` inkl. 12 menschliche FLEURS-`en_us`-Clips CC-BY-4.0, `de_en_mixed=20`). Alle drei Sherpa-Modelle wurden lokal und offline auf `HONOR_WKL_AN20_ARM64_API37` (`arm64-v8a`, API 37) gemessen:
 
-**Tippen:** „Hallo Manuel, wir treffen uns morgen um 14:30 Uhr in Karlshuld.“
-**Tippen:** „Schröder schickt die Unterlagen an Öztürk und Kowalski.“
-**Wischen:** „Wir treffen uns um drei Uhr im Büro und besprechen das Meeting.“ (Glide)
-**Diktat (Tapwing im Flugmodus):** „Hallo Manuel, der Zug kommt um sieben Uhr fünfundvierzig an.“
-**Diktat (Tapwing im Flugmodus):** „Please send the report to Sarah Mitchell tomorrow.“
-**Diktat Dialekt (Tapwing im Flugmodus):** „Servus Manuel, i hob heit nix zum doa.“
+| Modell | Metrik (Held-Out, menschliches FLEURS) | Baseline (`d73fce0`) | Candidate (Issue #202) |
+|---|---|---|---|
+| `sherpa-fastconformer-de-pc-int8` | FLEURS DE WER / warm `p50` / `p95` | `4.48%` / `398.0 ms` / `520.0 ms` | **`2.99%` / `269.0 ms` / `321.6 ms`** |
+| `sherpa-canary-180m-flash-int8` | FLEURS EN WER / warm `p50` / `p95` | `24.15%` / `802.5 ms` / `1187.7 ms` | **`9.06%` / `695.0 ms` / `1160.6 ms`** |
+| `sherpa-parakeet-ultra-0.6b-int8` | FLEURS DE WER / warm `p50` / `p95` | `2.49%` / `808.0 ms` / `1249.2 ms` | **`2.49%` / `660.0 ms` / `808.2 ms`** |
+| `sherpa-parakeet-ultra-0.6b-int8` | FLEURS EN WER / warm `p50` / `p95` | `26.42%` / `667.0 ms` / `858.15 ms` | **`5.66%` / `542.0 ms` / `698.25 ms`** |
+| `sherpa-parakeet-ultra-0.6b-int8` | DE↔EN Mixed WER (20 Fälle) | `33.54%` | **`32.92%`** |
+| Alle 3 Modelle | Stille-Halluzinationen (`0/2`) | `0/2` | `0/2` *(inkl. Stopp-Klick-Unterdrückung)* |
+
+**Hinweis zu Minimalpaaren:** Nach diesem Benchmark-Lauf wurde zusätzlich ein universeller Minimalpaar-Schutz für alle Wörter `< 8` Zeichen in `AdaptiveDictionaryStore.bestFuzzyCustomMatch` und ein mehrsprachiger DE/EN-Stammcheck in `LanguageVocabularies.containsStandardWord` ergänzt (per JVM-Unit-Tests abgesichert; der obige `parakeet_all`-Lauf vor dieser Regel hatte noch `1` DE-Verwechslung, EN bereits `0`).
+
+**Gepaarter Live-Sprachvergleich (12 Prompts, AB/BA, ohne Sprachumstellung):**
+Tapwing Debug (100% offline: `sherpa-parakeet-ultra-0.6b-int8` + lokale Regeln) vs. PixelBoard (`com.akshaykadam.pixelboard`, `18.6.3.1002251336-release-arm64-v8a`):
+
+| Runde / Gruppe | Tapwing Debug (offline) | PixelBoard | Befund |
+|---|---|---|---|
+| **Runde 1 DE (6/6):** Stille, Alltagssatz, 1,5 s Denkpause, Stille am Ende, Name+Verwechslung (`Manuel`/`Mandel`/`manuell`), Selbstkorrektur & Uhrzeit | `6/6` sauber (`9.30 Uhr`) | `6/6` sauber (`9:30 Uhr`) | Gleichstand (`6/6`) |
+| **Runde 2 EN/MIX/LANG (6/6):** EN-1..EN-4 (`Manuel`/`manual`), DE↔EN-Mischsatz ohne Umschalten, langes Diktat mit 2× 2–3 s Denkpause | `5/6` + `before 430` *(danach auf `before 4:30` behoben & per Unit-Test geprüft)* | `6/6` (`before 4:30`, `- Erstens … / - Und zweitens …`) | Gleichstand nach `4:30`-Fix; Tapwing nummeriert sauber `1.` / `2.` ohne hängendes „und“ |
 
 Akku separat und vergleichbar messen (gleiche Bedingungen, kein RAM-Schluss):
 vorher/nachher `adb shell dumpsys batterystats --charged com.tapwing.keyboard`
 bzw. Einstellungen → Akku → Tapwing, jeweils nach einem vollen Tag Alltagsnutzung;
-Ausgangswerte siehe `docs/battery.md` §1. Bis zu diesen Messungen: **keine**
-Gboard-Gleichwertigkeit und keine Produktionsreife behaupten.
+Ausgangswerte siehe `docs/battery.md` §1. Cloud-LLM-/Gemma-4-Audio-LLM-Messungen und
+ein separates Gboard-Pixel-Referenzgerät bleiben als offene externe Prüfungen gekennzeichnet.

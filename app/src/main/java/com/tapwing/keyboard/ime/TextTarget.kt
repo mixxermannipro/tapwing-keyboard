@@ -73,7 +73,8 @@ internal class InputConnectionTextTarget(
     override fun getSelectionStart(): Int? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
         return runCatching { ic.getSurroundingText(0, 0, 0) }.getOrNull()?.let { s ->
-            if (s.offset >= 0 && s.selectionStart >= 0) s.offset + s.selectionStart else null
+            val normalizedStart = minOf(s.selectionStart, s.selectionEnd)
+            if (s.offset >= 0 && normalizedStart >= 0) s.offset + normalizedStart else null
         }
     }
 
