@@ -447,9 +447,9 @@ object VoicePipelinePolicy {
         val needsFullCapture = finalEngine != VoiceFinalEngine.ANDROID_ON_DEVICE &&
             finalEngine != VoiceFinalEngine.NONE
         val maxDurationSec = when {
-            lowRam -> 180
-            input.isPowerSaveMode -> 240
-            else -> 360
+            lowRam -> 240
+            input.isPowerSaveMode -> 360
+            else -> 600
         }
         val captureConfig = VoiceCaptureConfig(
             sampleRateHz = WavAudioRecorder.SAMPLE_RATE,
@@ -457,8 +457,8 @@ object VoicePipelinePolicy {
             maxPcmBytes = maxDurationSec.toLong() * WavAudioRecorder.SAMPLE_RATE * 2L,
             keepFullCaptureForPass2 = needsFullCapture,
             skipFinalTrim = false,
-            chunkSoftMaxSeconds = if (offlineSpeechSpec?.kind?.isSherpa == true) 14 else 16,
-            chunkHardMaxSeconds = if (offlineSpeechSpec?.kind?.isSherpa == true) 18 else 24
+            chunkSoftMaxSeconds = 22,
+            chunkHardMaxSeconds = 28
         )
 
         return VoiceSessionPlan(

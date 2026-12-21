@@ -6,4 +6,15 @@
     <string name="autofill_diag_passkeys_needs_android_14">Passkey provider integration requires Android 14+</string>
     <string name="autofill_browser_tip_title">Setup tip for Brave, Chrome &amp; Passkeys</string>
     <string name="autofill_browser_tip_body">1. Tap “Choose password manager in Android” above and pick Bitwarden, Google Password Manager, or your vault.\n2. In Brave or Chrome open Settings → Autofill services → choose “Autofill using another service”.\n3. Saved Passkeys appear automatically in Android’s sign-in sheet once your manager is active.</string>
+    <string name="autofill_hero_ready_title">%1$s ready</string>
+    <string name="autofill_hero_ready_generic">Password manager ready</string>
+    <string name="autofill_hero_paused_title">Inline suggestions paused</string>
+    <string name="autofill_hero_setup_title">Set up password manager</string>
+    <string name="autofill_hero_ready_subtitle">Logins and Passkeys appear directly above the keys whenever you tap a sign-in field.</string>
+    <string name="autofill_hero_paused_subtitle">Turn on suggestions above the keys so credentials appear right inside the keyboard strip.</string>
+    <string name="autofill_hero_setup_subtitle">Pick your password manager in Android to fill logins and Passkeys safely above the keys.</string>
+    <string name="autofill_action_choose_provider">Choose manager</string>
+    <string name="autofill_action_system_settings">System autofill</string>
+    <string name="autofill_details_toggle">Status &amp; browser help</string>
+    <string name="autofill_privacy_chip">Local · no credentials stored in Tapwing</string>
 </resources>

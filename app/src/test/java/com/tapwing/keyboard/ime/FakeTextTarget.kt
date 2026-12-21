@@ -153,7 +153,8 @@ class FakeTextTarget(initialText: String = "", initialCursor: Int = initialText.
     override fun deleteLastGrapheme(): Boolean {
         if (selStart != selEnd) return commitText("", 1)
         if (selStart == 0) return false
-        val prev = Character.offsetByCodePoints(buffer, selStart, -1)
+        val len = lastGraphemeClusterLength(buffer.substring(0, selStart)).coerceAtLeast(1)
+        val prev = (selStart - len).coerceAtLeast(0)
         buffer.delete(prev, selStart)
         if (composingStart >= 0 && selStart <= composingEnd) {
             composingEnd = (composingEnd - (selStart - prev)).coerceAtLeast(composingStart)

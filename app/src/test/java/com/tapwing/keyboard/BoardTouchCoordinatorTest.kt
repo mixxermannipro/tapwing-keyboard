@@ -218,4 +218,38 @@ class BoardTouchCoordinatorTest {
         // With empty weights (e.g. password field), exact geometric box 'a' wins
         assertEquals("a", coord.hitTestBiased(117f, 130f, emptyMap())?.keyId)
     }
+
+    @Test
+    fun externalKeyFlushMarksActiveModifierChordsUsedAndPreventsStuckSymbolsOrShift() {
+        val coord = setupCoordinator()
+        val symKey = KeySpec(label = "?123", type = KeyActionType.SYMBOLS_TOGGLE)
+        val shiftKey = KeySpec(label = "⇧", type = KeyActionType.SHIFT)
+
+        coord.onPointerDown(1L, "sym", symKey, 20f, 200f)
+        coord.flushPendingRollover(markExternalChord = true)
+        val upSym = coord.onPointerUp(1L, 20f, 200f)
+        assertTrue("Expected no SYMBOLS_TOGGLE commit after chorded Space/Backspace: $upSym", upSym.none { it is BoardTouchAction.CommitKey })
+
+        coord.onPointerDown(2L, "shift", shiftKey, 20f, 180f)
+        coord.flushPendingRollover(markExternalChord = true)
+        val upShift = coord.onPointerUp(2L, 20f, 180f)
+        assertTrue("Expected no SHIFT commit after chorded Space/Backspace: $upShift", upShift.none { it is BoardTouchAction.CommitKey })
+    }
+
+    @Test
+    fun rolloverCommittedPointerReportsCommittedAndMultiCharAlternatesPreserveCase() {
+        val coord = setupCoordinator()
+        val aKey = KeySpec(label = "a", type = KeyActionType.CHAR)
+        val bKey = KeySpec(label = "b", type = KeyActionType.CHAR)
+
+        coord.onPointerDown(10L, "a", aKey, 90f, 130f)
+        assertTrue(!coord.isPointerCommittedOrCancelled(10L))
+        coord.onPointerDown(11L, "b", bKey, 150f, 130f)
+        assertTrue("Rollover-committed pointer must be flagged so hold/swipe cannot double-commit", coord.isPointerCommittedOrCancelled(10L))
+
+        assertEquals(".de", com.tapwing.keyboard.ui.keyboard.applyShiftCase(".de", ShiftState.CAPS_LOCK, "de"))
+        assertEquals("https://", com.tapwing.keyboard.ui.keyboard.applyShiftCase("https://", ShiftState.ONCE, "en"))
+        assertEquals("Ä", com.tapwing.keyboard.ui.keyboard.applyShiftCase("ä", ShiftState.ONCE, "de"))
+        assertEquals("ẞ", com.tapwing.keyboard.ui.keyboard.applyShiftCase("ß", ShiftState.CAPS_LOCK, "de"))
+    }
 }

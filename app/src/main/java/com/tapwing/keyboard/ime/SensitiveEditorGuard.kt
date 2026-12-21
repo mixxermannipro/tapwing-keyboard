@@ -15,8 +15,12 @@ object SensitiveEditorGuard {
     private val SEPARATORS_REGEX = Regex("[^\\p{L}\\p{N}]+")
 
     private val API_KEY_REGEX = Regex(
-        """(?<![A-Za-z0-9_-])(?:sk-(?:proj-|ant-)?[A-Za-z0-9_-]{12,}|sk_live_[A-Za-z0-9]{12,}|AIza[0-9A-Za-z_-]{20,}|ghp_[A-Za-z0-9]{20,}|xoxb-[0-9A-Za-z-]{16,})(?![A-Za-z0-9_-])"""
+        """(?<![A-Za-z0-9_-])(?:sk-(?:proj-|ant-)?[A-Za-z0-9_-]{12,}|(?:sk|pk|rk)_live_[A-Za-z0-9]{12,}|sk_test_[A-Za-z0-9]{12,}|AIza[0-9A-Za-z_-]{20,}|(?:ghp|gho|ghs|ghr)_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,}|gsk_[A-Za-z0-9]{20,}|hf_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16}|xox[bpa]-[0-9A-Za-z-]{16,})(?![A-Za-z0-9_-])"""
     )
+    private val PEM_KEY_REGEX = Regex("""-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----""")
+    private val BEARER_TOKEN_REGEX = Regex("""(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{20,}""")
+    private val BASIC_AUTH_URL_REGEX = Regex("""https?://[^\s:@/]+:[^\s@/]+@[^\s/]+""")
+    private val PASSWORD_KV_REGEX = Regex("""(?i)\b(?:password|passwort|pwd)\s*[:=]\s*\S{4,}""")
     private val JWT_REGEX = Regex(
         """(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}(?![A-Za-z0-9_-])"""
     )
@@ -171,6 +175,10 @@ object SensitiveEditorGuard {
         if (text.isBlank()) return false
         val trimmed = text.trim()
         if (API_KEY_REGEX.containsMatchIn(trimmed)) return true
+        if (PEM_KEY_REGEX.containsMatchIn(trimmed)) return true
+        if (BEARER_TOKEN_REGEX.containsMatchIn(trimmed)) return true
+        if (BASIC_AUTH_URL_REGEX.containsMatchIn(trimmed)) return true
+        if (PASSWORD_KV_REGEX.containsMatchIn(trimmed)) return true
         if (JWT_REGEX.containsMatchIn(trimmed)) return true
         if (containsValidIban(trimmed)) return true
         if (containsLuhnCardNumber(trimmed)) return true

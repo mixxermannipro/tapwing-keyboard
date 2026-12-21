@@ -112,23 +112,23 @@ const TOUR_SCREENS = {
     webp: '/assets/screenshots/tippen.webp',
     jpg: '/assets/screenshots/tippen.jpg',
     alt: {
-      de: 'Tapwing Tastatur mit deutschem QWERTZ-Layout, eigener Zahlenreihe und Wortvorschlägen',
-      en: 'Tapwing keyboard showing German QWERTZ layout, dedicated number row, and word suggestions',
+      de: 'Aktuelle dunkle Tapwing QWERTZ-Tastatur mit DE/EN-Leertaste und Wortvorschlägen',
+      en: 'Tapwing dark QWERTZ keyboard with DE/EN spacebar and live word predictions',
     },
     caption: {
-      de: 'Tippen & Wortvorschläge · QWERTZ mit eigener Zahlenreihe',
-      en: 'Typing & Suggestions · QWERTZ with dedicated number row',
+      de: 'Tippen & Wortvorschläge · QWERTZ mit DE/EN-Leertaste',
+      en: 'Typing & Suggestions · QWERTZ with DE/EN spacebar',
     },
   },
   diktat: {
     webp: '/assets/screenshots/diktat.webp',
     jpg: '/assets/screenshots/diktat.jpg',
     alt: {
-      de: 'Tapwing Diktat-Einstellungen im dunklen Modus mit lokalen Sprachmodellen',
-      en: 'Tapwing dictation settings in dark mode with offline speech models',
+      de: 'Tapwing Einstellungen für Sprechen statt Tippen mit lokalen Sprachmodellen und Diktat-Bereinigung',
+      en: 'Tapwing offline dictation settings with local speech models and cleanup',
     },
     caption: {
-      de: 'Diktat-Einstellungen · Lokale Modelle & Bereinigung',
+      de: 'Sprechen statt Tippen · Lokale Modelle & Bereinigung',
       en: 'Dictation Settings · On-device speech models & cleanup',
     },
   },
@@ -136,24 +136,24 @@ const TOUR_SCREENS = {
     webp: '/assets/screenshots/zwischenablage.webp',
     jpg: '/assets/screenshots/zwischenablage.jpg',
     alt: {
-      de: 'Tapwing Tastatur im dunklen Modus mit geschütztem Zwischenablage-Vorschlag',
-      en: 'Tapwing keyboard in dark mode with protected clipboard suggestion chip',
+      de: 'Tapwing Einstellungen für kopierte Texte, automatisches Löschen und Einzelbild-OCR',
+      en: 'Tapwing clipboard retention, auto-delete, and single-image OCR settings',
     },
     caption: {
-      de: 'Zwischenablage & Schutz · Direkter Chip über der Tastatur',
-      en: 'Protected Clipboard · Suggestion chip above the keyboard',
+      de: 'Kopierte Texte & OCR · Schutz, Aufbewahrung & Einzelbild-Scan',
+      en: 'Clipboard & OCR · Protection, retention & single-image scan',
     },
   },
   schreibhilfe: {
     webp: '/assets/screenshots/schreibhilfe.webp',
     jpg: '/assets/screenshots/schreibhilfe.jpg',
     alt: {
-      de: 'Tapwing Schreibhilfe-Einstellungen für lokale Offline-Regeln und optionale Anbieter',
-      en: 'Tapwing writing assistant settings for offline rules and optional providers',
+      de: 'Tapwing Einstellungen für Schreibhilfe, Autokorrektur, Rechner und Alltagskürzel',
+      en: 'Tapwing writing aid, autocorrect, calculator, and shortcut settings',
     },
     caption: {
-      de: 'Schreibhilfe · Lokale Regeln, On-Device-KI oder Opt-in-API',
-      en: 'Writing Assistant · Offline rules, on-device AI, or opt-in API',
+      de: 'Schreibhilfe & Korrektur · Autokorrektur, Rechner & Inline-Autofill',
+      en: 'Writing Aid & Corrections · Autocorrect, calculator & Inline Autofill',
     },
   },
 };
