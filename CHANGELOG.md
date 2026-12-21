@@ -4,6 +4,9 @@ All notable changes to Tapwing are documented in this file.
 
 ## [Unreleased]
 
+### Website zeigt alle sechs aktuellen Screenshots
+- **Passwörter & Ausfüllen und Aussehen & Farben ergänzt**: Die Produkt-Tour auf `tapwing.pages.dev` (DE/EN) zeigt jetzt alle sechs aktuellen App-Screenshots wie in der `README.md` — inklusive Tour-Beschriftungen, Bildliste für Suchmaschinen und der Seite zur Gboard-Alternative.
+
 ## [2.11.0] — `versionCode = 30` (2026-12-21)
 
 ### Zuverlässiges Tippen, DE/EN-Vorhersage & lokales Lernen (#212)

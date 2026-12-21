@@ -23,14 +23,11 @@
 > Tapwing `2.11.0` (`versionCode = 30`) unterstützt Android 10 bis Android 17 (`arm64-v8a`) inklusive verifiziertem 16-KB-ELF-Alignment für Google Play.
 
 <!-- auto:latest-changes:start -->
-### Letzte Änderungen
+### Nächste Änderungen
 
-**2.11.0** · 2026-12-21 · [Vollständiges Changelog](CHANGELOG.md)
+**In Arbeit** · [Vollständiges Changelog](CHANGELOG.md)
 
-- Zuverlässiges Tippen, DE/EN-Vorhersage & lokales Lernen (#212)
-- Modernes Inline-Autofill & Passkey-Erlebnis (#212)
-- Zwischenablage, Datenschutz & Diktat-Zuverlässigkeit (#212, #213, #216)
-- Neue Screenshots, Banner & Website-Aktualisierung
+- Website zeigt alle sechs aktuellen Screenshots
 <!-- auto:latest-changes:end -->
 
 ## Screenshots
