@@ -606,6 +606,8 @@ object NaturalVoiceCleaner {
             if (baseLang == "de") {
                 text = insertGermanSubordinateCommas(text)
                 text = normalizeMidSentenceSubordinateCase(text)
+            } else if (baseLang in OTHER_LANG_MID_SENTENCE_CONTINUATION_LOCALES) {
+                text = normalizeOtherLangMidSentenceCase(text)
             }
             text = capitalizeSentences(text)
             text = ensureTerminalPunctuation(text, baseLang, multilingual)
@@ -989,6 +991,19 @@ object NaturalVoiceCleaner {
 
     private fun normalizeMidSentenceSubordinateCase(input: String): String =
         germanCommaCapSubordinateRegex.replace(input) { m ->
+            ", ${m.groupValues[1].lowercase()}"
+        }
+
+    private val OTHER_LANG_MID_SENTENCE_CONTINUATION_LOCALES = setOf(
+        "fr", "es", "it", "pt", "nl", "pl", "tr", "ru", "uk", "el"
+    )
+
+    private val otherLangCommaCapContinuationRegex = Regex(
+        """,\s+(Que|Qui|Parce|Mais|Donc|Quand|Pendant|Avant|Après|Porque|Pero|Aunque|Cuando|Mientras|Antes|Después|Sino|Che|Perché|Però|Quando|Mentre|Dopo|Mas|Embora|Enquanto|Depois|Omdat|Hoewel|Zodat|Wanneer|Terwijl|Voordat|Nadat|Maar|Że|Ponieważ|Chociaż|Żeby|Kiedy|Ale|Lecz|Oraz|Albo|Çünkü|Ama|Fakat|Ancak|Eğer|Veya|Что|Чтобы|Потому|Хотя|Если|Когда|Но|Или|Що|Щоб|Тому|Хоча|Якщо|Коли|Але|Або|Ότι|Επειδή|Αλλά|Όταν|Και|Γιατί)(?!\p{L})"""
+    )
+
+    private fun normalizeOtherLangMidSentenceCase(input: String): String =
+        otherLangCommaCapContinuationRegex.replace(input) { m ->
             ", ${m.groupValues[1].lowercase()}"
         }
 

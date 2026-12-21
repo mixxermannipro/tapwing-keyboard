@@ -283,12 +283,12 @@ internal class IncrementalWhisper(
             if (stitchMidClausePeriodContinuation && left.endsWith('.') && !left.endsWith("..")) {
                 val firstRightToken = rightWords.firstOrNull()?.let(::normalizeWordForOverlap).orEmpty()
                 val rawFirstWord = rightWords.firstOrNull().orEmpty()
-                if (firstRightToken in DE_SUBORDINATE_CONTINUATIONS) {
+                if (firstRightToken in DE_SUBORDINATE_CONTINUATIONS || firstRightToken in OTHER_LANG_COMMA_CONTINUATIONS) {
                     val trimmedLeft = left.dropLast(1).trimEnd()
                     val loweredRight = lowercaseLeadingCharUnlessPronounI(right, rawFirstWord)
                     return "$trimmedLeft, $loweredRight"
                 }
-                if (firstRightToken in CLAUSE_CONTINUATIONS) {
+                if (firstRightToken in CLAUSE_CONTINUATIONS || firstRightToken in OTHER_LANG_SPACE_CONTINUATIONS) {
                     val trimmedLeft = left.dropLast(1).trimEnd()
                     val loweredRight = lowercaseLeadingCharUnlessPronounI(right, rawFirstWord)
                     return "$trimmedLeft $loweredRight"
@@ -305,6 +305,36 @@ internal class IncrementalWhisper(
             "und", "oder", "aber",
             "if", "that", "because", "although", "unless", "and", "or", "but",
             "before", "after", "while", "whether", "which", "who", "where"
+        )
+
+        private val OTHER_LANG_COMMA_CONTINUATIONS = setOf(
+            // pl
+            "że", "ponieważ", "chociaż", "żeby", "kiedy", "ale", "lecz",
+            // ru
+            "что", "чтобы", "потому", "хотя", "если", "когда", "но",
+            // uk
+            "що", "щоб", "тому", "хоча", "якщо", "коли", "але",
+            // el
+            "ότι", "επειδή", "αλλά", "όταν"
+        )
+
+        private val OTHER_LANG_SPACE_CONTINUATIONS = setOf(
+            // fr
+            "que", "qui", "parce", "mais", "donc", "quand", "pendant", "avant", "après",
+            // es
+            "porque", "pero", "aunque", "cuando", "mientras", "antes", "después", "sino",
+            // it
+            "che", "perché", "però", "quando", "mentre", "dopo",
+            // pt
+            "mas", "embora", "enquanto", "depois",
+            // nl
+            "omdat", "hoewel", "zodat", "wanneer", "terwijl", "voordat", "nadat", "maar",
+            // pl
+            "oraz", "albo",
+            // tr
+            "çünkü", "ama", "fakat", "ancak", "eğer", "veya",
+            // ru / uk / el
+            "или", "або", "και", "γιατί"
         )
 
         private fun lowercaseLeadingCharUnlessPronounI(text: String, rawFirstWord: String): String {

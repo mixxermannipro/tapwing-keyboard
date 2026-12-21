@@ -306,4 +306,93 @@ class DictationIssue202RegressionTest {
             NaturalVoiceCleaner.clean("Let us meet at 915", locale = "de-DE", multilingual = true)
         )
     }
+
+    @Test
+    fun otherLanguagesPreserveMidClauseContinuationsWithoutAlteringSentenceBoundaries() {
+        // Space-stitched languages (fr, es, it, pt, nl, tr)
+        assertEquals(
+            "Je voulais dire que nous partons demain.",
+            IncrementalWhisper.joinTranscriptSegments("Je voulais dire.", "Que nous partons demain.")
+        )
+        assertEquals(
+            "Quería decir porque llegamos tarde.",
+            IncrementalWhisper.joinTranscriptSegments("Quería decir.", "Porque llegamos tarde.")
+        )
+        assertEquals(
+            "Volevo sapere quando iniziate.",
+            IncrementalWhisper.joinTranscriptSegments("Volevo sapere.", "Quando iniziate.")
+        )
+        assertEquals(
+            "Ik wilde zeggen omdat we tijd hebben.",
+            IncrementalWhisper.joinTranscriptSegments("Ik wilde zeggen.", "Omdat we tijd hebben.")
+        )
+        assertEquals(
+            "Geciktim çünkü trafik vardı.",
+            IncrementalWhisper.joinTranscriptSegments("Geciktim.", "Çünkü trafik vardı.")
+        )
+
+        // Comma-stitched languages (pl, ru, uk, el)
+        assertEquals(
+            "Chciałem powiedzieć, że zaczynamy jutro.",
+            IncrementalWhisper.joinTranscriptSegments("Chciałem powiedzieć.", "Że zaczynamy jutro.")
+        )
+        assertEquals(
+            "Я хотел сказать, что мы готовы.",
+            IncrementalWhisper.joinTranscriptSegments("Я хотел сказать.", "Что мы готовы.")
+        )
+        assertEquals(
+            "Я хотів сказати, що ми готові.",
+            IncrementalWhisper.joinTranscriptSegments("Я хотів сказати.", "Що ми готові.")
+        )
+        assertEquals(
+            "Ήθελα να πω, ότι είμαστε έτοιμοι.",
+            IncrementalWhisper.joinTranscriptSegments("Ήθελα να πω.", "Ότι είμαστε έτοιμοι.")
+        )
+
+        // SystemSpeechSessionRunner mid-clause join vs genuine sentence end
+        assertEquals(
+            "Je pensais que c'est prêt",
+            SystemSpeechSessionRunner.joinContinuationSegment("Je pensais", "Que c'est prêt")
+        )
+        assertEquals(
+            "C'est fini. Que faisons-nous",
+            SystemSpeechSessionRunner.joinContinuationSegment("C'est fini.", "Que faisons-nous")
+        )
+
+        // NaturalVoiceCleaner comma-cap normalization for other languages
+        assertEquals(
+            "Je pense, que nous pouvons partir.",
+            NaturalVoiceCleaner.clean("Je pense, Que nous pouvons partir", locale = "fr-FR")
+        )
+        assertEquals(
+            "Penso, che possiamo iniziare.",
+            NaturalVoiceCleaner.clean("Penso, Che possiamo iniziare", locale = "it-IT")
+        )
+        assertEquals(
+            "Я думаю, что мы готовы.",
+            NaturalVoiceCleaner.clean("Я думаю, Что мы готовы", locale = "ru-RU")
+        )
+        assertEquals(
+            "C'est fini. Que faisons-nous.",
+            NaturalVoiceCleaner.clean("C'est fini. Que faisons-nous", locale = "fr-FR")
+        )
+        // Portuguese & Polish
+        assertEquals(
+            "Eu fui, mas ela ficou.",
+            NaturalVoiceCleaner.clean("Eu fui, Mas ela ficou", locale = "pt-PT")
+        )
+        assertEquals(
+            "Wiem, że to działa.",
+            NaturalVoiceCleaner.clean("Wiem, Że to działa", locale = "pl-PL")
+        )
+        // Ukrainian & Greek
+        assertEquals(
+            "Я знаю, що це працює.",
+            NaturalVoiceCleaner.clean("Я знаю, Що це працює", locale = "uk-UA")
+        )
+        assertEquals(
+            "Ξέρω, ότι λειτουργεί.",
+            NaturalVoiceCleaner.clean("Ξέρω, Ότι λειτουργεί", locale = "el-GR")
+        )
+    }
 }
