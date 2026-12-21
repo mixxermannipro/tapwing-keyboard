@@ -328,7 +328,7 @@ internal object AutoCorrectAndGrammarRules {
         )
         if (activeSentenceBase == "en") {
             val contraction = englishContractionFixes[lower]
-            if (contraction != null && !(hasGermanLocale && lower == "im")) {
+            if (contraction != null && !(lower == "im" && baseLocale != "en")) {
                 val cased = if (contraction.startsWith("I'")) contraction else CandidateRanker.preserveLeadingCase(word, contraction)
                 return finalizeCandidate(cased)
             }
@@ -353,7 +353,7 @@ internal object AutoCorrectAndGrammarRules {
 
         val typoMap = LanguageVocabularies.typoMapFor(locale)
         val mapped = typoMap[lower]
-        if (mapped != null && !(hasGermanLocale && lower == "im")) {
+        if (mapped != null && !(lower == "im" && (baseLocale != "en" || activeSentenceBase != "en"))) {
             return finalizeCandidate(CandidateRanker.preserveLeadingCase(word, mapped))
         }
 

@@ -751,20 +751,21 @@ class TextInputCoordinatorTest {
 
     @Test
     fun holdBackspaceDeletesSelectionFirstLabelsCharsAndStopsAtStart() {
-        val coord = TextInputCoordinator()
+        val selCoord = TextInputCoordinator()
+        val charCoord = TextInputCoordinator()
         val host = FakeTextInputHost(currentPrefs = TapwingPrefs(activeLocale = "de"))
         try {
             val selTarget = FakeTextTarget("Hallo Welt").apply { setSelection(6, 10) }
-            assertTrue(coord.handleHoldBackspaceChar(host, selTarget))
+            assertTrue(selCoord.handleHoldBackspaceChar(host, selTarget))
             assertEquals("Hallo ", selTarget.text)
 
             val charTarget = FakeTextTarget("abc")
-            assertTrue(coord.handleHoldBackspaceChar(host, charTarget))
-            assertTrue(coord.handleHoldBackspaceChar(host, charTarget))
-            assertTrue(coord.handleHoldBackspaceChar(host, charTarget))
-            assertTrue("Hold repeat must return false at start of buffer", !coord.handleHoldBackspaceChar(host, charTarget))
+            assertTrue(charCoord.handleHoldBackspaceChar(host, charTarget))
+            assertTrue(charCoord.handleHoldBackspaceChar(host, charTarget))
+            assertTrue(charCoord.handleHoldBackspaceChar(host, charTarget))
+            assertTrue("Hold repeat must return false at start of buffer", !charCoord.handleHoldBackspaceChar(host, charTarget))
             assertEquals("", charTarget.text)
-            coord.finishBackspaceSwipe(host, charTarget)
+            charCoord.finishBackspaceSwipe(host, charTarget)
             assertEquals("3 Zeichen wiederherstellen", host.uiState.proactiveUndo?.label)
         } finally {
             host.close()

@@ -108,7 +108,9 @@ internal object CandidateRanker {
                     score += 1
                 }
             }
-            if (p1.isNotEmpty() && LanguageVocabularies.commonNextWords(loc, p1, p2).isNotEmpty()) {
+            if (p1.isNotEmpty() && p2.isNotEmpty() && LanguageVocabularies.hasPhraseNextWords(loc, p1, p2)) {
+                score += 4
+            } else if (p1.isNotEmpty() && LanguageVocabularies.commonNextWords(loc, p1, p2).isNotEmpty()) {
                 score += 2
             }
             if (cur.length >= 3) {

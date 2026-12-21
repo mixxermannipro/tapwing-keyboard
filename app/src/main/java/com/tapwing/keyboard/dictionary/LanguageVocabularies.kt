@@ -1150,6 +1150,13 @@ object LanguageVocabularies {
         )
     )
 
+    fun hasPhraseNextWords(locale: String, previousWord: String, previousTwoWord: String): Boolean {
+        if (previousWord.isBlank() || previousTwoWord.isBlank()) return false
+        val language = KeyboardLocales.baseLang(locale)
+        val phrase = "${previousTwoWord.lowercase()} ${previousWord.lowercase()}"
+        return nextWordPhrases[language]?.containsKey(phrase) == true
+    }
+
     fun commonNextWords(locale: String, previousWord: String, previousTwoWord: String = ""): List<String> {
         val language = KeyboardLocales.baseLang(locale)
         val word = previousWord.lowercase()

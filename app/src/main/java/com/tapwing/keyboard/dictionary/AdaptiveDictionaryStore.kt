@@ -1010,9 +1010,13 @@ class AdaptiveDictionaryStore(
         val bestUpper = counts.entries
             .filter { it.key != lower }
             .maxByOrNull { it.value } ?: return null
-        // Require at least 2 mid-sentence occurrences even for mixed-case terms so a single
-        // Shift slip (e.g. "hAllo") never locks autocorrect into wrong casing.
-        val minCount = 2
+        // Restore 1-observation mid-sentence promotion for genuine mixed-case brands (e.g. "iPhone", "GitHub")
+        // while still requiring >= 2 observations for Shift slips on stock dictionary words (e.g. "hAllo").
+        val hasInnerUpper = bestUpper.key.drop(1).any { it.isUpperCase() }
+        val stockCanonical = LanguageVocabularies.indexFor("de").lowerToCanonical[lower]
+            ?: LanguageVocabularies.indexFor("en").lowerToCanonical[lower]
+        val isMixedCaseBrand = hasInnerUpper && (stockCanonical == null || stockCanonical == bestUpper.key)
+        val minCount = if (isMixedCaseBrand && lowerCount == 0) 1 else 2
         return if (bestUpper.value >= minCount && bestUpper.value > lowerCount * 2) {
             bestUpper.key
         } else {
