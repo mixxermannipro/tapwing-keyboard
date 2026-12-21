@@ -149,7 +149,8 @@
     <string name="license_tapwing_name" translatable="false">Tapwing</string>
     <string name="license_tapwing_license" translatable="false">GPL-3.0-or-later</string>
     <string name="license_tapwing_copyright" translatable="false">Copyright © 2026 Manuel Blasaditsch</string>
-    <string name="license_tapwing_note">Open-source software with Section 7 exception for Google ML Kit / Google Play services. Distributed without any warranty.</string>
+    <string name="license_tapwing_note">Free and open-source software (GPL-3.0-or-later) with Section 7 exception for Google ML Kit / Google Play services. Distributed without any warranty.</string>
+    <string name="license_tapwing_trademark_note">The name and logo “Tapwing” are trademarks and are not licensed under the GPL; see TRADEMARKS.md in the source repository.</string>
     <string name="license_tapwing_url" translatable="false">https://github.com/mixxermannipro/tapwing-keyboard</string>
 
     <string name="qb_short_writing">Writing</string>
@@ -1009,7 +1010,7 @@
     <string name="apikeys_endpoint_warn_title">Use custom server endpoint?</string>
     <string name="apikeys_endpoint_warn_body">Your dictated or edited text and API key will be sent to %1$s. Only use servers you trust.</string>
     <string name="apikeys_endpoint_saved">Custom endpoint saved.</string>
-    <!-- Branch 1: Pixelboard Design & Simplified Settings -->
+    <!-- Branch 1: Material Design & Simplified Settings -->
     <string name="theme_material_you">Material You</string>
     <string name="theme_amoled_dark">AMOLED Dark</string>
     <string name="settings_advanced">Advanced</string>

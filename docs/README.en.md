@@ -16,7 +16,7 @@
 
 </div>
 
-Tapwing `2.11.0` (`versionCode = 30`) supports Android 10–17 (`arm64-v8a`) with verified 16 KB ELF page alignment, focusing on private on-device dictation, reliable DE/EN typing, modern Inline Autofill & Passkeys, local AI writing tools, and strict data isolation.
+Tapwing `2.11.0` (`versionCode = 30`) supports Android 10–17 (`arm64-v8a`) with verified 16 KB ELF page alignment, focusing on private on-device dictation, reliable DE/EN typing, modern Inline Autofill & Passkeys, local AI writing tools, and strict data isolation. Tapwing is free and open-source software (GPL-3.0-or-later); see [licensing](licensing.md).
 
 <!-- auto:latest-changes:start -->
 ### Upcoming Changes

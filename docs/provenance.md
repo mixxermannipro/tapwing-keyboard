@@ -12,7 +12,7 @@ Compared Reference: **HeliBoard** (`https://github.com/Helium314/HeliBoard`, com
 
 No third-party keyboard code was adopted into Tapwing; therefore, no foreign source-code attributions or upstream keyboard copyright headers are added. Third-party runtime libraries, downloadable speech/LLM models, and downloadable word-frequency packs remain documented in [`OpenSourceLicensesCatalog.kt`](../app/src/main/java/com/tapwing/keyboard/ai/OpenSourceLicensesCatalog.kt) and visible in **Settings -> System -> Open-Source & Model Licenses**.
 
-To keep public claims conservative and verifiable, `"clean-room"` wording in `SwipeGestureDecoder.kt` and `docs/play-store/STORE_LISTING_EN.md` was clarified to `"independent"` / `"independently built"`.
+To keep public claims conservative and verifiable, earlier non-verifiable wording in `SwipeGestureDecoder.kt` and `docs/play-store/STORE_LISTING_EN.md` was clarified to `"independent"` / `"independently built"`.
 
 ---
 
@@ -70,4 +70,8 @@ Tapwing bundles **no** custom fonts, **no** bundled audio files (key press audio
 
 - **Historical Apache-2.0 / GPL-3.0-or-later window (`dffff2a`..`299dc28`)**: Because no GPL-only external code (such as HeliBoard/OpenBoard) was present in Tapwing, the historical dual availability under `Apache-2.0` up to commit `299dc28b80e791e750cff20ff10694b031d6604e` (documented in [`docs/licensing.md`](licensing.md)) had **no** GPL copyleft conflict.
 - **Current license**: `GPL-3.0-or-later` with Section 7 exception for Google ML Kit (`LICENSE-EXCEPTION.md`).
-- **SPDX Enforcement**: All `.kt` source files under `app/src/` carry `// SPDX-License-Identifier: GPL-3.0-or-later`, verified automatically in CI by [`scripts/check-spdx-headers.sh`](../scripts/check-spdx-headers.sh) alongside [`REUSE.toml`](../REUSE.toml).
+- **SPDX Enforcement**: All `.kt` source files under `app/src/` carry
+<!-- REUSE-IgnoreStart -->
+`// SPDX-License-Identifier: GPL-3.0-or-later`,
+<!-- REUSE-IgnoreEnd -->
+verified automatically in CI by [`scripts/check-spdx-headers.sh`](../scripts/check-spdx-headers.sh) alongside [`REUSE.toml`](../REUSE.toml) and `reuse lint`.

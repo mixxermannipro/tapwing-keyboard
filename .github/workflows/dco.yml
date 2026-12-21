@@ -1,0 +1,52 @@
+name: DCO Check
+
+on:
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: dco-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  dco:
+    name: Signed-off-by on every commit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify Signed-off-by trailer on all PR commits
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO_OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          failures=""
+          while IFS=$'\t' read -r sha author_login committer_login author_name; do
+            case "$author_login" in
+              dependabot\[bot\]|github-actions\[bot\]|renovate\[bot\]|"$REPO_OWNER")
+                echo "skip (exempt author $author_login): $sha"; continue ;;
+            esac
+            case "$committer_login" in
+              dependabot\[bot\]|github-actions\[bot\]|renovate\[bot\]|"$REPO_OWNER")
+                echo "skip (exempt committer $committer_login): $sha"; continue ;;
+            esac
+            case "$author_name" in
+              *"[bot]") echo "skip (bot author $author_name): $sha"; continue ;;
+            esac
+            message="$(gh api "repos/${GITHUB_REPOSITORY}/commits/${sha}" --jq '.commit.message')"
+            if ! printf '%s\n' "$message" | grep -qE '^Signed-off-by: .+ <[^>]+>$'; then
+              failures="${failures}${sha} (${author_name})"$'\n'
+            fi
+          done < <(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/commits" --paginate \
+            --jq '.[] | [.sha, (.author.login // "-"), (.committer.login // "-"), (.commit.author.name // "-")] | @tsv')
+          if [ -n "$failures" ]; then
+            echo "::error::Commits without a Signed-off-by trailer (DCO). Add 'Signed-off-by: Your Name <you@example.com>' to each commit (e.g. git commit --amend -s --no-edit) and force-push your own branch."
+            printf '%s' "$failures"
+            exit 1
+          fi
+          echo "OK: All PR commits carry a Signed-off-by trailer (bots and the repository owner are exempt)."

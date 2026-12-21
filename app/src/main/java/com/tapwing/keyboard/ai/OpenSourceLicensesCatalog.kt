@@ -30,7 +30,8 @@ object OpenSourceLicensesCatalog {
             name = "Kotlin Standard Library & Coroutines",
             license = "Apache-2.0",
             copyrightOrAuthor = "JetBrains s.r.o. and Kotlin Contributors",
-            url = "https://github.com/JetBrains/kotlinx.coroutines"
+            url = "https://github.com/JetBrains/kotlinx.coroutines",
+            note = "Includes kotlinx-coroutines-guava (transitive Guava / ListenableFuture, Apache-2.0)"
         ),
         OpenSourceNotice(
             name = "Sherpa-ONNX (k2-fsa)",
@@ -69,7 +70,7 @@ object OpenSourceLicensesCatalog {
             license = "Apache-2.0",
             copyrightOrAuthor = "Google LLC / LiteRT Contributors",
             url = "https://github.com/google-ai-edge/LiteRT-LM",
-            note = "On-device multimodal Audio-LLM inference runtime (Gemma 4 E2B / E4B .litertlm)"
+            note = "On-device multimodal Audio-LLM inference runtime (Gemma 4 E2B / E4B .litertlm); transitive Gson and Guava (Apache-2.0)"
         )
     )
 

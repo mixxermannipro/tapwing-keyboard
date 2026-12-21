@@ -121,7 +121,8 @@
     <string name="cd_voice_pause">Pausar digitação por voz</string>
     <string name="cd_voice_resume">Retomar digitação por voz</string>
     <string name="license_tapwing_section">Aplicativo</string>
-    <string name="license_tapwing_note">Software de código aberto com exceção da Seção 7 para Google ML Kit / Google Play Services. Distribuído sem garantia.</string>
+    <string name="license_tapwing_note">Software livre e de código aberto (GPL-3.0-or-later) com exceção da Seção 7 para Google ML Kit / Google Play Services. Distribuído sem garantia.</string>
+    <string name="license_tapwing_trademark_note">O nome e o logótipo “Tapwing” são marcas registadas e não são licenciados ao abrigo da GPL; consulte TRADEMARKS.md no repositório do código-fonte.</string>
     <string name="nav_clipboard_short">Área de transferência</string>
     <string name="nav_dictionary_short">Dicionário</string>
     <string name="nav_emojis_short">Emojis</string>
@@ -995,7 +996,7 @@
     <string name="apikeys_endpoint_warn_title">Usar servidor personalizado?</string>
     <string name="apikeys_endpoint_warn_body">O teu texto e chave API serão enviados para %1$s. Usa apenas servidores de confiança.</string>
     <string name="apikeys_endpoint_saved">Ponto final personalizado guardado.</string>
-    <!-- Branch 1: Pixelboard Design & Simplified Settings -->
+    <!-- Branch 1: Material Design & Simplified Settings -->
     <string name="theme_material_you">Material You</string>
     <string name="theme_amoled_dark">AMOLED Escuro</string>
     <string name="settings_advanced">Avançado</string>

@@ -28,7 +28,7 @@ class ExpressiveUiAndFeaturesTest {
 
     @Test
     fun keyCornerRadiusMorphsOnPressAcrossAllStyles() {
-        // Pixelboard Material 3 Expressive: every key has pill/stadium corners (28dp idle -> 14dp pressed)
+        // Material 3 Expressive: every key has pill/stadium corners (28dp idle -> 14dp pressed)
         assertEquals(28f, computeKeyCornerRadiusDp(pressed = false, isNumpadKey = false, roundedExpressiveKeys = true, appleLiquidGlass = false), 0.01f)
         assertEquals(14f, computeKeyCornerRadiusDp(pressed = true, isNumpadKey = false, roundedExpressiveKeys = true, appleLiquidGlass = false), 0.01f)
 
@@ -51,7 +51,7 @@ class ExpressiveUiAndFeaturesTest {
 
     @Test
     fun numberRowHasSameHeightAsAllOtherRows() {
-        // PixelBoard/Gboard-style: the number row is a full-height row.
+        // The number row is a full-height row.
         val baseRow = 50f
         assertEquals(50f, computeRowHeightForIndexDp(baseRow, rowIndex = 0, showNumberRow = true, layoutPage = KeyboardLayoutPage.LETTERS), 0.01f)
         assertEquals(50f, computeRowHeightForIndexDp(baseRow, rowIndex = 1, showNumberRow = true, layoutPage = KeyboardLayoutPage.LETTERS), 0.01f)

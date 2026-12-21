@@ -567,7 +567,7 @@ fun ExpressiveNavCard(
                         .border(1.dp, scheme.outlineVariant, CircleShape)
                 )
             }
-            // No chevron: PixelBoard/Gboard home rows rely on the card itself
+            // No chevron: home rows rely on the card itself
             // as the affordance (detail rows show their value instead).
         }
     }

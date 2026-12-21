@@ -121,7 +121,8 @@
     <string name="cd_voice_pause">Sesli yazmayı duraklat</string>
     <string name="cd_voice_resume">Sesli yazmaya devam et</string>
     <string name="license_tapwing_section">Uygulama</string>
-    <string name="license_tapwing_note">Google ML Kit / Google Play Hizmetleri için Bölüm 7 istisnasına sahip açık kaynaklı yazılım. Garanti olmadan dağıtılır.</string>
+    <string name="license_tapwing_note">Özgür ve açık kaynaklı yazılım (GPL-3.0-or-later), Google ML Kit / Google Play Hizmetleri için Bölüm 7 istisnasıyla. Garanti olmadan dağıtılır.</string>
+    <string name="license_tapwing_trademark_note">“Tapwing” adı ve logosu ticari markadır ve GPL kapsamında lisanslanmamıştır; kaynak kod deposundaki TRADEMARKS.md dosyasına bakın.</string>
     <string name="nav_clipboard_short">Pano</string>
     <string name="nav_dictionary_short">Sözlük</string>
     <string name="nav_emojis_short">Emojiler</string>
@@ -995,7 +996,7 @@
     <string name="apikeys_endpoint_warn_title">Özel sunucu uç noktası kullanılsın mı?</string>
     <string name="apikeys_endpoint_warn_body">Metinlerin ve API anahtarın %1$s adresine gönderilecek. Yalnızca güvendiğin sunucuları kullan.</string>
     <string name="apikeys_endpoint_saved">Özel uç nokta kaydedildi.</string>
-    <!-- Branch 1: Pixelboard Design & Simplified Settings -->
+    <!-- Branch 1: Material Design & Simplified Settings -->
     <string name="theme_material_you">Material You</string>
     <string name="theme_amoled_dark">AMOLED Koyu</string>
     <string name="settings_advanced">Gelişmiş</string>

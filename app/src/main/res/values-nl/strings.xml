@@ -121,7 +121,8 @@
     <string name="cd_voice_pause">Spraakinvoer pauzeren</string>
     <string name="cd_voice_resume">Spraakinvoer hervatten</string>
     <string name="license_tapwing_section">Applicatie</string>
-    <string name="license_tapwing_note">Open-sourcesoftware met Sectie 7-uitzondering voor Google ML Kit / Google Play-services. Geleverd zonder garantie.</string>
+    <string name="license_tapwing_note">Vrije open-sourcesoftware (GPL-3.0-or-later) met Sectie 7-uitzondering voor Google ML Kit / Google Play-services. Geleverd zonder garantie.</string>
+    <string name="license_tapwing_trademark_note">De naam en het logo “Tapwing” zijn handelsmerken en zijn niet gelicentieerd onder de GPL; zie TRADEMARKS.md in de broncode-repository.</string>
     <string name="nav_clipboard_short">Klembord</string>
     <string name="nav_dictionary_short">Woordenboek</string>
     <string name="nav_emojis_short">Emoji’s</string>
@@ -995,7 +996,7 @@
     <string name="apikeys_endpoint_warn_title">Aangepaste server gebruiken?</string>
     <string name="apikeys_endpoint_warn_body">Je tekst en API-sleutel worden verzonden naar %1$s. Gebruik alleen servers die je vertrouwt.</string>
     <string name="apikeys_endpoint_saved">Aangepast endpoint opgeslagen.</string>
-    <!-- Branch 1: Pixelboard Design & Simplified Settings -->
+    <!-- Branch 1: Material Design & Simplified Settings -->
     <string name="theme_material_you">Material You</string>
     <string name="theme_amoled_dark">AMOLED Donker</string>
     <string name="settings_advanced">Geavanceerd</string>

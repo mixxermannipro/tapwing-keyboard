@@ -17,7 +17,11 @@ Before opening a PR, run `git diff --check` and say what passed or could not run
 ## Rules that affect every change
 
 - Keep changes focused; branch from `main`, never commit or push directly to it, and merge through a PR after checks pass. Sign off each commit with `git commit -s` (DCO). Do not change release or Play credentials handling.
-- Licence: `GPL-3.0-or-later` with the [Google ML Kit / Play services exception](LICENSE-EXCEPTION.md). Every Kotlin file under `app/src/` starts with `// SPDX-License-Identifier: GPL-3.0-or-later`. Document new libraries/models in `OpenSourceLicensesCatalog.kt` and [provenance](docs/provenance.md). Follow [trademark rules](TRADEMARKS.md): provider names only in engine pickers and privacy disclosures, never as feature names.
+- Licence: `GPL-3.0-or-later` with the [Google ML Kit / Play services exception](LICENSE-EXCEPTION.md). Every Kotlin file under `app/src/` starts with
+<!-- REUSE-IgnoreStart -->
+`// SPDX-License-Identifier: GPL-3.0-or-later`.
+<!-- REUSE-IgnoreEnd -->
+Document new libraries/models in `OpenSourceLicensesCatalog.kt` and [provenance](docs/provenance.md). Follow [trademark rules](TRADEMARKS.md): provider names only in engine pickers and privacy disclosures, never as feature names.
 - Treat [version.properties](version.properties) as the current version source. Keep docs and the website privacy date in sync with the policy.
 - Keep audio, surrounding text and vocabulary local unless the user grants explicit per-provider `CloudConsent`. In `privateEditor`, `incognitoMode`, or `IME_FLAG_NO_PERSONALIZED_LEARNING`, never read or send surrounding text or vocabulary. Pin model downloads in `LocalModelCatalog.kt` by commit, `exactSizeBytes`, SHA-256 and licence metadata; preserve `DownloadIntegrityVerifier`.
 - For [battery](docs/battery.md), warm speech models only on microphone press, never from `TapwingInputMethodService.kt`. Preserve `ON_STOP` in `onFinishInputView()` and immediately unload native speech, LLM and Audio-LLM engines on `ACTION_SCREEN_OFF`.
