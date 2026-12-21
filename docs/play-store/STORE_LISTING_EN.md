@@ -1,6 +1,6 @@
 # Google Play Store Listing — English (`en-US`)
 
-> Ready for copy & paste into Google Play Console (trademark-clean and within Play Store character limits). Current series: `2.10.x` (succeeding `2.9.x`).
+> Ready for copy & paste into Google Play Console (trademark-clean and within Play Store character limits). Current series: `2.11.x` (succeeding `2.10.x`).
 
 ---
 
@@ -48,13 +48,13 @@ GET STARTED IN 3 STEPS
 3. Select Tapwing as your active keyboard (and optionally download an offline dictation model).
 ```
 
-## Release Notes (`2.10.x` — max 500 chars)
+## Release Notes (`2.11.x` — max 500 chars)
 ```text
-New in Tapwing 2.10.x:
-• 30-second 3-step onboarding & direct resize/one-handed controls right on the keyboard
-• Dynamic key hitboxes, context autocorrect, live swipe preview & 1-tap word undo
-• Seamless DE+EN sentence mixing, per-app language memory & bilingual offline emoji search with skin-tone memory
-• System-wide offline voice IME & slimmer footprint with zero camera permissions
+New in Tapwing 2.11.x:
+• Dictation upgrade: no silence hallucinations, up to 10 min & 2.4 s pauses, universal minimal-pair name guard, 10 more languages + Creator's Pick
+• Typing & prediction: major DE/EN accuracy gains + everyday fixes for all 15 keyboard & 9 app languages
+• Modern Inline Autofill & Passkeys (Material 3 Expressive)
+• Clipboard: stronger secret/OTP guard & deleted entries stay deleted
 ```
 
 ## Category & Tags
