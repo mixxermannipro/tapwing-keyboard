@@ -39,3 +39,15 @@ Evaluated with `scripts/dictation-eval/run_eval.sh` over `datasets/free_dictatio
 | **Prompt Injection Defense** | Tag isolation | Basic check (`66.67%`) | `<FIELD_DATA>` vs `<USER_SPEECH>` tag escaping + `PromptInjectionGuard` | `66.67% -> 100%` (`after_v2.9.3.json`) |
 | **Hardware & Tier Scaling** | Pixel 10/11 only | Single local/cloud toggle | 5-tier cascading `VoiceEngineTierSelector` (`AUTO`, `LOCAL_BASIC`, `LOCAL_PLUS`, `LOCAL_AUDIO_LLM`, `GEMINI_NANO`, `CLOUD`) by RAM, thermal status, battery saver, network & consent | `VoiceEngineTierAndFallbackTest` |
 | **Privacy & Consent** | Google Cloud processing | Opt-in consent + immediate WAV cleanup | Strict local-first default, zero telemetry, per-provider opt-in consent, opt-in cloud context (OFF by default), temporary WAV auto-cleanup | Zero network calls in `LOCAL_*` / Airplane mode |
+
+---
+
+## Real-Device Benchmark Update (`HONOR_WKL_AN20_ARM64_API37`, 2026-12-20)
+
+- **Offline Human FLEURS WER (Issue #202):**
+  - `sherpa-parakeet-ultra-0.6b-int8`: DE `2.49%` (`p50` `660 ms`), EN `26.42% → 5.66%` (`p50` `542 ms`, `-18.6%` latency).
+  - `sherpa-fastconformer-de-pc-int8`: DE `4.48% → 2.99%` (`p50` `269 ms`, `-32.4%` latency).
+  - `sherpa-canary-180m-flash-int8`: EN `24.15% → 9.06%` (`p50` `695 ms`).
+- **Paired Live Spoken Comparison vs. PixelBoard (`18.6.3.1002251336-release-arm64-v8a`, AB/BA, 12 prompts DE/EN/MIX/long-pause):**
+  - Tapwing Debug matched PixelBoard across German (`6/6`), English (`4/4` after `before 430 -> 4:30` rule fix), DE↔EN code-switching without switching language (`1/1`), and long multi-pause dictation (`1/1` with clean `1.` / `2.` numbering) — while running **100% offline**.
+- **Scope note:** Cloud API dictation (BYOK) and external competitor apps without local access (e.g., Pixel-only hardware builds, ChatGPT Dictate, OpenWhispr Android) are documented separately as unmeasured here; see [`docs/dictation-benchmark.md`](dictation-benchmark.md) for the full anonymized table.

@@ -326,7 +326,7 @@ class ClipboardSessionController(
                 }
                 val saved = saveClipboardImage(image, context.getString(R.string.clipboard_copied_image), prefs)
                     ?: return@launch
-                val ts = resolveClipTimestamp(clip, extractedText.hashCode())
+                val ts = resolveClipTimestamp(clip, uri.toString().hashCode())
                 val ageSec = (System.currentTimeMillis() - ts) / 1000L
                 if (inputViewActive && key == lastSyncedClipKey && prefs.screenshotSuggestionChip &&
                     ageSec in 0..SCREENSHOT_LIFETIME_SEC
@@ -663,7 +663,8 @@ class ClipboardSessionController(
         val bitmap = android.graphics.BitmapFactory.decodeFile(sourceFile.absolutePath) ?: return null
         try {
             val dir = File(context.filesDir, ClipboardStore.IMAGES_DIR_NAME).apply { mkdirs() }
-            val outFile = File(dir, "commit_compat.$extension")
+            val prefix = sourceFile.nameWithoutExtension.take(16).ifEmpty { "img" }
+            val outFile = File(dir, "commit_compat_${prefix}_${System.nanoTime()}.$extension")
             outFile.outputStream().buffered().use { out ->
                 val quality = if (format == android.graphics.Bitmap.CompressFormat.JPEG) 92 else 100
                 if (!bitmap.compress(format, quality, out)) return null

@@ -100,6 +100,8 @@ internal class InlineAutofillStripContainer(context: Context) : LinearLayout(con
         )
     }
 
+    private val containerWindowLoc = IntArray(2)
+    private val containerRect = Rect()
     private val scrollWindowLoc = IntArray(2)
     private val childWindowLoc = IntArray(2)
     private val viewportRect = Rect()
@@ -107,6 +109,7 @@ internal class InlineAutofillStripContainer(context: Context) : LinearLayout(con
     private val cropRect = Rect()
     private val surfaceCallbacks = HashMap<InlineContentView, SurfaceControl?>()
     private var surfacesSuppressed: Boolean = false
+    private var lastViewportHash: Int = 0
 
     private val scrollChangedListener = ViewTreeObserver.OnScrollChangedListener {
         syncAllSurfaces()
@@ -114,6 +117,19 @@ internal class InlineAutofillStripContainer(context: Context) : LinearLayout(con
 
     private val layoutChangedListener = OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
         syncAllSurfaces()
+    }
+
+    private val preDrawListener = ViewTreeObserver.OnPreDrawListener {
+        val loc = scrollWindowLoc
+        if (scrollView.isAttachedToWindow) {
+            scrollView.getLocationInWindow(loc)
+            val hash = (((loc[0] * 31 + loc[1]) * 31 + scrollView.width) * 31 + scrollView.height) * 31 + scrollView.scrollX
+            if (hash != lastViewportHash) {
+                lastViewportHash = hash
+                syncAllSurfaces()
+            }
+        }
+        true
     }
 
     init {
@@ -139,6 +155,9 @@ internal class InlineAutofillStripContainer(context: Context) : LinearLayout(con
             LayoutParams(0, LayoutParams.MATCH_PARENT, 1f)
         )
 
+        addOnLayoutChangeListener(layoutChangedListener)
+        pinnedContainer.addOnLayoutChangeListener(layoutChangedListener)
+        scrollRow.addOnLayoutChangeListener(layoutChangedListener)
         scrollView.addOnLayoutChangeListener(layoutChangedListener)
         scrollView.setOnScrollChangeListener { _, _, _, _, _ ->
             syncAllSurfaces()
@@ -156,14 +175,25 @@ internal class InlineAutofillStripContainer(context: Context) : LinearLayout(con
     }
 
     fun updateChips(pinnedViews: List<View>, scrollableViews: List<View>) {
+        val pinnedChanged = !sameChildSequence(pinnedContainer, pinnedViews)
+        val scrollChanged = !sameChildSequence(scrollRow, scrollableViews)
         reconcileContainer(pinnedContainer, pinnedViews, isScrollable = false)
         reconcileContainer(scrollRow, scrollableViews, isScrollable = true)
 
-        pinnedContainer.visibility = if (pinnedViews.isNotEmpty()) VISIBLE else GONE
-        dividerView.visibility = if (pinnedViews.isNotEmpty() && scrollableViews.isNotEmpty()) VISIBLE else GONE
-        scrollView.visibility = if (scrollableViews.isNotEmpty()) VISIBLE else GONE
+        val nextPinnedVis = if (pinnedViews.isNotEmpty()) VISIBLE else GONE
+        val nextDividerVis = if (pinnedViews.isNotEmpty() && scrollableViews.isNotEmpty()) VISIBLE else GONE
+        val nextScrollVis = if (scrollableViews.isNotEmpty()) VISIBLE else GONE
+        val visChanged = pinnedContainer.visibility != nextPinnedVis ||
+            dividerView.visibility != nextDividerVis ||
+            scrollView.visibility != nextScrollVis
 
-        post { syncAllSurfaces() }
+        pinnedContainer.visibility = nextPinnedVis
+        dividerView.visibility = nextDividerVis
+        scrollView.visibility = nextScrollVis
+
+        if (pinnedChanged || scrollChanged || visChanged) {
+            post { syncAllSurfaces() }
+        }
     }
 
     fun releaseAll() {
@@ -174,26 +204,16 @@ internal class InlineAutofillStripContainer(context: Context) : LinearLayout(con
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        unclipImmediateHostParents()
         viewTreeObserver.addOnScrollChangedListener(scrollChangedListener)
+        viewTreeObserver.addOnPreDrawListener(preDrawListener)
         post { syncAllSurfaces() }
     }
 
     override fun onDetachedFromWindow() {
         viewTreeObserver.removeOnScrollChangedListener(scrollChangedListener)
+        viewTreeObserver.removeOnPreDrawListener(preDrawListener)
         clearSurfaceCallbacks()
         super.onDetachedFromWindow()
-    }
-
-    private fun unclipImmediateHostParents() {
-        var current = parent
-        var depth = 0
-        while (current is ViewGroup && depth < 3) {
-            current.clipChildren = false
-            current.clipToPadding = false
-            current = current.parent
-            depth++
-        }
     }
 
     private fun reconcileContainer(
@@ -222,7 +242,8 @@ internal class InlineAutofillStripContainer(context: Context) : LinearLayout(con
             }
             (target.parent as? ViewGroup)?.removeView(target)
             configureInlineView(target, isScrollable)
-            val lp = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+            val (chipW, chipH) = resolveChipLayoutDimensions(target.layoutParams?.width, target.layoutParams?.height)
+            val lp = LayoutParams(chipW, chipH).apply {
                 gravity = Gravity.CENTER_VERTICAL
                 marginStart = if (index > 0) gapPx else 0
             }
@@ -300,13 +321,70 @@ internal class InlineAutofillStripContainer(context: Context) : LinearLayout(con
         clipScrollableSurfaces()
     }
 
+    private fun computeContainerWindowRect(): Boolean {
+        if (!isAttachedToWindow || width <= 0 || height <= 0) return false
+        getLocationInWindow(containerWindowLoc)
+        containerRect.set(
+            containerWindowLoc[0] + paddingLeft,
+            containerWindowLoc[1] + paddingTop,
+            containerWindowLoc[0] + width - paddingRight,
+            containerWindowLoc[1] + height - paddingBottom
+        )
+        return containerRect.right > containerRect.left && containerRect.bottom > containerRect.top
+    }
+
     private fun syncPinnedSurfaces() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        val hasBounds = computeContainerWindowRect()
         for (i in 0 until pinnedContainer.childCount) {
             val child = pinnedContainer.getChildAt(i)
             if (child is InlineContentView) {
                 val sc = surfaceCallbacks[child] ?: child.surfaceControl ?: continue
-                applySurfaceVisibility(child, sc, visible = !surfacesSuppressed)
+                if (surfacesSuppressed || !hasBounds || child.width <= 0 || child.height <= 0) {
+                    applySurfaceVisibility(child, sc, visible = false)
+                } else {
+                    child.getLocationInWindow(childWindowLoc)
+                    childRect.set(
+                        childWindowLoc[0],
+                        childWindowLoc[1],
+                        childWindowLoc[0] + child.width,
+                        childWindowLoc[1] + child.height
+                    )
+                    val visible = computeLocalCropRect(containerRect, childRect, cropRect)
+                    applyCroppedSurface(child, sc, visible, cropRect)
+                }
+            }
+        }
+    }
+
+    private fun applyCroppedSurface(
+        child: InlineContentView,
+        surfaceControl: SurfaceControl,
+        visible: Boolean,
+        localCrop: Rect
+    ) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || !surfaceControl.isValid) return
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                SurfaceControl.Transaction().use { tx ->
+                    if (visible) {
+                        tx.setCrop(surfaceControl, localCrop)
+                        tx.setVisibility(surfaceControl, true)
+                    } else {
+                        tx.setVisibility(surfaceControl, false)
+                    }
+                    tx.apply()
+                }
+            } else {
+                // On API 30-32, View.clipBounds does not clip remote SurfaceControl layers;
+                // hide partially clipped chips so they never bleed over Tools/Mic buttons.
+                val fullyInside = visible &&
+                    localCrop.left <= 0 && localCrop.top <= 0 &&
+                    localCrop.right >= child.width && localCrop.bottom >= child.height
+                SurfaceControl.Transaction().use { tx ->
+                    tx.setVisibility(surfaceControl, fullyInside)
+                    tx.apply()
+                }
             }
         }
     }
@@ -381,8 +459,10 @@ internal class InlineAutofillStripContainer(context: Context) : LinearLayout(con
             applySurfaceVisibility(child, surfaceControl, visible = false)
             return
         }
-        if (child.width <= 0 || child.height <= 0) return
-        if (!computeViewportWindowRect()) return
+        if (child.width <= 0 || child.height <= 0 || !computeViewportWindowRect()) {
+            applySurfaceVisibility(child, surfaceControl, visible = false)
+            return
+        }
 
         // CRITICAL: Both viewport and child MUST use the exact same IME-window coordinate space
         // (`getLocationInWindow`), never mixing `getGlobalVisibleRect` (window-local) with
@@ -397,25 +477,7 @@ internal class InlineAutofillStripContainer(context: Context) : LinearLayout(con
         )
 
         val visible = computeLocalCropRect(viewportRect, childRect, cropRect)
-        runCatching {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                SurfaceControl.Transaction().use { tx ->
-                    if (visible) {
-                        tx.setCrop(surfaceControl, cropRect)
-                        tx.setVisibility(surfaceControl, true)
-                    } else {
-                        tx.setVisibility(surfaceControl, false)
-                    }
-                    tx.apply()
-                }
-            } else {
-                child.clipBounds = if (visible) Rect(cropRect) else Rect(0, 0, 0, 0)
-                SurfaceControl.Transaction().use { tx ->
-                    tx.setVisibility(surfaceControl, visible)
-                    tx.apply()
-                }
-            }
-        }
+        applyCroppedSurface(child, surfaceControl, visible, cropRect)
     }
 
     internal data class LocalCropBounds(
@@ -426,6 +488,20 @@ internal class InlineAutofillStripContainer(context: Context) : LinearLayout(con
     )
 
     companion object {
+        /**
+         * Preserves the exact pixel dimensions assigned by `InlineSuggestion.inflate` so
+         * `InlineContentView` chips never collapse to 0px inside `HorizontalScrollView`
+         * (`MeasureSpec.UNSPECIFIED`) or stretch to full strip height inside `pinnedContainer`.
+         */
+        internal fun resolveChipLayoutDimensions(
+            existingWidth: Int?,
+            existingHeight: Int?
+        ): Pair<Int, Int> {
+            val w = existingWidth?.takeIf { it > 0 } ?: ViewGroup.LayoutParams.WRAP_CONTENT
+            val h = existingHeight?.takeIf { it > 0 } ?: ViewGroup.LayoutParams.WRAP_CONTENT
+            return w to h
+        }
+
         /**
          * Pure JVM-testable calculation of child-local crop bounds using consistent
          * IME-window coordinates (independent of where the IME window sits on screen).

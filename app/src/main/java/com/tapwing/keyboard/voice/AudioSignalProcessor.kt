@@ -14,6 +14,7 @@ import kotlin.math.abs
 object AudioSignalProcessor {
 
     private const val SILENCE_PEAK_GATE = 0.002f
+    private const val STREAMING_NOISE_GAIN_GATE = 0.008f
     private const val DC_OFFSET_GATE = 0.003f
     private const val QUIET_PEAK_THRESHOLD = 0.55f
     private const val TARGET_PEAK = 0.75f
@@ -24,6 +25,33 @@ object AudioSignalProcessor {
         val sampleRate: Int,
         val samples: FloatArray
     )
+
+    /**
+     * Locates the true PCM `data` chunk inside a RIFF/WAVE file, handling metadata chunks
+     * (e.g. `LIST`/`INFO` headers written by ffmpeg where PCM does not start at byte 44).
+     */
+    fun findWavDataChunk(wavBytes: ByteArray): Pair<Int, Int>? {
+        if (wavBytes.size < 44) return null
+        val riff = String(wavBytes, 0, 4, Charsets.US_ASCII)
+        val wave = String(wavBytes, 8, 4, Charsets.US_ASCII)
+        if (riff != "RIFF" || wave != "WAVE") return null
+        var offset = 12
+        while (offset + 8 <= wavBytes.size) {
+            val id = String(wavBytes, offset, 4, Charsets.US_ASCII)
+            val chunkSize = readIntLE(wavBytes, offset + 4).toLong() and 0xFFFFFFFFL
+            val payloadStart = offset + 8
+            if (id == "data") {
+                val available = (wavBytes.size - payloadStart).coerceAtLeast(0)
+                val size = minOf(chunkSize, available.toLong()).toInt()
+                return payloadStart to size
+            }
+            val padded = chunkSize + (chunkSize and 1L)
+            val next = payloadStart + padded
+            if (next <= offset || next > wavBytes.size) break
+            offset = next.toInt()
+        }
+        return null
+    }
 
     fun readWavToNormalizedFloats(wavFile: File): ParsedWav {
         require(wavFile.isFile && wavFile.length() > 44L) { "Audio capture is empty" }
@@ -129,7 +157,7 @@ object AudioSignalProcessor {
     }
 
     fun nextStreamingGain(framePeak: Float, currentGain: Float): Float {
-        if (framePeak <= SILENCE_PEAK_GATE) return currentGain.coerceIn(1.0f, 3.5f)
+        if (framePeak <= STREAMING_NOISE_GAIN_GATE) return 1.0f
         val projected = framePeak * currentGain
         return when {
             projected > 0.88f -> (0.72f / framePeak).coerceIn(1.0f, currentGain)

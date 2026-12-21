@@ -80,6 +80,67 @@ internal fun lastGraphemeCodePointCount(text: String): Int {
     return Character.codePointCount(text, text.length - len, text.length)
 }
 
+/**
+ * Computes the UTF-16 length of the leading grapheme cluster in [text],
+ * keeping surrogate pairs, combining marks, variation selectors, ZWJ emoji sequences,
+ * regional-indicator flag pairs, and CRLF intact.
+ */
+internal fun firstGraphemeClusterLength(text: String): Int {
+    if (text.isEmpty()) return 0
+    if (text.length >= 2 && text[0] == '\r' && text[1] == '\n') {
+        return 2
+    }
+    val firstCp = Character.codePointAt(text, 0)
+    var idx = Character.charCount(firstCp)
+    if (isRegionalIndicator(firstCp)) {
+        if (idx < text.length) {
+            val secondCp = Character.codePointAt(text, idx)
+            if (isRegionalIndicator(secondCp)) {
+                idx += Character.charCount(secondCp)
+            }
+        }
+        return idx
+    }
+    while (idx < text.length) {
+        val cp = Character.codePointAt(text, idx)
+        if (isGraphemeExtend(cp)) {
+            idx += Character.charCount(cp)
+            continue
+        }
+        if (cp == ZWJ_CODEPOINT) {
+            idx += Character.charCount(cp)
+            if (idx < text.length) {
+                val joined = Character.codePointAt(text, idx)
+                idx += Character.charCount(joined)
+                continue
+            }
+        }
+        break
+    }
+    return idx.coerceAtLeast(1)
+}
+
+/**
+ * Drops a partial leading surrogate or orphaned combining mark produced when
+ * `getTextBeforeCursor(n)` cuts mid-grapheme.
+ */
+internal fun trimLeadingPartialGrapheme(text: String): String {
+    if (text.isEmpty()) return text
+    var start = 0
+    if (text[start].isLowSurrogate()) {
+        start++
+    }
+    while (start < text.length) {
+        val cp = Character.codePointAt(text, start)
+        if (cp == ZWJ_CODEPOINT || isGraphemeExtend(cp)) {
+            start += Character.charCount(cp)
+        } else {
+            break
+        }
+    }
+    return if (start == 0) text else text.substring(start)
+}
+
 private const val ZWJ_CODEPOINT = 0x200D
 
 private fun isRegionalIndicator(cp: Int): Boolean = cp in 0x1F1E6..0x1F1FF
@@ -112,8 +173,10 @@ internal fun InputConnection.safeGetSurroundingSnapshot(
 ): SurroundingSnapshot = runCatching {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         getSurroundingText(beforeChars, afterChars, 0)?.let { surrounding ->
-            val start = surrounding.selectionStart
-            val end = surrounding.selectionEnd
+            val rawStart = surrounding.selectionStart
+            val rawEnd = surrounding.selectionEnd
+            val start = minOf(rawStart, rawEnd)
+            val end = maxOf(rawStart, rawEnd)
             if (start in 0..surrounding.text.length && end in start..surrounding.text.length) {
                 return SurroundingSnapshot(
                     before = surrounding.text.subSequence(0, start).toString(),
@@ -172,7 +235,7 @@ internal fun InputConnection.safeDeleteBeforeText(textToDelete: String): Boolean
 }
 
 internal fun InputConnection.safeDeleteLastGrapheme(): Boolean {
-    val tail = safeGetTextBeforeCursor(48)
+    val tail = runCatching { getTextBeforeCursor(64, 0)?.toString() }.getOrNull() ?: return false
     if (tail.isEmpty()) return false
     val cpCount = lastGraphemeCodePointCount(tail).coerceAtLeast(1)
     return safeDeleteSurroundingCodePoints(cpCount, 0)
@@ -181,8 +244,10 @@ internal fun InputConnection.safeDeleteLastGrapheme(): Boolean {
 internal fun InputConnection.readUndoAnchor(): UndoAnchor? = runCatching {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         getSurroundingText(ANCHOR_WINDOW, ANCHOR_WINDOW, 0)?.let { surrounding ->
-            val start = surrounding.selectionStart
-            val end = surrounding.selectionEnd
+            val rawStart = surrounding.selectionStart
+            val rawEnd = surrounding.selectionEnd
+            val start = minOf(rawStart, rawEnd)
+            val end = maxOf(rawStart, rawEnd)
             if (start !in 0..surrounding.text.length || end !in start..surrounding.text.length) return null
             return UndoAnchor(
                 surrounding.text.subSequence(0, start).toString().takeLast(ANCHOR_WINDOW),

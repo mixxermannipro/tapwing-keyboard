@@ -1,0 +1,26 @@
+{
+  "version": "de_tuning_v1",
+  "locale": "de",
+  "cases": [
+    {"id": "de_tun_01", "category": "prefix_short", "type": "suggestion", "textBeforeCursor": "kom", "expected": "kommen"},
+    {"id": "de_tun_02", "category": "prefix_long", "type": "suggestion", "textBeforeCursor": "wunder", "expected": "wunderbar"},
+    {"id": "de_tun_03", "category": "next_word", "type": "suggestion", "textBeforeCursor": "Wir ", "expected": "sind"},
+    {"id": "de_tun_04", "category": "typos_clear", "type": "autocorrect", "textBeforeCursor": "abed", "expected": "abend"},
+    {"id": "de_tun_05", "category": "typos_clear", "type": "autocorrect", "textBeforeCursor": "moechte", "expected": "möchte"},
+    {"id": "de_tun_06", "category": "compounds_umlauts_eszett", "type": "preserve", "textBeforeCursor": "Schreibtisch"},
+    {"id": "de_tun_07", "category": "compounds_umlauts_eszett", "type": "preserve", "textBeforeCursor": "Arbeitstag"},
+    {"id": "de_tun_08", "category": "proper_names_unusual", "type": "preserve", "textBeforeCursor": "Innsbruck"},
+    {"id": "de_tun_09", "category": "urls_emails_numbers_tech", "type": "preserve_token", "textBeforeCursor": "https://tapwing.app/hilfe"},
+    {"id": "de_tun_10", "category": "urls_emails_numbers_tech", "type": "preserve_token", "textBeforeCursor": "name@example.at"},
+    {"id": "de_tun_11", "category": "already_correct_controls", "type": "preserve", "textBeforeCursor": "aber"},
+    {"id": "de_tun_12", "category": "already_correct_controls", "type": "preserve", "textBeforeCursor": "dankbar"},
+    {"id": "de_tun_13", "category": "und_mid_sentence_controls", "type": "not_sentence_start", "textBeforeCursor": "Am 24. "},
+    {"id": "de_tun_14", "category": "und_mid_sentence_controls", "type": "not_sentence_start", "textBeforeCursor": "u. a. "},
+    {"id": "de_tun_15", "category": "und_mid_sentence_controls", "type": "not_sentence_start", "textBeforeCursor": "s. "},
+    {"id": "de_tun_16", "category": "und_mid_sentence_controls", "type": "preserve", "textBeforeCursor": "u. a. und", "word": "und"},
+    {"id": "de_tun_17", "category": "de_en_switching", "type": "preserve", "textBeforeCursor": "order id", "word": "id", "secondary": ["en"]},
+    {"id": "de_tun_18", "category": "de_en_switching", "type": "preserve", "textBeforeCursor": "update", "secondary": ["en"]},
+    {"id": "de_tun_19", "category": "already_correct_controls", "type": "preserve", "textBeforeCursor": "Ich glaube"},
+    {"id": "de_tun_20", "category": "proper_names_unusual", "type": "preserve", "textBeforeCursor": "Linz"}
+  ]
+}

@@ -33,7 +33,12 @@
     <string name="voice_onboarding_f2_desc">Diga «torne mais curto» ou corrija a meio da frase</string>
     <string name="voice_onboarding_f3_title" formatted="false">Opção 100% local</string>
     <string name="voice_onboarding_f3_desc">Transfira modelos Whisper e Qwen3 no telemóvel</string>
+    <string name="voice_onboarding_creator_tip" formatted="false">Dica do criador: Parakeet Ultra 0.6B + regras locais oferece ditado em alemão, inglês e misto de alta qualidade totalmente offline.</string>
     <string name="voice_onboarding_privacy">Funciona offline com Whisper + LLM local ou serviços Android.</string>
+    <string name="voice_creator_pick_title">Recomendação do criador do Tapwing</string>
+    <string name="voice_creator_pick_offline">Offline e privado (padrão): Parakeet Ultra 0.6B (DE + EN + misto) + regras locais — nítido de imediato sem LLM extra.</string>
+    <string name="voice_creator_pick_cleanup">Opcional ainda mais fino: adicione um LLM local ou sua própria chave API de nuvem para ditados longos.</string>
+    <string name="voice_creator_pick_dict">Dica para nomes: adicione nomes próprios e termos técnicos ao dicionário.</string>
     <string name="btn_get_started">Começar</string>
     <string name="btn_no_thanks">Não, obrigado</string>
     <string name="writing_tools_title">Assistente de escrita</string>

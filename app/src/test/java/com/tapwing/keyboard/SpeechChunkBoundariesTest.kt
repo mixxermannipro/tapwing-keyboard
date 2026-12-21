@@ -15,22 +15,25 @@ class SpeechChunkBoundariesTest {
         val chunks = SpeechChunkBoundaries()
         assertNull(chunks.observe(3_200, voiced = true, decoderReady = true))
         assertNull(chunks.observe(80_000, voiced = true, decoderReady = true))
-        assertNull(chunks.observe(91_000, voiced = false, decoderReady = true))
-        assertEquals(0L until 86_400L, chunks.observe(96_000, voiced = false, decoderReady = true))
-        assertNull(chunks.tail(99_000))
-        chunks.observe(102_000, voiced = true, decoderReady = false)
-        chunks.observe(128_000, voiced = true, decoderReady = false)
-        assertEquals(86_400L until 130_000L, chunks.tail(130_000))
+        // Thinking pause (2.0s) must NOT split the utterance prematurely.
+        assertNull(chunks.observe(144_000, voiced = false, decoderReady = true))
+        // Sustained pause (2.45s) cuts cleanly after trailing padding.
+        assertEquals(0L until 86_400L, chunks.observe(158_400, voiced = false, decoderReady = true))
+        assertNull(chunks.tail(161_000))
+        chunks.observe(164_000, voiced = true, decoderReady = false)
+        chunks.observe(190_000, voiced = true, decoderReady = false)
+        assertEquals(86_400L until 192_000L, chunks.tail(192_000))
     }
 
     @Test
-    fun retainsQuietSpeechAfterAnEarlierChunk() {
+    fun ignoresNoiseOnlyTrailingSignalWithoutVoicedSpeechAfterCut() {
         val chunks = SpeechChunkBoundaries()
         chunks.observe(3_200, voiced = true, decoderReady = true)
         chunks.observe(80_000, voiced = true, decoderReady = true)
-        chunks.observe(96_000, voiced = false, decoderReady = true)
-        chunks.observe(103_000, voiced = false, decoderReady = false, hasSignal = true)
-        assertEquals(86_400L until 106_000L, chunks.tail(106_000))
+        chunks.observe(158_400, voiced = false, decoderReady = true)
+        // Non-voiced signal/click after cut must NOT emit a spurious empty trailing chunk.
+        chunks.observe(168_000, voiced = false, decoderReady = false, hasSignal = true)
+        assertNull(chunks.tail(173_000))
     }
 
     @Test
@@ -38,17 +41,17 @@ class SpeechChunkBoundariesTest {
         val chunks = SpeechChunkBoundaries()
         chunks.observe(1_000, voiced = true, decoderReady = true)
         chunks.observe(90_000, voiced = true, decoderReady = true)
-        assertNull(chunks.observe(120_000, voiced = false, decoderReady = false))
-        assertNull(chunks.tail(120_000))
+        assertNull(chunks.observe(168_400, voiced = false, decoderReady = false))
+        assertNull(chunks.tail(168_400))
     }
 
     @Test
-    fun forcesMaxChunkSplitOnContinuous24SecondSpeechWithoutPause() {
+    fun forcesMaxChunkSplitOnContinuous28SecondSpeechWithoutPause() {
         val chunks = SpeechChunkBoundaries()
         val step = 2_656L // ~83ms PCM
         var offset = step
         var forcedSplit: LongRange? = null
-        while (offset <= SpeechChunkBoundaries.PCM_BYTES_PER_SECOND * 26L) {
+        while (offset <= SpeechChunkBoundaries.PCM_BYTES_PER_SECOND * 30L) {
             val cut = chunks.observe(offset, voiced = true, decoderReady = true)
             if (cut != null) {
                 forcedSplit = cut
@@ -61,13 +64,13 @@ class SpeechChunkBoundariesTest {
     }
 
     @Test
-    fun cutsOnMicroPauseAfter16SecondsOfSpeech() {
+    fun cutsOnMicroPauseAfter22SecondsOfSpeech() {
         val chunks = SpeechChunkBoundaries()
         chunks.observe(3_200L, voiced = true, decoderReady = true)
         chunks.observe(SpeechChunkBoundaries.SOFT_MAX_CHUNK_BYTES + 10_000L, voiced = true, decoderReady = true)
-        // 220ms micro-pause (< normal 450ms pause, >= 200ms micro-pause)
+        // 350ms micro-pause (< normal 2400ms pause, >= 300ms micro-pause)
         val cut = chunks.observe(
-            SpeechChunkBoundaries.SOFT_MAX_CHUNK_BYTES + 10_000L + 7_040L,
+            SpeechChunkBoundaries.SOFT_MAX_CHUNK_BYTES + 10_000L + 11_200L,
             voiced = false,
             decoderReady = true
         )

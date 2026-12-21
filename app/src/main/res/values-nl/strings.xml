@@ -33,7 +33,12 @@
     <string name="voice_onboarding_f2_desc">Zeg bijvoorbeeld ‘maak het korter’ of verbeter jezelf</string>
     <string name="voice_onboarding_f3_title" formatted="false">100% Lokaal op je telefoon</string>
     <string name="voice_onboarding_f3_desc">Download Whisper &amp; Qwen3-modellen voor onbeperkt offline dicteren</string>
+    <string name="voice_onboarding_creator_tip" formatted="false">Tip van de maker: Parakeet Ultra 0.6B + lokale regels levert topkwaliteit Duits, Engels en gemengd dicteren volledig offline.</string>
     <string name="voice_onboarding_privacy">Werkt offline met lokale Whisper + LLM of via Android Spraakservices.</string>
+    <string name="voice_creator_pick_title">Aanbeveling van de Tapwing-maker</string>
+    <string name="voice_creator_pick_offline">Offline en privé (standaard): Parakeet Ultra 0.6B (DE + EN + gemengd) + lokale regels — direct scherp zonder extra LLM.</string>
+    <string name="voice_creator_pick_cleanup">Optioneel nog fijner: voeg een lokaal opschoon-LLM of je eigen cloud-API-sleutel toe voor lange dicteersessies.</string>
+    <string name="voice_creator_pick_dict">Naamtip: voeg eigen namen en vaktermen toe aan je woordenboek.</string>
     <string name="btn_get_started">Aan de slag</string>
     <string name="btn_no_thanks">Nee, bedankt</string>
     <string name="writing_tools_title">Schrijfhulp</string>

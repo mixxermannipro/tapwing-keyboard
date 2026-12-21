@@ -1,0 +1,26 @@
+{
+  "version": "en_tuning_v1",
+  "locale": "en",
+  "cases": [
+    {"id": "en_tun_01", "category": "prefix_short", "type": "suggestion", "textBeforeCursor": "fir", "expected": "first"},
+    {"id": "en_tun_02", "category": "prefix_long", "type": "suggestion", "textBeforeCursor": "aftern", "expected": "afternoon"},
+    {"id": "en_tun_03", "category": "next_word", "type": "suggestion", "textBeforeCursor": "I need ", "expected": "to"},
+    {"id": "en_tun_04", "category": "typos_clear", "type": "autocorrect", "textBeforeCursor": "wrking", "expected": "working"},
+    {"id": "en_tun_05", "category": "typos_clear", "type": "autocorrect", "textBeforeCursor": "becuase", "expected": "because"},
+    {"id": "en_tun_06", "category": "contractions", "type": "preserve", "textBeforeCursor": "haven't"},
+    {"id": "en_tun_07", "category": "contractions", "type": "preserve", "textBeforeCursor": "they're"},
+    {"id": "en_tun_08", "category": "proper_names_unusual", "type": "preserve", "textBeforeCursor": "Bristol"},
+    {"id": "en_tun_09", "category": "urls_emails_numbers_tech", "type": "preserve_token", "textBeforeCursor": "https://tapwing.app/docs"},
+    {"id": "en_tun_10", "category": "urls_emails_numbers_tech", "type": "preserve_token", "textBeforeCursor": "ops@example.net"},
+    {"id": "en_tun_11", "category": "already_correct_controls", "type": "preserve", "textBeforeCursor": "status"},
+    {"id": "en_tun_12", "category": "already_correct_controls", "type": "preserve", "textBeforeCursor": "document"},
+    {"id": "en_tun_13", "category": "already_correct_controls", "type": "preserve", "textBeforeCursor": "component"},
+    {"id": "en_tun_14", "category": "already_correct_controls", "type": "preserve", "textBeforeCursor": "or"},
+    {"id": "en_tun_15", "category": "de_en_switching", "type": "preserve", "textBeforeCursor": "hallo", "secondary": ["de"]},
+    {"id": "en_tun_16", "category": "de_en_switching", "type": "preserve", "textBeforeCursor": "termin", "secondary": ["de"]},
+    {"id": "en_tun_17", "category": "urls_emails_numbers_tech", "type": "preserve_token", "textBeforeCursor": "token_id"},
+    {"id": "en_tun_18", "category": "urls_emails_numbers_tech", "type": "preserve_token", "textBeforeCursor": "v3beta"},
+    {"id": "en_tun_19", "category": "proper_names_unusual", "type": "preserve", "textBeforeCursor": "Gradle"},
+    {"id": "en_tun_20", "category": "already_correct_controls", "type": "preserve", "textBeforeCursor": "the"}
+  ]
+}
