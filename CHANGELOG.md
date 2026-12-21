@@ -4,6 +4,9 @@ All notable changes to Tapwing are documented in this file.
 
 ## [Unreleased]
 
+### Stabiler Wechsel auf die Symbol-Tastatur (`?123`)
+- **`?123`-Umschaltung bei aktiver Zahlenreihe behoben**: Beim Tippen auf `?123` wechselt Tapwing jetzt wieder zuverlässig zwischen der 5-zeiligen Buchstaben-Ansicht (mit Zahlenreihe) und der 4-zeiligen Symbol-Ansicht. Zeilen- und Tasten-Identitäten in `KeyboardGrid` werden nun von unten gezählt, damit die gedrückte Taste beim Layout-Wechsel nicht vorzeitig verworfen wird.
+
 ### Lizenz-Konsistenz, REUSE & DCO (`chore/license-consistency`)
 - **Kanonischer Lizenzwortlaut überall**: Alle öffentlichen Stellen (README DE/EN, Website DE/EN inkl. Meta-Tags, Store-Texte, App-Lizenzbildschirm in allen 9 Sprachen, Leitfäden) nennen jetzt einheitlich „Freie Open-Source-Software (GPL-3.0-or-later)“ bzw. „Free and open-source software (GPL-3.0-or-later)“ statt des verkürzten `(GPL-3.0)`; fehlende Lizenzzeilen auf den Seiten Kontakt/Datenschutz/Impressum und in den Store-Beschreibungen ergänzt (inkl. Quellcode-Link und Markenhinweis), markenrechtliche Formulierungen neutralisiert.
 - **Section-7-Status dokumentiert**: `docs/licensing.md` vermerkt geprüft, dass die Ausnahme für Google ML Kit / Play services aktuell benötigt wird (`releaseRuntimeClasspath`); Gemma-3- (Terms of Use) vs. Gemma-4-Lizenz (Apache-2.0 upstream) im Katalog eindeutig getrennt.
