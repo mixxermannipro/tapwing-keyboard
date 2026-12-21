@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="autofill_diag_passkeys_label">Passkeys y biometría</string>
+    <string name="autofill_diag_passkeys_ready">Activo mediante Android Credential Manager</string>
+    <string name="autofill_diag_passkeys_choose_provider">Selecciona arriba un gestor de contraseñas</string>
+    <string name="autofill_diag_passkeys_needs_android_14">La integración de Passkeys requiere Android 14 o superior</string>
+    <string name="autofill_browser_tip_title">Consejo para Brave, Chrome y Passkeys</string>
+    <string name="autofill_browser_tip_body">1. Toca arriba «Elegir gestor de contraseñas en Android» y selecciona Bitwarden, Gestor de contraseñas de Google o tu bóveda.\n2. En Brave o Chrome abre Ajustes → Servicios de autocompletado → elige «Autocompletar con otro servicio».\n3. Las Passkeys guardadas aparecen automáticamente en la hoja de inicio de sesión de Android cuando tu gestor está activo.</string>
+    <string name="autofill_hero_ready_title">%1$s listo</string>
+    <string name="autofill_hero_ready_generic">Gestor de contraseñas listo</string>
+    <string name="autofill_hero_paused_title">Sugerencias integradas en pausa</string>
+    <string name="autofill_hero_setup_title">Configurar gestor de contraseñas</string>
+    <string name="autofill_hero_ready_subtitle">Los inicios de sesión y Passkeys aparecen justo encima de las teclas al tocar un campo de acceso.</string>
+    <string name="autofill_hero_paused_subtitle">Activa las sugerencias sobre las teclas para ver tus credenciales directamente en la barra del teclado.</string>
+    <string name="autofill_hero_setup_subtitle">Elige tu gestor de contraseñas en Android para rellenar accesos y Passkeys de forma segura sobre las teclas.</string>
+    <string name="autofill_action_choose_provider">Elegir gestor</string>
+    <string name="autofill_action_system_settings">Autocompletado del sistema</string>
+    <string name="autofill_details_toggle">Estado y ayuda del navegador</string>
+    <string name="autofill_privacy_chip">Local · Tapwing no guarda credenciales</string>
+</resources>

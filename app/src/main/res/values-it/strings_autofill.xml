@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="autofill_diag_passkeys_label">Passkey e biometria</string>
+    <string name="autofill_diag_passkeys_ready">Attivo tramite Android Credential Manager</string>
+    <string name="autofill_diag_passkeys_choose_provider">Seleziona un gestore password qui sopra</string>
+    <string name="autofill_diag_passkeys_needs_android_14">L’integrazione dei Passkey richiede Android 14 o successivo</string>
+    <string name="autofill_browser_tip_title">Suggerimento per Brave, Chrome e Passkey</string>
+    <string name="autofill_browser_tip_body">1. Tocca sopra «Scegli gestore password in Android» e seleziona Bitwarden, Gestore delle password di Google o il tuo archivio.\n2. In Brave o Chrome apri Impostazioni → Servizi di compilazione automatica → scegli «Compilazione automatica tramite un altro servizio».\n3. Le Passkey salvate compaiono automaticamente nella schermata di accesso di Android quando il gestore è attivo.</string>
+    <string name="autofill_hero_ready_title">%1$s pronto</string>
+    <string name="autofill_hero_ready_generic">Gestore password pronto</string>
+    <string name="autofill_hero_paused_title">Suggerimenti in linea in pausa</string>
+    <string name="autofill_hero_setup_title">Configura gestore password</string>
+    <string name="autofill_hero_ready_subtitle">Credenziali e Passkey compaiono direttamente sopra i tasti quando tocchi un campo di accesso.</string>
+    <string name="autofill_hero_paused_subtitle">Attiva i suggerimenti sopra i tasti per mostrare le credenziali nella barra della tastiera.</string>
+    <string name="autofill_hero_setup_subtitle">Scegli il tuo gestore password in Android per compilare accessi e Passkey in sicurezza sopra i tasti.</string>
+    <string name="autofill_action_choose_provider">Scegli gestore</string>
+    <string name="autofill_action_system_settings">Compilazione sistema</string>
+    <string name="autofill_details_toggle">Stato e guida browser</string>
+    <string name="autofill_privacy_chip">Locale · nessun dato salvato in Tapwing</string>
+</resources>

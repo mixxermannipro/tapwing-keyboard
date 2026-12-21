@@ -323,7 +323,7 @@ class AdaptiveDictionaryStore(
             val caseMap = midSentenceCaseCounts.getOrPut(lower) { linkedMapOf() }
             caseMap[clean] = ((caseMap[clean] ?: 0) + 1).coerceAtMost(10_000)
             // Update displayed preferred form if this mid-sentence form clearly dominates
-            val dominant = dominantMidSentenceForm(lower)
+            val dominant = dominantMidSentenceForm(lower, locale)
             if (dominant != null && dominant != unigramKey) {
                 val movedCount = learnedUnigrams.remove(unigramKey) ?: (currentCount + 1)
                 if (!customWords.containsKey(unigramKey)) unindexWord(unigramKey)
@@ -996,14 +996,14 @@ class AdaptiveDictionaryStore(
         customWordsLower[lower]?.let { custom ->
             if (custom != word) return custom
         }
-        val dominant = dominantMidSentenceForm(lower)
+        val dominant = dominantMidSentenceForm(lower, locale)
         if (dominant != null && dominant != word) {
             return dominant
         }
         return null
     }
 
-    private fun dominantMidSentenceForm(lower: String): String? {
+    private fun dominantMidSentenceForm(lower: String, locale: String? = null): String? {
         val counts = midSentenceCaseCounts[lower] ?: return null
         if (counts.isEmpty()) return null
         val lowerCount = counts[lower] ?: 0
@@ -1013,7 +1013,9 @@ class AdaptiveDictionaryStore(
         // Restore 1-observation mid-sentence promotion for genuine mixed-case brands (e.g. "iPhone", "GitHub")
         // while still requiring >= 2 observations for Shift slips on stock dictionary words (e.g. "hAllo").
         val hasInnerUpper = bestUpper.key.drop(1).any { it.isUpperCase() }
-        val stockCanonical = LanguageVocabularies.indexFor("de").lowerToCanonical[lower]
+        val stockCanonical = locale?.let { LanguageVocabularies.indexFor(it).lowerToCanonical[lower] }
+            ?: dominantLanguageFor(lower)?.let { LanguageVocabularies.indexFor(it).lowerToCanonical[lower] }
+            ?: LanguageVocabularies.indexFor("de").lowerToCanonical[lower]
             ?: LanguageVocabularies.indexFor("en").lowerToCanonical[lower]
         val isMixedCaseBrand = hasInnerUpper && (stockCanonical == null || stockCanonical == bestUpper.key)
         val minCount = if (isMixedCaseBrand && lowerCount == 0) 1 else 2
@@ -1330,7 +1332,7 @@ class AdaptiveDictionaryStore(
             )
             .take(limit)
             .map { (key, score) ->
-                (dominantMidSentenceForm(key) ?: forms.getValue(key)) to score
+                (dominantMidSentenceForm(key, locale) ?: forms.getValue(key)) to score
             }
     }
 

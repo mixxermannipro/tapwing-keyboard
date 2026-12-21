@@ -14,11 +14,31 @@ import kotlin.math.min
 internal object CandidateRanker {
 
     private val sentenceDotAbbreviations = setOf(
+        // DE / EN
         "dr.", "prof.", "hr.", "fr.", "mr.", "mrs.", "ms.", "st.", "ca.", "nr.", "tel.", "str.",
         "z.b.", "d.h.", "u.a.", "bzw.", "usw.", "evtl.", "inkl.", "zzgl.", "max.", "min.", "mio.", "mrd.",
         "vgl.", "ggf.", "abb.", "abs.", "bsp.", "bspw.", "bzgl.", "u.u.", "z.t.", "z.z.", "s.",
         "o.ä.", "i.d.r.", "v.a.", "n.chr.", "v.chr.", "a.", "b.", "d.", "h.", "u.", "z.", "o.",
-        "e.g.", "i.e.", "etc.", "vs.", "fig.", "no.", "approx."
+        "e.g.", "i.e.", "etc.", "vs.", "fig.", "no.", "approx.",
+        // FR
+        "m.", "mme.", "mlle.", "env.", "ex.", "p.",
+        // ES
+        "sr.", "sra.", "srta.", "ud.", "uds.", "ej.", "pág.", "núm.",
+        // IT
+        "sig.", "sig.ra", "dott.", "es.", "pag.", "ecc.",
+        // PT
+        "obs.",
+        // NL
+        "dhr.", "mevr.", "bijv.", "enz.", "o.a.", "a.u.b.",
+        // PL
+        "np.", "itp.", "itd.", "tzn.", "tj.", "ok.", "ul.", "mgr.", "godz.",
+        // TR
+        "vb.", "ör.", "mah.", "cad.", "sok.", "bkz.",
+        // RU / UK
+        "т.д.", "т.п.", "т.е.", "г.", "ул.", "д.", "руб.", "см.",
+        "т.ін.", "вул.", "м.", "грн.",
+        // EL
+        "π.χ.", "κ.ά.", "κ.λπ.", "δηλ.", "κ."
     )
 
     private val germanOrdinalDotRegex = Regex("""^\d{1,3}\.$""")
@@ -177,7 +197,7 @@ internal object CandidateRanker {
         }
         if (i < 0) return true
         val ch = textBeforeCursor[i]
-        if (ch != '.' && ch != '!' && ch != '?') return false
+        if (ch != '.' && ch != '!' && ch != '?' && ch != '؟') return false
         if (!sawWhitespace) return false
         if (ch == '.') {
             var tokenStart = i
@@ -225,7 +245,7 @@ internal object CandidateRanker {
         while (i >= 0 && found < 2) {
             val ch = text[i]
             if (ch == '\n' || ch == '\r') break
-            if ((ch == '.' || ch == '!' || ch == '?') && (i + 1 >= endExclusive || text[i + 1].isWhitespace())) {
+            if ((ch == '.' || ch == '!' || ch == '?' || ch == '؟') && (i + 1 >= endExclusive || text[i + 1].isWhitespace())) {
                 break
             }
             if (isWordChar(ch)) {
@@ -357,6 +377,15 @@ internal object CandidateRanker {
                 put(ch, fallbackX, fallbackY)
             }
         }
+        fun copyIfMissing(ch: Char, ref: Char) {
+            val cc = ch.code
+            val rc = ref.code
+            if (cc in 0 until COORD_TABLE_CHARS && table[cc * 2].isNaN() &&
+                rc in 0 until COORD_TABLE_CHARS && !table[rc * 2].isNaN()
+            ) {
+                put(ch, table[rc * 2], table[rc * 2 + 1])
+            }
+        }
         top.forEachIndexed { idx, ch -> put(ch, idx.toFloat(), 0f) }
         mid.forEachIndexed { idx, ch -> put(ch, idx + 0.5f, 1f) }
         bot.forEachIndexed { idx, ch -> put(ch, idx + 1.5f, 2f) }
@@ -364,6 +393,17 @@ internal object CandidateRanker {
         copyOrPut('ö', 'o', 8f, 0f)
         copyOrPut('ü', 'u', 6f, 0f)
         copyOrPut('ß', 's', 1.5f, 1f)
+        for (ch in charArrayOf('à', 'á', 'â', 'ã', 'ą')) copyIfMissing(ch, 'a')
+        for (ch in charArrayOf('è', 'é', 'ê', 'ë', 'ę')) copyIfMissing(ch, 'e')
+        for (ch in charArrayOf('ì', 'í', 'î', 'ï', 'ı')) copyIfMissing(ch, 'i')
+        for (ch in charArrayOf('ò', 'ó', 'ô', 'õ')) copyIfMissing(ch, 'o')
+        for (ch in charArrayOf('ù', 'ú', 'û')) copyIfMissing(ch, 'u')
+        for (ch in charArrayOf('ç', 'ć')) copyIfMissing(ch, 'c')
+        for (ch in charArrayOf('ñ', 'ń')) copyIfMissing(ch, 'n')
+        copyIfMissing('ğ', 'g')
+        copyIfMissing('ł', 'l')
+        for (ch in charArrayOf('ś', 'ş', 'š')) copyIfMissing(ch, 's')
+        for (ch in charArrayOf('ź', 'ż')) copyIfMissing(ch, 'z')
         return table
     }
 
