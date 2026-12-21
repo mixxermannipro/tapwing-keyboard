@@ -8,7 +8,7 @@
 
 *Privacy-first open-source Android keyboard (`GPL-3.0`) with on-device offline voice dictation, Material 3 UI, and zero ads or telemetry ([English README](docs/README.en.md)).*
 
-![Version 2.10.0](https://img.shields.io/badge/Version-2.10.0-6750A4?style=flat-square)
+![Version 2.11.0](https://img.shields.io/badge/Version-2.11.0-6750A4?style=flat-square)
 ![Android 10+](https://img.shields.io/badge/Android-10%2B-307D5D?style=flat-square&logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7451BD?style=flat-square&logo=kotlin&logoColor=white)
 ![Lizenz Open Source (GPL-3.0-or-later)](https://img.shields.io/badge/Lizenz-Open%20Source%20(GPL--3.0--or--later)-307D5D?style=flat-square)
@@ -20,12 +20,12 @@
 
 ---
 
-> Tapwing `2.10.0` (`versionCode = 29`) unterstützt Android 10 bis Android 17 (`arm64-v8a`) inklusive verifiziertem 16-KB-ELF-Alignment für Google Play.
+> Tapwing `2.11.0` (`versionCode = 30`) unterstützt Android 10 bis Android 17 (`arm64-v8a`) inklusive verifiziertem 16-KB-ELF-Alignment für Google Play.
 
 <!-- auto:latest-changes:start -->
-### Nächste Änderungen
+### Letzte Änderungen
 
-**In Arbeit** · [Vollständiges Changelog](CHANGELOG.md)
+**2.11.0** · 2026-12-21 · [Vollständiges Changelog](CHANGELOG.md)
 
 - Zuverlässiges Tippen, DE/EN-Vorhersage & lokales Lernen (#212)
 - Modernes Inline-Autofill & Passkey-Erlebnis (#212)
@@ -54,7 +54,7 @@
 | **Schreibhilfe & OCR** | Lokales Korrekturlesen, Umformulieren, Zusammenfassen und Übersetzen über eingebaute Regeln, lokale GGUF-Modelle (`Llamatik` mit automatischem Idle-Unload) oder Cloud-APIs nach expliziter Einwilligung. Texterkennung (OCR) aus einem einzeln gewählten Bild über den System Photo Picker (`ML Kit`, lokal) **ohne Kamera- oder Speicherberechtigungen**. |
 | **Wörterbuch, Zwischenablage & Design** | SHA-256-verifizierte `FrequencyWords`-Wörterbücher, Gboard-kompatibler Import/Export, Textkürzel (`/datum`, `/zeit`), OTP-Schutz für die Zwischenablage, **Material 3 Expressive** Oberfläche mit weichen Feder-Animationen, Predictive Back, Live-Höhenregler (`75%–135%`) und WCAG-AAA-Kontrast. |
 
-### Highlights in `2.10.x`
+### Highlights in `2.11.x`
 - **R8-Release-Stabilität:** Behobene Startup-Crashes in R8-Release-Builds durch explizite ProGuard-Keep-Regeln für `ComponentRegistrar` (ML Kit), `RoomDatabase` / `WorkDatabase_Impl` (LiteRT-LM / WorkManager) und `androidx.startup.Initializer`.
 - **Absichtsbasiertes Diktat im Benchmark ([Vergleich vs. Google Rambler](docs/dictation-vs-rambler.md)):** Im deterministischen Benchmark (`scripts/dictation-eval/`) stiegen Entitäten-Erhalt auf **`100 %`** (`98,75 %` vorher), Selbstkorrektur-Auflösung (DE/EN) auf **`100 %`** (`31,25 %` vorher), freie Offline-Sprachbearbeitung auf **`100 %`** (`36,67 %` vorher) und Prompt-Injection-Blockrate auf **`100 %`** (`66,67 %` vorher) bei **`0,41 ms`** p50-Latenz der lokalen Regeln. *(Hinweis: Echte akustische Cloud-WER-Werte sind ohne hinterlegten Nutzer-API-Key in Headless-CI als `SKIPPED_NO_API_KEY_OR_WAV_MANIFEST` markiert.)*
 - **On-Device Audio-LLM & GenAI Prompt:** Commit-gepinnte **Gemma 4 E2B / E4B** (`.litertlm`, Apache-2.0) mit exakter Bytegröße & SHA-256-Prüfung, **ML Kit GenAI Prompt API** und **Gemini 3.5 Transcribe** (`/v1beta/interactions` mit `custom_vocabulary` & automatischem `:generateContent`-Fallback) sowie `customVocabulary` für **Gemini Live**.

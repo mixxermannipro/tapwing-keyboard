@@ -4,6 +4,8 @@ All notable changes to Tapwing are documented in this file.
 
 ## [Unreleased]
 
+## [2.11.0] — `versionCode = 30` (2026-12-21)
+
 ### Zuverlässiges Tippen, DE/EN-Vorhersage & lokales Lernen (#212)
 - **Weniger falsche Autokorrekturen in DE & EN**: Versionierte Auswertungskorpora (`de_eval_v1.json`, `en_eval_v1.json`, je 20 Tuning-Fälle); erzwungene Fehlkorrekturen sanken von `15/59` auf `0/59` (DE) bzw. `10/58` auf `0/58` (EN), Satzanfang-Fehler von `8/10` auf `0/10` und Sprachzuordnungsfehler von `3/3` auf `0/3`.
 - **Zweisprachige Phrasen, Marken & Kontraktionen**: Exakte 2-Wort-Phrasen (`I am → ready`) erhalten im Ranking Vorrang, deutsches „im“ bleibt geschützt, englische Kontraktionen funktionieren im EN-Kontext, und Markenschreibweisen (`iPhone`, `GitHub`) werden ohne Shift-Rutscher (`hAllo`) gelernt.
