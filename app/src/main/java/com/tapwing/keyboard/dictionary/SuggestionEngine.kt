@@ -759,8 +759,8 @@ object SuggestionEngine {
         dictionaryStore = dictionaryStore
     )
 
-    internal fun shouldSkipAutoCorrectToken(word: String): Boolean =
-        AutoCorrectAndGrammarRules.shouldSkipAutoCorrectToken(word)
+    internal fun shouldSkipAutoCorrectToken(word: String, locale: String = ""): Boolean =
+        AutoCorrectAndGrammarRules.shouldSkipAutoCorrectToken(word, locale)
 
     fun autoCorrectionFor(
         word: String,

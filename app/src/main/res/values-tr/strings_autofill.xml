@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="autofill_diag_passkeys_label">Geçiş anahtarları ve biyometri</string>
+    <string name="autofill_diag_passkeys_ready">Android Credential Manager üzerinden etkin</string>
+    <string name="autofill_diag_passkeys_choose_provider">Yukarıdan bir parola yöneticisi seçin</string>
+    <string name="autofill_diag_passkeys_needs_android_14">Geçiş anahtarı entegrasyonu Android 14 veya üzerini gerektirir</string>
+    <string name="autofill_browser_tip_title">Brave, Chrome ve Geçiş Anahtarları için ipucu</string>
+    <string name="autofill_browser_tip_body">1. Yukarıda «Android’de parola yöneticisi seç»e dokunun ve Bitwarden, Google Parola Yöneticisi veya kasanızı seçin.\n2. Brave veya Chrome’da Ayarlar → Otomatik doldurma hizmetleri → «Başka bir hizmetle otomatik doldur» seçeneğini açın.\n3. Yöneticiniz etkin olduğunda kayıtlı geçiş anahtarları Android oturum açma penceresinde otomatik olarak görünür.</string>
+    <string name="autofill_hero_ready_title">%1$s hazır</string>
+    <string name="autofill_hero_ready_generic">Parola yöneticisi hazır</string>
+    <string name="autofill_hero_paused_title">Satır içi öneriler duraklatıldı</string>
+    <string name="autofill_hero_setup_title">Parola yöneticisini ayarla</string>
+    <string name="autofill_hero_ready_subtitle">Bir giriş alanına dokunduğunuzda oturum açma bilgileri ve geçiş anahtarları doğrudan tuşların üzerinde görünür.</string>
+    <string name="autofill_hero_paused_subtitle">Kimlik bilgilerinin klavye çubuğunda görünmesi için tuşların üzerindeki önerileri açın.</string>
+    <string name="autofill_hero_setup_subtitle">Giriş bilgilerini ve geçiş anahtarlarını tuşların üzerinde güvenle doldurmak için Android’de parola yöneticinizi seçin.</string>
+    <string name="autofill_action_choose_provider">Yönetici seç</string>
+    <string name="autofill_action_system_settings">Sistem otomatik doldurma</string>
+    <string name="autofill_details_toggle">Durum ve tarayıcı yardımı</string>
+    <string name="autofill_privacy_chip">Yerel · Tapwing’de hiçbir veri saklanmaz</string>
+</resources>

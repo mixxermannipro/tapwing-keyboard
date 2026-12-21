@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="autofill_diag_passkeys_label">Klucze dostępu i biometria</string>
+    <string name="autofill_diag_passkeys_ready">Aktywne przez Android Credential Manager</string>
+    <string name="autofill_diag_passkeys_choose_provider">Wybierz menedżer haseł powyżej</string>
+    <string name="autofill_diag_passkeys_needs_android_14">Integracja kluczy dostępu wymaga Androida 14 lub nowszego</string>
+    <string name="autofill_browser_tip_title">Wskazówka dla Brave, Chrome i Passkeys</string>
+    <string name="autofill_browser_tip_body">1. Stuknij powyżej „Wybierz menedżer haseł w Androidzie” i wskaż Bitwarden, Menedżer haseł Google lub swój sejf.\n2. W Brave lub Chrome otwórz Ustawienia → Usługi autouzupełniania → wybierz „Autouzupełnianie przez inną usługę”.\n3. Zapisane klucze dostępu pojawią się automatycznie w oknie logowania Androida, gdy menedżer będzie aktywny.</string>
+    <string name="autofill_hero_ready_title">%1$s gotowy</string>
+    <string name="autofill_hero_ready_generic">Menedżer haseł gotowy</string>
+    <string name="autofill_hero_paused_title">Sugestie w pasku wstrzymane</string>
+    <string name="autofill_hero_setup_title">Skonfiguruj menedżer haseł</string>
+    <string name="autofill_hero_ready_subtitle">Dane logowania i klucze dostępu pojawiają się tuż nad klawiszami po dotknięciu pola logowania.</string>
+    <string name="autofill_hero_paused_subtitle">Włącz sugestie nad klawiszami, aby dane logowania wyświetlały się bezpośrednio na pasku klawiatury.</string>
+    <string name="autofill_hero_setup_subtitle">Wybierz swój menedżer haseł w Androidzie, aby bezpiecznie wypełniać loginy i klucze dostępu nad klawiszami.</string>
+    <string name="autofill_action_choose_provider">Wybierz menedżer</string>
+    <string name="autofill_action_system_settings">Autouzupełnianie systemu</string>
+    <string name="autofill_details_toggle">Status i pomoc przeglądarki</string>
+    <string name="autofill_privacy_chip">Lokalnie · Tapwing nie zapisuje haseł</string>
+</resources>

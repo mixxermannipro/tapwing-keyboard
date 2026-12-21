@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="autofill_diag_passkeys_label">Passkeys et biométrie</string>
+    <string name="autofill_diag_passkeys_ready">Actif via Android Credential Manager</string>
+    <string name="autofill_diag_passkeys_choose_provider">Sélectionnez un gestionnaire de mots de passe ci-dessus</string>
+    <string name="autofill_diag_passkeys_needs_android_14">L’intégration des Passkeys nécessite Android 14 ou plus récent</string>
+    <string name="autofill_browser_tip_title">Astuce pour Brave, Chrome et Passkeys</string>
+    <string name="autofill_browser_tip_body">1. Appuyez ci-dessus sur « Choisir un gestionnaire de mots de passe dans Android » et sélectionnez Bitwarden, Google Password Manager ou votre coffre.\n2. Dans Brave ou Chrome, ouvrez Paramètres → Services de saisie automatique → choisissez « Saisie automatique via un autre service ».\n3. Les Passkeys enregistrées apparaissent automatiquement dans la feuille de connexion Android dès que votre gestionnaire est actif.</string>
+    <string name="autofill_hero_ready_title">%1$s prêt</string>
+    <string name="autofill_hero_ready_generic">Gestionnaire de mots de passe prêt</string>
+    <string name="autofill_hero_paused_title">Suggestions intégrées en pause</string>
+    <string name="autofill_hero_setup_title">Configurer le gestionnaire de mots de passe</string>
+    <string name="autofill_hero_ready_subtitle">Vos identifiants et Passkeys s’affichent juste au-dessus des touches lorsque vous touchez un champ de connexion.</string>
+    <string name="autofill_hero_paused_subtitle">Activez les suggestions au-dessus des touches pour afficher vos identifiants directement dans la barre du clavier.</string>
+    <string name="autofill_hero_setup_subtitle">Choisissez votre gestionnaire de mots de passe dans Android pour remplir vos connexions et Passkeys en toute sécurité au-dessus des touches.</string>
+    <string name="autofill_action_choose_provider">Choisir un gestionnaire</string>
+    <string name="autofill_action_system_settings">Saisie auto système</string>
+    <string name="autofill_details_toggle">État et aide navigateur</string>
+    <string name="autofill_privacy_chip">Local · aucun identifiant stocké dans Tapwing</string>
+</resources>

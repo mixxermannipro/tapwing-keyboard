@@ -350,10 +350,11 @@ object LanguageVocabularies {
         "voila" to "voilà",
         "aujourdhui" to "aujourd'hui",
         "bientot" to "bientôt",
-        "toujours" to "toujours",
         "peut etre" to "peut-être",
+        "peutetre" to "peut-être",
         "desole" to "désolé",
         "francais" to "français",
+        "probleme" to "problème",
         "problemes" to "problèmes",
         "etait" to "était",
         "numero" to "numéro",
@@ -361,11 +362,18 @@ object LanguageVocabularies {
         "reponse" to "réponse",
         "reunion" to "réunion",
         "cafe" to "café",
-        "idee" to "idée"
+        "idee" to "idée",
+        "annee" to "année",
+        "parametres" to "paramètres",
+        "bonjor" to "bonjour",
+        "meci" to "merci",
+        "bcp" to "beaucoup",
+        "pcq" to "parce que"
     )
 
     private val spanishTypoMap = mapOf(
         "tambien" to "también",
+        "tambein" to "también",
         "mas" to "más",
         "manana" to "mañana",
         "espanol" to "español",
@@ -381,22 +389,34 @@ object LanguageVocabularies {
         "perdon" to "perdón",
         "telefono" to "teléfono",
         "direccion" to "dirección",
-        "reunion" to "reunión"
+        "reunion" to "reunión",
+        "dias" to "días",
+        "gracais" to "gracias",
+        "porfavor" to "por favor",
+        "hols" to "hola",
+        "xq" to "porque"
     )
 
     private val italianTypoMap = mapOf(
         "perche" to "perché",
+        "perke" to "perché",
         "piu" to "più",
         "cosi" to "così",
         "puo" to "può",
         "cioe" to "cioè",
         "gia" to "già",
+        "caffe" to "caffè",
         "lunedi" to "lunedì",
         "martedi" to "martedì",
         "mercoledi" to "mercoledì",
         "giovedi" to "giovedì",
         "venerdi" to "venerdì",
-        "citta" to "città"
+        "citta" to "città",
+        "buongiono" to "buongiorno",
+        "grazzie" to "grazie",
+        "setimana" to "settimana",
+        "riunone" to "riunione",
+        "rispota" to "risposta"
     )
 
     private val portugueseTypoMap = mapOf(
@@ -408,39 +428,117 @@ object LanguageVocabularies {
         "amanha" to "amanhã",
         "coracao" to "coração",
         "informacao" to "informação",
-        "obrigado" to "obrigado",
         "portugues" to "português",
-        "ja" to "já"
+        "ja" to "já",
+        "cafe" to "café",
+        "familia" to "família",
+        "reuniao" to "reunião",
+        "porfavor" to "por favor",
+        "obg" to "obrigado",
+        "mto" to "muito",
+        "vc" to "você",
+        "tbm" to "também"
     )
 
     private val dutchTypoMap = mapOf(
         "eigelijk" to "eigenlijk",
+        "eigenlik" to "eigenlijk",
         "mischien" to "misschien",
+        "misschn" to "misschien",
         "natuulijk" to "natuurlijk",
-        "waarschijnelijk" to "waarschijnlijk"
+        "naturlijk" to "natuurlijk",
+        "waarschijnelijk" to "waarschijnlijk",
+        "alstublief" to "alsjeblieft",
+        "dankje" to "dank je",
+        "gistreren" to "gisteren",
+        "vandaang" to "vandaag"
     )
 
     private val polishTypoMap = mapOf(
         "dziekuje" to "dziękuję",
+        "dzieki" to "dzięki",
         "prosze" to "proszę",
         "czesc" to "cześć",
         "zolty" to "żółty",
         "dzien" to "dzień",
+        "dzis" to "dziś",
         "mozna" to "można",
+        "moze" to "może",
         "bedzie" to "będzie",
-        "wiecej" to "więcej"
+        "wiecej" to "więcej",
+        "juz" to "już",
+        "sie" to "się",
+        "ktory" to "który",
+        "wiadomosc" to "wiadomość",
+        "jezyk" to "język",
+        "bardoz" to "bardzo",
+        "przepraszma" to "przepraszam"
     )
 
     private val turkishTypoMap = mapOf(
         "tesekkur" to "teşekkür",
         "tesekkurler" to "teşekkürler",
+        "tsk" to "teşekkürler",
         "lutfen" to "lütfen",
         "gunaydin" to "günaydın",
         "gorusuruz" to "görüşürüz",
         "nasilsin" to "nasılsın",
         "simdi" to "şimdi",
         "cunku" to "çünkü",
-        "turkce" to "Türkçe"
+        "turkce" to "Türkçe",
+        "merhba" to "merhaba",
+        "ozur" to "özür",
+        "guzel" to "güzel",
+        "yarin" to "yarın",
+        "bugun" to "bugün",
+        "icin" to "için",
+        "hayir" to "hayır",
+        "cok" to "çok",
+        "iyigeceler" to "iyi geceler"
+    )
+
+    private val russianTypoMap = mapOf(
+        "севодня" to "сегодня",
+        "щас" to "сейчас",
+        "спс" to "спасибо",
+        "привт" to "привет",
+        "пожалуста" to "пожалуйста",
+        "харошо" to "хорошо",
+        "кагда" to "когда",
+        "пачему" to "почему",
+        "што" to "что",
+        "еще" to "ещё"
+    )
+
+    private val ukrainianTypoMap = mapOf(
+        "привт" to "привіт",
+        "сьогоді" to "сьогодні",
+        "дяк" to "дякую",
+        "доре" to "добре",
+        "ласк" to "ласка",
+        "шо" to "що",
+        "теба" to "треба"
+    )
+
+    private val arabicTypoMap = mapOf(
+        "شكرن" to "شكرا",
+        "مرحبن" to "مرحبا",
+        "السلا" to "السلام",
+        "انشاءالله" to "إن شاء الله"
+    )
+
+    private val greekTypoMap = mapOf(
+        "ευχαριστω" to "ευχαριστώ",
+        "καλημερα" to "καλημέρα",
+        "καλησπερα" to "καλησπέρα",
+        "καληνυχτα" to "καληνύχτα",
+        "παρακαλω" to "παρακαλώ",
+        "συγγνωμη" to "συγγνώμη",
+        "σημερα" to "σήμερα",
+        "αυριο" to "αύριο",
+        "ενταξει" to "εντάξει",
+        "ειναι" to "είναι",
+        "τωρα" to "τώρα"
     )
 
     // Ordered by real-world conversational frequency so high-probability words win prefix & fuzzy ties.
@@ -699,14 +797,18 @@ object LanguageVocabularies {
     val emojiTriggers = mapOf(
         "danke" to "🙏", "thanks" to "🙏", "thank" to "🙏", "merci" to "🙏", "gracias" to "🙏",
         "grazie" to "🙏", "obrigado" to "🙏", "bedankt" to "🙏", "dziękuję" to "🙏", "teşekkürler" to "🙏",
+        "спасибо" to "🙏", "дякую" to "🙏", "شكرا" to "🙏", "ευχαριστώ" to "🙏",
         "herz" to "❤️", "liebe" to "❤️", "love" to "❤️", "amour" to "❤️", "amor" to "❤️",
         "amore" to "❤️", "liefde" to "❤️", "miłość" to "❤️", "aşk" to "❤️",
+        "любовь" to "❤️", "любов" to "❤️", "حب" to "❤️", "αγάπη" to "❤️",
         "lachen" to "😂", "haha" to "😂", "lustig" to "😂", "funny" to "😂", "lol" to "😂",
         "feuer" to "🔥", "fire" to "🔥", "krass" to "🔥", "genial" to "🔥", "awesome" to "🔥",
         "ok" to "👍", "okay" to "👍", "top" to "👍", "gut" to "👍", "good" to "👍", "nice" to "👍", "cool" to "😎",
         "super" to "✨", "perfekt" to "✨", "perfect" to "✨", "parfait" to "✨", "perfecto" to "✨", "amazing" to "✨",
+        "отлично" to "✨", "чудово" to "✨", "ممتاز" to "✨", "τέλεια" to "✨",
         "stern" to "⭐", "star" to "⭐",
         "kaffee" to "☕", "coffee" to "☕", "café" to "☕", "caffè" to "☕", "koffie" to "☕", "kawa" to "☕", "kahve" to "☕",
+        "кофе" to "☕", "кава" to "☕", "قهوة" to "☕", "καφές" to "☕",
         "sonne" to "☀️", "sun" to "☀️", "soleil" to "☀️", "sol" to "☀️",
         "party" to "🎉", "glückwunsch" to "🎉", "congrats" to "🎉", "félicitations" to "🎉", "erfolg" to "🎉",
         "musik" to "🎵", "music" to "🎵", "musique" to "🎵", "música" to "🎵",
@@ -714,6 +816,7 @@ object LanguageVocabularies {
         "zeit" to "⏰", "time" to "⏰", "uhr" to "⏰", "termin" to "📅", "meeting" to "📅",
         "geld" to "💶", "money" to "💵", "euro" to "💶",
         "hallo" to "👋", "hello" to "👋", "hey" to "👋", "bonjour" to "👋", "hola" to "👋", "ciao" to "👋", "merhaba" to "👋",
+        "привет" to "👋", "привіт" to "👋", "مرحبا" to "👋", "γεια" to "👋",
         "tschüss" to "👋", "bye" to "👋",
         "traurig" to "😢", "sad" to "😢", "sorry" to "🙏", "entschuldigung" to "🙏",
         "check" to "✅", "erledigt" to "✅", "done" to "✅", "fertig" to "✅",
@@ -778,6 +881,10 @@ object LanguageVocabularies {
         "nl" -> dutchTypoMap
         "pl" -> polishTypoMap
         "tr" -> turkishTypoMap
+        "ru" -> russianTypoMap
+        "uk" -> ukrainianTypoMap
+        "ar" -> arabicTypoMap
+        "el" -> greekTypoMap
         else -> englishTypoMap
     }
 
@@ -1078,75 +1185,331 @@ object LanguageVocabularies {
             "je suis" to listOf("en", "prêt", "désolé"),
             "merci pour" to listOf("votre", "ton", "tout"),
             "à tout" to listOf("à", "de"),
-            "pas de" to listOf("problème", "souci")
+            "pas de" to listOf("problème", "souci"),
+            "merci beaucoup" to listOf("pour", "de"),
+            "je vais" to listOf("bien", "voir", "faire"),
+            "je peux" to listOf("vous", "te", "venir"),
+            "bon courage" to listOf("pour", "et"),
+            "bonne journée" to listOf("à", "et"),
+            "bonne soirée" to listOf("à", "et"),
+            "s'il vous" to listOf("plaît"),
+            "s'il te" to listOf("plaît"),
+            "tout à" to listOf("l'heure", "fait"),
+            "à bientôt" to listOf("et", "alors")
         ),
         "es" to mapOf(
             "muchas gracias" to listOf("por", "de"),
             "yo estoy" to listOf("bien", "en", "listo"),
             "buenos días" to listOf("cómo", "a"),
-            "hasta luego" to listOf("nos")
+            "hasta luego" to listOf("nos"),
+            "por favor" to listOf("me", "dime", "envía"),
+            "cómo estás" to listOf("hoy", "todo"),
+            "todo bien" to listOf("gracias", "por"),
+            "no hay" to listOf("problema", "de"),
+            "voy a" to listOf("ver", "hacer", "llegar"),
+            "te aviso" to listOf("cuando", "luego"),
+            "buenas tardes" to listOf("cómo", "a"),
+            "buenas noches" to listOf("que", "hasta")
         ),
         "it" to mapOf(
             "grazie per" to listOf("il", "la", "tutto"),
             "ci vediamo" to listOf("domani", "presto", "dopo"),
-            "come stai" to listOf("oggi", "tutto")
+            "come stai" to listOf("oggi", "tutto"),
+            "va bene" to listOf("grazie", "ci", "perfetto"),
+            "grazie mille" to listOf("per", "davvero"),
+            "per favore" to listOf("dimmi", "manda"),
+            "a presto" to listOf("buona", "ciao"),
+            "buona giornata" to listOf("a", "ci"),
+            "non c'è" to listOf("problema", "di"),
+            "sto arrivando" to listOf("fra", "tra"),
+            "tutto bene" to listOf("grazie", "e")
         ),
         "pt" to mapOf(
             "até logo" to listOf("então"),
             "eu estou" to listOf("bem", "em", "pronto"),
-            "muito obrigado" to listOf("por", "pela")
+            "muito obrigado" to listOf("por", "pela"),
+            "tudo bem" to listOf("obrigado", "com", "e"),
+            "por favor" to listOf("me", "envia", "verifica"),
+            "bom dia" to listOf("tudo", "como"),
+            "boa tarde" to listOf("tudo", "como"),
+            "boa noite" to listOf("até", "bom"),
+            "sem problema" to listOf("obrigado", "pode"),
+            "estou a" to listOf("caminho", "chegar"),
+            "até amanhã" to listOf("então", "bom")
         ),
         "nl" to mapOf(
             "ik ben" to listOf("er", "onderweg", "klaar"),
             "dank je" to listOf("wel", "voor"),
-            "tot snel" to listOf("dan")
+            "tot snel" to listOf("dan"),
+            "geen probleem" to listOf("graag", "fijn"),
+            "hoe gaat" to listOf("het", "die"),
+            "gaat het" to listOf("met", "goed"),
+            "ik heb" to listOf("geen", "een", "tijd"),
+            "laat maar" to listOf("weten", "zitten"),
+            "fijne dag" to listOf("nog", "verder"),
+            "tot morgen" to listOf("dan", "ochtend"),
+            "ik kom" to listOf("eraan", "zo", "morgen")
         ),
         "pl" to mapOf(
             "dziękuję za" to listOf("pomoc", "wiadomość", "wszystko"),
-            "do zobaczenia" to listOf("jutro", "wkrótce")
+            "do zobaczenia" to listOf("jutro", "wkrótce"),
+            "dzień dobry" to listOf("jak", "proszę"),
+            "nie ma" to listOf("problemu", "sprawy"),
+            "jak się" to listOf("masz", "czujesz"),
+            "daj znać" to listOf("jak", "kiedy"),
+            "zaraz będę" to listOf("na", "w"),
+            "miłego dnia" to listOf("i", "życzę"),
+            "nie wiem" to listOf("czy", "jeszcze"),
+            "możemy się" to listOf("spotkać", "umówić")
         ),
         "tr" to mapOf(
             "teşekkür ederim" to listOf("yardımınız", "her"),
-            "iyi ki" to listOf("varsın", "geldin")
+            "iyi ki" to listOf("varsın", "geldin"),
+            "çok teşekkürler" to listOf("her", "yardımın"),
+            "iyi günler" to listOf("nasıl", "kolay"),
+            "iyi akşamlar" to listOf("görüşürüz", "nasılsın"),
+            "iyi geceler" to listOf("tatlı", "görüşürüz"),
+            "haber ver" to listOf("bana", "lütfen"),
+            "sorun değil" to listOf("merak", "rica"),
+            "ben geldim" to listOf("eve", "şimdi"),
+            "bir dakika" to listOf("bekle", "lütfen")
         ),
         "ru" to mapOf(
             "доброе утро" to listOf("как", "всем"),
-            "спасибо за" to listOf("помощь", "ответ", "всё")
+            "спасибо за" to listOf("помощь", "ответ", "всё"),
+            "как дела" to listOf("у", "что"),
+            "до завтра" to listOf("всем", "пока"),
+            "добрый день" to listOf("как", "подскажите"),
+            "добрый вечер" to listOf("как", "всем"),
+            "без проблем" to listOf("всё", "сделаю"),
+            "большое спасибо" to listOf("за", "вам"),
+            "я скоро" to listOf("буду", "вернусь"),
+            "дай знать" to listOf("когда", "если")
         ),
         "uk" to mapOf(
             "добрий день" to listOf("як", "друзі"),
-            "дякую за" to listOf("допомогу", "відповідь", "все")
+            "дякую за" to listOf("допомогу", "відповідь", "все"),
+            "як справи" to listOf("у", "що"),
+            "доброго ранку" to listOf("всім", "як"),
+            "добрий вечір" to listOf("як", "друзі"),
+            "до завтра" to listOf("всім", "бувай"),
+            "без проблем" to listOf("все", "зроблю"),
+            "дуже дякую" to listOf("за", "вам"),
+            "я скоро" to listOf("буду", "повернуся"),
+            "дай знати" to listOf("коли", "якщо")
         ),
         "ar" to mapOf(
             "السلام عليكم" to listOf("ورحمة", "كيف"),
-            "شكرا جزيلا" to listOf("لك", "على")
+            "شكرا جزيلا" to listOf("لك", "على"),
+            "صباح الخير" to listOf("كيف", "للجميع"),
+            "مساء الخير" to listOf("كيف", "للجميع"),
+            "كيف حالك" to listOf("اليوم", "إن"),
+            "إن شاء" to listOf("الله"),
+            "لا مشكلة" to listOf("في", "أبدا"),
+            "على الرحب" to listOf("والسعة"),
+            "من فضلك" to listOf("أرسل", "ساعدني"),
+            "أراك لاحقا" to listOf("في", "مع")
         ),
         "el" to mapOf(
             "ευχαριστώ πολύ" to listOf("για", "να"),
-            "καλημέρα σε" to listOf("όλους")
+            "καλημέρα σε" to listOf("όλους"),
+            "τι κάνεις" to listOf("σήμερα", "καλά"),
+            "καλό βράδυ" to listOf("σε", "τα"),
+            "κανένα πρόβλημα" to listOf("όλα", "ευχαριστώ"),
+            "τα λέμε" to listOf("αύριο", "σύντομα", "μετά"),
+            "θα είμαι" to listOf("εκεί", "έτοιμος"),
+            "καλή μέρα" to listOf("σε", "να"),
+            "σε ευχαριστώ" to listOf("πολύ", "για"),
+            "μην ανησυχείς" to listOf("όλα", "θα")
         )
     )
 
     private val extraLangNextWords = mapOf(
+        "fr" to mapOf(
+            "je" to listOf("suis", "vais", "peux"),
+            "tu" to listOf("es", "as", "peux"),
+            "nous" to listOf("sommes", "avons", "pouvons"),
+            "vous" to listOf("êtes", "avez", "pouvez"),
+            "bonjour" to listOf("à", "comment", "tout"),
+            "salut" to listOf("comment", "ça", "tout"),
+            "merci" to listOf("beaucoup", "pour", "bien"),
+            "très" to listOf("bien", "bon", "sympa"),
+            "bien" to listOf("sûr", "reçu", "merci"),
+            "pas" to listOf("de", "encore", "mal"),
+            "à" to listOf("bientôt", "demain", "tout"),
+            "bonne" to listOf("journée", "soirée", "nuit"),
+            "bon" to listOf("courage", "week-end", "appétit"),
+            "comment" to listOf("allez-vous", "vas-tu", "ça"),
+            "demain" to listOf("matin", "soir", "à"),
+            "aujourd'hui" to listOf("je", "nous", "c'est")
+        ),
+        "es" to mapOf(
+            "hola" to listOf("cómo", "qué", "a"),
+            "muchas" to listOf("gracias", "cosas"),
+            "gracias" to listOf("por", "a", "de"),
+            "por" to listOf("favor", "eso", "la"),
+            "buenos" to listOf("días"),
+            "buenas" to listOf("tardes", "noches"),
+            "estoy" to listOf("bien", "en", "listo"),
+            "todo" to listOf("bien", "listo", "perfecto"),
+            "muy" to listOf("bien", "bueno", "amable"),
+            "cómo" to listOf("estás", "está", "va"),
+            "hasta" to listOf("luego", "mañana", "pronto"),
+            "mañana" to listOf("por", "nos", "te"),
+            "hoy" to listOf("no", "tengo", "estoy"),
+            "voy" to listOf("a", "para", "en"),
+            "tengo" to listOf("que", "un", "tiempo"),
+            "no" to listOf("hay", "puedo", "tengo")
+        ),
+        "it" to mapOf(
+            "ciao" to listOf("come", "a", "tutti"),
+            "grazie" to listOf("mille", "per", "a"),
+            "come" to listOf("stai", "va", "sempre"),
+            "buona" to listOf("giornata", "serata", "notte"),
+            "tutto" to listOf("bene", "ok", "pronto"),
+            "va" to listOf("bene", "molto"),
+            "per" to listOf("favore", "te", "me"),
+            "molto" to listOf("bene", "gentile", "buono"),
+            "sono" to listOf("in", "pronto", "qui"),
+            "non" to listOf("so", "ho", "posso"),
+            "a" to listOf("presto", "domani", "dopo"),
+            "domani" to listOf("mattina", "ci", "sono"),
+            "oggi" to listOf("sono", "non", "ho"),
+            "ci" to listOf("vediamo", "sentiamo"),
+            "scusa" to listOf("per", "se", "non")
+        ),
+        "pt" to mapOf(
+            "olá" to listOf("tudo", "como", "bom"),
+            "oi" to listOf("tudo", "como"),
+            "muito" to listOf("obrigado", "bem", "bom"),
+            "obrigado" to listOf("pela", "por", "a"),
+            "tudo" to listOf("bem", "ótimo", "certo"),
+            "bom" to listOf("dia", "trabalho", "fim"),
+            "boa" to listOf("tarde", "noite", "ideia"),
+            "por" to listOf("favor", "isso", "aqui"),
+            "até" to listOf("logo", "amanhã", "breve"),
+            "estou" to listOf("bem", "a", "em"),
+            "vou" to listOf("ver", "fazer", "estar"),
+            "sem" to listOf("problema", "dúvida"),
+            "amanhã" to listOf("de", "falamos", "posso"),
+            "hoje" to listOf("não", "estou", "tenho"),
+            "não" to listOf("sei", "posso", "tenho")
+        ),
+        "nl" to mapOf(
+            "ik" to listOf("ben", "heb", "kan"),
+            "je" to listOf("bent", "hebt", "kunt"),
+            "we" to listOf("zijn", "hebben", "kunnen"),
+            "dank" to listOf("je", "u", "wel"),
+            "bedankt" to listOf("voor", "nog"),
+            "hallo" to listOf("hoe", "alles", "allemaal"),
+            "hoe" to listOf("gaat", "is", "laat"),
+            "geen" to listOf("probleem", "tijd", "dank"),
+            "tot" to listOf("snel", "morgen", "zo"),
+            "goed" to listOf("bezig", "om", "plan"),
+            "fijne" to listOf("dag", "avond", "week"),
+            "morgen" to listOf("ochtend", "ben", "weer"),
+            "vandaag" to listOf("heb", "ben", "is"),
+            "niet" to listOf("erg", "nodig", "meer"),
+            "alsjeblieft" to listOf("nog", "even")
+        ),
+        "pl" to mapOf(
+            "cześć" to listOf("jak", "co", "wszystkim"),
+            "dzień" to listOf("dobry", "później"),
+            "dziękuję" to listOf("za", "bardzo", "ci"),
+            "proszę" to listOf("bardzo", "o", "mi"),
+            "nie" to listOf("ma", "wiem", "mogę"),
+            "jak" to listOf("się", "tam", "idzie"),
+            "bardzo" to listOf("dobrze", "dziękuję", "miło"),
+            "jutro" to listOf("rano", "będę", "się"),
+            "dzisiaj" to listOf("nie", "jest", "mam"),
+            "zaraz" to listOf("będę", "wracam", "ci"),
+            "do" to listOf("zobaczenia", "jutra", "usłyszenia"),
+            "miłego" to listOf("dnia", "wieczoru", "weekendu"),
+            "czy" to listOf("możesz", "masz", "to"),
+            "jest" to listOf("dobrze", "super", "ok"),
+            "mam" to listOf("czas", "pytanie", "nadzieję")
+        ),
+        "tr" to mapOf(
+            "merhaba" to listOf("nasılsın", "nasıl", "arkadaşlar"),
+            "selam" to listOf("nasılsın", "haber"),
+            "teşekkürler" to listOf("çok", "yardımın", "her"),
+            "teşekkür" to listOf("ederim"),
+            "iyi" to listOf("günler", "akşamlar", "geceler"),
+            "çok" to listOf("güzel", "teşekkürler", "iyi"),
+            "nasıl" to listOf("gidiyor", "yardımcı"),
+            "yarın" to listOf("görüşürüz", "sabah", "için"),
+            "bugün" to listOf("çok", "bir", "nasıl"),
+            "bir" to listOf("dakika", "şey", "saniye"),
+            "ben" to listOf("de", "geldim", "hazırım"),
+            "lütfen" to listOf("bana", "kontrol", "haber"),
+            "tamam" to listOf("teşekkürler", "görüşürüz", "o"),
+            "sorun" to listOf("değil", "yok"),
+            "haber" to listOf("ver", "bekliyorum")
+        ),
         "ru" to mapOf(
-            "привет" to listOf("как", "всем"),
+            "привет" to listOf("как", "всем", "что"),
             "спасибо" to listOf("за", "большое", "вам"),
-            "как" to listOf("дела", "ты", "вы")
+            "как" to listOf("дела", "ты", "вы"),
+            "доброе" to listOf("утро", "дня"),
+            "добрый" to listOf("день", "вечер"),
+            "хорошо" to listOf("спасибо", "до", "тогда"),
+            "пожалуйста" to listOf("подскажите", "проверьте", "отправьте"),
+            "сегодня" to listOf("вечером", "не", "всё"),
+            "завтра" to listOf("утром", "буду", "встретимся"),
+            "очень" to listOf("хорошо", "спасибо", "важно"),
+            "без" to listOf("проблем", "обид"),
+            "большое" to listOf("спасибо"),
+            "можно" to listOf("уточнить", "ли", "тебе"),
+            "скоро" to listOf("буду", "вернусь", "напишу"),
+            "до" to listOf("завтра", "встречи", "связи")
         ),
         "uk" to mapOf(
-            "привіт" to listOf("як", "всім"),
+            "привіт" to listOf("як", "всім", "що"),
             "дякую" to listOf("за", "дуже", "вам"),
-            "як" to listOf("справи", "ти", "ви")
+            "як" to listOf("справи", "ти", "ви"),
+            "добрий" to listOf("день", "вечір", "ранок"),
+            "доброго" to listOf("ранку", "дня", "вечора"),
+            "добре" to listOf("дякую", "тоді", "все"),
+            "будь" to listOf("ласка"),
+            "сьогодні" to listOf("ввечері", "не", "все"),
+            "завтра" to listOf("вранці", "буду", "зустрінемось"),
+            "дуже" to listOf("дякую", "добре", "гарно"),
+            "без" to listOf("проблем", "заперечень"),
+            "скоро" to listOf("буду", "повернуся", "напишу"),
+            "до" to listOf("завтра", "зустрічі", "зв'язку"),
+            "можна" to listOf("запитати", "перевірити", "тобі")
         ),
         "ar" to mapOf(
             "مرحبا" to listOf("بك", "بكم", "كيف"),
             "شكرا" to listOf("لك", "جزيلا", "على"),
-            "كيف" to listOf("حالك", "الحال")
+            "كيف" to listOf("حالك", "الحال", "الأمور"),
+            "السلام" to listOf("عليكم"),
+            "صباح" to listOf("الخير", "النور"),
+            "مساء" to listOf("الخير", "النور"),
+            "إن" to listOf("شاء"),
+            "لا" to listOf("مشكلة", "بأس", "يوجد"),
+            "من" to listOf("فضلك", "جديد"),
+            "اليوم" to listOf("في", "أنا", "نعم"),
+            "غدا" to listOf("صباحا", "إن", "في"),
+            "على" to listOf("الرحب", "خير", "كل"),
+            "تمام" to listOf("شكرا", "أراك"),
+            "حسنا" to listOf("شكرا", "سأفعل")
         ),
         "el" to mapOf(
             "γεια" to listOf("σου", "σας"),
-            "ευχαριστώ" to listOf("πολύ", "για"),
-            "τι" to listOf("κάνεις", "κάνετε", "νέα")
+            "ευχαριστώ" to listOf("πολύ", "για", "θερμά"),
+            "τι" to listOf("κάνεις", "κάνετε", "νέα"),
+            "καλημέρα" to listOf("σε", "τι", "πώς"),
+            "καλησπέρα" to listOf("σε", "τι", "πώς"),
+            "καλό" to listOf("βράδυ", "απόγευμα", "ταξίδι"),
+            "καλή" to listOf("μέρα", "εβδομάδα", "συνέχεια"),
+            "κανένα" to listOf("πρόβλημα"),
+            "τα" to listOf("λέμε", "νέα", "βλέπουμε"),
+            "σήμερα" to listOf("το", "δεν", "είμαι"),
+            "αύριο" to listOf("το", "θα", "πρωί"),
+            "πολύ" to listOf("καλά", "ωραία", "ευχαριστώ"),
+            "θα" to listOf("είμαι", "σε", "τα"),
+            "εντάξει" to listOf("ευχαριστώ", "τα")
         )
     )
 

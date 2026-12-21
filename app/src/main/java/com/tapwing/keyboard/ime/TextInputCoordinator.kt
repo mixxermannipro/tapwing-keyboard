@@ -310,7 +310,8 @@ class TextInputCoordinator(
     fun finishWordDeleteUndo(
         target: TextTarget,
         isGerman: Boolean = false,
-        privateEditor: Boolean = false
+        privateEditor: Boolean = false,
+        locale: String = if (isGerman) "de" else "en"
     ): UndoSnapshot? {
         if (pendingSwipeDeletedChunks.isEmpty()) return null
         val count = pendingSwipeDeletedChunks.size
@@ -319,17 +320,10 @@ class TextInputCoordinator(
         pendingSwipeDeletedChunks.clear()
         pendingHoldCharCount = 0
         if (privateEditor) return null
-        val label = when {
-            charCount > 0 && charCount == count -> when {
-                charCount == 1 && isGerman -> "Zeichen wiederherstellen"
-                charCount == 1 -> "Restore character"
-                isGerman -> "$charCount Zeichen wiederherstellen"
-                else -> "Restore $charCount characters"
-            }
-            count == 1 && isGerman -> "Wort wiederherstellen"
-            count == 1 -> "Restore word"
-            isGerman -> "$count Wörter wiederherstellen"
-            else -> "Restore $count words"
+        val label = if (charCount > 0 && charCount == count) {
+            UndoLabels.format(locale, UndoLabelKind.RESTORE_CHARS, count = charCount)
+        } else {
+            UndoLabels.format(locale, UndoLabelKind.RESTORE_WORDS, count = count)
         }
         val anchor = target.readUndoAnchor() ?: return null
         if (anchor.selected.isNotEmpty()) return null
@@ -763,11 +757,7 @@ class TextInputCoordinator(
             beforeText = selected,
             afterText = insertion,
             reason = UndoReason.INSERT,
-            label = if (KeyboardLocales.baseLang(prefs.activeLocale) == "de") {
-                "Wischwort rückgängig"
-            } else {
-                "Undo swipe"
-            }
+            label = UndoLabels.format(prefs.activeLocale, UndoLabelKind.UNDO_SWIPE)
         )
         host.updateUiState {
             it.copy(
@@ -858,14 +848,13 @@ class TextInputCoordinator(
         delimiter: String
     ) {
         val (original, corrected) = correction
-        val de = KeyboardLocales.baseLang(host.currentPrefs.activeLocale) == "de"
         recordEditorUndo(
             host = host,
             target = target,
             beforeText = original + delimiter,
             afterText = corrected + delimiter,
             reason = UndoReason.AUTOCORRECT,
-            label = if (de) "Rückgängig: $original" else "Undo: $original",
+            label = UndoLabels.format(host.currentPrefs.activeLocale, UndoLabelKind.UNDO_AUTOCORRECT, detail = original),
             originalCorrectionWord = original
         )
     }
@@ -1092,14 +1081,13 @@ class TextInputCoordinator(
                 } else {
                     clearDeletedWordTracking()
                 }
-                val de = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
                 recordEditorUndo(
                     host = host,
                     target = target,
                     beforeText = selected,
                     afterText = "",
                     reason = UndoReason.BULK_DELETE,
-                    label = if (de) "Auswahl wiederherstellen" else "Restore selection"
+                    label = UndoLabels.format(prefs.activeLocale, UndoLabelKind.RESTORE_SELECTION)
                 )
             }
             refreshContextAndSuggestions(host, target)
@@ -1142,14 +1130,13 @@ class TextInputCoordinator(
             target.replaceText(swipeUndo.first.length, 0, swipeUndo.first, "")
         ) {
             pendingSmartUndoPair = null
-            val de = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
             recordEditorUndo(
                 host = host,
                 target = target,
                 beforeText = swipeUndo.first,
                 afterText = "",
                 reason = UndoReason.BULK_DELETE,
-                label = if (de) "Wischwort wiederherstellen" else "Restore swiped word"
+                label = UndoLabels.format(prefs.activeLocale, UndoLabelKind.RESTORE_SWIPED_WORD)
             )
             refreshContextAndSuggestions(host, target)
             return
@@ -1221,14 +1208,13 @@ class TextInputCoordinator(
         if (selected.isNotEmpty()) {
             finishComposing(target)
             if (target.commitText("", 1)) {
-                val de = KeyboardLocales.baseLang(host.currentPrefs.activeLocale) == "de"
                 recordEditorUndo(
                     host = host,
                     target = target,
                     beforeText = selected,
                     afterText = "",
                     reason = UndoReason.BULK_DELETE,
-                    label = if (de) "Auswahl wiederherstellen" else "Restore selection"
+                    label = UndoLabels.format(host.currentPrefs.activeLocale, UndoLabelKind.RESTORE_SELECTION)
                 )
                 refreshContextAndSuggestions(host, target)
                 return true
@@ -1357,18 +1343,13 @@ class TextInputCoordinator(
         }
         val ctxBefore = target.getTextBeforeCursor(24)
         if (target.commitText("", 1)) {
-            val de = KeyboardLocales.baseLang(host.currentPrefs.activeLocale) == "de"
+            val activeLocale = host.currentPrefs.activeLocale
             val isPrivate = host.editorSnapshot.privateEditor || host.currentPrefs.incognitoMode
             val trimmed = selected.trim()
             if (!isPrivate && wordCount == 1 && trimmed.isNotEmpty() && !trimmed.any(Char::isWhitespace)) {
                 noteDeletedWordCandidate(host, trimmed, ctxBefore)
             }
-            val label = when {
-                wordCount == 1 && de -> "Wort wiederherstellen"
-                wordCount == 1 -> "Restore word"
-                de -> "$wordCount Wörter wiederherstellen"
-                else -> "Restore $wordCount words"
-            }
+            val label = UndoLabels.format(activeLocale, UndoLabelKind.RESTORE_WORDS, count = wordCount)
             recordEditorUndo(
                 host = host,
                 target = target,
@@ -1385,9 +1366,9 @@ class TextInputCoordinator(
         if (pendingSwipeDeletedChunks.isEmpty()) return
         val singleDeleted = if (pendingSwipeDeletedChunks.size == 1) pendingSwipeDeletedChunks.first().trim() else null
         val ctxBeforeSwipe = if (singleDeleted != null) target.getTextBeforeCursor(24) else ""
-        val de = KeyboardLocales.baseLang(host.currentPrefs.activeLocale) == "de"
+        val activeLocale = host.currentPrefs.activeLocale
         val isPrivate = host.editorSnapshot.privateEditor || host.currentPrefs.incognitoMode
-        val banner = finishWordDeleteUndo(target, isGerman = de, privateEditor = isPrivate)
+        val banner = finishWordDeleteUndo(target, privateEditor = isPrivate, locale = activeLocale)
         if (!isPrivate && singleDeleted != null && !singleDeleted.any(Char::isWhitespace)) {
             noteDeletedWordCandidate(host, singleDeleted, ctxBeforeSwipe)
         }
@@ -1591,14 +1572,13 @@ class TextInputCoordinator(
             }
         }
 
-        val de = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
         recordEditorUndo(
             host = host,
             target = target,
             beforeText = originalReplaced,
             afterText = insertion,
             reason = if (chip.isCorrection) UndoReason.AUTOCORRECT else UndoReason.INSERT,
-            label = if (de) "Vorschlag rückgängig" else "Undo suggestion"
+            label = UndoLabels.format(prefs.activeLocale, UndoLabelKind.UNDO_SUGGESTION)
         )
         refreshContextAndSuggestions(host, target)
     }

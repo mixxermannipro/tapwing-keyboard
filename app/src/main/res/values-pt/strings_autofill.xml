@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools" tools:ignore="MissingTranslation">
+    <string name="autofill_diag_passkeys_label">Passkeys e biometria</string>
+    <string name="autofill_diag_passkeys_ready">Ativo através do Android Credential Manager</string>
+    <string name="autofill_diag_passkeys_choose_provider">Selecione um gestor de palavras-passe acima</string>
+    <string name="autofill_diag_passkeys_needs_android_14">A integração de Passkeys requer Android 14 ou superior</string>
+    <string name="autofill_browser_tip_title">Dica para Brave, Chrome e Passkeys</string>
+    <string name="autofill_browser_tip_body">1. Toque acima em «Escolher gestor de palavras-passe no Android» e selecione Bitwarden, Gestor de Palavras-passe do Google ou o seu cofre.\n2. No Brave ou Chrome abra Definições → Serviços de preenchimento automático → escolha «Preencher usando outro serviço».\n3. As Passkeys guardadas aparecem automaticamente na folha de início de sessão do Android assim que o gestor estiver ativo.</string>
+    <string name="autofill_hero_ready_title">%1$s pronto</string>
+    <string name="autofill_hero_ready_generic">Gestor de palavras-passe pronto</string>
+    <string name="autofill_hero_paused_title">Sugestões inline em pausa</string>
+    <string name="autofill_hero_setup_title">Configurar gestor de palavras-passe</string>
+    <string name="autofill_hero_ready_subtitle">Os inícios de sessão e Passkeys aparecem diretamente acima das teclas ao tocar num campo de login.</string>
+    <string name="autofill_hero_paused_subtitle">Ative as sugestões acima das teclas para ver as credenciais na barra do teclado.</string>
+    <string name="autofill_hero_setup_subtitle">Escolha o seu gestor de palavras-passe no Android para preencher logins e Passkeys em segurança acima das teclas.</string>
+    <string name="autofill_action_choose_provider">Escolher gestor</string>
+    <string name="autofill_action_system_settings">Preenchimento do sistema</string>
+    <string name="autofill_details_toggle">Estado e ajuda do navegador</string>
+    <string name="autofill_privacy_chip">Local · sem credenciais guardadas no Tapwing</string>
+</resources>
