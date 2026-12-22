@@ -712,7 +712,10 @@ internal class VoiceSessionCoordinator(
             cursorContextForLocal = contextBundle.surroundingBeforeForLocal,
             sessionPlan = sessionPlan,
             missingModelNotice = honestyStatus.missingModelNotice,
-            gesture = gesture
+            gesture = gesture,
+            allowRetryArtifact = !snapshot.privateEditor &&
+                !prefs.incognitoMode &&
+                !isSensitiveContextField
         )
         activeSessionId = voiceController.currentSessionId()
     }
@@ -723,6 +726,10 @@ internal class VoiceSessionCoordinator(
         } else {
             activeSessionId = voiceController.currentSessionId()
         }
+    }
+
+    fun clearPendingRetryAudio() {
+        voiceController.clearPendingRetryAudio()
     }
 
     fun cancel(keepRotationResume: Boolean = false) {

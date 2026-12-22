@@ -23,7 +23,6 @@ import com.tapwing.keyboard.data.KeyboardLocales
 import com.tapwing.keyboard.data.VoiceDictationMode
 import com.tapwing.keyboard.data.VoiceEngineMode
 import com.tapwing.keyboard.stt.DirectTranscription
-import com.tapwing.keyboard.stt.LastAudioRingBuffer
 import com.tapwing.keyboard.stt.SttGesture
 import com.tapwing.keyboard.stt.SttSessionState
 import com.tapwing.keyboard.stt.VoiceSessionStateMachine
@@ -116,12 +115,7 @@ internal class TapwingVoiceController(
     /** Session state machine (IDLE…ERROR_RETRYABLE), driven by the callbacks below. */
     private val sttStateMachine = VoiceSessionStateMachine()
 
-    /** Last recording's audio for retry/re-processing; cleared on new dictation, cancel, and TTL. */
-    private val lastAudioRingBuffer = LastAudioRingBuffer()
-
     fun sttSessionState(): SttSessionState = sttStateMachine.state
-
-    fun hasBufferedAudio(): Boolean = lastAudioRingBuffer.peek() != null
 
     private val partialStabilizer = PartialHypothesisStabilizer()
     private val engineFailureTracker = VoiceEngineFailureTracker()
@@ -132,6 +126,8 @@ internal class TapwingVoiceController(
     private var lastPreviewText: String = ""
     private var lastStopReason: WavStopReason = WavStopReason.USER_STOP
 
+    private var activeAllowRetryArtifact: Boolean = true
+
     private data class PendingCloudRetry(
         val wavFile: File,
         val cloud: CloudDictation?,
@@ -140,8 +136,7 @@ internal class TapwingVoiceController(
         val languageHint: String?,
         val vocabHint: String?,
         val locale: String,
-        val sessionId: Long = 0L,
-        val usesTwoPassArtifact: Boolean = false
+        val sessionId: Long = 0L
     )
     private var pendingCloudRetry: PendingCloudRetry? = null
 
@@ -315,6 +310,10 @@ internal class TapwingVoiceController(
         }
     }
 
+    fun clearPendingRetryAudio() {
+        clearPendingRetry()
+    }
+
     private fun clearPendingRetry() {
         lifecycleGuard.clearRetryArtifact()
         val pending = pendingCloudRetry ?: return
@@ -326,17 +325,13 @@ internal class TapwingVoiceController(
         val pending = pendingCloudRetry ?: return false
         pendingCloudRetry = null
         sttStateMachine.onRetry()
-        val retryFile = if (pending.usesTwoPassArtifact) {
-            val artifact = lifecycleGuard.consumeValidRetryArtifact()
-            if (artifact == null || artifact.sessionId != pending.sessionId) {
-                runCatching { pending.wavFile.delete() }
-                _state.value = _state.value.copy(errorMessage = null, canRetry = false)
-                return false
-            }
-            artifact.wavFile
-        } else {
-            pending.wavFile
+        val artifact = lifecycleGuard.consumeValidRetryArtifact()
+        if (artifact == null || artifact.sessionId != pending.sessionId) {
+            runCatching { pending.wavFile.delete() }
+            _state.value = _state.value.copy(errorMessage = null, canRetry = false)
+            return false
         }
+        val retryFile = artifact.wavFile
         if (!retryFile.isFile) {
             _state.value = _state.value.copy(errorMessage = null, canRetry = false)
             return false
@@ -427,11 +422,13 @@ internal class TapwingVoiceController(
         cursorContextForLocal: String = "",
         sessionPlan: VoiceSessionPlan? = null,
         missingModelNotice: MissingLocalModelNotice? = null,
-        gesture: SttGesture = SttGesture.TAP
+        gesture: SttGesture = SttGesture.TAP,
+        allowRetryArtifact: Boolean = true
     ) {
         if (sessionActive || _state.value.isProcessing) return
+        clearPendingRetry()
         sttStateMachine.onStart(gesture)
-        lastAudioRingBuffer.clear()
+        activeAllowRetryArtifact = allowRetryArtifact && !offlineOnly
         activeLocale = locale
         activeEngineMode = engineMode
         activeWhisperModelId = whisperModelId
@@ -1173,6 +1170,7 @@ internal class TapwingVoiceController(
     }
 
     private fun transcribeCapture(generation: Int) {
+        val sessionId = activeSessionId
         val localModel = activeLocalModel
         val audioLlm = activeAudioLlmModel
         val cloud = activeCloud
@@ -1262,30 +1260,31 @@ internal class TapwingVoiceController(
                 outputFormatted = outcome.outputFormatted
                 directInsert = outcome.directInsert
                 outcome.result.also { res ->
-                    if (res.isFailure && (cloud != null || live != null || fallbackCloud != null)) {
+                    if (res.isFailure &&
+                        activeAllowRetryArtifact &&
+                        (cloud != null || live != null || fallbackCloud != null) &&
+                        lifecycleGuard.registerRetryArtifact(sessionId, recording.file)
+                    ) {
                         keepWavForRetry = true
                     }
                 }
             } finally {
                 if (!keepWavForRetry) {
-                    if (cloud != null || live != null || fallbackCloud != null) {
-                        runCatching {
-                            lastAudioRingBuffer.store(recording.file.readBytes(), "audio/wav")
-                        }
-                    }
-                    recording.file.delete()
+                    runCatching { recording.file.delete() }
                 }
             }
             if (generation != sessionGeneration || !sessionActive) {
-                if (keepWavForRetry) runCatching { recording.file.delete() }
+                if (keepWavForRetry) {
+                    lifecycleGuard.clearRetryArtifact()
+                    runCatching { recording.file.delete() }
+                }
                 return@launch
             }
             finishSession()
             val text = result.getOrNull().orEmpty()
             when {
                 result.isFailure && (cloud != null || live != null || fallbackCloud != null) -> {
-                    if (recording.file.isFile) {
-                        clearPendingRetry()
+                    if (keepWavForRetry && recording.file.isFile) {
                         pendingCloudRetry = PendingCloudRetry(
                             wavFile = recording.file,
                             cloud = cloud,
@@ -1293,7 +1292,8 @@ internal class TapwingVoiceController(
                             fallbackLocal = fallbackLocal,
                             languageHint = languageHint,
                             vocabHint = vocabHint,
-                            locale = activeLocale
+                            locale = activeLocale,
+                            sessionId = sessionId
                         )
                         showError(
                             message = if (de) "Cloud-Diktat fehlgeschlagen." else "Cloud dictation failed.",
@@ -1435,6 +1435,7 @@ internal class TapwingVoiceController(
                 usedEngine = outcome.usedEngine
 
                 if ((finalResult.isFailure || finalResult.getOrNull().isNullOrBlank()) &&
+                    activeAllowRetryArtifact &&
                     (cloud != null || fallbackCloud != null || fallbackLocal != null) &&
                     lifecycleGuard.registerRetryArtifact(sessionId, recording.file)
                 ) {
@@ -1475,8 +1476,7 @@ internal class TapwingVoiceController(
                         languageHint = languageHint,
                         vocabHint = vocabHint,
                         locale = activeLocale,
-                        sessionId = sessionId,
-                        usesTwoPassArtifact = true
+                        sessionId = sessionId
                     )
                     showError(
                         message = if (de) "Diktat fehlgeschlagen. Tippe zum Wiederholen." else "Dictation failed. Tap to retry.",
@@ -1517,7 +1517,6 @@ internal class TapwingVoiceController(
         stopStartedAt = 0L
         clearPendingRetry()
         sttStateMachine.onCancel()
-        lastAudioRingBuffer.clear()
         if (!keepRotationResume) wasListeningBeforeConfigChange = false
         sessionGeneration++
         lifecycleGuard.invalidateActiveSession()
