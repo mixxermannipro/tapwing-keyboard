@@ -3,13 +3,18 @@
 package com.tapwing.keyboard.voice
 
 import android.Manifest
+import android.content.BroadcastReceiver
+import android.content.ComponentCallbacks2
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.speech.RecognitionService
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import androidx.core.content.ContextCompat
+import com.tapwing.keyboard.data.TapwingPreferencesRepository
 import com.tapwing.keyboard.util.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -17,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
@@ -29,12 +35,46 @@ class TapwingRecognitionService : RecognitionService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var runner: ExternalVoiceSessionRunner
+    private lateinit var prefsRepo: TapwingPreferencesRepository
+    private var screenOffReceiver: BroadcastReceiver? = null
     private var activeJob: Job? = null
     private val speechStarted = AtomicBoolean(false)
 
     override fun onCreate() {
         super.onCreate()
         runner = ExternalVoiceSessionRunner(applicationContext)
+        prefsRepo = TapwingPreferencesRepository.getInstance(applicationContext)
+        registerScreenOffReceiver()
+    }
+
+    private fun registerScreenOffReceiver() {
+        if (screenOffReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action != Intent.ACTION_SCREEN_OFF) return
+                activeJob?.cancel()
+                activeJob = null
+                speechStarted.set(false)
+                if (::runner.isInitialized) {
+                    runner.releaseNativeEngines()
+                }
+            }
+        }
+        screenOffReceiver = receiver
+        runCatching {
+            ContextCompat.registerReceiver(
+                this,
+                receiver,
+                IntentFilter(Intent.ACTION_SCREEN_OFF),
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+        }
+    }
+
+    private fun unregisterScreenOffReceiver() {
+        val receiver = screenOffReceiver ?: return
+        screenOffReceiver = null
+        runCatching { unregisterReceiver(receiver) }
     }
 
     override fun onStartListening(recognizerIntent: Intent?, listener: Callback?) {
@@ -53,9 +93,11 @@ class TapwingRecognitionService : RecognitionService() {
 
         activeJob = serviceScope.launch {
             runCatchingCancellable {
+                val incognito = runCatchingCancellable { prefsRepo.prefsFlow.first().incognitoMode }
+                    .getOrDefault(true)
                 val started = runner.startListening(
                     languageHint = languageHint,
-                    preferOffline = preferOffline,
+                    preferOffline = preferOffline || incognito,
                     onReady = {
                         runCatching { cb.readyForSpeech(Bundle()) }
                     },
@@ -120,9 +162,29 @@ class TapwingRecognitionService : RecognitionService() {
         listener?.let { cb -> runCatching { cb.endOfSpeech() } }
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+            activeJob?.cancel()
+            activeJob = null
+            speechStarted.set(false)
+            if (::runner.isInitialized) {
+                runner.releaseNativeEngines()
+            }
+        } else if (activeJob?.isActive != true && level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            if (::runner.isInitialized) {
+                runner.releaseNativeEngines()
+            }
+        }
+    }
+
     override fun onDestroy() {
+        unregisterScreenOffReceiver()
         activeJob?.cancel()
-        runner.cancel()
+        activeJob = null
+        if (::runner.isInitialized) {
+            runner.releaseNativeEngines()
+        }
         serviceScope.cancel()
         super.onDestroy()
     }
