@@ -426,10 +426,11 @@ internal class TapwingVoiceController(
         customVocabulary: Set<String> = emptySet(),
         cursorContextForLocal: String = "",
         sessionPlan: VoiceSessionPlan? = null,
-        missingModelNotice: MissingLocalModelNotice? = null
+        missingModelNotice: MissingLocalModelNotice? = null,
+        gesture: SttGesture = SttGesture.TAP
     ) {
         if (sessionActive || _state.value.isProcessing) return
-        sttStateMachine.onStart(SttGesture.TAP)
+        sttStateMachine.onStart(gesture)
         lastAudioRingBuffer.clear()
         activeLocale = locale
         activeEngineMode = engineMode

@@ -18,7 +18,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -50,6 +49,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,10 +61,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -78,72 +82,151 @@ import com.tapwing.keyboard.voice.VoiceUiState
 
 private val VOICE_WAVEFORM_BAR_MULTIPLIERS = floatArrayOf(0.45f, 0.72f, 0.96f, 0.68f, 1.0f, 0.76f, 0.48f)
 
+internal const val HOLD_TO_TALK_THRESHOLD_MS = 260L
+
+internal enum class InitialMicPressOutcome {
+    QUICK_TAP,
+    HOLD_TRIGGERED,
+    CANCELLED
+}
+
+private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.awaitInitialPressOutcome(
+    pointerId: PointerId,
+    buttonSize: IntSize,
+    timeoutMs: Long = HOLD_TO_TALK_THRESHOLD_MS
+): InitialMicPressOutcome {
+    val result = withTimeoutOrNull<InitialMicPressOutcome>(timeoutMs) {
+        while (true) {
+            val event = awaitPointerEvent(PointerEventPass.Main)
+            val change = event.changes.firstOrNull { it.id == pointerId }
+                ?: return@withTimeoutOrNull InitialMicPressOutcome.CANCELLED
+            if (!change.pressed) {
+                return@withTimeoutOrNull if (change.isConsumed) {
+                    InitialMicPressOutcome.CANCELLED
+                } else {
+                    change.consume()
+                    InitialMicPressOutcome.QUICK_TAP
+                }
+            }
+            if (change.isConsumed) {
+                return@withTimeoutOrNull InitialMicPressOutcome.CANCELLED
+            }
+            val pos = change.position
+            val outOfBounds = pos.x < 0f || pos.y < 0f ||
+                pos.x > buttonSize.width.toFloat() || pos.y > buttonSize.height.toFloat()
+            if (outOfBounds) {
+                return@withTimeoutOrNull InitialMicPressOutcome.CANCELLED
+            }
+        }
+        InitialMicPressOutcome.CANCELLED
+    }
+    return result ?: InitialMicPressOutcome.HOLD_TRIGGERED
+}
+
+private suspend fun androidx.compose.ui.input.pointer.AwaitPointerEventScope.awaitPointerRelease(
+    pointerId: PointerId
+): Boolean {
+    while (true) {
+        val event = awaitPointerEvent(PointerEventPass.Main)
+        val change = event.changes.firstOrNull { it.id == pointerId } ?: return false
+        if (!change.pressed) {
+            change.consume()
+            return true
+        }
+    }
+}
+
 @Composable
 internal fun VoiceMicStripButton(
     contentDescription: String,
     hapticEnabled: Boolean,
     onTap: () -> Unit,
-    onHoldStart: () -> Unit,
-    onHoldRelease: () -> Unit
+    onHoldStart: () -> Boolean,
+    onHoldRelease: () -> Unit,
+    visible: Boolean = true,
+    isVoiceActive: Boolean = false,
+    modifier: Modifier = Modifier
 ) {
     val kbColors = LocalTapwingKeyboardColors.current
     val view = LocalView.current
-    Box(
-        modifier = Modifier
-            .size(40.dp)
-            .clip(CircleShape)
-            .background(kbColors.keySurface)
-            .pointerInput(hapticEnabled) {
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
-                    val quickUp = withTimeoutOrNull(260L) {
-                        waitForUpOrCancellation()
+    val currentHapticEnabled by rememberUpdatedState(hapticEnabled)
+    val currentVoiceActive by rememberUpdatedState(isVoiceActive)
+    val currentOnTap by rememberUpdatedState(onTap)
+    val currentOnHoldStart by rememberUpdatedState(onHoldStart)
+    val currentOnHoldRelease by rememberUpdatedState(onHoldRelease)
+
+    val containerModifier = modifier
+        .size(40.dp)
+        .clip(CircleShape)
+        .then(if (visible) Modifier.background(kbColors.keySurface) else Modifier)
+        .testTag("voice_mic_button")
+        .pointerInput(Unit) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                if (currentVoiceActive) return@awaitEachGesture
+                val outcome = awaitInitialPressOutcome(
+                    pointerId = down.id,
+                    buttonSize = size,
+                    timeoutMs = HOLD_TO_TALK_THRESHOLD_MS
+                )
+                when (outcome) {
+                    InitialMicPressOutcome.QUICK_TAP -> {
+                        view.tapHaptic(currentHapticEnabled)
+                        currentOnTap()
                     }
-                    if (quickUp != null) {
-                        view.tapHaptic(hapticEnabled)
-                        onTap()
-                    } else {
-                        if (hapticEnabled) {
+                    InitialMicPressOutcome.CANCELLED -> Unit
+                    InitialMicPressOutcome.HOLD_TRIGGERED -> {
+                        if (currentHapticEnabled) {
                             view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                         }
-                        onHoldStart()
-                        waitForUpOrCancellation()
-                        view.confirmHaptic(hapticEnabled)
-                        onHoldRelease()
+                        val started = currentOnHoldStart()
+                        val released = awaitPointerRelease(down.id)
+                        if (started) {
+                            if (released) {
+                                view.confirmHaptic(currentHapticEnabled)
+                            }
+                            currentOnHoldRelease()
+                        }
                     }
                 }
-            },
+            }
+        }
+
+    Box(
+        modifier = containerModifier,
         contentAlignment = Alignment.Center
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = Icons.Rounded.Mic,
-                contentDescription = contentDescription,
-                tint = kbColors.keyText,
-                modifier = Modifier.size(21.dp)
-            )
-            // Subtle 4-point sparkle accent beside the mic icon (M3 Expressive voice indicator)
-            Canvas(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .size(9.dp)
-            ) {
-                val cx = size.width * 0.62f
-                val cy = size.height * 0.36f
-                val r = size.minDimension * 0.44f
-                val inner = r * 0.32f
-                val star = Path().apply {
-                    moveTo(cx, cy - r)
-                    lineTo(cx + inner, cy - inner)
-                    lineTo(cx + r, cy)
-                    lineTo(cx + inner, cy + inner)
-                    lineTo(cx, cy + r)
-                    lineTo(cx - inner, cy + inner)
-                    lineTo(cx - r, cy)
-                    lineTo(cx - inner, cy - inner)
-                    close()
+        if (visible) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = Icons.Rounded.Mic,
+                    contentDescription = contentDescription,
+                    tint = kbColors.keyText,
+                    modifier = Modifier.size(21.dp)
+                )
+                // Subtle 4-point sparkle accent beside the mic icon (M3 Expressive voice indicator)
+                Canvas(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(9.dp)
+                ) {
+                    val cx = size.width * 0.62f
+                    val cy = size.height * 0.36f
+                    val r = size.minDimension * 0.44f
+                    val inner = r * 0.32f
+                    val star = Path().apply {
+                        moveTo(cx, cy - r)
+                        lineTo(cx + inner, cy - inner)
+                        lineTo(cx + r, cy)
+                        lineTo(cx + inner, cy + inner)
+                        lineTo(cx, cy + r)
+                        lineTo(cx - inner, cy + inner)
+                        lineTo(cx - r, cy)
+                        lineTo(cx - inner, cy - inner)
+                        close()
+                    }
+                    drawPath(path = star, color = kbColors.modifierText.copy(alpha = 0.85f))
                 }
-                drawPath(path = star, color = kbColors.modifierText.copy(alpha = 0.85f))
             }
         }
     }

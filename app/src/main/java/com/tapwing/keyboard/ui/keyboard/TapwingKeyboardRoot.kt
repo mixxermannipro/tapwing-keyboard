@@ -428,6 +428,8 @@ fun TapwingKeyboardRoot(
 
 
                                         onStartVoice = voiceCallbacks.onStartVoice,
+                                        onHoldStartVoice = voiceCallbacks.onHoldStartVoice,
+                                        onHoldReleaseVoice = voiceCallbacks.onHoldReleaseVoice,
                                         onFinishVoice = voiceCallbacks.onFinishVoice,
                                         onCancelVoice = voiceCallbacks.onCancelVoice,
                                         onToggleVoiceMinimize = voiceCallbacks.onToggleVoiceMinimize,

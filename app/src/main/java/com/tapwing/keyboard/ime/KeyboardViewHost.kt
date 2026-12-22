@@ -615,6 +615,8 @@ internal fun createKeyboardComposeView(
         val voiceCallbacks = remember(bridge) {
             VoiceCallbacks(
                 onStartVoice = bridge.voiceCoordinator::handleMicClicked,
+                onHoldStartVoice = bridge.voiceCoordinator::handleMicHoldStart,
+                onHoldReleaseVoice = bridge.voiceCoordinator::handleMicHoldRelease,
                 onVoiceOnboardingGetStarted = {
                     bridge.updatePref { it.copy(voiceOnboardingSeen = true) }
                     bridge.updateUiState { it.copy(panelMode = KeyboardPanelMode.KEYS) }

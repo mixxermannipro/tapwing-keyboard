@@ -26,6 +26,7 @@ import com.tapwing.keyboard.dictionary.BavarianVocabulary
 import com.tapwing.keyboard.stt.AppStyleProfiles
 import com.tapwing.keyboard.stt.SttAction
 import com.tapwing.keyboard.stt.SttAudioPreparer
+import com.tapwing.keyboard.stt.SttGesture
 import com.tapwing.keyboard.stt.SttPipelineMode
 import com.tapwing.keyboard.stt.SttVocabularySelector
 import com.tapwing.keyboard.ui.keyboard.KeyboardPanelMode
@@ -56,6 +57,31 @@ import kotlinx.coroutines.launch
 import java.io.File
 
 private val VOICE_WORD_REGEX = Regex("""[\p{L}]{2,}""")
+
+/**
+ * Tracks an in-flight push-to-talk hold gesture so release finishes the session
+ * exactly once and only when the hold actually started dictation (not onboarding or a blocked editor).
+ */
+internal class VoiceHoldGestureTracker {
+    var active: Boolean = false
+        private set
+
+    fun onHoldStart(canStart: Boolean, started: Boolean): Boolean {
+        val engaged = canStart && started
+        active = engaged
+        return engaged
+    }
+
+    fun consumeRelease(isListening: Boolean): Boolean {
+        if (!active) return false
+        active = false
+        return isListening
+    }
+
+    fun cancel() {
+        active = false
+    }
+}
 
 /**
  * Coordinates voice dictation lifecycle, cloud/local provider setup, multilingual switching,
@@ -91,6 +117,7 @@ internal class VoiceSessionCoordinator(
     private var activeSessionPlan: VoiceSessionPlan? = null
     private var activeSessionId: Long = 0L
     private var activeCustomVocabForSession: Set<String> = emptySet()
+    private val holdGestureTracker = VoiceHoldGestureTracker()
 
     val voiceController: TapwingVoiceController = TapwingVoiceController(
         context = context,
@@ -162,6 +189,7 @@ internal class VoiceSessionCoordinator(
     fun handleMicClicked() {
         val vs = voiceController.state.value
         if (vs.isListening || vs.isProcessing) {
+            holdGestureTracker.cancel()
             voiceController.finishAndCommit()
             return
         }
@@ -171,7 +199,30 @@ internal class VoiceSessionCoordinator(
             return
         }
         onPanelChange(KeyboardPanelMode.KEYS)
-        startVoice()
+        startVoice(gesture = SttGesture.TAP)
+    }
+
+    fun handleMicHoldStart(): Boolean {
+        val vs = voiceController.state.value
+        if (vs.isListening || vs.isProcessing) {
+            return holdGestureTracker.onHoldStart(canStart = false, started = false)
+        }
+        val prefs = prefsProvider()
+        if (!prefs.voiceOnboardingSeen && prefs.voiceMode == VoiceDictationMode.NATURAL_CLEANUP) {
+            onPanelChange(KeyboardPanelMode.VOICE_ONBOARDING)
+            return holdGestureTracker.onHoldStart(canStart = false, started = false)
+        }
+        onPanelChange(KeyboardPanelMode.KEYS)
+        startVoice(gesture = SttGesture.HOLD)
+        val started = voiceController.state.value.isListening
+        return holdGestureTracker.onHoldStart(canStart = true, started = started)
+    }
+
+    fun handleMicHoldRelease() {
+        val isListening = voiceController.state.value.isListening
+        if (holdGestureTracker.consumeRelease(isListening)) {
+            voiceController.finishAndCommit()
+        }
     }
 
     fun resolveMultilingualLanguages(prefs: TapwingPrefs): Pair<List<String>, String?> {
@@ -290,7 +341,7 @@ internal class VoiceSessionCoordinator(
         }
     }
 
-    fun startVoice() {
+    fun startVoice(gesture: SttGesture = SttGesture.TAP) {
         val snapshot = editorSnapshotProvider()
         if (snapshot.privateEditor || !snapshot.interactiveTypingAllowed) return
         val prefs = prefsProvider()
@@ -657,7 +708,8 @@ internal class VoiceSessionCoordinator(
             customVocabulary = contextBundle.customVocabulary,
             cursorContextForLocal = contextBundle.surroundingBeforeForLocal,
             sessionPlan = sessionPlan,
-            missingModelNotice = honestyStatus.missingModelNotice
+            missingModelNotice = honestyStatus.missingModelNotice,
+            gesture = gesture
         )
         activeSessionId = voiceController.currentSessionId()
     }
@@ -671,6 +723,7 @@ internal class VoiceSessionCoordinator(
     }
 
     fun cancel(keepRotationResume: Boolean = false) {
+        holdGestureTracker.cancel()
         lastRawTranscriptForUndo = ""
         clearLiveComposingText()
         voiceEditGeneration++

@@ -186,6 +186,11 @@ fun SuggestionStrip(
 
     onStartVoice: () -> Unit,
     onFinishVoice: () -> Unit,
+    onHoldStartVoice: () -> Boolean = {
+        onStartVoice()
+        true
+    },
+    onHoldReleaseVoice: () -> Unit = onFinishVoice,
     onCancelVoice: () -> Unit,
     onToggleVoiceMinimize: () -> Unit,
     onToggleVoicePause: () -> Unit = {},
@@ -273,60 +278,30 @@ fun SuggestionStrip(
 
     // Avoid wrapping InlineAutofillStripHost in AnimatedContent/scaleIn(graphicsLayer), which
     // misaligns remote SurfaceView bounds & touch routing for third-party password managers.
-    if (voiceActive) {
-        val allowWaveAnimation = PowerEfficiencyPolicy.shouldRunDecorativeVoiceAnimation(
-            isListening = voiceState.isListening && !voiceState.isPaused,
-            isPaused = false,
-            isPowerSaveMode = reduceAnimations
-        )
-        val allowDonePulse = PowerEfficiencyPolicy.shouldRunDecorativeVoiceAnimation(
-            isListening = voiceState.isListening,
-            isPaused = voiceState.isPaused,
-            isPowerSaveMode = reduceAnimations
-        )
-        Column(modifier = Modifier.fillMaxWidth()) {
-            VoiceToolbarRow(
-                prefs = prefs,
-                voiceState = voiceState,
-                activeCloudLabel = activeCloudLabel,
-                allowWaveAnimation = allowWaveAnimation,
-                allowDonePulse = allowDonePulse,
-                onFinishVoice = onFinishVoice,
-                onCancelVoice = onCancelVoice,
-                onToggleMinimize = onToggleVoiceMinimize,
-                onTogglePause = onToggleVoicePause,
-                onToggleMultilingual = onToggleVoiceMultilingual
+    // Keep VoiceMicStripButton permanently mounted in the same composition slot beneath
+    // VoiceToolbarRow so an in-flight push-to-talk hold survives the voiceActive transition
+    // and delivers its release event, while new taps while active hit VoiceToolbarRow directly.
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (!voiceActive && resolvedBanner != null && resolvedBanner !is VoiceBannerDownloadState.Idle) {
+            VoiceOneClickDownloadBanner(
+                bannerState = resolvedBanner,
+                hapticEnabled = prefs.hapticFeedback,
+                onStartDownload = onStartVoiceModelDownload,
+                onCancelDownload = onCancelVoiceModelDownload,
+                onDismiss = onDismissVoiceBanner,
+                onOpenSettings = onOpenVoiceModelDownload
             )
-            if (resolvedBanner != null) {
-                VoiceOneClickDownloadBanner(
-                    bannerState = resolvedBanner,
-                    hapticEnabled = prefs.hapticFeedback,
-                    onStartDownload = onStartVoiceModelDownload,
-                    onCancelDownload = onCancelVoiceModelDownload,
-                    onDismiss = onDismissVoiceBanner,
-                    onOpenSettings = onOpenVoiceModelDownload
-                )
-            }
         }
-    } else {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            if (resolvedBanner != null && resolvedBanner !is VoiceBannerDownloadState.Idle) {
-                VoiceOneClickDownloadBanner(
-                    bannerState = resolvedBanner,
-                    hapticEnabled = prefs.hapticFeedback,
-                    onStartDownload = onStartVoiceModelDownload,
-                    onCancelDownload = onCancelVoiceModelDownload,
-                    onDismiss = onDismissVoiceBanner,
-                    onOpenSettings = onOpenVoiceModelDownload
-                )
-            }
-            Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(stripHeight)
-                .padding(horizontal = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+
+        Box(modifier = Modifier.fillMaxWidth()) {
+            if (!voiceActive) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(stripHeight)
+                        .padding(start = 4.dp, end = 44.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
             FlatStripButton(
                 icon = if (prefs.incognitoMode) Icons.Rounded.VisibilityOff else Icons.Rounded.GridView,
                 contentDescription = stringResource(R.string.cd_tools_hub),
@@ -846,15 +821,57 @@ fun SuggestionStrip(
                     }
                 }
                 }
+                }
+            }
 
-                VoiceMicStripButton(
-                    contentDescription = stringResource(R.string.cd_voice_mic),
-                    hapticEnabled = prefs.hapticFeedback,
-                    onTap = onStartVoice,
-                    onHoldStart = onStartVoice,
-                    onHoldRelease = onFinishVoice
+            VoiceMicStripButton(
+                contentDescription = stringResource(R.string.cd_voice_mic),
+                hapticEnabled = prefs.hapticFeedback,
+                onTap = onStartVoice,
+                onHoldStart = onHoldStartVoice,
+                onHoldRelease = onHoldReleaseVoice,
+                visible = !voiceActive,
+                isVoiceActive = voiceActive,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .padding(end = 4.dp)
+            )
+
+            if (voiceActive) {
+                val allowWaveAnimation = PowerEfficiencyPolicy.shouldRunDecorativeVoiceAnimation(
+                    isListening = voiceState.isListening && !voiceState.isPaused,
+                    isPaused = false,
+                    isPowerSaveMode = reduceAnimations
+                )
+                val allowDonePulse = PowerEfficiencyPolicy.shouldRunDecorativeVoiceAnimation(
+                    isListening = voiceState.isListening,
+                    isPaused = voiceState.isPaused,
+                    isPowerSaveMode = reduceAnimations
+                )
+                VoiceToolbarRow(
+                    prefs = prefs,
+                    voiceState = voiceState,
+                    activeCloudLabel = activeCloudLabel,
+                    allowWaveAnimation = allowWaveAnimation,
+                    allowDonePulse = allowDonePulse,
+                    onFinishVoice = onFinishVoice,
+                    onCancelVoice = onCancelVoice,
+                    onToggleMinimize = onToggleVoiceMinimize,
+                    onTogglePause = onToggleVoicePause,
+                    onToggleMultilingual = onToggleVoiceMultilingual
                 )
             }
+        }
+
+        if (voiceActive && resolvedBanner != null) {
+            VoiceOneClickDownloadBanner(
+                bannerState = resolvedBanner,
+                hapticEnabled = prefs.hapticFeedback,
+                onStartDownload = onStartVoiceModelDownload,
+                onCancelDownload = onCancelVoiceModelDownload,
+                onDismiss = onDismissVoiceBanner,
+                onOpenSettings = onOpenVoiceModelDownload
+            )
         }
     }
 }
