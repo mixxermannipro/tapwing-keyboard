@@ -24,6 +24,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 enum class NativeModelSlot {
     LLM,
+    AUDIO_LLM,
     SHERPA_OFFLINE,
     SHERPA_ONLINE,
     WHISPER
@@ -106,6 +107,8 @@ internal class NativeEngineSlotController(
     val slot: NativeModelSlot,
     private val idleUnloadMs: Long = 60_000L,
     private val watchdogScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val canReleaseNow: () -> Boolean = { true },
+    private val matchesModelId: (candidate: String?, target: String) -> Boolean = { candidate, target -> candidate == target },
     private val onCancelNativeInference: () -> Unit = {},
     private val onReleaseNative: () -> Unit = {},
     private val onEvictOtherSlots: suspend (NativeModelSlot) -> Unit = {}
@@ -118,12 +121,20 @@ internal class NativeEngineSlotController(
     var loadedModelId: String? = null
         private set
 
+    @Volatile
+    private var loadingOrLoadedModelId: String? = null
+
+    val isUnloadPending: Boolean
+        get() = pendingUnload.get()
+
     fun scheduleIdleUnload() {
-        if (idleUnloadMs <= 0L) return
+        if (idleUnloadMs <= 0L || !canReleaseNow()) return
         idleUnloadJob?.cancel()
         idleUnloadJob = watchdogScope.launch {
             delay(idleUnloadMs)
-            unloadAllNonBlocking()
+            if (canReleaseNow()) {
+                unloadAllNonBlocking()
+            }
         }
     }
 
@@ -132,13 +143,25 @@ internal class NativeEngineSlotController(
         idleUnloadJob = null
     }
 
+    suspend fun <T> withSlotLock(block: () -> T): T = mutex.withLock {
+        try {
+            block()
+        } finally {
+            if (pendingUnload.get() && canReleaseNow()) {
+                pendingUnload.set(false)
+                cancelIdleUnload()
+                releaseLocked()
+            }
+        }
+    }
+
     suspend fun <T> withLoadedModel(
         modelId: String,
         spec: LocalModelSpec? = null,
         totalRamBytes: Long? = NativeModelMemoryGuard.deviceTotalRamBytes(),
         timeoutMs: Long? = null,
         loadNative: () -> Unit,
-        block: () -> T
+        block: suspend () -> T
     ): T {
         if (spec != null) {
             NativeModelMemoryGuard.requireSufficientRam(spec, totalRamBytes)
@@ -153,8 +176,16 @@ internal class NativeEngineSlotController(
                     if (loadedModelId != null) {
                         releaseLocked()
                     }
+                    // Clear stale pendingUnload from a previously completed unload so reload succeeds.
+                    pendingUnload.set(false)
+                    loadingOrLoadedModelId = modelId
                     loadNative()
                     loadedModelId = modelId
+                    if (pendingUnload.get()) {
+                        throw CancellationException("Native model unloaded during load")
+                    }
+                } else if (pendingUnload.get()) {
+                    throw CancellationException("Native model pending unload")
                 }
                 if (timeoutMs != null && timeoutMs > 0L) {
                     runBlockingNativeWithTimeout(timeoutMs, block)
@@ -162,16 +193,21 @@ internal class NativeEngineSlotController(
                     block()
                 }
             } finally {
-                if (pendingUnload.getAndSet(false)) {
-                    releaseLocked()
-                } else if (loadedModelId != null) {
+                loadingOrLoadedModelId = loadedModelId
+                if (pendingUnload.get()) {
+                    if (canReleaseNow()) {
+                        pendingUnload.set(false)
+                        cancelIdleUnload()
+                        releaseLocked()
+                    }
+                } else if (loadedModelId != null && canReleaseNow()) {
                     scheduleIdleUnload()
                 }
             }
         }
     }
 
-    private suspend fun <T> runBlockingNativeWithTimeout(timeoutMs: Long, block: () -> T): T {
+    private suspend fun <T> runBlockingNativeWithTimeout(timeoutMs: Long, block: suspend () -> T): T {
         val finished = AtomicBoolean(false)
         val timedOut = AtomicBoolean(false)
         val watcher = watchdogScope.launch {
@@ -193,26 +229,104 @@ internal class NativeEngineSlotController(
             watcher.cancel()
             cancelHandle?.dispose()
         }
-        try {
-            currentCoroutineContext().ensureActive()
-        } catch (ce: CancellationException) {
-            throw ce
-        }
+        currentCoroutineContext().ensureActive()
         if (timedOut.get()) {
             throw IllegalStateException("Native inference timeout after ${timeoutMs}ms")
         }
         return result
     }
 
+    private fun matchesCurrentModel(modelId: String): Boolean =
+        matchesModelId(loadedModelId, modelId) || matchesModelId(loadingOrLoadedModelId, modelId)
+
     fun unloadIfModelNonBlocking(modelId: String) {
         if (!mutex.tryLock()) {
-            if (loadedModelId == modelId) {
+            if (matchesCurrentModel(modelId)) {
+                cancelIdleUnload()
                 pendingUnload.set(true)
+                runCatching { onCancelNativeInference() }
             }
             return
         }
         try {
-            if (loadedModelId == modelId) {
+            if (matchesCurrentModel(modelId)) {
+                cancelIdleUnload()
+                if (canReleaseNow()) {
+                    pendingUnload.set(false)
+                    releaseLocked()
+                } else {
+                    pendingUnload.set(true)
+                    runCatching { onCancelNativeInference() }
+                }
+            }
+        } finally {
+            mutex.unlock()
+        }
+    }
+
+    fun unloadAllNonBlocking() {
+        cancelIdleUnload()
+        if (!mutex.tryLock()) {
+            pendingUnload.set(true)
+            runCatching { onCancelNativeInference() }
+            return
+        }
+        try {
+            if (canReleaseNow()) {
+                pendingUnload.set(false)
+                releaseLocked()
+            } else if (loadedModelId != null || loadingOrLoadedModelId != null) {
+                pendingUnload.set(true)
+                runCatching { onCancelNativeInference() }
+            }
+        } finally {
+            mutex.unlock()
+        }
+    }
+
+    suspend fun unloadIfModelBlocking(modelId: String) {
+        val shouldCancel = matchesCurrentModel(modelId)
+        if (shouldCancel) {
+            cancelIdleUnload()
+            pendingUnload.set(true)
+            runCatching { onCancelNativeInference() }
+        }
+        mutex.withLock {
+            if (matchesCurrentModel(modelId)) {
+                cancelIdleUnload()
+                if (canReleaseNow()) {
+                    releaseLocked()
+                    pendingUnload.set(false)
+                } else {
+                    pendingUnload.set(true)
+                }
+            } else if (loadedModelId == null && loadingOrLoadedModelId == null) {
+                pendingUnload.set(false)
+            }
+        }
+    }
+
+    suspend fun unloadAllBlocking() {
+        cancelIdleUnload()
+        if (loadedModelId != null || loadingOrLoadedModelId != null || mutex.isLocked) {
+            pendingUnload.set(true)
+            runCatching { onCancelNativeInference() }
+        }
+        mutex.withLock {
+            if (canReleaseNow()) {
+                releaseLocked()
+                pendingUnload.set(false)
+            } else if (loadedModelId != null || loadingOrLoadedModelId != null) {
+                pendingUnload.set(true)
+            }
+        }
+    }
+
+    fun completeDeferredUnloadIfIdle() {
+        if (!mutex.tryLock()) return
+        try {
+            if (pendingUnload.get() && canReleaseNow()) {
+                pendingUnload.set(false)
                 cancelIdleUnload()
                 releaseLocked()
             }
@@ -221,50 +335,13 @@ internal class NativeEngineSlotController(
         }
     }
 
-    fun unloadAllNonBlocking() {
-        if (!mutex.tryLock()) {
-            if (loadedModelId != null) {
-                pendingUnload.set(true)
-            }
-            return
-        }
-        try {
-            cancelIdleUnload()
-            releaseLocked()
-        } finally {
-            mutex.unlock()
-        }
-    }
-
-    suspend fun unloadIfModelBlocking(modelId: String) {
-        cancelIdleUnload()
-        if (loadedModelId == modelId) {
-            pendingUnload.set(true)
-            runCatching { onCancelNativeInference() }
-        }
-        mutex.withLock {
-            if (loadedModelId == modelId) {
-                releaseLocked()
-            }
-            pendingUnload.set(false)
-        }
-    }
-
-    suspend fun unloadAllBlocking() {
-        cancelIdleUnload()
-        if (loadedModelId != null) {
-            pendingUnload.set(true)
-            runCatching { onCancelNativeInference() }
-        }
-        mutex.withLock {
-            releaseLocked()
-            pendingUnload.set(false)
-        }
-    }
-
     private fun releaseLocked() {
-        if (loadedModelId == null) return
-        runCatching { onReleaseNative() }
+        if (loadedModelId == null && loadingOrLoadedModelId == null) return
+        val hadLoaded = loadedModelId != null
         loadedModelId = null
+        loadingOrLoadedModelId = null
+        if (hadLoaded) {
+            runCatching { onReleaseNative() }
+        }
     }
 }

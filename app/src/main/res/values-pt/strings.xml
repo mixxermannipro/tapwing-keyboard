@@ -348,6 +348,9 @@
     <string name="model_extracting_onnx">A extrair modelo ONNX…</string>
     <string name="model_active">Ativo ✓</string>
     <string name="model_use_mb">Usar (%1$d MB)</string>
+    <string name="model_active_mb">Ativo · %1$d MB</string>
+    <string name="model_delete_confirm_title">Excluir modelo?</string>
+    <string name="model_delete_confirm_message">Excluir %1$s (%2$d MB) para liberar espaço de armazenamento?</string>
     <string name="model_retry">Tentar novamente</string>
     <string name="model_download">Transferir</string>
     <string name="model_file">Ficheiro</string>
@@ -419,6 +422,11 @@
     <string name="model_sum_qwen_4b">Máxima inteligência offline para topos de gama (8+ GB RAM): e-mails profissionais e traduções.</string>
     <string name="model_spd_20_35s">~2,0–3,5 s</string>
     <string name="model_tag_max_quality_8gb">Qualidade máx. · 8+ GB RAM</string>
+    <string name="model_sum_gemma4_e2b">Audio-LLM nativo offline (Gemma 4 E2B): entende a fala diretamente com limpeza, autocorreções e edição por voz sem nuvem (6+ GB RAM).</string>
+    <string name="model_spd_audio_llm_6gb">Audio-LLM · 6+ GB RAM</string>
+    <string name="model_tag_rec_audio_llm">Audio-LLM recomendado · Apache 2.0</string>
+    <string name="model_sum_gemma4_e4b">Audio-LLM principal offline (Gemma 4 E4B): maior precisão offline para ditado, dialetos, terminologia e edição por voz (8+ GB RAM).</string>
+    <string name="model_spd_audio_llm_8gb">Audio-LLM máx. · 8+ GB RAM</string>
 
     <string name="glide_header">Digitação por deslize</string>
     <string name="glide_enable">Ativar digitação por deslize</string>

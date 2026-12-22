@@ -348,6 +348,9 @@
     <string name="model_extracting_onnx">ONNX-model uitpakken…</string>
     <string name="model_active">Actief ✓</string>
     <string name="model_use_mb">Gebruiken (%1$d MB)</string>
+    <string name="model_active_mb">Actief · %1$d MB</string>
+    <string name="model_delete_confirm_title">Model verwijderen?</string>
+    <string name="model_delete_confirm_message">%1$s (%2$d MB) verwijderen om opslagruimte vrij te maken?</string>
     <string name="model_retry">Opnieuw</string>
     <string name="model_download">Downloaden</string>
     <string name="model_file">Bestand</string>
@@ -419,6 +422,11 @@
     <string name="model_sum_qwen_4b">Maximale offline intelligentie voor vlaggenschepen (8+ GB RAM): professionele e-mails en vertalingen.</string>
     <string name="model_spd_20_35s">~2,0–3,5 sec.</string>
     <string name="model_tag_max_quality_8gb">Max. kwaliteit · 8+ GB RAM</string>
+    <string name="model_sum_gemma4_e2b">Natieve offline Audio-LLM (Gemma 4 E2B): begrijpt spraak direct met opschoning, zelfcorrecties en spraakbewerking zonder cloud (6+ GB RAM).</string>
+    <string name="model_spd_audio_llm_6gb">Audio-LLM · 6+ GB RAM</string>
+    <string name="model_tag_rec_audio_llm">Aanbevolen Audio-LLM · Apache 2.0</string>
+    <string name="model_sum_gemma4_e4b">Vlaggenschip offline Audio-LLM (Gemma 4 E4B): hoogste offline nauwkeurigheid voor dicteren, dialecten, vaktaal en spraakbewerking (8+ GB RAM).</string>
+    <string name="model_spd_audio_llm_8gb">Max. Audio-LLM · 8+ GB RAM</string>
 
     <string name="glide_header">Veegtypen</string>
     <string name="glide_enable">Veegtypen inschakelen</string>

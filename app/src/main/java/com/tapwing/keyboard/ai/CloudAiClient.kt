@@ -15,15 +15,28 @@ import com.tapwing.keyboard.voice.DictationFieldCategory
 import com.tapwing.keyboard.voice.PromptInjectionGuard
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import okhttp3.ResponseBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
 import java.io.InputStream
-import java.io.OutputStreamWriter
-import java.net.HttpURLConnection
 import java.net.URL
 import java.nio.charset.StandardCharsets
+import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 
 sealed interface CloudAiResult {
     data class Success(val text: String, val providerLabel: String) : CloudAiResult
@@ -53,6 +66,28 @@ object CloudAiClient {
 
     private val MODEL_NAME_REGEX = Regex("""^[a-zA-Z0-9._-]+$""")
     private val WHITESPACE_REGEX = Regex("""\s+""")
+    private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
+
+    private val noRedirectFastClient: OkHttpClient = SttHttpClient.shared.newBuilder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .connectTimeout(FAST_CONNECT_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+        .readTimeout(FAST_READ_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+        .writeTimeout(FAST_READ_TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+        .build()
+
+    private val noRedirectStandardClient: OkHttpClient = SttHttpClient.shared.newBuilder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .connectTimeout(TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+        .readTimeout(TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+        .writeTimeout(TIMEOUT_MS.toLong(), TimeUnit.MILLISECONDS)
+        .build()
+
+    private fun clientFor(fastMode: Boolean): OkHttpClient =
+        if (fastMode) noRedirectFastClient else noRedirectStandardClient
+
+    private class ResponseTooLargeException(message: String) : IOException(message)
 
     suspend fun rewrite(
         text: String,
@@ -146,6 +181,14 @@ object CloudAiClient {
         }
         if (apiKey.isBlank()) {
             return@withContext CloudAiResult.Failure("No API key configured")
+        }
+        val cooldownRemainingMs = CloudRateLimitTracker.shared.cooldownRemainingMs(provider.name)
+        if (cooldownRemainingMs > 0L) {
+            val remainingSeconds = ((cooldownRemainingMs + 999L) / 1000L).coerceAtLeast(1L)
+            val displayName = CloudProviderPolicy.disclosureFor(provider)?.displayName ?: provider.name
+            return@withContext CloudAiResult.Failure(
+                "$displayName rate-limited; retry in ${remainingSeconds}s"
+            )
         }
         com.tapwing.keyboard.data.CloudTransparencyLog.recordGlobal(
             providerLabel = CloudProviderPolicy.disclosureFor(provider)?.displayName ?: provider.name,
@@ -343,7 +386,7 @@ object CloudAiClient {
                 if (read <= 0) break
                 total += read
                 if (total > maxBytes) {
-                    throw java.io.IOException("Response exceeds ${maxBytes / (1024 * 1024)} MB limit")
+                    throw ResponseTooLargeException("Response exceeds ${maxBytes / (1024 * 1024)} MB limit")
                 }
                 out.write(buf, 0, read)
             }
@@ -351,15 +394,53 @@ object CloudAiClient {
         }
     }
 
+    private fun readBodySafely(body: ResponseBody?, maxBytes: Int = MAX_RESPONSE_BYTES): String {
+        if (body == null) return ""
+        val declaredLength = body.contentLength()
+        if (declaredLength > maxBytes) {
+            throw ResponseTooLargeException("Response exceeds ${maxBytes / (1024 * 1024)} MB limit")
+        }
+        return readStreamSafely(body.byteStream(), maxBytes)
+    }
+
+    private suspend fun <T> executeCall(
+        client: OkHttpClient,
+        request: Request,
+        block: (Response) -> T
+    ): T = suspendCancellableCoroutine { cont ->
+        val call = client.newCall(request)
+        // invokeOnCancellation fires immediately on cancel (unlike Job.invokeOnCompletion,
+        // which waits until the blocked socket read returns).
+        cont.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                if (cont.isActive) cont.resumeWithException(e)
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                try {
+                    val value = response.use(block)
+                    if (cont.isActive) cont.resume(value)
+                } catch (t: Throwable) {
+                    if (cont.isActive) cont.resumeWithException(t)
+                }
+            }
+        })
+    }
+
     private suspend fun executeWithTransientRetry(
+        rateLimitKey: String = "",
         retryAfterMsProvider: () -> Long? = { null },
         block: suspend () -> Pair<Int, CloudAiResult>
     ): CloudAiResult {
         var attempt = 0
         while (true) {
+            currentCoroutineContext().ensureActive()
             val (status, result) = block()
             if (result is CloudAiResult.Success) return result
-            val isTransient = status == -1 || status == 429 || status in 500..599
+            val coolingDown = rateLimitKey.isNotBlank() &&
+                CloudRateLimitTracker.shared.isCoolingDown(rateLimitKey)
+            val isTransient = status == -1 || (status == 429 && !coolingDown) || status in 500..599
             if (attempt >= 1 || !isTransient) return result
             attempt++
             // Honor the server's Retry-After hint (bounded) instead of a fixed guess.
@@ -382,62 +463,78 @@ object CloudAiClient {
         return primaryResult
     }
 
-    private suspend fun callGeminiSingleModel(
+    internal suspend fun callGeminiSingleModel(
         apiKey: String,
         cleanModel: String,
         parts: CloudPromptParts,
-        fastMode: Boolean
+        fastMode: Boolean,
+        geminiEndpointOverride: String? = null
     ): Pair<Int, CloudAiResult> {
-        val endpoint = "https://generativelanguage.googleapis.com/v1beta/models/$cleanModel:generateContent"
+        val rateLimitKey = AiProviderType.GEMINI_API.name
+        val endpoint = geminiEndpointOverride?.trim()?.takeIf { it.isNotEmpty() }
+            ?: "https://generativelanguage.googleapis.com/v1beta/models/$cleanModel:generateContent"
+        if (!isValidHttpUrl(endpoint)) {
+            return 0 to CloudAiResult.Failure("Invalid Gemini endpoint URL")
+        }
         val body = buildGeminiPayload(cleanModel, parts, fastMode).toString()
+        val request = Request.Builder()
+            .url(endpoint)
+            .header("x-goog-api-key", apiKey)
+            .post(body.toRequestBody(JSON_MEDIA_TYPE))
+            .build()
+        val client = clientFor(fastMode)
         var lastStatus = 0
         var retryAfterMs: Long? = null
-        val result = executeWithTransientRetry(retryAfterMsProvider = { retryAfterMs }) {
-            var conn: HttpURLConnection? = null
-            try {
-                conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    instanceFollowRedirects = false
-                    connectTimeout = if (fastMode) FAST_CONNECT_TIMEOUT_MS else TIMEOUT_MS
-                    readTimeout = if (fastMode) FAST_READ_TIMEOUT_MS else TIMEOUT_MS
-                    doOutput = true
-                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                    setRequestProperty("x-goog-api-key", apiKey)
-                }
-                OutputStreamWriter(conn.outputStream, StandardCharsets.UTF_8).use { it.write(body) }
-                val code = conn.responseCode
-                lastStatus = code
-                retryAfterMs = RateLimitCooldownTracker.parseRetryAfterMs(
-                    conn.getHeaderField("Retry-After"), System.currentTimeMillis()
+        val result = executeWithTransientRetry(
+            rateLimitKey = rateLimitKey,
+            retryAfterMsProvider = { retryAfterMs }
+        ) {
+            val cooldownRemainingMs = CloudRateLimitTracker.shared.cooldownRemainingMs(rateLimitKey)
+            if (cooldownRemainingMs > 0L) {
+                lastStatus = 429
+                retryAfterMs = cooldownRemainingMs
+                val seconds = ((cooldownRemainingMs + 999L) / 1000L).coerceAtLeast(1L)
+                return@executeWithTransientRetry 429 to CloudAiResult.Failure(
+                    "Gemini HTTP 429 (cooldown ${seconds}s)"
                 )
-                if (code == 429) {
-                    CloudRateLimitTracker.shared.recordRateLimited("GEMINI_API", retryAfterMs)
-                }
-                val raw = readStreamSafely(if (code in 200..299) conn.inputStream else conn.errorStream)
-                if (code !in 200..299) {
-                    return@executeWithTransientRetry code to CloudAiResult.Failure("Gemini HTTP $code")
-                }
-                val json = JSONObject(raw)
-                val candidates = json.optJSONArray("candidates")
-                val first = candidates?.optJSONObject(0)
-                val content = first?.optJSONObject("content")
-                val respParts = content?.optJSONArray("parts")
-                val out = (0 until (respParts?.length() ?: 0)).mapNotNull { idx ->
-                    respParts?.optJSONObject(idx)?.takeUnless { it.optBoolean("thought") }?.optString("text")
-                }.joinToString("").trim()
-                if (out.isEmpty()) {
-                    code to CloudAiResult.Failure("Empty Gemini response")
-                } else {
-                    code to CloudAiResult.Success(CleanupPromptBuilder.sanitizeModelOutput(out), "Gemini ($cleanModel)")
+            }
+            try {
+                executeCall(client, request) { response ->
+                    val code = response.code
+                    lastStatus = code
+                    retryAfterMs = RateLimitCooldownTracker.parseRetryAfterMs(
+                        response.header("Retry-After"), System.currentTimeMillis()
+                    )
+                    if (code == 429) {
+                        CloudRateLimitTracker.shared.recordRateLimited(rateLimitKey, retryAfterMs)
+                    } else if (code in 200..299) {
+                        CloudRateLimitTracker.shared.recordSuccess(rateLimitKey)
+                    }
+                    val raw = readBodySafely(response.body)
+                    if (code !in 200..299) {
+                        return@executeCall code to CloudAiResult.Failure("Gemini HTTP $code")
+                    }
+                    val json = JSONObject(raw)
+                    val candidates = json.optJSONArray("candidates")
+                    val first = candidates?.optJSONObject(0)
+                    val content = first?.optJSONObject("content")
+                    val respParts = content?.optJSONArray("parts")
+                    val out = (0 until (respParts?.length() ?: 0)).mapNotNull { idx ->
+                        respParts?.optJSONObject(idx)?.takeUnless { it.optBoolean("thought") }?.optString("text")
+                    }.joinToString("").trim()
+                    if (out.isEmpty()) {
+                        code to CloudAiResult.Failure("Empty Gemini response")
+                    } else {
+                        code to CloudAiResult.Success(CleanupPromptBuilder.sanitizeModelOutput(out), "Gemini ($cleanModel)")
+                    }
                 }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (ex: Exception) {
-                val status = if (ex is java.io.IOException) -1 else 0
+                currentCoroutineContext().ensureActive()
+                val status = if (ex is IOException && ex !is ResponseTooLargeException) -1 else 0
                 lastStatus = status
                 status to CloudAiResult.Failure(ex.localizedMessage ?: "Network error")
-            } finally {
-                conn?.disconnect()
             }
         }
         return lastStatus to result
@@ -543,7 +640,7 @@ object CloudAiClient {
         rateLimitKey = rateLimitKey
     ).second
 
-    private suspend fun callOpenAiCompatibleWithStatus(
+    internal suspend fun callOpenAiCompatibleWithStatus(
         apiKey: String,
         model: String,
         endpoint: String,
@@ -557,52 +654,66 @@ object CloudAiClient {
             model, parts, fastMode,
             endpointIsGroq = endpoint.contains("api.groq.com")
         ).toString()
+        val requestBuilder = Request.Builder()
+            .url(endpoint)
+            .header("Authorization", "Bearer $apiKey")
+            .post(body.toRequestBody(JSON_MEDIA_TYPE))
+        extraHeaders.forEach { (k, v) -> requestBuilder.header(k, v) }
+        val request = requestBuilder.build()
+        val client = clientFor(fastMode)
         var lastStatus = 0
         var retryAfterMs: Long? = null
 
-        val result = executeWithTransientRetry(retryAfterMsProvider = { retryAfterMs }) {
-            var conn: HttpURLConnection? = null
+        val result = executeWithTransientRetry(
+            rateLimitKey = rateLimitKey,
+            retryAfterMsProvider = { retryAfterMs }
+        ) {
+            if (rateLimitKey.isNotBlank()) {
+                val cooldownRemainingMs = CloudRateLimitTracker.shared.cooldownRemainingMs(rateLimitKey)
+                if (cooldownRemainingMs > 0L) {
+                    lastStatus = 429
+                    retryAfterMs = cooldownRemainingMs
+                    val seconds = ((cooldownRemainingMs + 999L) / 1000L).coerceAtLeast(1L)
+                    return@executeWithTransientRetry 429 to CloudAiResult.Failure(
+                        "API HTTP 429 (cooldown ${seconds}s)"
+                    )
+                }
+            }
             try {
-                conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "POST"
-                    instanceFollowRedirects = false
-                    connectTimeout = if (fastMode) FAST_CONNECT_TIMEOUT_MS else TIMEOUT_MS
-                    readTimeout = if (fastMode) FAST_READ_TIMEOUT_MS else TIMEOUT_MS
-                    doOutput = true
-                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                    setRequestProperty("Authorization", "Bearer $apiKey")
-                    extraHeaders.forEach { (k, v) -> setRequestProperty(k, v) }
-                }
-                OutputStreamWriter(conn.outputStream, StandardCharsets.UTF_8).use { it.write(body) }
-                val code = conn.responseCode
-                lastStatus = code
-                retryAfterMs = RateLimitCooldownTracker.parseRetryAfterMs(
-                    conn.getHeaderField("Retry-After"), System.currentTimeMillis()
-                )
-                if (code == 429 && rateLimitKey.isNotBlank()) {
-                    CloudRateLimitTracker.shared.recordRateLimited(rateLimitKey, retryAfterMs)
-                }
-                val raw = readStreamSafely(if (code in 200..299) conn.inputStream else conn.errorStream)
-                if (code !in 200..299) {
-                    return@executeWithTransientRetry code to CloudAiResult.Failure("API HTTP $code")
-                }
-                val json = JSONObject(raw)
-                val choices = json.optJSONArray("choices")
-                val message = choices?.optJSONObject(0)?.optJSONObject("message")
-                val out = message?.optString("content")?.trim().orEmpty()
-                if (out.isEmpty()) {
-                    code to CloudAiResult.Failure("Empty API response")
-                } else {
-                    code to CloudAiResult.Success(CleanupPromptBuilder.sanitizeModelOutput(out), label)
+                executeCall(client, request) { response ->
+                    val code = response.code
+                    lastStatus = code
+                    retryAfterMs = RateLimitCooldownTracker.parseRetryAfterMs(
+                        response.header("Retry-After"), System.currentTimeMillis()
+                    )
+                    if (rateLimitKey.isNotBlank()) {
+                        if (code == 429) {
+                            CloudRateLimitTracker.shared.recordRateLimited(rateLimitKey, retryAfterMs)
+                        } else if (code in 200..299) {
+                            CloudRateLimitTracker.shared.recordSuccess(rateLimitKey)
+                        }
+                    }
+                    val raw = readBodySafely(response.body)
+                    if (code !in 200..299) {
+                        return@executeCall code to CloudAiResult.Failure("API HTTP $code")
+                    }
+                    val json = JSONObject(raw)
+                    val choices = json.optJSONArray("choices")
+                    val message = choices?.optJSONObject(0)?.optJSONObject("message")
+                    val out = message?.optString("content")?.trim().orEmpty()
+                    if (out.isEmpty()) {
+                        code to CloudAiResult.Failure("Empty API response")
+                    } else {
+                        code to CloudAiResult.Success(CleanupPromptBuilder.sanitizeModelOutput(out), label)
+                    }
                 }
             } catch (ce: CancellationException) {
                 throw ce
             } catch (ex: Exception) {
-                val status = if (ex is java.io.IOException) -1 else 0
+                currentCoroutineContext().ensureActive()
+                val status = if (ex is IOException && ex !is ResponseTooLargeException) -1 else 0
                 lastStatus = status
                 status to CloudAiResult.Failure(ex.localizedMessage ?: "Network error")
-            } finally {
-                conn?.disconnect()
             }
         }
         return lastStatus to result
@@ -619,14 +730,14 @@ object CloudAiClient {
         baseUrl: String = CloudModelDirectory.DEFAULT_GROQ_BASE_URL
     ): Result<List<String>> = withContext(Dispatchers.IO) {
         runCatchingCancellable {
-            val request = okhttp3.Request.Builder()
+            val request = Request.Builder()
                 .url(CloudModelDirectory.groqModelsUrl(baseUrl))
                 .header("Authorization", "Bearer $apiKey")
                 .get()
                 .build()
-            SttHttpClient.shared.newCall(request).execute().use { response ->
+            executeCall(noRedirectStandardClient, request) { response ->
                 check(response.isSuccessful) { "Groq models HTTP ${response.code}" }
-                CloudModelDirectory.parseGroqModelIds(response.body?.string().orEmpty())
+                CloudModelDirectory.parseGroqModelIds(readBodySafely(response.body))
             }
         }
     }
@@ -635,14 +746,14 @@ object CloudAiClient {
     suspend fun fetchGeminiModelIds(apiKey: String): Result<List<String>> =
         withContext(Dispatchers.IO) {
             runCatchingCancellable {
-                val request = okhttp3.Request.Builder()
+                val request = Request.Builder()
                     .url(CloudModelDirectory.geminiModelsUrl())
                     .header("x-goog-api-key", apiKey)
                     .get()
                     .build()
-                SttHttpClient.shared.newCall(request).execute().use { response ->
+                executeCall(noRedirectStandardClient, request) { response ->
                     check(response.isSuccessful) { "Gemini models HTTP ${response.code}" }
-                    CloudModelDirectory.parseGeminiModelIds(response.body?.string().orEmpty())
+                    CloudModelDirectory.parseGeminiModelIds(readBodySafely(response.body))
                 }
             }
         }

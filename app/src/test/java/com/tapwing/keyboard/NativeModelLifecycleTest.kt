@@ -7,6 +7,7 @@ import com.tapwing.keyboard.ai.LocalModelCatalog
 import com.tapwing.keyboard.ai.NativeEngineSlotController
 import com.tapwing.keyboard.ai.NativeModelMemoryGuard
 import com.tapwing.keyboard.ai.NativeModelSlot
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -268,5 +269,305 @@ class NativeModelLifecycleTest {
         assertTrue(clamped.length < hugeInput.length)
         val maxExpected = (LocalLlmEngine.CONTEXT_LENGTH - 640 - 64) * 3 - 600
         assertTrue(clamped.length <= maxExpected)
+    }
+
+    @Test
+    fun nonBlockingUnloadDuringInferenceCancelsImmediatelyAndReleasesOnUnwind(): Unit = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val inferenceStarted = CompletableDeferred<Unit>()
+            val cancelSignal = CountDownLatch(1)
+            val cancelCalls = AtomicInteger(0)
+            val releaseCalls = AtomicInteger(0)
+
+            val slot = NativeEngineSlotController(
+                slot = NativeModelSlot.LLM,
+                idleUnloadMs = 0L,
+                watchdogScope = scope,
+                onCancelNativeInference = {
+                    cancelCalls.incrementAndGet()
+                    cancelSignal.countDown()
+                },
+                onReleaseNative = {
+                    releaseCalls.incrementAndGet()
+                }
+            )
+
+            val inferJob = async(Dispatchers.IO) {
+                slot.withLoadedModel(
+                    modelId = "/models/screen-off.gguf",
+                    loadNative = {},
+                    block = {
+                        inferenceStarted.complete(Unit)
+                        val cancelled = cancelSignal.await(3, TimeUnit.SECONDS)
+                        assertTrue("onCancelNativeInference must fire promptly on unloadAllNonBlocking", cancelled)
+                        "cancelled-early"
+                    }
+                )
+            }
+
+            inferenceStarted.await()
+            assertEquals(0, releaseCalls.get())
+
+            slot.unloadAllNonBlocking()
+
+            assertEquals("cancelled-early", inferJob.await())
+            assertTrue("Cancel hook must be called immediately", cancelCalls.get() >= 1)
+            assertEquals("Native resource must be released once after unwind", 1, releaseCalls.get())
+            assertNull(slot.loadedModelId)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun nonBlockingUnloadMidLoadSkipsBlockAndReleasesCleanly(): Unit = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val loadStarted = CompletableDeferred<Unit>()
+            val allowLoadFinish = CountDownLatch(1)
+            val blockRan = AtomicBoolean(false)
+            val cancelCalls = AtomicInteger(0)
+            val releaseCalls = AtomicInteger(0)
+
+            val slot = NativeEngineSlotController(
+                slot = NativeModelSlot.LLM,
+                idleUnloadMs = 0L,
+                watchdogScope = scope,
+                onCancelNativeInference = { cancelCalls.incrementAndGet() },
+                onReleaseNative = { releaseCalls.incrementAndGet() }
+            )
+
+            val loadJob = async(Dispatchers.IO) {
+                slot.withLoadedModel(
+                    modelId = "/models/mid-load.gguf",
+                    loadNative = {
+                        loadStarted.complete(Unit)
+                        allowLoadFinish.await(3, TimeUnit.SECONDS)
+                    },
+                    block = {
+                        blockRan.set(true)
+                        "should-not-run"
+                    }
+                )
+            }
+
+            loadStarted.await()
+            slot.unloadAllNonBlocking()
+            assertEquals(1, cancelCalls.get())
+            allowLoadFinish.countDown()
+
+            val failure = runCatching { loadJob.await() }.exceptionOrNull()
+            assertTrue("Mid-load unload must abort with CancellationException", failure is CancellationException)
+            assertFalse("Inference block must not execute after mid-load unload", blockRan.get())
+            assertEquals("Loaded model must be released immediately in finally", 1, releaseCalls.get())
+            assertNull(slot.loadedModelId)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun reloadAfterScreenOffUnloadSucceeds(): Unit = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val loadCount = AtomicInteger(0)
+            val releaseCount = AtomicInteger(0)
+
+            val slot = NativeEngineSlotController(
+                slot = NativeModelSlot.LLM,
+                idleUnloadMs = 0L,
+                watchdogScope = scope,
+                onReleaseNative = { releaseCount.incrementAndGet() }
+            )
+
+            val first = slot.withLoadedModel(
+                modelId = "/models/reusable.gguf",
+                loadNative = { loadCount.incrementAndGet() },
+                block = { "first-run" }
+            )
+            assertEquals("first-run", first)
+            slot.unloadAllNonBlocking()
+            assertNull(slot.loadedModelId)
+            assertEquals(1, releaseCount.get())
+
+            val second = slot.withLoadedModel(
+                modelId = "/models/reusable.gguf",
+                loadNative = { loadCount.incrementAndGet() },
+                block = { "second-run" }
+            )
+            assertEquals("second-run", second)
+            assertEquals("/models/reusable.gguf", slot.loadedModelId)
+            assertEquals(2, loadCount.get())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun repeatedNonBlockingUnloadReleasesAtMostOnce(): Unit = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val releaseCount = AtomicInteger(0)
+            val slot = NativeEngineSlotController(
+                slot = NativeModelSlot.AUDIO_LLM,
+                idleUnloadMs = 0L,
+                watchdogScope = scope,
+                onReleaseNative = { releaseCount.incrementAndGet() }
+            )
+
+            slot.withLoadedModel(
+                modelId = "/models/gemma-audio.litertlm",
+                loadNative = {},
+                block = { "ok" }
+            )
+            assertEquals("/models/gemma-audio.litertlm", slot.loadedModelId)
+
+            repeat(5) { slot.unloadAllNonBlocking() }
+            assertEquals("Native resource must be released at most once", 1, releaseCount.get())
+            assertNull(slot.loadedModelId)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun mutualEvictionCoversAllFiveNativeModelSlotsIncludingAudioLlm(): Unit = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val allSlots = NativeModelSlot.entries
+            assertEquals(
+                setOf(
+                    NativeModelSlot.LLM,
+                    NativeModelSlot.AUDIO_LLM,
+                    NativeModelSlot.SHERPA_OFFLINE,
+                    NativeModelSlot.SHERPA_ONLINE,
+                    NativeModelSlot.WHISPER
+                ),
+                allSlots.toSet()
+            )
+
+            val controllers = mutableMapOf<NativeModelSlot, NativeEngineSlotController>()
+            val releaseCounts = mutableMapOf<NativeModelSlot, AtomicInteger>()
+
+            for (slotKind in allSlots) {
+                val counter = AtomicInteger(0)
+                releaseCounts[slotKind] = counter
+                controllers[slotKind] = NativeEngineSlotController(
+                    slot = slotKind,
+                    idleUnloadMs = 0L,
+                    watchdogScope = scope,
+                    onReleaseNative = { counter.incrementAndGet() },
+                    onEvictOtherSlots = { current ->
+                        controllers.forEach { (otherKind, otherController) ->
+                            if (otherKind != current) {
+                                otherController.unloadAllBlocking()
+                            }
+                        }
+                    }
+                )
+            }
+
+            var previousSlot: NativeModelSlot? = null
+            for (slotKind in allSlots) {
+                val controller = controllers.getValue(slotKind)
+                controller.withLoadedModel(
+                    modelId = "model-${slotKind.name}",
+                    loadNative = {},
+                    block = { slotKind.name }
+                )
+                assertEquals("model-${slotKind.name}", controller.loadedModelId)
+                controllers.forEach { (otherKind, otherController) ->
+                    if (otherKind != slotKind) {
+                        assertNull("Slot $otherKind must be evicted when $slotKind loads", otherController.loadedModelId)
+                    }
+                }
+                if (previousSlot != null) {
+                    assertEquals(1, releaseCounts.getValue(previousSlot).get())
+                }
+                previousSlot = slotKind
+            }
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun deferredReleaseWaitsUntilCanReleaseNowAndCompletesOnIdleCheck(): Unit = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val canRelease = AtomicBoolean(false)
+            val releaseCount = AtomicInteger(0)
+            val slot = NativeEngineSlotController(
+                slot = NativeModelSlot.SHERPA_ONLINE,
+                idleUnloadMs = 0L,
+                watchdogScope = scope,
+                canReleaseNow = { canRelease.get() },
+                onReleaseNative = { releaseCount.incrementAndGet() }
+            )
+
+            slot.withLoadedModel(
+                modelId = "streaming-model",
+                loadNative = {},
+                block = { "session-open" }
+            )
+            assertEquals("streaming-model", slot.loadedModelId)
+
+            slot.unloadAllNonBlocking()
+            assertEquals("Must not release while canReleaseNow is false", 0, releaseCount.get())
+            assertEquals("streaming-model", slot.loadedModelId)
+
+            slot.completeDeferredUnloadIfIdle()
+            assertEquals("Must still hold while canReleaseNow is false", 0, releaseCount.get())
+
+            canRelease.set(true)
+            slot.completeDeferredUnloadIfIdle()
+            assertEquals("Deferred unload must release once idle", 1, releaseCount.get())
+            assertNull(slot.loadedModelId)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun prefixMatcherUnloadsVariantModelIdsMidLoad(): Unit = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val loadStarted = CompletableDeferred<Unit>()
+            val allowLoadFinish = CountDownLatch(1)
+            val releaseCount = AtomicInteger(0)
+
+            val slot = NativeEngineSlotController(
+                slot = NativeModelSlot.SHERPA_ONLINE,
+                idleUnloadMs = 0L,
+                watchdogScope = scope,
+                matchesModelId = { candidate, target ->
+                    candidate != null && (candidate == target || candidate.startsWith("$target:"))
+                },
+                onReleaseNative = { releaseCount.incrementAndGet() }
+            )
+
+            val loadJob = async(Dispatchers.IO) {
+                slot.withLoadedModel(
+                    modelId = "kroko-de:beam",
+                    loadNative = {
+                        loadStarted.complete(Unit)
+                        allowLoadFinish.await(3, TimeUnit.SECONDS)
+                    },
+                    block = { "should-skip" }
+                )
+            }
+
+            loadStarted.await()
+            slot.unloadIfModelNonBlocking("kroko-de")
+            allowLoadFinish.countDown()
+
+            val failure = runCatching { loadJob.await() }.exceptionOrNull()
+            assertTrue(failure is CancellationException)
+            assertEquals(1, releaseCount.get())
+            assertNull(slot.loadedModelId)
+        } finally {
+            scope.cancel()
+        }
     }
 }

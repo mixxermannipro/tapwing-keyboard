@@ -171,7 +171,7 @@ internal object VoiceCaptureTranscriber {
                 val directRes = cloud.transcribeDirect(request.wavFile, request.languageHint)
                 val direct = directRes.getOrNull()
                 when {
-                    direct != null && direct.action == SttAction.INSERT && direct.text.isNotBlank() -> {
+                    direct != null && direct.text.isNotBlank() -> {
                         directInsert = direct
                         outputFormatted = true
                         Result.success(direct.text)
