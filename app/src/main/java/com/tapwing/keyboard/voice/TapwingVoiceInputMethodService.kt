@@ -3,7 +3,11 @@
 package com.tapwing.keyboard.voice
 
 import android.Manifest
+import android.content.BroadcastReceiver
+import android.content.ComponentCallbacks2
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.drawable.GradientDrawable
@@ -19,6 +23,8 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import com.tapwing.keyboard.R
+import com.tapwing.keyboard.data.TapwingPreferencesRepository
+import com.tapwing.keyboard.ime.SensitiveEditorGuard
 import com.tapwing.keyboard.settings.SettingsActivity
 import com.tapwing.keyboard.settings.SettingsRoute
 import com.tapwing.keyboard.util.runCatchingCancellable
@@ -28,6 +34,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /**
@@ -39,6 +46,8 @@ class TapwingVoiceInputMethodService : InputMethodService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var runner: ExternalVoiceSessionRunner
+    private lateinit var prefsRepo: TapwingPreferencesRepository
+    private var screenOffReceiver: BroadcastReceiver? = null
 
     private var activeJob: Job? = null
     private var isListening = false
@@ -49,6 +58,36 @@ class TapwingVoiceInputMethodService : InputMethodService() {
     override fun onCreate() {
         super.onCreate()
         runner = ExternalVoiceSessionRunner(applicationContext)
+        prefsRepo = TapwingPreferencesRepository.getInstance(applicationContext)
+        registerScreenOffReceiver()
+    }
+
+    private fun registerScreenOffReceiver() {
+        if (screenOffReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action != Intent.ACTION_SCREEN_OFF) return
+                stopAndCancelCapture()
+                if (::runner.isInitialized) {
+                    runner.releaseNativeEngines()
+                }
+            }
+        }
+        screenOffReceiver = receiver
+        runCatching {
+            ContextCompat.registerReceiver(
+                this,
+                receiver,
+                IntentFilter(Intent.ACTION_SCREEN_OFF),
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+        }
+    }
+
+    private fun unregisterScreenOffReceiver() {
+        val receiver = screenOffReceiver ?: return
+        screenOffReceiver = null
+        runCatching { unregisterReceiver(receiver) }
     }
 
     override fun onCreateInputView(): View {
@@ -164,8 +203,26 @@ class TapwingVoiceInputMethodService : InputMethodService() {
         super.onFinishInputView(finishingInput)
     }
 
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
+            stopAndCancelCapture()
+            if (::runner.isInitialized) {
+                runner.releaseNativeEngines()
+            }
+        } else if (!isListening && level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            if (::runner.isInitialized) {
+                runner.releaseNativeEngines()
+            }
+        }
+    }
+
     override fun onDestroy() {
+        unregisterScreenOffReceiver()
         stopAndCancelCapture()
+        if (::runner.isInitialized) {
+            runner.releaseNativeEngines()
+        }
         serviceScope.cancel()
         super.onDestroy()
     }
@@ -192,9 +249,15 @@ class TapwingVoiceInputMethodService : InputMethodService() {
 
         activeJob = serviceScope.launch {
             runCatchingCancellable {
+                val editorInfo = currentInputEditorInfo
+                val isSensitiveEditor = SensitiveEditorGuard.isSensitiveEditor(editorInfo)
+                val noPersonalizedLearning =
+                    ((editorInfo?.imeOptions ?: 0) and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
+                val incognito = runCatchingCancellable { prefsRepo.prefsFlow.first().incognitoMode }
+                    .getOrDefault(true)
                 val started = runner.startListening(
                     languageHint = null,
-                    preferOffline = false,
+                    preferOffline = incognito,
                     onReady = {
                         updateUi(listening = true, label = getString(R.string.voice_service_listening), level = 24)
                     },
@@ -205,7 +268,9 @@ class TapwingVoiceInputMethodService : InputMethodService() {
                     onError = { msg ->
                         isListening = false
                         updateUi(listening = false, label = msg, level = 10)
-                    }
+                    },
+                    isSensitiveEditor = isSensitiveEditor,
+                    noPersonalizedLearning = noPersonalizedLearning
                 )
                 if (!started) {
                     isListening = false
@@ -215,7 +280,7 @@ class TapwingVoiceInputMethodService : InputMethodService() {
                 if (err is CancellationException) throw err
                 isListening = false
                 val msg = if (err is ExternalVoiceNoModelException) {
-                    getString(R.string.voice_service_no_model)
+                    formatNoModelNotice(err)
                 } else {
                     getString(R.string.voice_service_error_generic)
                 }
@@ -240,12 +305,21 @@ class TapwingVoiceInputMethodService : InputMethodService() {
             }.onFailure { err ->
                 if (err is CancellationException) throw err
                 val msg = if (err is ExternalVoiceNoModelException) {
-                    getString(R.string.voice_service_no_model)
+                    formatNoModelNotice(err)
                 } else {
                     getString(R.string.voice_service_error_generic)
                 }
                 updateUi(listening = false, label = msg, level = 10)
             }
+        }
+    }
+
+    private fun formatNoModelNotice(err: ExternalVoiceNoModelException): String {
+        val base = getString(R.string.voice_service_no_model)
+        return if (err.blockedByPrivacy) {
+            "${getString(R.string.voice_consumer_processing_footer)} $base"
+        } else {
+            base
         }
     }
 
