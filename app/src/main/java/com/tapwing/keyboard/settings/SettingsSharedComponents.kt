@@ -140,6 +140,8 @@ internal fun LocalModelSpec.localizedSummary(): String = when (id) {
     "llm-gemma3-1b-q4km" -> stringResource(R.string.model_sum_gemma_1b)
     "llm-lfm2.5-2.6b-q4km" -> stringResource(R.string.model_sum_lfm_26b)
     "llm-qwen3.5-4b-q4km" -> stringResource(R.string.model_sum_qwen_4b)
+    "gemma-4-e2b-it-litertlm" -> stringResource(R.string.model_sum_gemma4_e2b)
+    "gemma-4-e4b-it-litertlm" -> stringResource(R.string.model_sum_gemma4_e4b)
     else -> summaryEn
 }
 
@@ -162,6 +164,8 @@ internal fun LocalModelSpec.localizedSpeedBadge(): String = when (id) {
     "llm-gemma3-1b-q4km" -> stringResource(R.string.model_spd_06_13s)
     "llm-lfm2.5-2.6b-q4km" -> stringResource(R.string.model_spd_12_22s)
     "llm-qwen3.5-4b-q4km" -> stringResource(R.string.model_spd_20_35s)
+    "gemma-4-e2b-it-litertlm" -> stringResource(R.string.model_spd_audio_llm_6gb)
+    "gemma-4-e4b-it-litertlm" -> stringResource(R.string.model_spd_audio_llm_8gb)
     else -> speedBadgeEn
 }
 
@@ -184,6 +188,8 @@ internal fun LocalModelSpec.localizedHighlightTag(): String = when (id) {
     "llm-gemma3-1b-q4km" -> stringResource(R.string.model_tag_google_806mb)
     "llm-lfm2.5-2.6b-q4km" -> stringResource(R.string.model_tag_flagship_fast)
     "llm-qwen3.5-4b-q4km" -> stringResource(R.string.model_tag_max_quality_8gb)
+    "gemma-4-e2b-it-litertlm" -> stringResource(R.string.model_tag_rec_audio_llm)
+    "gemma-4-e4b-it-litertlm" -> stringResource(R.string.model_tag_max_quality_8gb)
     else -> highlightTagEn
 }
 
@@ -246,6 +252,20 @@ internal fun LocalModelCatalogListContent(
     onOpenUrl: (String) -> Unit,
     showTechnicalDetails: Boolean = true
 ) {
+    var pendingDelete by remember { mutableStateOf<Pair<LocalModelSpec, Long>?>(null) }
+
+    pendingDelete?.let { (spec, sizeMb) ->
+        ModelDeleteConfirmationDialog(
+            spec = spec,
+            sizeMb = sizeMb,
+            onConfirm = {
+                pendingDelete = null
+                onDeleteModel(spec)
+            },
+            onDismiss = { pendingDelete = null }
+        )
+    }
+
     models.forEachIndexed { idx, spec ->
         if (idx > 0) AppleHairlineDivider(startIndent = 16.dp)
         val state = states[spec.id] ?: ModelInstallState.NotInstalled
@@ -423,28 +443,39 @@ internal fun LocalModelCatalogListContent(
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
-                is ModelInstallState.Installed -> if (showTechnicalDetails || !isSelected) {
-                    val mb = state.sizeBytes / 1_000_000L
+                is ModelInstallState.Installed -> {
+                    val mb = (state.sizeBytes / 1_000_000L).coerceAtLeast(1L)
+                    val displayMb = if (state.sizeBytes > 0L) mb else spec.approxSizeMb.toLong()
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        FilledTonalButton(
-                            onClick = { onSelectModel(spec) },
-                            shape = CircleShape,
-                            modifier = Modifier.weight(1f)
-                        ) {
+                        if (isSelected && !showTechnicalDetails) {
                             Text(
-                                text = if (isSelected) stringResource(R.string.model_active)
-                                else stringResource(R.string.model_use_mb, mb),
-                                fontSize = 12.sp
+                                text = stringResource(R.string.model_active_mb, displayMb),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.weight(1f)
                             )
+                        } else {
+                            FilledTonalButton(
+                                onClick = { onSelectModel(spec) },
+                                shape = CircleShape,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(
+                                    text = if (isSelected) stringResource(R.string.model_active)
+                                    else stringResource(R.string.model_use_mb, displayMb),
+                                    fontSize = 12.sp
+                                )
+                            }
                         }
-                        IconButton(onClick = { onDeleteModel(spec) }) {
+                        IconButton(onClick = { pendingDelete = spec to displayMb }) {
                             Icon(
                                 imageVector = Icons.Rounded.DeleteOutline,
-                                contentDescription = null,
+                                contentDescription = stringResource(R.string.cd_delete),
                                 tint = MaterialTheme.colorScheme.error
                             )
                         }
@@ -498,6 +529,44 @@ internal fun LocalModelCatalogListContent(
         }
     }
 }
+@Composable
+internal fun ModelDeleteConfirmationDialog(
+    spec: LocalModelSpec,
+    sizeMb: Long,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                text = stringResource(R.string.model_delete_confirm_title),
+                fontWeight = FontWeight.SemiBold
+            )
+        },
+        text = {
+            Text(
+                text = stringResource(R.string.model_delete_confirm_message, spec.displayName, sizeMb),
+                fontSize = 14.sp,
+                lineHeight = 20.sp
+            )
+        },
+        confirmButton = {
+            TextButton(onClick = onConfirm) {
+                Text(
+                    text = stringResource(R.string.cd_delete),
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.btn_cancel))
+            }
+        }
+    )
+}
+
 @Composable
 internal fun CloudConsentDialog(
     disclosure: CloudProviderDisclosure,

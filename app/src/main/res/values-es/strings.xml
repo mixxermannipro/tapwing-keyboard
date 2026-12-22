@@ -348,6 +348,9 @@
     <string name="model_extracting_onnx">Extrayendo modelo ONNX…</string>
     <string name="model_active">Activo ✓</string>
     <string name="model_use_mb">Usar (%1$d MB)</string>
+    <string name="model_active_mb">Activo · %1$d MB</string>
+    <string name="model_delete_confirm_title">¿Eliminar modelo?</string>
+    <string name="model_delete_confirm_message">¿Eliminar %1$s (%2$d MB) para liberar espacio de almacenamiento?</string>
     <string name="model_retry">Reintentar</string>
     <string name="model_download">Descargar</string>
     <string name="model_file">Archivo</string>
@@ -419,6 +422,11 @@
     <string name="model_sum_qwen_4b">Máxima inteligencia sin conexión para teléfonos insignia (8+ GB RAM): correos ejecutivos y traducciones.</string>
     <string name="model_spd_20_35s">~2,0–3,5 s</string>
     <string name="model_tag_max_quality_8gb">Calidad máx. · 8+ GB RAM</string>
+    <string name="model_sum_gemma4_e2b">Audio-LLM nativo sin conexión (Gemma 4 E2B): entiende el habla directamente con limpieza, autocorrecciones y edición por voz sin nube (6+ GB RAM).</string>
+    <string name="model_spd_audio_llm_6gb">Audio-LLM · 6+ GB RAM</string>
+    <string name="model_tag_rec_audio_llm">Audio-LLM recomendado · Apache 2.0</string>
+    <string name="model_sum_gemma4_e4b">Audio-LLM insignia sin conexión (Gemma 4 E4B): máxima precisión sin conexión para dictado, dialectos, terminología y edición por voz (8+ GB RAM).</string>
+    <string name="model_spd_audio_llm_8gb">Audio-LLM máx. · 8+ GB RAM</string>
 
     <string name="glide_header">Escritura gestual</string>
     <string name="glide_enable">Activar escritura gestual</string>

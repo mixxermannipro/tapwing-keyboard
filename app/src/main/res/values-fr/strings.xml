@@ -348,6 +348,9 @@
     <string name="model_extracting_onnx">Extraction du modèle ONNX…</string>
     <string name="model_active">Actif ✓</string>
     <string name="model_use_mb">Utiliser (%1$d Mo)</string>
+    <string name="model_active_mb">Actif · %1$d Mo</string>
+    <string name="model_delete_confirm_title">Supprimer le modèle ?</string>
+    <string name="model_delete_confirm_message">Supprimer %1$s (%2$d Mo) pour libérer de l\'espace de stockage ?</string>
     <string name="model_retry">Réessayer</string>
     <string name="model_download">Télécharger</string>
     <string name="model_file">Fichier</string>
@@ -419,6 +422,11 @@
     <string name="model_sum_qwen_4b">Intelligence hors ligne maximale pour smartphones haut de gamme (8+ Go RAM) : e-mails pro et traductions.</string>
     <string name="model_spd_20_35s">~2,0–3,5 s</string>
     <string name="model_tag_max_quality_8gb">Qualité max · 8+ Go RAM</string>
+    <string name="model_sum_gemma4_e2b">Audio-LLM natif hors ligne (Gemma 4 E2B) : comprend directement la parole avec nettoyage, autocorrections et commandes vocales sans cloud (6+ Go RAM).</string>
+    <string name="model_spd_audio_llm_6gb">Audio-LLM · 6+ Go RAM</string>
+    <string name="model_tag_rec_audio_llm">Audio-LLM recommandé · Apache 2.0</string>
+    <string name="model_sum_gemma4_e4b">Audio-LLM phare hors ligne (Gemma 4 E4B) : précision hors ligne maximale pour dictée, dialectes, terminologie et édition vocale (8+ Go RAM).</string>
+    <string name="model_spd_audio_llm_8gb">Audio-LLM max · 8+ Go RAM</string>
 
     <string name="glide_header">Saisie gestuelle</string>
     <string name="glide_enable">Activer la saisie gestuelle</string>
