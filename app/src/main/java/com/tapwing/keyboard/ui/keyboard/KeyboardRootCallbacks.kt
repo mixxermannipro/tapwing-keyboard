@@ -78,6 +78,11 @@ data class VoiceCallbacks(
     val onStartVoice: () -> Unit,
     val onVoiceOnboardingGetStarted: () -> Unit,
     val onFinishVoice: () -> Unit,
+    val onHoldStartVoice: () -> Boolean = {
+        onStartVoice()
+        true
+    },
+    val onHoldReleaseVoice: () -> Unit = onFinishVoice,
     val onCancelVoice: () -> Unit,
     val onToggleVoiceMinimize: () -> Unit,
     val onToggleVoicePause: () -> Unit = {},
