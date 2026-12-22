@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -210,6 +211,21 @@ internal fun VoiceSettingsScreen(
     }
     val installedLlmModels = remember(modelStates) {
         LocalModelCatalog.llmModels.filter { modelStates[it.id] is ModelInstallState.Installed }
+    }
+    var previousInstalledAudioLlmIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    LaunchedEffect(modelStates, prefs.selectedAudioLlmModelId) {
+        val currentInstalledAudioIds = LocalModelCatalog.audioLlmModels
+            .filter { modelStates[it.id] is ModelInstallState.Installed }
+            .map { it.id }
+            .toSet()
+        val activeId = prefs.selectedAudioLlmModelId
+        if (activeId.isNotEmpty() && activeId in previousInstalledAudioLlmIds && activeId !in currentInstalledAudioIds) {
+            val fallbackId = LocalModelCatalog.audioLlmModels
+                .firstOrNull { it.id in currentInstalledAudioIds }
+                ?.id.orEmpty()
+            onUpdatePrefs { it.copy(selectedAudioLlmModelId = fallbackId) }
+        }
+        previousInstalledAudioLlmIds = currentInstalledAudioIds
     }
     val cleanupCloudProviders = remember {
         listOf(
@@ -400,7 +416,13 @@ internal fun VoiceSettingsScreen(
                         modelManager.startDownload(spec)
                     },
                     onCancelDownload = { id -> modelManager.cancelDownload(id) },
-                    onDeleteModel = { id -> modelManager.deleteModel(id) },
+                    onDeleteModel = { id ->
+                        modelManager.deleteModel(id)
+                        if (prefs.selectedWhisperModelId == id || bestInstalled?.first?.id == id) {
+                            val fallbackId = installedSpeechModels.firstOrNull { it.id != id }?.id.orEmpty()
+                            onUpdatePrefs { it.copy(selectedWhisperModelId = fallbackId) }
+                        }
+                    },
                     onImportModel = { spec ->
                         pendingImportSpec = spec
                         importModelLauncher.launch(arrayOf("application/octet-stream", "application/x-bzip2", "*/*"))

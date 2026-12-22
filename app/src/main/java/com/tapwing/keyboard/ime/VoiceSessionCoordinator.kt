@@ -58,6 +58,75 @@ import java.io.File
 
 private val VOICE_WORD_REGEX = Regex("""[\p{L}]{2,}""")
 
+internal data class DirectAudioSessionContext(
+    val editorGeneration: Long,
+    val capturedSelection: String,
+    val cloudContextAllowed: Boolean
+)
+
+internal sealed interface DirectAudioEditPlan {
+    data class Insert(val text: String, val rawTranscript: String) : DirectAudioEditPlan
+    data class ReplaceSelection(val originalSelection: String, val replacement: String) : DirectAudioEditPlan
+    data class EditBeforeCursor(val originalSuffix: String, val replacementSuffix: String, val target: String, val replacement: String) : DirectAudioEditPlan
+    data class Reject(val messageKey: RejectReason) : DirectAudioEditPlan
+
+    enum class RejectReason {
+        STALE_TARGET,
+        SELECTION_MISMATCH,
+        BEFORE_CURSOR_NOT_FOUND
+    }
+}
+
+internal fun resolveDirectAudioEditPlan(
+    direct: com.tapwing.keyboard.stt.DirectTranscription,
+    sessionCtx: DirectAudioSessionContext?,
+    currentGeneration: Long,
+    currentBeforeCursor: String,
+    currentSelection: String
+): DirectAudioEditPlan {
+    if (sessionCtx != null && currentGeneration != sessionCtx.editorGeneration) {
+        return DirectAudioEditPlan.Reject(DirectAudioEditPlan.RejectReason.STALE_TARGET)
+    }
+    return when (direct.action) {
+        SttAction.INSERT -> DirectAudioEditPlan.Insert(
+            text = direct.text.trim(),
+            rawTranscript = direct.rawTranscript
+        )
+        SttAction.REPLACE_SELECTION -> {
+            val captured = sessionCtx?.capturedSelection.orEmpty()
+            val expectedTarget = direct.target.trim()
+            if (captured.isEmpty() || currentSelection != captured) {
+                return DirectAudioEditPlan.Reject(DirectAudioEditPlan.RejectReason.SELECTION_MISMATCH)
+            }
+            if (expectedTarget.isNotEmpty() && expectedTarget != currentSelection) {
+                return DirectAudioEditPlan.Reject(DirectAudioEditPlan.RejectReason.SELECTION_MISMATCH)
+            }
+            DirectAudioEditPlan.ReplaceSelection(
+                originalSelection = currentSelection,
+                replacement = direct.text
+            )
+        }
+        SttAction.EDIT_BEFORE_CURSOR -> {
+            val targetText = direct.target.trim()
+            if (targetText.isEmpty() || currentSelection.isNotEmpty()) {
+                return DirectAudioEditPlan.Reject(DirectAudioEditPlan.RejectReason.BEFORE_CURSOR_NOT_FOUND)
+            }
+            val idx = currentBeforeCursor.lastIndexOf(targetText)
+            if (idx < 0) {
+                return DirectAudioEditPlan.Reject(DirectAudioEditPlan.RejectReason.BEFORE_CURSOR_NOT_FOUND)
+            }
+            val originalSuffix = currentBeforeCursor.substring(idx)
+            val replacementSuffix = direct.text + currentBeforeCursor.substring(idx + targetText.length)
+            DirectAudioEditPlan.EditBeforeCursor(
+                originalSuffix = originalSuffix,
+                replacementSuffix = replacementSuffix,
+                target = targetText,
+                replacement = direct.text
+            )
+        }
+    }
+}
+
 /**
  * Tracks an in-flight push-to-talk hold gesture so release finishes the session
  * exactly once and only when the hold actually started dictation (not onboarding or a blocked editor).
@@ -117,6 +186,7 @@ internal class VoiceSessionCoordinator(
     private var activeSessionPlan: VoiceSessionPlan? = null
     private var activeSessionId: Long = 0L
     private var activeCustomVocabForSession: Set<String> = emptySet()
+    private var activeDirectAudioContext: DirectAudioSessionContext? = null
     private val holdGestureTracker = VoiceHoldGestureTracker()
 
     val voiceController: TapwingVoiceController = TapwingVoiceController(
@@ -445,19 +515,35 @@ internal class VoiceSessionCoordinator(
         } else {
             emptySet()
         }
-        val rawBeforeCursor = if (sessionPlan.privacyPolicy.localCursorContextAllowed &&
-            !snapshot.privateEditor && !prefs.incognitoMode && snapshot.languageToolsAllowed
-        ) {
-            connectionProvider()?.safeGetSurroundingSnapshot(beforeChars = 240, afterChars = 0)?.before.orEmpty()
+        val surroundingSnapshot = if (!snapshot.privateEditor && !prefs.incognitoMode && snapshot.languageToolsAllowed) {
+            connectionProvider()?.safeGetSurroundingSnapshot(beforeChars = 240, afterChars = 0)
+        } else {
+            null
+        }
+        val rawBeforeCursor = if (sessionPlan.privacyPolicy.localCursorContextAllowed) {
+            surroundingSnapshot?.before.orEmpty()
         } else {
             ""
         }
+        val cloudCursorContextAllowed = sessionPlan.privacyPolicy.cloudCursorContextAllowed
+        val capturedSelection = surroundingSnapshot?.selected.orEmpty()
+        val selectedTextForCloud = if (cloudCursorContextAllowed) {
+            capturedSelection.take(com.tapwing.keyboard.stt.DirectAudioProtocol.MAX_SELECTION_CHARS)
+        } else {
+            ""
+        }
+        activeDirectAudioContext = DirectAudioSessionContext(
+            editorGeneration = snapshot.generation,
+            capturedSelection = capturedSelection,
+            cloudContextAllowed = cloudCursorContextAllowed
+        )
         val contextBundle = DictationContextPolicy.buildContextBundle(
             snapshot = snapshot,
             prefs = prefs,
             rawSurroundingBefore = rawBeforeCursor,
             customVocabulary = customVocab
         )
+        val cloudCursorBefore = if (cloudCursorContextAllowed) contextBundle.surroundingBeforeForCloud else ""
         activeCustomVocabForSession = contextBundle.customVocabulary
         // Top-N relevant terms only (cursor-context hits first): bounds the
         // Whisper prompt / LLM token budget per spec §2.5.
@@ -522,7 +608,8 @@ internal class VoiceSessionCoordinator(
                 },
                 directAudioEnabled = directAudio,
                 customAudioUrl = customAudioUrl,
-                cursorContextForCloud = contextBundle.surroundingBeforeForCloud,
+                cursorContextForCloud = cloudCursorBefore,
+                selectedTextForCloud = selectedTextForCloud,
                 styleProfile = AppStyleProfiles.fromCategory(contextBundle.fieldCategory.name)
             )
         }
@@ -678,6 +765,9 @@ internal class VoiceSessionCoordinator(
             locale = prefs.activeLocale,
             preferMultilingual = isMultilingual
         ) != null
+        val hasInstalledLocalModel = hasInstalledSpeech ||
+            selectedAudioLlm != null ||
+            modelManager.bestInstalledAudioLlmModel(prefs.selectedAudioLlmModelId) != null
         val honestyStatus = com.tapwing.keyboard.voice.DictationHonestyPolicy.evaluate(
             isLocalModelActive = false,
             isAndroidOffline = false,
@@ -685,7 +775,7 @@ internal class VoiceSessionCoordinator(
             isSystemSpeechFallback = true,
             prefs = prefs,
             recommendedModel = recommendedStt,
-            hasInstalledLocalModel = hasInstalledSpeech
+            hasInstalledLocalModel = hasInstalledLocalModel
         )
         voiceController.startListening(
             locale = prefs.activeLocale,
@@ -709,7 +799,10 @@ internal class VoiceSessionCoordinator(
             cursorContextForLocal = contextBundle.surroundingBeforeForLocal,
             sessionPlan = sessionPlan,
             missingModelNotice = honestyStatus.missingModelNotice,
-            gesture = gesture
+            gesture = gesture,
+            allowRetryArtifact = !snapshot.privateEditor &&
+                !prefs.incognitoMode &&
+                !isSensitiveContextField
         )
         activeSessionId = voiceController.currentSessionId()
     }
@@ -720,6 +813,10 @@ internal class VoiceSessionCoordinator(
         } else {
             activeSessionId = voiceController.currentSessionId()
         }
+    }
+
+    fun clearPendingRetryAudio() {
+        voiceController.clearPendingRetryAudio()
     }
 
     fun cancel(keepRotationResume: Boolean = false) {
@@ -734,6 +831,7 @@ internal class VoiceSessionCoordinator(
             voicePrefs = null
             activeSessionPlan = null
             activeSessionId = 0L
+            activeDirectAudioContext = null
         }
         voiceController.cancel(keepRotationResume)
     }
@@ -1007,35 +1105,84 @@ internal class VoiceSessionCoordinator(
         if (sessionId > 0L && !voiceController.tryMarkSessionCommitted(sessionId)) {
             return
         }
+        val sessionCtx = activeDirectAudioContext
+        activeDirectAudioContext = null
         onCloudBadgeChange(null)
         val de = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
-        when (direct.action) {
-            SttAction.INSERT -> insertVoiceText(
-                direct.text.trim(), prefs, rawTranscript = direct.rawTranscript
+        val snapshot = editorSnapshotProvider()
+        if (!inputViewActiveProvider() || snapshot.privateEditor) {
+            return
+        }
+        val connection = connectionProvider() ?: return
+        val liveSurrounding = connection.safeGetSurroundingSnapshot(beforeChars = 500, afterChars = 0)
+        val plan = resolveDirectAudioEditPlan(
+            direct = direct,
+            sessionCtx = sessionCtx,
+            currentGeneration = snapshot.generation,
+            currentBeforeCursor = liveSurrounding.before,
+            currentSelection = liveSurrounding.selected
+        )
+        when (plan) {
+            is DirectAudioEditPlan.Insert -> insertVoiceText(
+                plan.text, prefs, rawTranscript = plan.rawTranscript
             )
-            SttAction.REPLACE_SELECTION -> {
-                val selected = connectionProvider()
-                    ?.safeGetSurroundingSnapshot(beforeChars = 0, afterChars = 0)?.selected
-                    .orEmpty()
-                val targetText = direct.target.trim().ifEmpty { selected }
-                if (targetText.isNotBlank()) {
-                    applyVoiceTextReplacement(targetText, direct.text, de)
-                } else {
-                    insertVoiceText(
-                        direct.text.trim(), prefs, rawTranscript = direct.rawTranscript
+            is DirectAudioEditPlan.ReplaceSelection -> {
+                val target = connection.readWritingTarget(useSelection = true)
+                val isSelectionTarget = target != null &&
+                    target.anchor.selected.isNotEmpty() &&
+                    target.beforeLength == 0 &&
+                    target.afterLength == 0
+                if (target == null || !isSelectionTarget || target.text != plan.originalSelection) {
+                    voiceController.finishExternalProcessing(
+                        if (de) "Auswahl wurde geändert – Änderung abgebrochen."
+                        else "Selection changed — edit cancelled."
                     )
+                    return
+                }
+                if (target.replace(connection, plan.replacement)) {
+                    onRecordEditorUndo(
+                        target.text,
+                        plan.replacement,
+                        UndoReason.AI_REWRITE,
+                        if (de) "Auswahl ersetzen · Rückgängig" else "Replace selection · Undo"
+                    )
+                    onRefreshContext()
                 }
             }
-            SttAction.EDIT_BEFORE_CURSOR -> {
-                val targetText = direct.target.trim()
-                if (targetText.isNotBlank()) {
-                    applyVoiceTextReplacement(targetText, direct.text, de)
-                } else {
-                    voiceController.finishExternalProcessing(
+            is DirectAudioEditPlan.EditBeforeCursor -> {
+                if (connection.replaceEditorText(
+                        beforeLength = plan.originalSuffix.length,
+                        afterLength = 0,
+                        original = plan.originalSuffix,
+                        replacement = plan.replacementSuffix
+                    )
+                ) {
+                    if (lastDictatedBlockText == plan.originalSuffix) {
+                        lastDictatedBlockText = plan.replacementSuffix
+                    }
+                    onRecordEditorUndo(
+                        plan.originalSuffix,
+                        plan.replacementSuffix,
+                        UndoReason.AI_REWRITE,
+                        if (de) "${plan.target} → ${plan.replacement} · Rückgängig"
+                        else "${plan.target} → ${plan.replacement} · Undo"
+                    )
+                    onRefreshContext()
+                }
+            }
+            is DirectAudioEditPlan.Reject -> {
+                val msg = when (plan.messageKey) {
+                    DirectAudioEditPlan.RejectReason.STALE_TARGET ->
+                        if (de) "Textfeld gewechselt – Änderung abgebrochen."
+                        else "Text field changed — edit cancelled."
+                    DirectAudioEditPlan.RejectReason.SELECTION_MISMATCH ->
+                        if (de) "Auswahl wurde geändert – Änderung abgebrochen."
+                        else "Selection changed — edit cancelled."
+                    DirectAudioEditPlan.RejectReason.BEFORE_CURSOR_NOT_FOUND ->
                         if (de) "Textstelle vor dem Cursor nicht gefunden."
                         else "Target passage before the cursor not found."
-                    )
                 }
+                voiceController.finishExternalProcessing(msg)
             }
         }
     }

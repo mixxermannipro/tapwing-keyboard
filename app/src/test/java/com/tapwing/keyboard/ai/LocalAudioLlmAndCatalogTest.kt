@@ -3,9 +3,14 @@
 package com.tapwing.keyboard.ai
 
 import com.tapwing.keyboard.data.DialectProfile
+import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.data.VoiceDictationMode
+import com.tapwing.keyboard.data.VoiceProcessingMode
+import com.tapwing.keyboard.voice.DictationHonestyPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -91,5 +96,105 @@ class LocalAudioLlmAndCatalogTest {
 
         assertEquals("", LocalAudioLlmEngine.cleanOutput("<think>reasoning</think>\n[NO_SPEECH]"))
         assertEquals("Hallo Welt!", LocalAudioLlmEngine.cleanOutput("<think>ok</think> \"Hallo Welt!\""))
+    }
+
+    @Test
+    fun dictationHonestyPolicyClearsMissingNoticeWhenAudioLlmSatisfiesLocalModel() {
+        val recommended = LocalModelCatalog.recommendedSherpa()
+        for (mode in listOf(VoiceProcessingMode.AUTOMATIC, VoiceProcessingMode.OFFLINE_ONLY)) {
+            val prefs = TapwingPrefs(voiceProcessingMode = mode)
+            val missing = DictationHonestyPolicy.evaluate(
+                isLocalModelActive = false,
+                isAndroidOffline = false,
+                isExplicitCloud = false,
+                isSystemSpeechFallback = true,
+                prefs = prefs,
+                recommendedModel = recommended,
+                hasInstalledLocalModel = false
+            )
+            assertNotNull("Expected missingModelNotice when no local model installed ($mode)", missing.missingModelNotice)
+
+            val satisfiedByAudioLlm = DictationHonestyPolicy.evaluate(
+                isLocalModelActive = false,
+                isAndroidOffline = false,
+                isExplicitCloud = false,
+                isSystemSpeechFallback = true,
+                prefs = prefs,
+                recommendedModel = recommended,
+                hasInstalledLocalModel = true
+            )
+            assertNull("Expected null missingModelNotice when Audio-LLM installed ($mode)", satisfiedByAudioLlm.missingModelNotice)
+        }
+    }
+
+    @Test
+    fun everyCatalogModelHasLocalizedStringsInAllNineLocales() {
+        val sharedFile = listOf(
+            File("app/src/main/java/com/tapwing/keyboard/settings/SettingsSharedComponents.kt"),
+            File("src/main/java/com/tapwing/keyboard/settings/SettingsSharedComponents.kt")
+        ).first { it.isFile }
+        val src = sharedFile.readText()
+
+        fun extractFunctionBody(name: String): String {
+            val start = src.indexOf("internal fun LocalModelSpec.$name()")
+            assertTrue("Missing $name in SettingsSharedComponents.kt", start >= 0)
+            val next = src.indexOf("\n@Composable", start + 1)
+            return if (next > start) src.substring(start, next) else src.substring(start)
+        }
+
+        val summaryBody = extractFunctionBody("localizedSummary")
+        val speedBody = extractFunctionBody("localizedSpeedBadge")
+        val tagBody = extractFunctionBody("localizedHighlightTag")
+
+        for (spec in LocalModelCatalog.allModels) {
+            val quotedId = "\"${spec.id}\""
+            assertTrue("Missing localizedSummary branch for ${spec.id}", summaryBody.contains(quotedId))
+            assertTrue("Missing localizedSpeedBadge branch for ${spec.id}", speedBody.contains(quotedId))
+            assertTrue("Missing localizedHighlightTag branch for ${spec.id}", tagBody.contains(quotedId))
+        }
+
+        val keyRegex = Regex("""R\.string\.(model_[a-z0-9_]+)""")
+        val referencedKeys = (
+            keyRegex.findAll(summaryBody) +
+                keyRegex.findAll(speedBody) +
+                keyRegex.findAll(tagBody)
+            ).map { it.groupValues[1] }.toSet() + setOf(
+            "model_active_mb",
+            "model_delete_confirm_title",
+            "model_delete_confirm_message"
+        )
+        assertTrue(referencedKeys.isNotEmpty())
+
+        val resDir = listOf(File("app/src/main/res"), File("src/main/res")).first { it.isDirectory }
+        val valueDirs = listOf(
+            "values",
+            "values-de",
+            "values-es",
+            "values-fr",
+            "values-it",
+            "values-nl",
+            "values-pl",
+            "values-pt",
+            "values-tr"
+        )
+        for (dirName in valueDirs) {
+            val stringsFile = File(resDir, "$dirName/strings.xml")
+            assertTrue("Missing $stringsFile", stringsFile.isFile)
+            val xml = stringsFile.readText()
+            for (key in referencedKeys) {
+                assertTrue("Missing key '$key' in $dirName/strings.xml", xml.contains("name=\"$key\""))
+            }
+        }
+    }
+
+    @Test
+    fun noHardcodedTapwingKeyboard29UserAgentInAppMain() {
+        val mainDir = listOf(File("app/src/main"), File("src/main")).first { it.isDirectory }
+        val offenders = mainDir.walkTopDown()
+            .filter { it.isFile && (it.extension == "kt" || it.extension == "java" || it.extension == "xml") }
+            .filter { it.readText().contains("TapwingKeyboard/2.9") }
+            .map { it.path }
+            .toList()
+        assertTrue("Found hardcoded TapwingKeyboard/2.9 User-Agent in: $offenders", offenders.isEmpty())
     }
 }
