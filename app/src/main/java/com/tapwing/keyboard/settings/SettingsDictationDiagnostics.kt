@@ -14,6 +14,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -239,18 +240,25 @@ internal fun FineGrainedVoiceTogglesBlock(
             prefs.voiceCleanupUseSystemLanguage
         ) { v -> onUpdatePrefs { it.copy(voiceCleanupUseSystemLanguage = v) } }
         AppleHairlineDivider(startIndent = 16.dp)
+        var graceSlider by remember(prefs.voiceRotationGraceMs) {
+            mutableFloatStateOf(prefs.voiceRotationGraceMs.toFloat())
+        }
         Column(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(stringResource(R.string.voice_resume_rotation), fontSize = 15.sp)
-                Text("${prefs.voiceRotationGraceMs} ms", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
+                Text("${graceSlider.roundToInt()} ms", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
             }
             Slider(
-                value = prefs.voiceRotationGraceMs.toFloat(),
-                onValueChange = { value ->
-                    onUpdatePrefs { it.copy(voiceRotationGraceMs = value.roundToInt().toLong()) }
+                value = graceSlider,
+                onValueChange = { graceSlider = it },
+                onValueChangeFinished = {
+                    val next = graceSlider.roundToInt().toLong()
+                    if (next != prefs.voiceRotationGraceMs) {
+                        onUpdatePrefs { it.copy(voiceRotationGraceMs = next) }
+                    }
                 },
                 valueRange = 500f..3500f
             )

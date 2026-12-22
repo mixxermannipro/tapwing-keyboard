@@ -5,6 +5,8 @@ package com.tapwing.keyboard
 import com.tapwing.keyboard.ai.CloudProviderPolicy
 import com.tapwing.keyboard.data.AiProviderType
 import com.tapwing.keyboard.data.StorageMigration
+import com.tapwing.keyboard.settings.ONLINE_PRIVACY_URL
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -118,5 +120,23 @@ class ManifestAndPrivacyComplianceTest {
                 CloudProviderPolicy.hasConsent(setOf(provider.name), provider)
             )
         }
+    }
+
+    @Test
+    fun privacyPolicyUrlUsesOfficialPagesDomainAndNoWorkersDevUrlsRemain() {
+        assertEquals("https://tapwing.pages.dev/privacy", ONLINE_PRIVACY_URL)
+
+        val mainDir = requireNotNull(listOf(File("app/src/main"), File("src/main")).firstOrNull { it.isDirectory }) {
+            "Could not locate app/src/main directory"
+        }
+        val offenders = mainDir.walkTopDown()
+            .filter { it.isFile }
+            .filter { file ->
+                val text = runCatching { file.readText() }.getOrDefault("")
+                "workers.dev" in text
+            }
+            .map { it.path }
+            .toList()
+        assertTrue("Unexpected workers.dev URLs found under app/src/main: $offenders", offenders.isEmpty())
     }
 }

@@ -13,6 +13,7 @@ import android.widget.Toast
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -35,6 +36,8 @@ import com.tapwing.keyboard.ai.WritingToolsOutput
 import com.tapwing.keyboard.clipboard.ClipboardCategory
 import com.tapwing.keyboard.clipboard.ClipboardClip
 import com.tapwing.keyboard.clipboard.RecentScreenshot
+import com.tapwing.keyboard.data.AiProviderType
+import com.tapwing.keyboard.data.KeyboardLocales
 import com.tapwing.keyboard.data.OneHandedMode
 import com.tapwing.keyboard.data.QuickBarAction
 import com.tapwing.keyboard.data.TapwingPrefs
@@ -143,6 +146,38 @@ internal class PanelBackSyncState {
     }
 }
 
+internal fun isLocalInlineTranslateProvider(
+    prefs: TapwingPrefs,
+    isSensitiveOrIncognito: Boolean
+): Boolean {
+    val safePrimary = WritingToolsCoordinator.sanitizeProviderForPrivacy(
+        provider = prefs.aiProvider,
+        prefs = prefs,
+        privateEditor = isSensitiveOrIncognito
+    )
+    return safePrimary !in WritingToolsEngine.CLOUD_PROVIDERS
+}
+
+internal fun shouldAutoRunInlineTranslate(
+    inlineTranslateEnabled: Boolean,
+    panelMode: KeyboardPanelMode,
+    isSensitiveOrIncognito: Boolean,
+    languageToolsAllowed: Boolean,
+    prefs: TapwingPrefs,
+    trailingLine: String,
+    lastTranslatedHash: Int?,
+    lastAppliedTranslation: String?
+): Boolean {
+    if (!inlineTranslateEnabled || panelMode != KeyboardPanelMode.KEYS) return false
+    if (isSensitiveOrIncognito || !languageToolsAllowed) return false
+    if (!isLocalInlineTranslateProvider(prefs, isSensitiveOrIncognito)) return false
+    val trimmed = trailingLine.trim()
+    if (trimmed.length < 2) return false
+    if (lastAppliedTranslation != null && trimmed == lastAppliedTranslation.trim()) return false
+    if (lastTranslatedHash != null && trimmed.hashCode() == lastTranslatedHash) return false
+    return true
+}
+
 internal fun createKeyboardComposeView(
     bridge: KeyboardServiceBridge,
     lifecycleOwner: LifecycleOwner,
@@ -198,11 +233,33 @@ internal fun createKeyboardComposeView(
             bridge.syncBackCallback(ui.panelMode)
         }
 
-        suspend fun runInlineTranslationNow(targetLocale: String) {
+        var lastTranslatedHash by remember { mutableStateOf<Int?>(null) }
+        var lastAppliedInlineTranslation by remember { mutableStateOf<String?>(null) }
+        var inlineTranslateTextRevision by remember { mutableIntStateOf(0) }
+
+        fun bumpInlineTranslateRevisionIfActive() {
+            if (bridge.uiState.inlineTranslateEnabled) {
+                inlineTranslateTextRevision++
+            }
+        }
+
+        suspend fun runInlineTranslationNow(targetLocale: String, allowCloud: Boolean) {
             val snapshot = bridge.editorController.snapshot
-            if (snapshot.privateEditor || bridge.prefs.incognitoMode || snapshot.isPasswordField || !snapshot.languageToolsAllowed) {
+            val isSensitive = snapshot.privateEditor || bridge.prefs.incognitoMode || snapshot.isPasswordField
+            if (isSensitive || !snapshot.languageToolsAllowed) {
                 bridge.updateUiState { it.copy(inlineTranslatePreview = "", inlineTranslateLoading = false) }
                 return
+            }
+            val rawSafePrimary = WritingToolsCoordinator.sanitizeProviderForPrivacy(bridge.prefs.aiProvider, bridge.prefs, snapshot.privateEditor)
+            val rawSafeFallback = WritingToolsCoordinator.sanitizeProviderForPrivacy(bridge.prefs.aiFallbackProvider, bridge.prefs, snapshot.privateEditor)
+            if (!allowCloud && rawSafePrimary in WritingToolsEngine.CLOUD_PROVIDERS) {
+                bridge.updateUiState { it.copy(inlineTranslateLoading = false) }
+                return
+            }
+            val safeFallback = if (!allowCloud && rawSafeFallback in WritingToolsEngine.CLOUD_PROVIDERS) {
+                AiProviderType.LOCAL_RULES
+            } else {
+                rawSafeFallback
             }
             val beforeRaw = bridge.currentInputConnection()?.safeGetSurroundingSnapshot(240, 0)?.before.orEmpty()
             val trailingLine = beforeRaw.substringAfterLast('\n').trim()
@@ -210,10 +267,9 @@ internal fun createKeyboardComposeView(
                 bridge.updateUiState { it.copy(inlineTranslatePreview = "", inlineTranslateLoading = false) }
                 return
             }
+            lastTranslatedHash = trailingLine.hashCode()
             bridge.updateUiState { it.copy(inlineTranslateLoading = true) }
-            val safePrimary = WritingToolsCoordinator.sanitizeProviderForPrivacy(bridge.prefs.aiProvider, bridge.prefs, snapshot.privateEditor)
-            val safeFallback = WritingToolsCoordinator.sanitizeProviderForPrivacy(bridge.prefs.aiFallbackProvider, bridge.prefs, snapshot.privateEditor)
-            val translatePrefs = bridge.prefs.copy(activeLocale = targetLocale, aiProvider = safePrimary, aiFallbackProvider = safeFallback)
+            val translatePrefs = bridge.prefs.copy(activeLocale = targetLocale, aiProvider = rawSafePrimary, aiFallbackProvider = safeFallback)
             val appPkg = if (bridge.prefs.perAppLearningEnabled) snapshot.packageName else null
             val out = withContext(Dispatchers.IO) {
                 bridge.writingToolsEngine.runAction(
@@ -223,6 +279,10 @@ internal fun createKeyboardComposeView(
                     appPackage = appPkg
                 )
             }
+            if (!bridge.uiState.inlineTranslateEnabled || bridge.editorController.snapshot.generation != snapshot.generation) {
+                bridge.updateUiState { it.copy(inlineTranslateLoading = false) }
+                return
+            }
             bridge.updateUiState {
                 it.copy(
                     inlineTranslateLoading = false,
@@ -231,10 +291,66 @@ internal fun createKeyboardComposeView(
             }
         }
 
-        LaunchedEffect(ui.inlineTranslateEnabled, ui.inlineTranslateTargetLocale, ui.isTyping, ui.suggestions, ui.panelMode) {
-            if (ui.inlineTranslateEnabled && ui.panelMode == KeyboardPanelMode.KEYS) {
-                kotlinx.coroutines.delay(600L)
-                runInlineTranslationNow(ui.inlineTranslateTargetLocale)
+        LaunchedEffect(
+            ui.inlineTranslateEnabled,
+            ui.inlineTranslateTargetLocale,
+            ui.panelMode,
+            ui.editorGeneration,
+            inlineTranslateTextRevision,
+            prefs.aiProvider,
+            prefs.incognitoMode,
+            ui.privateEditor,
+            prefs.consentedCloudProviders
+        ) {
+            if (!ui.inlineTranslateEnabled || ui.panelMode != KeyboardPanelMode.KEYS) return@LaunchedEffect
+            val snapshot = bridge.editorController.snapshot
+            val isSensitive = snapshot.privateEditor || prefs.incognitoMode || snapshot.isPasswordField
+            if (isSensitive || !snapshot.languageToolsAllowed) {
+                bridge.updateUiState { it.copy(inlineTranslatePreview = "", inlineTranslateLoading = false) }
+                return@LaunchedEffect
+            }
+            if (!isLocalInlineTranslateProvider(prefs, isSensitive)) {
+                return@LaunchedEffect
+            }
+            val beforeRaw = bridge.currentInputConnection()?.safeGetSurroundingSnapshot(240, 0)?.before.orEmpty()
+            val trailingLine = beforeRaw.substringAfterLast('\n')
+            if (!shouldAutoRunInlineTranslate(
+                    inlineTranslateEnabled = ui.inlineTranslateEnabled,
+                    panelMode = ui.panelMode,
+                    isSensitiveOrIncognito = isSensitive,
+                    languageToolsAllowed = snapshot.languageToolsAllowed,
+                    prefs = prefs,
+                    trailingLine = trailingLine,
+                    lastTranslatedHash = lastTranslatedHash,
+                    lastAppliedTranslation = lastAppliedInlineTranslation
+                )
+            ) {
+                if (trailingLine.trim().length < 2) {
+                    lastTranslatedHash = null
+                    bridge.updateUiState { it.copy(inlineTranslatePreview = "", inlineTranslateLoading = false) }
+                }
+                return@LaunchedEffect
+            }
+            kotlinx.coroutines.delay(600L)
+            val latestSnapshot = bridge.editorController.snapshot
+            val latestSensitive = latestSnapshot.privateEditor || bridge.prefs.incognitoMode || latestSnapshot.isPasswordField
+            val latestTrailing = bridge.currentInputConnection()
+                ?.safeGetSurroundingSnapshot(240, 0)
+                ?.before
+                .orEmpty()
+                .substringAfterLast('\n')
+            if (shouldAutoRunInlineTranslate(
+                    inlineTranslateEnabled = bridge.uiState.inlineTranslateEnabled,
+                    panelMode = bridge.uiState.panelMode,
+                    isSensitiveOrIncognito = latestSensitive,
+                    languageToolsAllowed = latestSnapshot.languageToolsAllowed,
+                    prefs = bridge.prefs,
+                    trailingLine = latestTrailing,
+                    lastTranslatedHash = lastTranslatedHash,
+                    lastAppliedTranslation = lastAppliedInlineTranslation
+                )
+            ) {
+                runInlineTranslationNow(bridge.uiState.inlineTranslateTargetLocale, allowCloud = false)
             }
         }
 
@@ -286,9 +402,11 @@ internal fun createKeyboardComposeView(
             KeyboardInputCallbacks(
                 onKeyPress = { key: KeySpec, output: String ->
                     bridge.currentTarget()?.let { bridge.textCoordinator.handleKeyPress(bridge.textInputHost, it, key, output) }
+                    bumpInlineTranslateRevisionIfActive()
                 },
                 onSwipeWord = { points: List<SwipePoint>, keyCenters: List<KeyCenter> ->
                     bridge.currentTarget()?.let { bridge.textCoordinator.handleSwipeWord(bridge.textInputHost, it, points, keyCenters) }
+                    bumpInlineTranslateRevisionIfActive()
                 },
                 onSwipePreview = { points, keyCenters ->
                     bridge.textCoordinator.handleSwipePreview(
@@ -306,31 +424,38 @@ internal fun createKeyboardComposeView(
                 },
                 onSwipeBackspaceEnd = {
                     bridge.currentTarget()?.let { bridge.textCoordinator.finishBackspaceSwipe(bridge.textInputHost, it) }
+                    bumpInlineTranslateRevisionIfActive()
                 },
                 onSwipeBackspaceSelectDelta = { delta ->
                     bridge.currentTarget()?.let { bridge.textCoordinator.adjustBackspaceSwipeSelection(it, delta) }
                 },
                 onSwipeBackspaceCommit = {
                     bridge.currentTarget()?.let { bridge.textCoordinator.commitBackspaceSwipeSelection(bridge.textInputHost, it) }
+                    bumpInlineTranslateRevisionIfActive()
                 },
                 onSwipeBackspaceCancel = {
                     bridge.textCoordinator.cancelBackspaceSwipeSelection(bridge.textInputHost, bridge.currentTarget())
                 },
                 onHoldBackspaceChar = {
-                    bridge.currentTarget()?.let { bridge.textCoordinator.handleHoldBackspaceChar(bridge.textInputHost, it) } ?: false
+                    val deleted = bridge.currentTarget()?.let { bridge.textCoordinator.handleHoldBackspaceChar(bridge.textInputHost, it) } ?: false
+                    if (deleted) bumpInlineTranslateRevisionIfActive()
+                    deleted
                 },
                 onBackspace = {
                     bridge.currentTarget()?.let { bridge.textCoordinator.handleBackspaceKey(bridge.textInputHost, it) }
+                    bumpInlineTranslateRevisionIfActive()
                 },
                 onSwitchLanguage = bridge::toggleLocale,
                 onSelectSuggestion = { chip ->
                     bridge.currentTarget()?.let { bridge.textCoordinator.applySuggestionChip(bridge.textInputHost, it, chip) }
+                    bumpInlineTranslateRevisionIfActive()
                 },
                 onLongPressSuggestion = { chip ->
                     bridge.textCoordinator.handleLongPressSuggestion(bridge.textInputHost, bridge.currentTarget(), chip)
                 },
                 onTriggerUndo = {
                     bridge.textCoordinator.performUndoWithSideEffects(bridge.textInputHost, bridge.currentTarget())
+                    bumpInlineTranslateRevisionIfActive()
                 },
                 onEditorUndo = {
                     bridge.textCoordinator.performUndoWithSideEffects(
@@ -338,6 +463,7 @@ internal fun createKeyboardComposeView(
                         bridge.currentTarget(),
                         allowHostUndo = true
                     )
+                    bumpInlineTranslateRevisionIfActive()
                 },
                 onDismissUndo = {
                     bridge.textCoordinator.undoManager.dismissBanner()
@@ -345,6 +471,7 @@ internal fun createKeyboardComposeView(
                 },
                 onInsertEmoji = { emoji ->
                     bridge.textCoordinator.insertEmoji(bridge.textInputHost, bridge.currentTarget(), emoji)
+                    bumpInlineTranslateRevisionIfActive()
                 },
                 onInsertSticker = { sticker ->
                     val targetIc = bridge.currentInputConnection()
@@ -825,6 +952,8 @@ internal fun createKeyboardComposeView(
                     AutofillProviderInspector.launchActiveOrInstalledPasswordManager(bridge.context)
                 },
                 onEnableInlineTranslate = { targetLocale ->
+                    lastTranslatedHash = null
+                    lastAppliedInlineTranslation = null
                     bridge.updateUiState {
                         it.copy(
                             panelMode = KeyboardPanelMode.KEYS,
@@ -835,33 +964,31 @@ internal fun createKeyboardComposeView(
                     }
                 },
                 onTriggerInlineTranslate = {
+                    lastAppliedInlineTranslation = null
                     bridge.scope.launch {
-                        runInlineTranslationNow(bridge.uiState.inlineTranslateTargetLocale)
+                        runInlineTranslationNow(bridge.uiState.inlineTranslateTargetLocale, allowCloud = true)
                     }
                 },
                 onApplyInlineTranslation = {
                     val translated = bridge.uiState.inlineTranslatePreview
                     if (translated.isNotBlank()) {
-                        val ic = bridge.currentInputConnection()
-                        val beforeRaw = ic?.safeGetSurroundingSnapshot(240, 0)?.before.orEmpty()
-                        val trailingLine = beforeRaw.substringAfterLast('\n')
-                        val charsToReplace = trailingLine.length
-                        if (ic != null && charsToReplace > 0) {
-                            ic.beginBatchEdit()
-                            ic.deleteSurroundingText(charsToReplace, 0)
-                            ic.commitText(translated, 1)
-                            ic.endBatchEdit()
-                        } else {
-                            bridge.textCoordinator.commitTextWithUndo(
-                                bridge.textInputHost,
-                                bridge.currentTarget(),
-                                translated
-                            )
+                        val de = KeyboardLocales.baseLang(bridge.prefs.activeLocale) == "de"
+                        val applied = bridge.textCoordinator.applyInlineTranslation(
+                            host = bridge.textInputHost,
+                            target = bridge.currentTarget(),
+                            translatedText = translated,
+                            undoLabel = if (de) "Übersetzung rückgängig" else "Undo translation"
+                        )
+                        if (applied) {
+                            lastAppliedInlineTranslation = translated.trim()
+                            lastTranslatedHash = translated.trim().hashCode()
                         }
                         bridge.updateUiState { it.copy(inlineTranslatePreview = "") }
                     }
                 },
                 onCloseInlineTranslate = {
+                    lastTranslatedHash = null
+                    lastAppliedInlineTranslation = null
                     bridge.updateUiState {
                         it.copy(
                             inlineTranslateEnabled = false,

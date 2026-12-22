@@ -5,7 +5,9 @@ package com.tapwing.keyboard.ime
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
+import com.tapwing.keyboard.data.AiProviderType
 import com.tapwing.keyboard.data.TapwingPrefs
+import com.tapwing.keyboard.ui.keyboard.KeyboardPanelMode
 import com.tapwing.keyboard.undo.UndoReason
 import com.tapwing.keyboard.dictionary.AdaptiveDictionaryStore
 import com.tapwing.keyboard.dictionary.LoadedDictionaryPack
@@ -873,5 +875,187 @@ class TextInputCoordinatorTest {
         } finally {
             host.close()
         }
+    }
+
+    @Test
+    fun applyInlineTranslationFinishesComposingHandlesEmojiAndSupportsUndo() {
+        val host = FakeTextInputHost(currentPrefs = TapwingPrefs(activeLocale = "de"))
+        val coord = TextInputCoordinator()
+        val original = "Hallo 👨\u200D👩\u200D👧\u200D👦 🌍"
+        val translated = "Hello 👨\u200D👩\u200D👧\u200D👦 🌍"
+        val target = FakeTextTarget("Erste Zeile\n$original")
+        // Simulate an externally tracked composing span covering the trailing word
+        val composingStart = target.text.length - 2
+        assertTrue(target.setComposingRegion(composingStart, target.text.length))
+
+        try {
+            val applied = coord.applyInlineTranslation(
+                host = host,
+                target = target,
+                translatedText = translated,
+                undoLabel = "Übersetzung rückgängig"
+            )
+            assertTrue(applied)
+            assertEquals(-1, target.composingStart)
+            assertEquals(-1, target.composingEnd)
+            assertEquals("Erste Zeile\n$translated", target.text)
+            assertTrue(coord.undoManager.canUndo())
+            assertEquals(UndoReason.AI_REWRITE, coord.undoManager.activeBanner()?.reason)
+            assertEquals("Übersetzung rückgängig", host.uiState.proactiveUndo?.label)
+
+            assertTrue(coord.performUndoWithSideEffects(host, target))
+            assertEquals("Erste Zeile\n$original", target.text)
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun applyInlineTranslationCommitsOnEmptyLineAndRejectsBlankOrNullTarget() {
+        val host = FakeTextInputHost(currentPrefs = TapwingPrefs(activeLocale = "en"))
+        val coord = TextInputCoordinator()
+        val target = FakeTextTarget("Line 1\n")
+
+        try {
+            assertFalse(coord.applyInlineTranslation(host, null, "Hello", "Undo translation"))
+            assertFalse(coord.applyInlineTranslation(host, target, "   ", "Undo translation"))
+
+            assertTrue(coord.applyInlineTranslation(host, target, "Hello", "Undo translation"))
+            assertEquals("Line 1\nHello", target.text)
+            assertEquals(UndoReason.AI_REWRITE, coord.undoManager.activeBanner()?.reason)
+            assertTrue(coord.performUndoWithSideEffects(host, target))
+            assertEquals("Line 1\n", target.text)
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun shouldAutoRunInlineTranslateBlocksCloudAndDeduplicatesHashesAndAppliedText() {
+        val consentedCloudPrefs = TapwingPrefs(
+            aiProvider = AiProviderType.GEMINI_API,
+            consentedCloudProviders = setOf(AiProviderType.GEMINI_API.name)
+        )
+        val consentedGroqPrefs = TapwingPrefs(
+            aiProvider = AiProviderType.GROQ_API,
+            consentedCloudProviders = setOf(AiProviderType.GROQ_API.name)
+        )
+        val localPrefs = TapwingPrefs(aiProvider = AiProviderType.LOCAL_RULES)
+        val localLlmPrefs = TapwingPrefs(aiProvider = AiProviderType.LOCAL_LLM)
+        val unconsentedCloudPrefs = TapwingPrefs(
+            aiProvider = AiProviderType.GEMINI_API,
+            consentedCloudProviders = emptySet()
+        )
+
+        // Cloud providers must NEVER auto-fire
+        assertFalse(isLocalInlineTranslateProvider(consentedCloudPrefs, isSensitiveOrIncognito = false))
+        assertFalse(
+            shouldAutoRunInlineTranslate(
+                inlineTranslateEnabled = true,
+                panelMode = KeyboardPanelMode.KEYS,
+                isSensitiveOrIncognito = false,
+                languageToolsAllowed = true,
+                prefs = consentedCloudPrefs,
+                trailingLine = "Hallo Welt",
+                lastTranslatedHash = null,
+                lastAppliedTranslation = null
+            )
+        )
+        assertFalse(isLocalInlineTranslateProvider(consentedGroqPrefs, isSensitiveOrIncognito = false))
+
+        // Unconsented cloud is sanitized to LOCAL_RULES (no cloud call possible)
+        assertTrue(isLocalInlineTranslateProvider(unconsentedCloudPrefs, isSensitiveOrIncognito = false))
+
+        // Local providers auto-run only on new non-blank text >= 2 chars
+        assertTrue(isLocalInlineTranslateProvider(localPrefs, isSensitiveOrIncognito = false))
+        assertTrue(isLocalInlineTranslateProvider(localLlmPrefs, isSensitiveOrIncognito = false))
+        assertTrue(
+            shouldAutoRunInlineTranslate(
+                inlineTranslateEnabled = true,
+                panelMode = KeyboardPanelMode.KEYS,
+                isSensitiveOrIncognito = false,
+                languageToolsAllowed = true,
+                prefs = localPrefs,
+                trailingLine = "Hallo Welt",
+                lastTranslatedHash = null,
+                lastAppliedTranslation = null
+            )
+        )
+
+        // Blank, too short, disabled, wrong panel, sensitive, or disallowed must not run
+        assertFalse(
+            shouldAutoRunInlineTranslate(
+                inlineTranslateEnabled = true,
+                panelMode = KeyboardPanelMode.KEYS,
+                isSensitiveOrIncognito = false,
+                languageToolsAllowed = true,
+                prefs = localPrefs,
+                trailingLine = "   ",
+                lastTranslatedHash = null,
+                lastAppliedTranslation = null
+            )
+        )
+        assertFalse(
+            shouldAutoRunInlineTranslate(
+                inlineTranslateEnabled = true,
+                panelMode = KeyboardPanelMode.KEYS,
+                isSensitiveOrIncognito = false,
+                languageToolsAllowed = true,
+                prefs = localPrefs,
+                trailingLine = "a",
+                lastTranslatedHash = null,
+                lastAppliedTranslation = null
+            )
+        )
+        assertFalse(
+            shouldAutoRunInlineTranslate(
+                inlineTranslateEnabled = true,
+                panelMode = KeyboardPanelMode.EMOJI,
+                isSensitiveOrIncognito = false,
+                languageToolsAllowed = true,
+                prefs = localPrefs,
+                trailingLine = "Hallo Welt",
+                lastTranslatedHash = null,
+                lastAppliedTranslation = null
+            )
+        )
+        assertFalse(
+            shouldAutoRunInlineTranslate(
+                inlineTranslateEnabled = true,
+                panelMode = KeyboardPanelMode.KEYS,
+                isSensitiveOrIncognito = true,
+                languageToolsAllowed = true,
+                prefs = localPrefs,
+                trailingLine = "Hallo Welt",
+                lastTranslatedHash = null,
+                lastAppliedTranslation = null
+            )
+        )
+
+        // Deduplicates already-translated hash and already-applied translation text
+        assertFalse(
+            shouldAutoRunInlineTranslate(
+                inlineTranslateEnabled = true,
+                panelMode = KeyboardPanelMode.KEYS,
+                isSensitiveOrIncognito = false,
+                languageToolsAllowed = true,
+                prefs = localPrefs,
+                trailingLine = "Hallo Welt",
+                lastTranslatedHash = "Hallo Welt".hashCode(),
+                lastAppliedTranslation = null
+            )
+        )
+        assertFalse(
+            shouldAutoRunInlineTranslate(
+                inlineTranslateEnabled = true,
+                panelMode = KeyboardPanelMode.KEYS,
+                isSensitiveOrIncognito = false,
+                languageToolsAllowed = true,
+                prefs = localPrefs,
+                trailingLine = "Hello world",
+                lastTranslatedHash = null,
+                lastAppliedTranslation = "Hello world"
+            )
+        )
     }
 }

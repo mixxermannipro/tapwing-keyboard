@@ -71,15 +71,6 @@ internal fun PreferencesScreen(
 ) {
     var advancedExpanded by rememberSaveable { mutableStateOf(false) }
 
-    var showAllLanguages by rememberSaveable { mutableStateOf(false) }
-    var showMoreOptions by rememberSaveable { mutableStateOf(false) }
-    val primaryLocales = remember(prefs.enabledLocales) {
-        KeyboardLocales.allTypingLocales.filter { it.code in prefs.enabledLocales || it.code == "de" || it.code == "en" }
-    }
-    val secondaryLocales = remember(prefs.enabledLocales) {
-        KeyboardLocales.allTypingLocales.filterNot { it.code in prefs.enabledLocales || it.code == "de" || it.code == "en" }
-    }
-
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp),
@@ -530,15 +521,6 @@ internal fun EmojiSettingsScreen(
         }
     }
     var advancedExpanded by rememberSaveable { mutableStateOf(false) }
-
-    var showAllLanguages by rememberSaveable { mutableStateOf(false) }
-    var showMoreOptions by rememberSaveable { mutableStateOf(false) }
-    val primaryLocales = remember(prefs.enabledLocales) {
-        KeyboardLocales.allTypingLocales.filter { it.code in prefs.enabledLocales || it.code == "de" || it.code == "en" }
-    }
-    val secondaryLocales = remember(prefs.enabledLocales) {
-        KeyboardLocales.allTypingLocales.filterNot { it.code in prefs.enabledLocales || it.code == "de" || it.code == "en" }
-    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
