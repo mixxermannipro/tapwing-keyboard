@@ -348,6 +348,9 @@
     <string name="model_extracting_onnx">ONNX modeli çıkarılıyor…</string>
     <string name="model_active">Etkin ✓</string>
     <string name="model_use_mb">Kullan (%1$d MB)</string>
+    <string name="model_active_mb">Etkin · %1$d MB</string>
+    <string name="model_delete_confirm_title">Model silinsin mi?</string>
+    <string name="model_delete_confirm_message">Depolama alanı açmak için %1$s (%2$d MB) silinsin mi?</string>
     <string name="model_retry">Yeniden dene</string>
     <string name="model_download">İndir</string>
     <string name="model_file">Dosya</string>
@@ -419,6 +422,11 @@
     <string name="model_sum_qwen_4b">Amiral telefonlar (8+ GB RAM) için maksimum çevrimdışı zeka: profesyonel e-postalar ve çeviriler.</string>
     <string name="model_spd_20_35s">~2,0–3,5 sn</string>
     <string name="model_tag_max_quality_8gb">Maks. Kalite · 8+ GB RAM</string>
+    <string name="model_sum_gemma4_e2b">Yerel çevrimdışı Audio-LLM (Gemma 4 E2B): konuşmayı bulut olmadan temizleme, düzeltmeler ve sesli düzenleme ile doğrudan anlar (6+ GB RAM).</string>
+    <string name="model_spd_audio_llm_6gb">Audio-LLM · 6+ GB RAM</string>
+    <string name="model_tag_rec_audio_llm">Önerilen Audio-LLM · Apache 2.0</string>
+    <string name="model_sum_gemma4_e4b">Amiral çevrimdışı Audio-LLM (Gemma 4 E4B): dikte, lehçe, terminoloji ve sesli düzenleme için en yüksek çevrimdışı doğruluk (8+ GB RAM).</string>
+    <string name="model_spd_audio_llm_8gb">Maks. Audio-LLM · 8+ GB RAM</string>
 
     <string name="glide_header">Kaydırarak yazma</string>
     <string name="glide_enable">Kaydırarak yazmayı etkinleştir</string>

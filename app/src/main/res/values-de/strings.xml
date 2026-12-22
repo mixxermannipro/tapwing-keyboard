@@ -359,6 +359,9 @@
     <string name="model_extracting_onnx">Entpacke ONNX-Modell…</string>
     <string name="model_active">Aktiv ✓</string>
     <string name="model_use_mb">Auswählen (%1$d MB)</string>
+    <string name="model_active_mb">Aktiv · %1$d MB</string>
+    <string name="model_delete_confirm_title">Modell löschen?</string>
+    <string name="model_delete_confirm_message">%1$s (%2$d MB) löschen, um Speicherplatz freizugeben?</string>
     <string name="model_retry">Erneut laden</string>
     <string name="model_download">Laden</string>
     <string name="model_file">Datei</string>
@@ -430,6 +433,11 @@
     <string name="model_sum_qwen_4b">Maximale Offline-Intelligenz für Flaggschiff-Smartphones (8+ GB RAM) – professionelle E-Mails, komplexe Texte &amp; perfekte Übersetzungen.</string>
     <string name="model_spd_20_35s">~2,0–3,5 Sek.</string>
     <string name="model_tag_max_quality_8gb">Max. Qualität · 8+ GB RAM</string>
+    <string name="model_sum_gemma4_e2b">Nativer Offline-Audio-zu-Text-Versteher (Gemma 4 E2B): hört Audio direkt inkl. Bereinigung, Korrekturen &amp; Sprachbefehlen ohne Cloud (6+ GB RAM).</string>
+    <string name="model_spd_audio_llm_6gb">Audio-LLM · 6+ GB RAM</string>
+    <string name="model_tag_rec_audio_llm">Empfohlen Audio-LLM · Apache 2.0</string>
+    <string name="model_sum_gemma4_e4b">Flaggschiff-Audio-LLM (Gemma 4 E4B): höchste Offline-Treffsicherheit bei Diktat, Dialekt, Fachtermini &amp; Sprachbearbeitung (8+ GB RAM).</string>
+    <string name="model_spd_audio_llm_8gb">Max. Audio-LLM · 8+ GB RAM</string>
 
     <string name="glide_header">Glide Typing</string>
     <string name="glide_enable">Glide Typing aktivieren</string>

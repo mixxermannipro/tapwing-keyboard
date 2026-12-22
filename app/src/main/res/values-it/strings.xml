@@ -348,6 +348,9 @@
     <string name="model_extracting_onnx">Estrazione modello ONNX…</string>
     <string name="model_active">Attivo ✓</string>
     <string name="model_use_mb">Usa (%1$d MB)</string>
+    <string name="model_active_mb">Attivo · %1$d MB</string>
+    <string name="model_delete_confirm_title">Eliminare il modello?</string>
+    <string name="model_delete_confirm_message">Eliminare %1$s (%2$d MB) per liberare spazio di archiviazione?</string>
     <string name="model_retry">Riprova</string>
     <string name="model_download">Scarica</string>
     <string name="model_file">File</string>
@@ -419,6 +422,11 @@
     <string name="model_sum_qwen_4b">Massima intelligenza offline per smartphone top (8+ GB RAM): email professionali e traduzioni perfette.</string>
     <string name="model_spd_20_35s">~2,0–3,5 s</string>
     <string name="model_tag_max_quality_8gb">Qualità max · 8+ GB RAM</string>
+    <string name="model_sum_gemma4_e2b">Audio-LLM nativo offline (Gemma 4 E2B): comprende direttamente il parlato con pulizia, autocorrezioni e modifiche vocali senza cloud (6+ GB RAM).</string>
+    <string name="model_spd_audio_llm_6gb">Audio-LLM · 6+ GB RAM</string>
+    <string name="model_tag_rec_audio_llm">Audio-LLM consigliato · Apache 2.0</string>
+    <string name="model_sum_gemma4_e4b">Audio-LLM top offline (Gemma 4 E4B): massima precisione offline per dettatura, dialetti, terminologia e modifiche vocali (8+ GB RAM).</string>
+    <string name="model_spd_audio_llm_8gb">Audio-LLM max · 8+ GB RAM</string>
 
     <string name="glide_header">Digitazione a scorrimento</string>
     <string name="glide_enable">Attiva digitazione a scorrimento</string>

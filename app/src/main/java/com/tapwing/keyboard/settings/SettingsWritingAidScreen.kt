@@ -69,6 +69,7 @@ import com.tapwing.keyboard.ai.GeminiNanoClient
 import com.tapwing.keyboard.ai.LocalModelCatalog
 import com.tapwing.keyboard.ai.LocalModelManager
 import com.tapwing.keyboard.ai.LocalModelSpec
+import com.tapwing.keyboard.ai.ModelInstallState
 import com.tapwing.keyboard.ai.NanoAvailability
 import com.tapwing.keyboard.data.AiProviderType
 import com.tapwing.keyboard.data.SecureKeyStorage
@@ -130,6 +131,20 @@ internal fun WritingToolsSettingsScreen(
     }
     val fastLlmModels = remember { LocalModelCatalog.llmModels.filter { !it.isFlagshipTier } }
     val flagshipLlmModels = remember { LocalModelCatalog.llmModels.filter { it.isFlagshipTier } }
+    val deleteLlmModel: (LocalModelSpec) -> Unit = { spec ->
+        modelManager.deleteModel(spec.id)
+        if (prefs.selectedLlmModelId == spec.id || bestInstalledLlm?.first?.id == spec.id || prefs.aiModel == spec.id) {
+            val fallbackId = LocalModelCatalog.llmModels
+                .firstOrNull { it.id != spec.id && modelStates[it.id] is ModelInstallState.Installed }
+                ?.id.orEmpty()
+            onUpdatePrefs { current ->
+                current.copy(
+                    selectedLlmModelId = if (current.selectedLlmModelId == spec.id || bestInstalledLlm?.first?.id == spec.id) fallbackId else current.selectedLlmModelId,
+                    aiModel = if (current.aiModel == spec.id) fallbackId else current.aiModel
+                )
+            }
+        }
+    }
     val cloudProviders = remember {
         listOf(
             AiProviderType.GEMINI_API,
@@ -351,7 +366,7 @@ internal fun WritingToolsSettingsScreen(
                                     modelManager.startDownload(spec)
                                 },
                                 onCancelDownload = { spec -> modelManager.cancelDownload(spec.id) },
-                                onDeleteModel = { spec -> modelManager.deleteModel(spec.id) },
+                                onDeleteModel = deleteLlmModel,
                                 onImportModel = { spec ->
                                     pendingImportSpec = spec
                                     importLlmLauncher.launch(arrayOf("application/octet-stream", "*/*"))
@@ -393,7 +408,7 @@ internal fun WritingToolsSettingsScreen(
                                                     modelManager.startDownload(spec)
                                                 },
                                                 onCancelDownload = { spec -> modelManager.cancelDownload(spec.id) },
-                                                onDeleteModel = { spec -> modelManager.deleteModel(spec.id) },
+                                                onDeleteModel = deleteLlmModel,
                                                 onImportModel = { spec ->
                                                     pendingImportSpec = spec
                                                     importLlmLauncher.launch(arrayOf("application/octet-stream", "*/*"))
