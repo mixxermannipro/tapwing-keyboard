@@ -3,7 +3,10 @@
 package com.tapwing.keyboard.voice
 
 import android.Manifest
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.Bundle
 import android.speech.RecognizerIntent
@@ -52,10 +55,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.tapwing.keyboard.R
+import com.tapwing.keyboard.data.TapwingPreferencesRepository
 import com.tapwing.keyboard.settings.SettingsActivity
 import com.tapwing.keyboard.settings.SettingsRoute
 import com.tapwing.keyboard.ui.theme.TapwingTheme
 import com.tapwing.keyboard.util.runCatchingCancellable
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 private enum class VoiceActivityPhase {
@@ -72,8 +77,13 @@ private enum class VoiceActivityPhase {
  */
 class TapwingVoiceRecognitionActivity : ComponentActivity() {
 
+    private lateinit var runner: ExternalVoiceSessionRunner
+    private var screenOffReceiver: BroadcastReceiver? = null
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        runner = ExternalVoiceSessionRunner(applicationContext)
+        registerScreenOffReceiver()
         val languageHint = intent?.getStringExtra(RecognizerIntent.EXTRA_LANGUAGE)
         val preferOffline = intent?.getBooleanExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false) ?: false
         val prompt = intent?.getStringExtra(RecognizerIntent.EXTRA_PROMPT).orEmpty()
@@ -81,6 +91,7 @@ class TapwingVoiceRecognitionActivity : ComponentActivity() {
         setContent {
             TapwingTheme {
                 VoiceRecognitionSheet(
+                    runner = runner,
                     prompt = prompt,
                     languageHint = languageHint,
                     preferOffline = preferOffline,
@@ -110,10 +121,46 @@ class TapwingVoiceRecognitionActivity : ComponentActivity() {
             }
         }
     }
+
+    private fun registerScreenOffReceiver() {
+        if (screenOffReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                if (intent?.action != Intent.ACTION_SCREEN_OFF) return
+                if (::runner.isInitialized) {
+                    runner.releaseNativeEngines()
+                }
+            }
+        }
+        screenOffReceiver = receiver
+        runCatching {
+            ContextCompat.registerReceiver(
+                this,
+                receiver,
+                IntentFilter(Intent.ACTION_SCREEN_OFF),
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+        }
+    }
+
+    private fun unregisterScreenOffReceiver() {
+        val receiver = screenOffReceiver ?: return
+        screenOffReceiver = null
+        runCatching { unregisterReceiver(receiver) }
+    }
+
+    override fun onDestroy() {
+        unregisterScreenOffReceiver()
+        if (::runner.isInitialized) {
+            runner.releaseNativeEngines()
+        }
+        super.onDestroy()
+    }
 }
 
 @Composable
 private fun VoiceRecognitionSheet(
+    runner: ExternalVoiceSessionRunner,
     prompt: String,
     languageHint: String?,
     preferOffline: Boolean,
@@ -123,7 +170,7 @@ private fun VoiceRecognitionSheet(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val runner = remember(context) { ExternalVoiceSessionRunner(context) }
+    val prefsRepo = remember(context) { TapwingPreferencesRepository.getInstance(context.applicationContext) }
 
     var phase by remember {
         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
@@ -132,13 +179,17 @@ private fun VoiceRecognitionSheet(
     }
     var rmsLevel by remember { mutableFloatStateOf(0f) }
     var errorDetail by remember { mutableStateOf("") }
+    var blockedByPrivacy by remember { mutableStateOf(false) }
 
     suspend fun beginCapture() {
+        blockedByPrivacy = false
         phase = VoiceActivityPhase.LISTENING
         runCatchingCancellable {
+            val incognito = runCatchingCancellable { prefsRepo.prefsFlow.first().incognitoMode }
+                .getOrDefault(true)
             val started = runner.startListening(
                 languageHint = languageHint,
-                preferOffline = preferOffline,
+                preferOffline = preferOffline || incognito,
                 onReady = {},
                 onRmsDb = { db ->
                     rmsLevel = ((db + 2f) / 14f).coerceIn(0.08f, 1f)
@@ -153,6 +204,7 @@ private fun VoiceRecognitionSheet(
             }
         }.onFailure { err ->
             if (err is ExternalVoiceNoModelException) {
+                blockedByPrivacy = err.blockedByPrivacy
                 phase = VoiceActivityPhase.NO_MODEL
             } else {
                 errorDetail = err.localizedMessage.orEmpty()
@@ -229,7 +281,11 @@ private fun VoiceRecognitionSheet(
                     VoiceActivityPhase.PERMISSION_REQUIRED -> stringResource(R.string.voice_service_perm_needed)
                     VoiceActivityPhase.LISTENING -> stringResource(R.string.voice_service_listening)
                     VoiceActivityPhase.PROCESSING -> stringResource(R.string.voice_service_processing)
-                    VoiceActivityPhase.NO_MODEL -> stringResource(R.string.voice_service_no_model)
+                    VoiceActivityPhase.NO_MODEL -> if (blockedByPrivacy) {
+                        "${stringResource(R.string.voice_consumer_processing_footer)} ${stringResource(R.string.voice_service_no_model)}"
+                    } else {
+                        stringResource(R.string.voice_service_no_model)
+                    }
                     VoiceActivityPhase.ERROR -> errorDetail.ifBlank { stringResource(R.string.voice_service_error_generic) }
                 }
                 Text(
@@ -277,10 +333,11 @@ private fun VoiceRecognitionSheet(
                                         }
                                         .onFailure { err ->
                                             errorDetail = err.localizedMessage.orEmpty()
-                                            phase = if (err is ExternalVoiceNoModelException) {
-                                                VoiceActivityPhase.NO_MODEL
+                                            if (err is ExternalVoiceNoModelException) {
+                                                blockedByPrivacy = err.blockedByPrivacy
+                                                phase = VoiceActivityPhase.NO_MODEL
                                             } else {
-                                                VoiceActivityPhase.ERROR
+                                                phase = VoiceActivityPhase.ERROR
                                             }
                                         }
                                 }

@@ -3,6 +3,7 @@
 package com.tapwing.keyboard.dictionary
 
 import android.content.Context
+import com.tapwing.keyboard.BuildConfig
 import com.tapwing.keyboard.data.KeyboardLocales
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -351,7 +352,7 @@ class OfflineDictionaryPackManager(
                 instanceFollowRedirects = false
                 connectTimeout = 15_000
                 readTimeout = 20_000
-                setRequestProperty("User-Agent", "TapwingKeyboard/2.9 (Android)")
+                setRequestProperty("User-Agent", "TapwingKeyboard/${BuildConfig.VERSION_NAME} (Android)")
             }
             val code = conn.responseCode
             if (code in 300..399) {

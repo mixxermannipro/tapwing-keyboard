@@ -363,6 +363,9 @@
     <string name="model_extracting_onnx">Extracting ONNX model…</string>
     <string name="model_active">Active ✓</string>
     <string name="model_use_mb">Use (%1$d MB)</string>
+    <string name="model_active_mb">Active · %1$d MB</string>
+    <string name="model_delete_confirm_title">Delete model?</string>
+    <string name="model_delete_confirm_message">Delete %1$s (%2$d MB) to free up storage space?</string>
     <string name="model_retry">Retry</string>
     <string name="model_download">Download</string>
     <string name="model_file">File</string>
@@ -434,6 +437,11 @@
     <string name="model_sum_qwen_4b">Maximum offline intelligence for flagship phones (8+ GB RAM) — executive rewrites, complex cleanup &amp; top translations.</string>
     <string name="model_spd_20_35s">~2.0–3.5s</string>
     <string name="model_tag_max_quality_8gb">Max Quality · 8+ GB RAM</string>
+    <string name="model_sum_gemma4_e2b">Native offline Audio-LLM (Gemma 4 E2B): understands speech directly with cleanup, self-corrections &amp; voice edits without cloud (6+ GB RAM).</string>
+    <string name="model_spd_audio_llm_6gb">Audio-LLM · 6+ GB RAM</string>
+    <string name="model_tag_rec_audio_llm">Recommended Audio-LLM · Apache 2.0</string>
+    <string name="model_sum_gemma4_e4b">Flagship offline Audio-LLM (Gemma 4 E4B): highest offline accuracy for dictation, dialects, terminology &amp; voice edits (8+ GB RAM).</string>
+    <string name="model_spd_audio_llm_8gb">Max Audio-LLM · 8+ GB RAM</string>
 
     <string name="glide_header">Glide typing</string>
     <string name="glide_enable">Enable glide typing</string>
