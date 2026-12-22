@@ -10,20 +10,9 @@ import com.tapwing.keyboard.data.VoiceDictationMode
 import com.tapwing.keyboard.util.runCatchingCancellable
 import com.tapwing.keyboard.voice.DictationFieldCategory
 import com.tapwing.keyboard.voice.PromptInjectionGuard
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Thread-safe, mobile-tuned on-device GGUF LLM inference engine backed by Llamatik (llama.cpp).
@@ -39,26 +28,19 @@ object LocalLlmEngine {
     private const val CONTEXT_SAFETY_TOKENS = 64
     private const val CHARS_PER_TOKEN_ESTIMATE = 3
 
-    private val llmMutex = Mutex()
-    private val watchdogScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val pendingUnload = AtomicBoolean(false)
-    private var idleUnloadJob: Job? = null
-
-    @Volatile
-    private var loadedModelPath: String? = null
-
-    private fun scheduleIdleUnload() {
-        idleUnloadJob?.cancel()
-        idleUnloadJob = watchdogScope.launch {
-            delay(IDLE_UNLOAD_MS)
-            unloadAll()
+    private val slotController = NativeEngineSlotController(
+        slot = NativeModelSlot.LLM,
+        idleUnloadMs = IDLE_UNLOAD_MS,
+        onCancelNativeInference = { runCatching { LlamaBridge.nativeCancelGenerate() } },
+        onReleaseNative = { runCatching { LlamaBridge.shutdown() } },
+        onEvictOtherSlots = {
+            if (!NativeModelMemoryGuard.canCoexistLightSpeechAndLlm()) {
+                SherpaOnnxEngine.unloadAllBlocking()
+            }
+            LocalInferenceEngine.unloadWhisperBlocking()
+            LocalAudioLlmEngine.unloadAllBlocking()
         }
-    }
-
-    private fun cancelIdleUnload() {
-        idleUnloadJob?.cancel()
-        idleUnloadJob = null
-    }
+    )
 
     private fun ensureOffMainThread() {
         val onMain = runCatching { Looper.myLooper() != null && Looper.myLooper() == Looper.getMainLooper() }.getOrDefault(false)
@@ -68,33 +50,14 @@ object LocalLlmEngine {
     private fun optimalThreads(): Int =
         (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 4)
 
-    private suspend fun evictOtherHeavyModelsIfNeeded(modelFile: File) {
-        if (loadedModelPath == modelFile.absolutePath) return
-        if (!NativeModelMemoryGuard.canCoexistLightSpeechAndLlm()) {
-            SherpaOnnxEngine.unloadAllBlocking()
-        }
-        LocalInferenceEngine.unloadWhisperBlocking()
-        LocalAudioLlmEngine.unloadAllBlocking()
-    }
-
     suspend fun warmModel(modelFile: File, spec: LocalModelSpec? = null): Result<Unit> = withContext(Dispatchers.IO) {
         runCatchingCancellable {
-            if (spec != null) {
-                NativeModelMemoryGuard.requireSufficientRam(spec)
-            }
-            evictOtherHeavyModelsIfNeeded(modelFile)
-            llmMutex.withLock {
-                cancelIdleUnload()
-                try {
-                    ensureLoadedLocked(modelFile)
-                } finally {
-                    if (pendingUnload.getAndSet(false)) {
-                        releaseLocked()
-                    } else if (loadedModelPath != null) {
-                        scheduleIdleUnload()
-                    }
-                }
-            }
+            slotController.withLoadedModel(
+                modelId = modelFile.absolutePath,
+                spec = spec,
+                loadNative = { loadModelLocked(modelFile) },
+                block = {}
+            )
         }
     }
 
@@ -114,13 +77,12 @@ object LocalLlmEngine {
     ): Result<String> = withContext(Dispatchers.IO) {
         if (text.isBlank()) return@withContext Result.success("")
         runCatchingCancellable {
-            NativeModelMemoryGuard.requireSufficientRam(spec)
-            evictOtherHeavyModelsIfNeeded(modelFile)
-            llmMutex.withLock {
-                cancelIdleUnload()
-                try {
-                    ensureLoadedLocked(modelFile)
-
+            slotController.withLoadedModel(
+                modelId = modelFile.absolutePath,
+                spec = spec,
+                timeoutMs = INFER_TIMEOUT_MS,
+                loadNative = { loadModelLocked(modelFile) },
+                block = {
                     val fastDeterministic = action == WritingAction.VOICE_CLEANUP || action == WritingAction.PROOFREAD
                     val maxTokens = computeMaxTokens(text, action)
                     LlamaBridge.updateGenerateParams(
@@ -161,49 +123,14 @@ object LocalLlmEngine {
                     val formattedPrompt = formatPrompt(systemPrompt, userPrompt)
 
                     val t0 = System.currentTimeMillis()
-                    val completed = AtomicBoolean(false)
-                    val timedOut = AtomicBoolean(false)
-                    val timeoutWatcher = watchdogScope.launch {
-                        delay(INFER_TIMEOUT_MS)
-                        if (completed.compareAndSet(false, true)) {
-                            timedOut.set(true)
-                            runCatching { LlamaBridge.nativeCancelGenerate() }
-                        }
-                    }
-                    val cancelHandle = currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
-                        if (cause != null && completed.compareAndSet(false, true)) {
-                            runCatching { LlamaBridge.nativeCancelGenerate() }
-                        }
-                    }
-                    val raw = try {
-                        LlamaBridge.generate(formattedPrompt)
-                    } finally {
-                        completed.set(true)
-                        timeoutWatcher.cancel()
-                        cancelHandle?.dispose()
-                    }
-
-                    currentCoroutineContext().ensureActive()
-                    if (timedOut.get()) {
-                        error("Local LLM timeout after ${INFER_TIMEOUT_MS}ms")
-                    }
-
+                    val raw = LlamaBridge.generate(formattedPrompt)
                     val cleaned = CleanupPromptBuilder.sanitizeModelOutput(raw)
                     val elapsed = System.currentTimeMillis() - t0
                     Log.i(TAG, "LocalLLM(${spec.id}, $action) finished in $elapsed ms (in=${budgetedText.length}c, out=${cleaned.length}c)")
                     check(cleaned.isNotBlank()) { "Local LLM returned empty response" }
                     cleaned
-                } catch (ce: CancellationException) {
-                    runCatching { LlamaBridge.nativeCancelGenerate() }
-                    throw ce
-                } finally {
-                    if (pendingUnload.getAndSet(false)) {
-                        releaseLocked()
-                    } else if (loadedModelPath != null) {
-                        scheduleIdleUnload()
-                    }
                 }
-            }
+            )
         }
     }
 
@@ -261,12 +188,10 @@ object LocalLlmEngine {
         return if (!templated.isNullOrBlank()) templated else buildChatMlFallback(systemPrompt, userPrompt)
     }
 
-    private fun ensureLoadedLocked(modelFile: File) {
+    private fun loadModelLocked(modelFile: File) {
         ensureOffMainThread()
-        if (loadedModelPath == modelFile.absolutePath) return
         check(modelFile.isFile && modelFile.length() > 1_000_000L) { "Local LLM model file missing or incomplete" }
         val t0 = System.nanoTime()
-        releaseLocked()
         LlamaBridge.updateGenerateParams(
             0.15f,
             256,
@@ -283,71 +208,22 @@ object LocalLlmEngine {
         check(LlamaBridge.initGenerateModel(modelFile.absolutePath)) {
             "Could not load local GGUF model ${modelFile.name}"
         }
-        loadedModelPath = modelFile.absolutePath
         Log.i(TAG, "Loaded local LLM ${modelFile.name} in ${(System.nanoTime() - t0) / 1_000_000} ms")
     }
 
-    private fun releaseLocked() {
-        if (loadedModelPath == null) return
-        runCatching { LlamaBridge.shutdown() }
-        loadedModelPath = null
-    }
-
     fun unloadIfModel(path: String) {
-        if (!llmMutex.tryLock()) {
-            if (loadedModelPath == path) {
-                pendingUnload.set(true)
-            }
-            return
-        }
-        try {
-            if (loadedModelPath == path) {
-                cancelIdleUnload()
-                releaseLocked()
-            }
-        } finally {
-            llmMutex.unlock()
-        }
+        slotController.unloadIfModelNonBlocking(path)
     }
 
     suspend fun unloadIfModelBlocking(path: String) {
-        cancelIdleUnload()
-        if (loadedModelPath == path) {
-            pendingUnload.set(true)
-            runCatching { LlamaBridge.nativeCancelGenerate() }
-        }
-        llmMutex.withLock {
-            if (loadedModelPath == path) {
-                releaseLocked()
-            }
-            pendingUnload.set(false)
-        }
+        slotController.unloadIfModelBlocking(path)
     }
 
     fun unloadAll() {
-        if (!llmMutex.tryLock()) {
-            if (loadedModelPath != null) {
-                pendingUnload.set(true)
-            }
-            return
-        }
-        try {
-            cancelIdleUnload()
-            releaseLocked()
-        } finally {
-            llmMutex.unlock()
-        }
+        slotController.unloadAllNonBlocking()
     }
 
     suspend fun unloadAllBlocking() {
-        cancelIdleUnload()
-        if (loadedModelPath != null) {
-            pendingUnload.set(true)
-            runCatching { LlamaBridge.nativeCancelGenerate() }
-        }
-        llmMutex.withLock {
-            releaseLocked()
-            pendingUnload.set(false)
-        }
+        slotController.unloadAllBlocking()
     }
 }
