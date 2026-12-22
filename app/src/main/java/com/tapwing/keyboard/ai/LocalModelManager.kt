@@ -4,6 +4,7 @@ package com.tapwing.keyboard.ai
 
 import android.content.Context
 import android.net.Uri
+import com.tapwing.keyboard.BuildConfig
 import com.tapwing.keyboard.data.TapwingPreferencesRepository
 import com.tapwing.keyboard.util.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
@@ -654,7 +655,7 @@ class LocalModelManager(
                 instanceFollowRedirects = false
                 connectTimeout = 20_000
                 readTimeout = 30_000
-                setRequestProperty("User-Agent", "TapwingKeyboard/2.9 (Android)")
+                setRequestProperty("User-Agent", "TapwingKeyboard/${BuildConfig.VERSION_NAME} (Android)")
                 if (existingBytes > 0L) {
                     setRequestProperty("Range", "bytes=$existingBytes-")
                     if (savedEtag != null) {

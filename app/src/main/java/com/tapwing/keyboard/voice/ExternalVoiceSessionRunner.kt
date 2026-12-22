@@ -3,6 +3,7 @@
 package com.tapwing.keyboard.voice
 
 import android.content.Context
+import com.tapwing.keyboard.ai.CloudAiClient
 import com.tapwing.keyboard.ai.CloudConsent
 import com.tapwing.keyboard.ai.CloudProviderPolicy
 import com.tapwing.keyboard.ai.LocalInferenceEngine
@@ -13,6 +14,9 @@ import com.tapwing.keyboard.data.SecureKeyStorage
 import com.tapwing.keyboard.data.TapwingPreferencesRepository
 import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.data.VoiceDictationMode
+import com.tapwing.keyboard.data.VoiceProcessingMode
+import com.tapwing.keyboard.dictionary.AdaptiveDictionaryStore
+import com.tapwing.keyboard.stt.SttPipelineMode
 import com.tapwing.keyboard.util.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -32,8 +36,67 @@ internal sealed interface ExternalVoiceEngineChoice {
     data object NoModelAvailable : ExternalVoiceEngineChoice
 }
 
-internal class ExternalVoiceNoModelException :
-    IllegalStateException("No offline speech model or consented cloud speech provider is configured")
+internal class ExternalVoiceNoModelException(
+    val blockedByPrivacy: Boolean = false,
+    message: String = if (blockedByPrivacy) {
+        "Offline-only or private context requires an on-device speech model"
+    } else {
+        "No offline speech model or consented cloud speech provider is configured"
+    }
+) : IllegalStateException(message)
+
+internal fun normalizeCustomAudioEndpoint(
+    providerType: AiProviderType,
+    rawEndpoint: String
+): String {
+    if (providerType != AiProviderType.OPENAI_COMPATIBLE) return ""
+    val endpoint = rawEndpoint.trim().trimEnd('/')
+    if (endpoint.isEmpty()) return ""
+    val normalized = when {
+        endpoint.endsWith("/chat/completions") ->
+            endpoint.removeSuffix("/chat/completions") + "/audio/transcriptions"
+        endpoint.endsWith("/audio/transcriptions") -> endpoint
+        else -> "$endpoint/audio/transcriptions"
+    }
+    return if (CloudAiClient.isValidHttpUrl(normalized)) normalized else ""
+}
+
+internal fun isForceOfflineExternalVoice(
+    prefs: TapwingPrefs,
+    preferOffline: Boolean,
+    isSensitiveEditor: Boolean = false,
+    noPersonalizedLearning: Boolean = false
+): Boolean = preferOffline ||
+    prefs.incognitoMode ||
+    isSensitiveEditor ||
+    noPersonalizedLearning ||
+    prefs.voiceProcessingMode == VoiceProcessingMode.OFFLINE_ONLY ||
+    prefs.sttPipelineMode == SttPipelineMode.LOCAL_ONLY
+
+internal fun cleanExternalTranscript(
+    raw: String,
+    prefs: TapwingPrefs,
+    locale: String,
+    isSensitiveEditor: Boolean = false,
+    noPersonalizedLearning: Boolean = false,
+    dictionaryStore: AdaptiveDictionaryStore? = null
+): String {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty() || prefs.voiceMode == VoiceDictationMode.VERBATIM) {
+        return trimmed
+    }
+    val privateSession = isSensitiveEditor || noPersonalizedLearning || prefs.incognitoMode
+    val effectiveDictionary = if (privateSession) null else dictionaryStore
+    return NaturalVoiceCleaner.clean(
+        rawTranscript = trimmed,
+        locale = locale,
+        removeFillers = prefs.voiceRemoveFillers,
+        autoPunctuate = prefs.voiceAutoPunctuate,
+        dictionaryStore = effectiveDictionary,
+        multilingual = prefs.voiceMultilingualCodeSwitching,
+        autoBulletLists = prefs.voiceAutoBulletLists
+    ).trim()
+}
 
 internal fun normalizeLanguageHint(rawLanguage: String?, fallbackLocale: String): String {
     val cleaned = rawLanguage?.trim().orEmpty().replace('_', '-')
@@ -50,12 +113,20 @@ internal fun selectExternalVoiceEngine(
     localCandidate: Pair<LocalModelSpec, File>?,
     prefs: TapwingPrefs,
     preferOffline: Boolean,
-    apiKeyFor: (AiProviderType) -> String
+    apiKeyFor: (AiProviderType) -> String,
+    isSensitiveEditor: Boolean = false,
+    noPersonalizedLearning: Boolean = false
 ): ExternalVoiceEngineChoice {
     if (localCandidate != null) {
         return ExternalVoiceEngineChoice.LocalModel(localCandidate.first, localCandidate.second)
     }
-    if (preferOffline) {
+    val forceOffline = isForceOfflineExternalVoice(
+        prefs = prefs,
+        preferOffline = preferOffline,
+        isSensitiveEditor = isSensitiveEditor,
+        noPersonalizedLearning = noPersonalizedLearning
+    )
+    if (forceOffline) {
         return ExternalVoiceEngineChoice.NoModelAvailable
     }
     val speechProvider = listOf(prefs.dictationProvider, prefs.aiProvider)
@@ -88,10 +159,14 @@ internal class ExternalVoiceSessionRunner(
     context: Context
 ) {
     private val appContext = context.applicationContext
-    private val recorder = WavAudioRecorder(appContext)
+    private val recorderLock = Any()
+    private var recorder: WavAudioRecorder? = null
     private val modelManager = com.tapwing.keyboard.ai.LocalModelManager.getInstance(appContext)
     private val prefsRepo = TapwingPreferencesRepository.getInstance(appContext)
     private val keyStorage = SecureKeyStorage.getInstance(appContext)
+
+    @Volatile
+    private var lastKnownPrefs: TapwingPrefs? = null
 
     @Volatile
     private var activeCaptureFile: File? = null
@@ -102,17 +177,39 @@ internal class ExternalVoiceSessionRunner(
     @Volatile
     private var activePreferOffline: Boolean = false
 
-    fun hasReadySpeechEngineSync(preferOffline: Boolean = false): Boolean {
-        val modelStates = modelManager.states.value
-        val installedAny = modelStates.entries.any { (id, state) ->
-            state is com.tapwing.keyboard.ai.ModelInstallState.Installed &&
-                com.tapwing.keyboard.ai.LocalModelCatalog.findById(id)?.kind?.isSpeechModel == true
+    @Volatile
+    private var activeSensitiveEditor: Boolean = false
+
+    @Volatile
+    private var activeNoPersonalizedLearning: Boolean = false
+
+    private fun requireRecorder(): WavAudioRecorder = synchronized(recorderLock) {
+        recorder ?: WavAudioRecorder(appContext).also { recorder = it }
+    }
+
+    fun hasReadySpeechEngineSync(
+        prefs: TapwingPrefs = lastKnownPrefs ?: TapwingPrefs(),
+        preferOffline: Boolean = false,
+        isSensitiveEditor: Boolean = false,
+        noPersonalizedLearning: Boolean = false
+    ): Boolean {
+        val localCandidate = modelManager.states.value.entries.firstNotNullOfOrNull { (id, state) ->
+            if (state is com.tapwing.keyboard.ai.ModelInstallState.Installed) {
+                com.tapwing.keyboard.ai.LocalModelCatalog.findById(id)
+                    ?.takeIf { it.kind.isSpeechModel }
+                    ?.let { spec -> spec to File(state.filePath) }
+            } else {
+                null
+            }
         }
-        if (installedAny) return true
-        if (preferOffline) return false
-        return CloudSpeechProvider.entries.any { provider ->
-            keyStorage.readKey(provider.toAiProviderType()).isNotBlank()
-        }
+        return selectExternalVoiceEngine(
+            localCandidate = localCandidate,
+            prefs = prefs,
+            preferOffline = preferOffline,
+            apiKeyFor = { provider -> keyStorage.readKey(provider) },
+            isSensitiveEditor = isSensitiveEditor,
+            noPersonalizedLearning = noPersonalizedLearning
+        ) !is ExternalVoiceEngineChoice.NoModelAvailable
     }
 
     suspend fun startListening(
@@ -120,9 +217,12 @@ internal class ExternalVoiceSessionRunner(
         preferOffline: Boolean,
         onReady: () -> Unit,
         onRmsDb: (Float) -> Unit,
-        onError: (String) -> Unit
+        onError: (String) -> Unit,
+        isSensitiveEditor: Boolean = false,
+        noPersonalizedLearning: Boolean = false
     ): Boolean {
         val prefs = withContext(Dispatchers.IO) { prefsRepo.prefsFlow.first() }
+        lastKnownPrefs = prefs
         val resolvedLocale = normalizeLanguageHint(languageHint, prefs.activeLocale)
         val localCandidate = withContext(Dispatchers.IO) {
             modelManager.refreshStates()
@@ -132,24 +232,34 @@ internal class ExternalVoiceSessionRunner(
                 preferMultilingual = prefs.voiceMultilingualCodeSwitching
             )
         }
+        val forceOffline = isForceOfflineExternalVoice(
+            prefs = prefs,
+            preferOffline = preferOffline,
+            isSensitiveEditor = isSensitiveEditor,
+            noPersonalizedLearning = noPersonalizedLearning
+        )
         val choice = selectExternalVoiceEngine(
             localCandidate = localCandidate,
             prefs = prefs,
             preferOffline = preferOffline,
-            apiKeyFor = { provider -> keyStorage.readKey(provider) }
+            apiKeyFor = { provider -> keyStorage.readKey(provider) },
+            isSensitiveEditor = isSensitiveEditor,
+            noPersonalizedLearning = noPersonalizedLearning
         )
         if (choice is ExternalVoiceEngineChoice.NoModelAvailable) {
-            throw ExternalVoiceNoModelException()
+            throw ExternalVoiceNoModelException(blockedByPrivacy = forceOffline)
         }
 
         activeLocale = resolvedLocale
         activePreferOffline = preferOffline
+        activeSensitiveEditor = isSensitiveEditor
+        activeNoPersonalizedLearning = noPersonalizedLearning
 
         val dir = File(appContext.cacheDir, "external_voice").apply { mkdirs() }
         val captureFile = File(dir, "capture_${System.currentTimeMillis()}.wav")
         activeCaptureFile = captureFile
 
-        val started = recorder.start(
+        val started = requireRecorder().start(
             outputFile = captureFile,
             onRmsDb = onRmsDb,
             onElapsedSeconds = {},
@@ -166,8 +276,12 @@ internal class ExternalVoiceSessionRunner(
 
     suspend fun stopAndTranscribe(): Result<String> = withContext(Dispatchers.IO) {
         val captureFile = activeCaptureFile
+        val isSensitiveEditor = activeSensitiveEditor
+        val noPersonalizedLearning = activeNoPersonalizedLearning
+        val preferOffline = activePreferOffline
         try {
-            val recording = recorder.stopAndGetResult()
+            val activeRecorder = synchronized(recorderLock) { recorder }
+            val recording = activeRecorder?.stopAndGetResult()
             val wavFile = recording?.file ?: captureFile
                 ?: return@withContext Result.failure(IllegalStateException("No active voice recording"))
             if (!wavFile.isFile || wavFile.length() <= 44L) {
@@ -175,17 +289,26 @@ internal class ExternalVoiceSessionRunner(
             }
 
             val prefs = prefsRepo.prefsFlow.first()
+            lastKnownPrefs = prefs
             val locale = activeLocale
             val localCandidate = modelManager.bestInstalledSpeechModel(
                 preferredId = prefs.selectedWhisperModelId,
                 locale = locale,
                 preferMultilingual = prefs.voiceMultilingualCodeSwitching
             )
+            val forceOffline = isForceOfflineExternalVoice(
+                prefs = prefs,
+                preferOffline = preferOffline,
+                isSensitiveEditor = isSensitiveEditor,
+                noPersonalizedLearning = noPersonalizedLearning
+            )
             val choice = selectExternalVoiceEngine(
                 localCandidate = localCandidate,
                 prefs = prefs,
-                preferOffline = activePreferOffline,
-                apiKeyFor = { provider -> keyStorage.readKey(provider) }
+                preferOffline = preferOffline,
+                apiKeyFor = { provider -> keyStorage.readKey(provider) },
+                isSensitiveEditor = isSensitiveEditor,
+                noPersonalizedLearning = noPersonalizedLearning
             )
 
             when (choice) {
@@ -196,9 +319,31 @@ internal class ExternalVoiceSessionRunner(
                         modelPath = choice.modelPath,
                         languageCode = locale
                     )
-                    rawResult.map { raw -> cleanTranscript(raw, prefs, locale) }
+                    // Never fall back to cloud if local transcription fails.
+                    rawResult.map { raw ->
+                        cleanExternalTranscript(
+                            raw = raw,
+                            prefs = prefs,
+                            locale = locale,
+                            isSensitiveEditor = isSensitiveEditor,
+                            noPersonalizedLearning = noPersonalizedLearning
+                        )
+                    }
                 }
                 is ExternalVoiceEngineChoice.ConsentedCloud -> {
+                    val rawEndpoint = prefs.aiCustomEndpoint.trim()
+                    val customAudioUrl = if (
+                        choice.aiProvider == AiProviderType.OPENAI_COMPATIBLE &&
+                        rawEndpoint.isNotEmpty()
+                    ) {
+                        normalizeCustomAudioEndpoint(choice.aiProvider, rawEndpoint).ifEmpty {
+                            return@withContext Result.failure(
+                                IllegalArgumentException("Invalid custom audio transcription endpoint URL")
+                            )
+                        }
+                    } else {
+                        ""
+                    }
                     val modelId = when (choice.provider) {
                         CloudSpeechProvider.GEMINI -> CloudDictation.GEMINI_MODEL
                         CloudSpeechProvider.GROQ -> CloudDictation.GROQ_MODEL
@@ -214,12 +359,20 @@ internal class ExternalVoiceSessionRunner(
                         autoBulletLists = prefs.voiceAutoBulletLists,
                         consent = choice.consent,
                         concise = prefs.voiceMode == VoiceDictationMode.CONCISE,
-                        customAudioUrl = prefs.aiCustomEndpoint.trim()
+                        customAudioUrl = customAudioUrl
                     )
-                    cloud.transcribe(wavFile, locale).map { raw -> cleanTranscript(raw, prefs, locale) }
+                    cloud.transcribe(wavFile, locale).map { raw ->
+                        cleanExternalTranscript(
+                            raw = raw,
+                            prefs = prefs,
+                            locale = locale,
+                            isSensitiveEditor = isSensitiveEditor,
+                            noPersonalizedLearning = noPersonalizedLearning
+                        )
+                    }
                 }
                 is ExternalVoiceEngineChoice.NoModelAvailable -> {
-                    Result.failure(ExternalVoiceNoModelException())
+                    Result.failure(ExternalVoiceNoModelException(blockedByPrivacy = forceOffline))
                 }
             }
         } catch (ce: CancellationException) {
@@ -228,30 +381,36 @@ internal class ExternalVoiceSessionRunner(
             Result.failure(ex)
         } finally {
             activeCaptureFile = null
+            activeSensitiveEditor = false
+            activeNoPersonalizedLearning = false
             runCatching { captureFile?.delete() }
         }
     }
 
-    private fun cleanTranscript(raw: String, prefs: TapwingPrefs, locale: String): String {
-        val trimmed = raw.trim()
-        if (trimmed.isEmpty() || prefs.voiceMode == VoiceDictationMode.VERBATIM) {
-            return trimmed
-        }
-        return NaturalVoiceCleaner.clean(
-            rawTranscript = trimmed,
-            locale = locale,
-            removeFillers = prefs.voiceRemoveFillers,
-            autoPunctuate = prefs.voiceAutoPunctuate,
-            dictionaryStore = null,
-            multilingual = prefs.voiceMultilingualCodeSwitching,
-            autoBulletLists = prefs.voiceAutoBulletLists
-        ).trim()
-    }
-
     fun cancel() {
-        recorder.cancelAndDelete()
+        synchronized(recorderLock) {
+            recorder?.cancelAndDelete()
+        }
         val leftover = activeCaptureFile
         activeCaptureFile = null
+        activeSensitiveEditor = false
+        activeNoPersonalizedLearning = false
         runCatching { leftover?.delete() }
+    }
+
+    fun releaseNativeEngines() {
+        val activeRecorder: WavAudioRecorder?
+        synchronized(recorderLock) {
+            activeRecorder = recorder
+            recorder = null
+        }
+        val leftover = activeCaptureFile
+        activeCaptureFile = null
+        activeSensitiveEditor = false
+        activeNoPersonalizedLearning = false
+        activeRecorder?.cancelAndDelete()
+        activeRecorder?.close()
+        runCatching { leftover?.delete() }
+        LocalInferenceEngine.unloadAll()
     }
 }

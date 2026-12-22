@@ -765,6 +765,9 @@ internal class VoiceSessionCoordinator(
             locale = prefs.activeLocale,
             preferMultilingual = isMultilingual
         ) != null
+        val hasInstalledLocalModel = hasInstalledSpeech ||
+            selectedAudioLlm != null ||
+            modelManager.bestInstalledAudioLlmModel(prefs.selectedAudioLlmModelId) != null
         val honestyStatus = com.tapwing.keyboard.voice.DictationHonestyPolicy.evaluate(
             isLocalModelActive = false,
             isAndroidOffline = false,
@@ -772,7 +775,7 @@ internal class VoiceSessionCoordinator(
             isSystemSpeechFallback = true,
             prefs = prefs,
             recommendedModel = recommendedStt,
-            hasInstalledLocalModel = hasInstalledSpeech
+            hasInstalledLocalModel = hasInstalledLocalModel
         )
         voiceController.startListening(
             locale = prefs.activeLocale,
