@@ -395,6 +395,7 @@ class TapwingInputMethodService :
                 if (intent?.action != Intent.ACTION_SCREEN_OFF) return
                 if (::voiceCoordinator.isInitialized) {
                     voiceCoordinator.cancel(keepRotationResume = false)
+                    voiceCoordinator.clearPendingRetryAudio()
                 }
                 clipboardController.clearSensitiveVolatile()
                 if (::secureKeyStorage.isInitialized) {
@@ -732,12 +733,14 @@ class TapwingInputMethodService :
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (level >= TRIM_MEMORY_BACKGROUND) {
+            if (::voiceCoordinator.isInitialized) voiceCoordinator.clearPendingRetryAudio()
             LocalInferenceEngine.unloadAll()
             LocalLlmEngine.unloadAll()
             LocalAudioLlmEngine.unloadAll()
             SherpaOnnxEngine.unloadAll()
             if (::offlinePackManager.isInitialized) offlinePackManager.clearMemoryCache()
         } else if (level >= TRIM_MEMORY_UI_HIDDEN || level >= TRIM_MEMORY_RUNNING_LOW) {
+            if (::voiceCoordinator.isInitialized) voiceCoordinator.clearPendingRetryAudio()
             LocalInferenceEngine.unloadWhisper()
             LocalLlmEngine.unloadAll()
             LocalAudioLlmEngine.unloadAll()
