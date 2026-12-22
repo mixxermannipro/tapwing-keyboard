@@ -5,17 +5,9 @@ package com.tapwing.keyboard.ai
 import android.util.Log
 import com.llamatik.library.platform.WhisperBridge
 import com.tapwing.keyboard.util.runCatchingCancellable
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Thread-safe on-device speech inference engine orchestrating both:
@@ -27,33 +19,16 @@ object LocalInferenceEngine {
     private const val TAG = "TapwingAI"
     private const val IDLE_UNLOAD_MS = 45_000L
 
-    private val whisperMutex = Mutex()
-    private val watchdogScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val pendingUnload = AtomicBoolean(false)
-    private var idleUnloadJob: Job? = null
-
-    @Volatile
-    private var loadedWhisperPath: String? = null
-
-    private fun scheduleIdleUnload() {
-        idleUnloadJob?.cancel()
-        idleUnloadJob = watchdogScope.launch {
-            delay(IDLE_UNLOAD_MS)
-            unloadWhisper()
+    private val whisperController = NativeEngineSlotController(
+        slot = NativeModelSlot.WHISPER,
+        idleUnloadMs = IDLE_UNLOAD_MS,
+        onReleaseNative = { runCatching { WhisperBridge.release() } },
+        onEvictOtherSlots = {
+            LocalLlmEngine.unloadAllBlocking()
+            SherpaOnnxEngine.unloadAllBlocking()
+            LocalAudioLlmEngine.unloadAllBlocking()
         }
-    }
-
-    private fun cancelIdleUnload() {
-        idleUnloadJob?.cancel()
-        idleUnloadJob = null
-    }
-
-    private suspend fun evictOtherHeavyModelsBeforeWhisper(modelFile: File) {
-        if (loadedWhisperPath == modelFile.absolutePath) return
-        LocalLlmEngine.unloadAllBlocking()
-        SherpaOnnxEngine.unloadAllBlocking()
-        LocalAudioLlmEngine.unloadAllBlocking()
-    }
+    )
 
     suspend fun transcribeWav(
         wavPath: String,
@@ -107,19 +82,14 @@ object LocalInferenceEngine {
         spec: LocalModelSpec? = null
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatchingCancellable {
-            if (spec != null) {
-                NativeModelMemoryGuard.requireSufficientRam(spec)
-            }
-            evictOtherHeavyModelsBeforeWhisper(modelFile)
-            whisperMutex.withLock {
-                cancelIdleUnload()
-                try {
-                    if (!modelFile.isFile) error("Whisper model file missing")
-                    val wav = File(wavPath)
-                    if (!wav.isFile || wav.length() <= 44L) error("Audio capture is empty")
-
-                    loadWhisper(modelFile)
-
+            if (!modelFile.isFile) error("Whisper model file missing")
+            val wav = File(wavPath)
+            if (!wav.isFile || wav.length() <= 44L) error("Audio capture is empty")
+            whisperController.withLoadedModel(
+                modelId = modelFile.absolutePath,
+                spec = spec,
+                loadNative = { loadWhisperLocked(modelFile) },
+                block = {
                     val tRun = System.currentTimeMillis()
                     val langArg = languageCode?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && it != "auto" }
                     val raw = if (translateToEnglish) {
@@ -145,108 +115,43 @@ object LocalInferenceEngine {
                             "(wav=${wav.length()}B, chars=${cleaned.length})"
                     )
                     cleaned
-                } finally {
-                    if (pendingUnload.getAndSet(false)) {
-                        releaseWhisper()
-                    } else if (loadedWhisperPath != null) {
-                        scheduleIdleUnload()
-                    }
                 }
-            }
+            )
         }
     }
 
     suspend fun warmWhisper(modelFile: File, spec: LocalModelSpec? = null): Result<Unit> = withContext(Dispatchers.IO) {
         runCatchingCancellable {
-            if (spec != null) {
-                NativeModelMemoryGuard.requireSufficientRam(spec)
-            }
-            evictOtherHeavyModelsBeforeWhisper(modelFile)
-            whisperMutex.withLock {
-                cancelIdleUnload()
-                try {
-                    loadWhisper(modelFile)
-                } finally {
-                    if (pendingUnload.getAndSet(false)) {
-                        releaseWhisper()
-                    } else if (loadedWhisperPath != null) {
-                        scheduleIdleUnload()
-                    }
-                }
-            }
+            whisperController.withLoadedModel(
+                modelId = modelFile.absolutePath,
+                spec = spec,
+                loadNative = { loadWhisperLocked(modelFile) },
+                block = {}
+            )
         }
     }
 
-    private fun loadWhisper(modelFile: File) {
-        if (loadedWhisperPath == modelFile.absolutePath) return
+    private fun loadWhisperLocked(modelFile: File) {
         check(modelFile.isFile) { "Whisper model file missing" }
         val start = System.nanoTime()
-        releaseWhisper()
         check(WhisperBridge.initModel(modelFile.absolutePath)) { "Could not load the speech model" }
-        loadedWhisperPath = modelFile.absolutePath
         Log.i(TAG, "Whisper model loaded in ${(System.nanoTime() - start) / 1_000_000} ms")
     }
 
-    private fun releaseWhisper() {
-        if (loadedWhisperPath == null) return
-        runCatching { WhisperBridge.release() }
-        loadedWhisperPath = null
-    }
-
     fun unloadWhisper() {
-        if (!whisperMutex.tryLock()) {
-            if (loadedWhisperPath != null) {
-                pendingUnload.set(true)
-            }
-            return
-        }
-        try {
-            cancelIdleUnload()
-            releaseWhisper()
-        } finally {
-            whisperMutex.unlock()
-        }
+        whisperController.unloadAllNonBlocking()
     }
 
     suspend fun unloadWhisperBlocking() {
-        cancelIdleUnload()
-        if (loadedWhisperPath != null) {
-            pendingUnload.set(true)
-        }
-        whisperMutex.withLock {
-            releaseWhisper()
-            pendingUnload.set(false)
-        }
+        whisperController.unloadAllBlocking()
     }
 
     fun unloadIfModel(path: String) {
-        if (!whisperMutex.tryLock()) {
-            if (loadedWhisperPath == path) {
-                pendingUnload.set(true)
-            }
-            return
-        }
-        try {
-            if (loadedWhisperPath == path) {
-                cancelIdleUnload()
-                releaseWhisper()
-            }
-        } finally {
-            whisperMutex.unlock()
-        }
+        whisperController.unloadIfModelNonBlocking(path)
     }
 
     suspend fun unloadIfModelBlocking(path: String) {
-        cancelIdleUnload()
-        if (loadedWhisperPath == path) {
-            pendingUnload.set(true)
-        }
-        whisperMutex.withLock {
-            if (loadedWhisperPath == path) {
-                releaseWhisper()
-            }
-            pendingUnload.set(false)
-        }
+        whisperController.unloadIfModelBlocking(path)
     }
 
     fun unloadAll() {

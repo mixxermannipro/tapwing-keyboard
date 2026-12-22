@@ -7,6 +7,7 @@ import android.util.Log
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Content
 import com.google.ai.edge.litertlm.Contents
+import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
@@ -17,17 +18,12 @@ import com.tapwing.keyboard.util.runCatchingCancellable
 import com.tapwing.keyboard.voice.IncrementalWhisper
 import com.tapwing.keyboard.voice.PromptInjectionGuard
 import com.tapwing.keyboard.voice.WavChunker
-import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * On-device multimodal Audio-LLM inference engine backed by LiteRT-LM (`*.litertlm`),
@@ -38,25 +34,40 @@ object LocalAudioLlmEngine {
     private const val TAG = "TapwingAudioLlm"
     private const val IDLE_UNLOAD_MS = 60_000L
 
-    private val engineMutex = Mutex()
-    private val pendingUnload = AtomicBoolean(false)
-    private val unloadScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val conversationCancelLock = Any()
 
     @Volatile
-    private var idleUnloadJob: Job? = null
+    private var activeConversation: Conversation? = null
 
     @Volatile
     private var engine: Engine? = null
 
-    @Volatile
-    private var loadedModelPath: String? = null
+    private val slotController = NativeEngineSlotController(
+        slot = NativeModelSlot.AUDIO_LLM,
+        idleUnloadMs = IDLE_UNLOAD_MS,
+        onCancelNativeInference = { cancelActiveConversation() },
+        onReleaseNative = {
+            val current = engine
+            engine = null
+            runCatching { current?.close() }
+        },
+        onEvictOtherSlots = {
+            SherpaOnnxEngine.unloadAllBlocking()
+            LocalInferenceEngine.unloadWhisperBlocking()
+            LocalLlmEngine.unloadAllBlocking()
+        }
+    )
 
     val isLoaded: Boolean
-        get() = loadedModelPath != null
+        get() = slotController.loadedModelId != null
 
-    private fun cancelIdleUnload() {
-        idleUnloadJob?.cancel()
-        idleUnloadJob = null
+    private fun cancelActiveConversation() {
+        synchronized(conversationCancelLock) {
+            val conv = activeConversation
+            if (conv != null && conv.isAlive) {
+                runCatching { conv.cancelProcess() }
+            }
+        }
     }
 
     private fun ensureOffMainThread() {
@@ -69,33 +80,15 @@ object LocalAudioLlmEngine {
     private fun optimalThreads(): Int =
         (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 4)
 
-    private suspend fun evictOtherHeavyModelsIfNeeded(modelFile: File) {
-        if (loadedModelPath == modelFile.absolutePath) return
-        SherpaOnnxEngine.unloadAllBlocking()
-        LocalInferenceEngine.unloadWhisperBlocking()
-        LocalLlmEngine.unloadAllBlocking()
-    }
-
     suspend fun warmModel(modelFile: File, spec: LocalModelSpec? = null): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatchingCancellable {
-                if (spec != null) {
-                    NativeModelMemoryGuard.requireSufficientRam(spec)
-                }
-                evictOtherHeavyModelsIfNeeded(modelFile)
-                engineMutex.withLock {
-                    cancelIdleUnload()
-                    try {
-                        ensureLoadedLocked(modelFile)
-                        Unit
-                    } finally {
-                        if (pendingUnload.getAndSet(false)) {
-                            releaseLocked()
-                        } else if (loadedModelPath != null) {
-                            scheduleIdleUnload()
-                        }
-                    }
-                }
+                slotController.withLoadedModel(
+                    modelId = modelFile.absolutePath,
+                    spec = spec,
+                    loadNative = { loadModelLocked(modelFile) },
+                    block = {}
+                )
             }
         }
 
@@ -117,10 +110,6 @@ object LocalAudioLlmEngine {
         runCatchingCancellable {
             val audioFile = File(wavPath)
             require(audioFile.isFile && audioFile.length() > 44L) { "Audio capture is empty" }
-            if (spec != null) {
-                NativeModelMemoryGuard.requireSufficientRam(spec)
-            }
-            evictOtherHeavyModelsIfNeeded(modelFile)
             val parts = WavChunker.splitIfNeeded(
                 wavFile = audioFile,
                 maxChunkSeconds = AUDIO_LLM_MAX_CHUNK_SECONDS,
@@ -128,10 +117,12 @@ object LocalAudioLlmEngine {
             )
             val tempParts = parts.filter { it != audioFile }
             try {
-                engineMutex.withLock {
-                    cancelIdleUnload()
-                    try {
-                        val activeEngine = ensureLoadedLocked(modelFile)
+                slotController.withLoadedModel(
+                    modelId = modelFile.absolutePath,
+                    spec = spec,
+                    loadNative = { loadModelLocked(modelFile) },
+                    block = {
+                        val activeEngine = engine ?: error("LiteRT-LM Audio-LLM engine not loaded")
                         val systemPrompt = buildAudioSystemPrompt(
                             mode = mode,
                             languageCode = languageCode,
@@ -143,6 +134,10 @@ object LocalAudioLlmEngine {
                         val t0 = System.currentTimeMillis()
                         var stitched = ""
                         for (part in parts) {
+                            currentCoroutineContext().ensureActive()
+                            if (slotController.isUnloadPending) {
+                                throw CancellationException("Audio-LLM unloaded during transcription")
+                            }
                             val partText = inferSingleChunk(
                                 activeEngine = activeEngine,
                                 systemPrompt = systemPrompt,
@@ -160,14 +155,8 @@ object LocalAudioLlmEngine {
                             "LiteRT-LM (${spec?.shortEngineLabel ?: modelFile.name}) inferred ${audioFile.length()}B WAV (${parts.size} chunk(s)) in ${System.currentTimeMillis() - t0} ms -> ${stitched.length} chars"
                         )
                         stitched
-                    } finally {
-                        if (pendingUnload.getAndSet(false)) {
-                            releaseLocked()
-                        } else if (loadedModelPath != null) {
-                            scheduleIdleUnload()
-                        }
                     }
-                }
+                )
             } finally {
                 tempParts.forEach { runCatching { it.delete() } }
             }
@@ -184,6 +173,9 @@ object LocalAudioLlmEngine {
         val conversation = activeEngine.createConversation(
             ConversationConfig(systemInstruction = Contents.of(systemPrompt))
         )
+        synchronized(conversationCancelLock) {
+            activeConversation = conversation
+        }
         return try {
             val contents = Contents.of(
                 Content.AudioFile(audioPart.absolutePath),
@@ -213,7 +205,12 @@ object LocalAudioLlmEngine {
             }
             cleanOutput(raw)
         } finally {
-            runCatching { conversation.close() }
+            synchronized(conversationCancelLock) {
+                if (activeConversation === conversation) {
+                    activeConversation = null
+                }
+                runCatching { conversation.close() }
+            }
         }
     }
 
@@ -283,14 +280,9 @@ object LocalAudioLlmEngine {
         return if (sanitized.equals("[NO_SPEECH]", ignoreCase = true)) "" else sanitized
     }
 
-    private fun ensureLoadedLocked(modelFile: File): Engine {
+    private fun loadModelLocked(modelFile: File) {
         ensureOffMainThread()
         require(modelFile.isFile) { "Audio-LLM model file missing: ${modelFile.name}" }
-        val existing = engine
-        if (existing != null && loadedModelPath == modelFile.absolutePath) {
-            return existing
-        }
-        releaseLocked()
         val threads = optimalThreads()
         val cacheDir = modelFile.parentFile?.let { File(it, ".cache") }?.apply { mkdirs() }?.absolutePath
 
@@ -303,7 +295,14 @@ object LocalAudioLlmEngine {
                 maxNumTokens = 2048,
                 cacheDir = cacheDir
             )
-            Engine(gpuConfig).also { it.initialize() }
+            Engine(gpuConfig).also {
+                try {
+                    it.initialize()
+                } catch (gpuInitError: Throwable) {
+                    runCatching { it.close() }
+                    throw gpuInitError
+                }
+            }
         } catch (gpuError: Throwable) {
             Log.w(TAG, "GPU backend unavailable for ${modelFile.name}, falling back to CPU: ${gpuError.message}")
             backendUsed = "CPU"
@@ -324,50 +323,18 @@ object LocalAudioLlmEngine {
             }
         }
         engine = created
-        loadedModelPath = modelFile.absolutePath
         Log.i(TAG, "Loaded LiteRT-LM Audio-LLM (${modelFile.name}) on $backendUsed ($threads audio threads)")
-        return created
-    }
-
-    private fun scheduleIdleUnload() {
-        cancelIdleUnload()
-        idleUnloadJob = unloadScope.launch {
-            delay(IDLE_UNLOAD_MS)
-            unloadAllBlocking()
-        }
-    }
-
-    private fun releaseLocked() {
-        runCatching { engine?.close() }
-        engine = null
-        loadedModelPath = null
     }
 
     suspend fun unloadIfModelBlocking(modelPath: String) = withContext(Dispatchers.IO) {
-        if (loadedModelPath != modelPath) return@withContext
-        unloadAllBlocking()
+        slotController.unloadIfModelBlocking(modelPath)
     }
 
     fun unloadAll() {
-        pendingUnload.set(true)
-        cancelIdleUnload()
-        if (engineMutex.tryLock()) {
-            try {
-                pendingUnload.set(false)
-                releaseLocked()
-            } finally {
-                engineMutex.unlock()
-            }
-        } else {
-            unloadScope.launch { unloadAllBlocking() }
-        }
+        slotController.unloadAllNonBlocking()
     }
 
     suspend fun unloadAllBlocking() = withContext(Dispatchers.IO) {
-        cancelIdleUnload()
-        engineMutex.withLock {
-            pendingUnload.set(false)
-            releaseLocked()
-        }
+        slotController.unloadAllBlocking()
     }
 }
