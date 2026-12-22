@@ -51,7 +51,7 @@ import kotlinx.coroutines.withContext
 import java.text.DateFormat
 import java.util.Date
 
-private const val ONLINE_PRIVACY_URL = "https://tapwing-keyboard.mixxermannipropvp.workers.dev/privacy"
+internal const val ONLINE_PRIVACY_URL = "https://tapwing.pages.dev/privacy"
 
 @Composable
 internal fun PrivacySettingsScreen(

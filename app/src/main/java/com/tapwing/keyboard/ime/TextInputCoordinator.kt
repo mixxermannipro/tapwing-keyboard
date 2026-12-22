@@ -1743,6 +1743,44 @@ class TextInputCoordinator(
         refreshContextAndSuggestions(host, target, force = true)
     }
 
+    /**
+     * Replaces the trailing line before the cursor with [translatedText] (or commits it when
+     * the current line is empty), always closing any active or external composing span, using
+     * codepoint-safe replacement, and recording an [UndoReason.AI_REWRITE] snapshot.
+     */
+    internal fun applyInlineTranslation(
+        host: TextInputHost,
+        target: TextTarget?,
+        translatedText: String,
+        undoLabel: String
+    ): Boolean {
+        if (target == null || translatedText.isBlank()) return false
+        finishComposing(target)
+        target.finishComposingText()
+        pendingSmartUndoPair = null
+        pendingSuggestionSpace = null
+        pendingSwipeWordUndo = null
+        val beforeRaw = target.getSurroundingSnapshot(240, 0).before
+        val trailingLine = beforeRaw.substringAfterLast('\n')
+        return if (trailingLine.isNotEmpty()) {
+            val replaced = target.replaceText(trailingLine.length, 0, trailingLine, translatedText)
+            if (replaced) {
+                recordEditorUndo(
+                    host = host,
+                    target = target,
+                    beforeText = trailingLine,
+                    afterText = translatedText,
+                    reason = UndoReason.AI_REWRITE,
+                    label = undoLabel
+                )
+                refreshContextAndSuggestions(host, target)
+            }
+            replaced
+        } else {
+            commitTextWithUndo(host, target, translatedText, UndoReason.AI_REWRITE, undoLabel)
+        }
+    }
+
     internal fun commitTextWithUndo(
         host: TextInputHost,
         target: TextTarget?,
