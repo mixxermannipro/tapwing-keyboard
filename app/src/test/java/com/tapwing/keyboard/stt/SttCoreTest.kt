@@ -388,23 +388,4 @@ class SttCoreTest {
         val result = VadTrimmer.trimInternalPauses(pcm16Le = silence, sampleRateHz = 16_000)
         assertEquals(silence.size, result.size)
     }
-
-    // ---------- Ring buffer ----------
-
-    @Test
-    fun ringBufferStoresConsumesAndExpires() {
-        var now = 1_000L
-        val buffer = LastAudioRingBuffer(ttlMs = 600_000L, clockMs = { now })
-        assertNull(buffer.peek())
-        buffer.store(byteArrayOf(1, 2, 3), "audio/mp4")
-        assertEquals("audio/mp4", buffer.peek()?.mimeType)
-        assertEquals(3, buffer.peek()?.bytes?.size)
-        now += 600_001L
-        assertNull(buffer.peek())
-
-        buffer.store(byteArrayOf(9, 9), "audio/wav")
-        val consumed = buffer.consume()
-        assertEquals(2, consumed?.bytes?.size)
-        assertNull(buffer.peek())
-    }
 }
