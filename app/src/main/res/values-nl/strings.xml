@@ -499,6 +499,7 @@
     <string name="basics_enter_footer">Uit (Aanbevolen): Past de toets rechtsonder automatisch aan (Zoeken, Ga of nieuwe regel).</string>
     <string name="basics_keypress_header">Toetsaanslag</string>
     <string name="basics_haptic">Haptische feedback bij toetsaanslag</string>
+    <string name="basics_haptic_intensity">Haptische intensiteit</string>
     <string name="basics_sound">Geluid bij toetsaanslag</string>
     <string name="basics_popup">Toetsvoorbeeld bij typen</string>
     <string name="basics_longpress_delay">Vertraging bij lang indrukken</string>

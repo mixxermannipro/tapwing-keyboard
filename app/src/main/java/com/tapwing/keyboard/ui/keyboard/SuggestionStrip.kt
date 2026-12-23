@@ -143,18 +143,21 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withContext
 
-internal fun View.tapHaptic(enabled: Boolean) {
-    if (enabled) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+internal fun View.tapHaptic(enabled: Boolean, prefs: com.tapwing.keyboard.data.TapwingPrefs? = null) {
+    if (prefs != null) RichHapticsPlayer.play(this, RichHapticsEngine.Kind.LETTER, prefs)
+    else if (enabled) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
 }
 
-internal fun View.confirmHaptic(enabled: Boolean) {
-    if (!enabled) return
-    val flag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        HapticFeedbackConstants.CONFIRM
-    } else {
-        HapticFeedbackConstants.KEYBOARD_TAP
+internal fun View.confirmHaptic(enabled: Boolean, prefs: com.tapwing.keyboard.data.TapwingPrefs? = null) {
+    if (prefs != null) RichHapticsPlayer.play(this, RichHapticsEngine.Kind.CONFIRM, prefs)
+    else if (enabled) {
+        val flag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            HapticFeedbackConstants.CONFIRM
+        } else {
+            HapticFeedbackConstants.KEYBOARD_TAP
+        }
+        performHapticFeedback(flag)
     }
-    performHapticFeedback(flag)
 }
 
 @Composable

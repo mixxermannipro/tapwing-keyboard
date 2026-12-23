@@ -153,6 +153,35 @@ internal fun PreferencesScreen(
                         title = stringResource(R.string.basics_haptic),
                         checked = prefs.hapticFeedback
                     ) { v -> onUpdatePrefs { it.copy(hapticFeedback = v) } }
+                    if (prefs.hapticFeedback) {
+                        AppleHairlineDivider(startIndent = 16.dp)
+                        var intensitySlider by remember(prefs.hapticIntensityPercent) {
+                            mutableFloatStateOf(prefs.hapticIntensityPercent.toFloat())
+                        }
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(stringResource(R.string.basics_haptic_intensity), fontSize = 15.sp)
+                                Text("${intensitySlider.roundToInt()}%", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp)
+                            }
+                            Slider(
+                                value = intensitySlider,
+                                onValueChange = { intensitySlider = it.coerceIn(10f, 100f) },
+                                onValueChangeFinished = {
+                                    val next = intensitySlider.roundToInt().coerceIn(10, 100)
+                                    if (next != prefs.hapticIntensityPercent) {
+                                        onUpdatePrefs { it.copy(hapticIntensityPercent = next) }
+                                    }
+                                },
+                                valueRange = 10f..100f
+                            )
+                        }
+                    }
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalToggleRow(
                         title = stringResource(R.string.basics_sound),
