@@ -26,7 +26,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Undo
 import androidx.compose.material.icons.rounded.Translate
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -125,6 +127,35 @@ private enum class TranslatePickerSide {
 }
 
 /**
+ * Mic-button state for the TranslatePanel (Issue #350, UI only). The
+ * speech-to-text wiring lands in #351; this part only owns the button,
+ * its ready/recording states and the source-text preview. Transcripts
+ * are appended through [applyMicTranscript] so the future STT hook does
+ * not need to re-derive the merge rules.
+ */
+internal enum class TranslateMicState {
+    IDLE,
+    RECORDING
+}
+
+internal fun toggleTranslateMicState(current: TranslateMicState): TranslateMicState =
+    if (current == TranslateMicState.RECORDING) TranslateMicState.IDLE else TranslateMicState.RECORDING
+
+internal fun cancelTranslateMic(current: TranslateMicState): TranslateMicState =
+    if (current == TranslateMicState.RECORDING) TranslateMicState.IDLE else current
+
+internal fun applyMicTranscript(
+    currentInput: String,
+    transcript: String,
+    maxLength: Int = MAX_TRANSLATE_INPUT_LENGTH
+): String {
+    val spoken = transcript.trim()
+    if (spoken.isEmpty()) return currentInput
+    val merged = if (currentInput.isBlank()) spoken else currentInput.trimEnd() + " " + spoken
+    return merged.take(maxLength)
+}
+
+/**
  * Inline Translate Panel matching Material 3 Expressive inline translation UX:
  * - Top bar: Back | Source language pill | Swap | Target language pill | Confirm/Apply
  * - Dark rounded input container ("Zum Übersetzen hier tippen") + live translated preview bar
@@ -151,6 +182,8 @@ fun TranslatePanel(
     var inputField by remember { mutableStateOf(TextFieldValue("")) }
     var translatedOutput by remember { mutableStateOf<WritingToolsOutput?>(null) }
     var isTranslating by remember { mutableStateOf(false) }
+    // UI-only mic state (Issue #350); STT wiring is #351.
+    var micState by remember { mutableStateOf(TranslateMicState.IDLE) }
 
     var keyboardPage by remember { mutableStateOf(KeyboardLayoutPage.LETTERS) }
     var shiftState by remember { mutableStateOf(ShiftState.OFF) }
@@ -530,6 +563,76 @@ fun TranslatePanel(
                                 contentDescription = stringResource(R.string.cd_close),
                                 tint = kbColors.keyHintText,
                                 modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
+                    // Mic button (Issue #350, UI only): toggles the
+                    // ready/recording state; dictation itself is wired in
+                    // #351. While recording, the source preview below shows
+                    // the text that will be translated.
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (micState == TranslateMicState.RECORDING) {
+                                    kbColors.actionSurface
+                                } else {
+                                    kbColors.modifierSurface
+                                }
+                            )
+                            .clickable(role = Role.Button) {
+                                if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                micState = toggleTranslateMicState(micState)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Mic,
+                            contentDescription = stringResource(R.string.cd_voice_mic),
+                            tint = if (micState == TranslateMicState.RECORDING) {
+                                kbColors.actionText
+                            } else {
+                                kbColors.modifierText
+                            },
+                            modifier = Modifier.size(17.dp)
+                        )
+                    }
+                }
+
+                // Source-text preview while dictating (Issue #350). The
+                // Undo button is a placeholder: it stays disabled until
+                // #351 delivers transcripts that can be undone.
+                if (micState == TranslateMicState.RECORDING && inputText.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(CircleShape)
+                                .background(kbColors.actionSurface)
+                        )
+                        Text(
+                            text = inputText,
+                            color = kbColors.keyHintText,
+                            fontSize = 12.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        IconButton(
+                            onClick = {},
+                            enabled = false,
+                            modifier = Modifier.size(28.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Undo,
+                                contentDescription = stringResource(R.string.btn_undo),
+                                tint = kbColors.keyHintText,
+                                modifier = Modifier.size(16.dp)
                             )
                         }
                     }
