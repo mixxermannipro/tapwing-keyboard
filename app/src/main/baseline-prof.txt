@@ -1,0 +1,36 @@
+# Tapwing curated starter Baseline Profile (Issue #236).
+#
+# Hand-curated hot-path rules for the cold-start critical path: Settings
+# launch, IME service creation + first keyboard inflate, and the typing
+# path. Replace/extend with the generated profile once the
+# :baselineprofile generator has run on a device — see
+# docs/BASELINE_PROFILE.md for regeneration steps.
+#
+# Format: class rules are `L<internal-name>;`, method rules are
+# `HSPL<internal-name>;-><name>(<args>)<return>`.
+
+# --- Settings launch (launcher activity) ---
+HSPLcom/tapwing/keyboard/settings/SettingsActivity;->onCreate(Landroid/os/Bundle;)V
+Lcom/tapwing/keyboard/settings/SettingsActivity;
+Lcom/tapwing/keyboard/ui/theme/TapwingThemeKt;
+
+# --- IME cold inflate (first keyboard popup) ---
+HSPLcom/tapwing/keyboard/ime/TapwingInputMethodService;->onCreate()V
+HSPLcom/tapwing/keyboard/ime/TapwingInputMethodService;->onCreateInputView()Landroid/view/View;
+Lcom/tapwing/keyboard/ime/TapwingInputMethodService;
+Lcom/tapwing/keyboard/ime/KeyboardViewHostKt;
+Lcom/tapwing/keyboard/ui/keyboard/TapwingKeyboardRootKt;
+Lcom/tapwing/keyboard/ui/keyboard/KeyboardGridKt;
+Lcom/tapwing/keyboard/ui/keyboard/KeyCapKt;
+
+# --- Typing path (input coordinator + suggestions) ---
+Lcom/tapwing/keyboard/ime/TextInputCoordinator;
+Lcom/tapwing/keyboard/dictionary/SuggestionEngine;
+Lcom/tapwing/keyboard/dictionary/AdaptiveDictionaryStore;
+
+# --- Panels reached from the keyboard toolbar ---
+Lcom/tapwing/keyboard/ui/keyboard/EmojiPanelKt;
+Lcom/tapwing/keyboard/ui/keyboard/ClipboardPanelKt;
+
+# --- Preferences read on startup ---
+Lcom/tapwing/keyboard/data/TapwingPreferencesRepository;
