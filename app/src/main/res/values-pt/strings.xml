@@ -957,6 +957,12 @@
     <string name="onboarding_test_field_label">Experimente aqui</string>
     <string name="onboarding_test_field_hint">Toque para escrever…</string>
     <string name="about_restart_onboarding">Reiniciar assistente inicial</string>
+    <string name="about_diagnostics_section">Diagnóstico e suporte</string>
+    <string name="about_diagnostics_copy">Copiar informações de depuração</string>
+    <string name="about_diagnostics_report">Reportar problema no GitHub</string>
+    <string name="about_diagnostics_issue_title">Relatório de erro</string>
+    <string name="about_diagnostics_copied">Informações de depuração copiadas — sem texto digitado ou chaves</string>
+    <string name="about_diagnostics_privacy_note">Relatório sem dados pessoais: apenas códigos do dispositivo/app (versão, ABI, RAM, tipos de motor, modelos instalados). Sem texto digitado, área de transferência, chaves de API ou dados de perfil.</string>
     <string name="sticker_tab_label">Stickers e GIFs</string>
     <string name="sticker_search_title">Pesquisar stickers e GIFs</string>
     <string name="sticker_no_results">Sem resultados.</string>

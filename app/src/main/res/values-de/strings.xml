@@ -967,6 +967,12 @@
     <string name="onboarding_test_field_label">Tapwing hier testen</string>
     <string name="onboarding_test_field_hint">Tippen, um mit Tapwing zu schreiben…</string>
     <string name="about_restart_onboarding">Einrichtungsassistent erneut öffnen</string>
+    <string name="about_diagnostics_section">Diagnose &amp; Support</string>
+    <string name="about_diagnostics_copy">Debug-Info kopieren</string>
+    <string name="about_diagnostics_report">Problem auf GitHub melden</string>
+    <string name="about_diagnostics_issue_title">Fehlerbericht</string>
+    <string name="about_diagnostics_copied">Debug-Info kopiert — ohne getippte Texte oder Schlüssel</string>
+    <string name="about_diagnostics_privacy_note">Zero-PII-Bericht: nur Geräte-/App-Codes (Version, ABI, RAM, Engine-Typen, installierte Modell-IDs). Keine getippten Texte, Zwischenablage, API-Schlüssel oder Profildaten.</string>
     <string name="sticker_tab_label">Sticker &amp; GIFs</string>
     <string name="sticker_search_title">Sticker &amp; GIFs suchen</string>
     <string name="sticker_no_results">Keine passenden Sticker gefunden.</string>

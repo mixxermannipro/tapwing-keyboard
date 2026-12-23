@@ -957,6 +957,12 @@
     <string name="onboarding_test_field_label">Przetestuj Tapwing tutaj</string>
     <string name="onboarding_test_field_hint">Dotknij, aby pisać…</string>
     <string name="about_restart_onboarding">Uruchom ponownie kreatora</string>
+    <string name="about_diagnostics_section">Diagnostyka i wsparcie</string>
+    <string name="about_diagnostics_copy">Kopiuj informacje debugowania</string>
+    <string name="about_diagnostics_report">Zgłoś problem na GitHubie</string>
+    <string name="about_diagnostics_issue_title">Raport błędu</string>
+    <string name="about_diagnostics_copied">Skopiowano informacje debugowania — bez wpisywanego tekstu i kluczy</string>
+    <string name="about_diagnostics_privacy_note">Raport bez danych osobowych: tylko kody urządzenia/aplikacji (wersja, ABI, RAM, typy silników, zainstalowane modele). Bez wpisywanego tekstu, schowka, kluczy API i danych profilu.</string>
     <string name="sticker_tab_label">Naklejki i GIF-y</string>
     <string name="sticker_search_title">Szukaj naklejek i GIF-ów</string>
     <string name="sticker_no_results">Brak pasujących naklejek.</string>
