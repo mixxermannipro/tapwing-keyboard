@@ -2,6 +2,11 @@
 
 package com.tapwing.keyboard.settings
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Intent
+import android.net.Uri
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +26,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,9 +43,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tapwing.keyboard.BuildConfig
 import com.tapwing.keyboard.R
+import com.tapwing.keyboard.ai.LocalModelCatalog
+import com.tapwing.keyboard.ai.LocalModelManager
 import com.tapwing.keyboard.ai.OpenSourceLicensesCatalog
 import com.tapwing.keyboard.ai.OpenSourceNotice
+import com.tapwing.keyboard.data.TapwingPreferencesRepository
+import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.data.TypingStats
+import com.tapwing.keyboard.data.ZeroPiiDiagnosticReport
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun AboutSettingsScreen(
@@ -48,6 +62,24 @@ internal fun AboutSettingsScreen(
     onOpenPrivacy: () -> Unit,
     onOpenLicenses: () -> Unit
 ) {
+    val context = LocalContext.current
+    val prefs by TapwingPreferencesRepository.getInstance(context.applicationContext)
+        .prefsFlow
+        .collectAsState(initial = TapwingPrefs())
+    // Installed model IDs are catalog codes only (file checks on IO); they
+    // feed the Zero-PII report below and never include paths or user data.
+    var installedModelIds by remember { mutableStateOf<List<String>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        installedModelIds = withContext(Dispatchers.IO) {
+            val manager = LocalModelManager(context.applicationContext)
+            LocalModelCatalog.allModels
+                .filter { manager.installedModelFile(it.id) != null }
+                .map { it.id }
+        }
+    }
+    fun buildDiagnosticReport(): String = ZeroPiiDiagnosticReport.render(
+        ZeroPiiDiagnosticReport.collect(context, prefs, installedModelIds)
+    )
     LazyColumn(
         modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         contentPadding = PaddingValues(top = 12.dp, bottom = 28.dp),
@@ -134,6 +166,48 @@ internal fun AboutSettingsScreen(
                         onClick = onRestartOnboarding
                     )
                 }
+            }
+        }
+
+        item {
+            val issueTitle = stringResource(R.string.about_diagnostics_issue_title)
+            Column {
+                AppleSectionHeader(stringResource(R.string.about_diagnostics_section))
+                AppleGroupedSurface {
+                    MinimalActionRow(
+                        title = stringResource(R.string.about_diagnostics_copy),
+                        textColor = MaterialTheme.colorScheme.primary,
+                        onClick = {
+                            val report = buildDiagnosticReport()
+                            val clipboard = context.getSystemService(ClipboardManager::class.java)
+                            clipboard?.setPrimaryClip(ClipData.newPlainText("Tapwing diagnostics", report))
+                            Toast.makeText(
+                                context,
+                                R.string.about_diagnostics_copied,
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    )
+                    AppleHairlineDivider(startIndent = 16.dp)
+                    MinimalActionRow(
+                        title = stringResource(R.string.about_diagnostics_report),
+                        textColor = MaterialTheme.colorScheme.primary,
+                        onClick = {
+                            val report = buildDiagnosticReport()
+                            val body = "```text\n$report\n```\n"
+                            val url = "https://github.com/mixxermannipro/tapwing-keyboard/issues/new" +
+                                "?title=" + Uri.encode(issueTitle) +
+                                "&body=" + Uri.encode(body)
+                            try {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                            } catch (ignored: Exception) {
+                                // No browser/activity available — the copy
+                                // action above remains as the fallback.
+                            }
+                        }
+                    )
+                }
+                AppleSectionFooter(stringResource(R.string.about_diagnostics_privacy_note))
             }
         }
     }

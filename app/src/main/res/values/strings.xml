@@ -971,6 +971,12 @@
     <string name="onboarding_test_field_label">Try Tapwing here</string>
     <string name="onboarding_test_field_hint">Tap to type with Tapwing…</string>
     <string name="about_restart_onboarding">Restart setup assistant</string>
+    <string name="about_diagnostics_section">Diagnostics &amp; Support</string>
+    <string name="about_diagnostics_copy">Copy debug info</string>
+    <string name="about_diagnostics_report">Report issue on GitHub</string>
+    <string name="about_diagnostics_issue_title">Bug report</string>
+    <string name="about_diagnostics_copied">Debug info copied — contains no typed text or keys</string>
+    <string name="about_diagnostics_privacy_note">Zero-PII report: only device/app codes (version, ABI, RAM, engine types, installed model IDs). No typed text, clipboard, API keys, or profile data.</string>
     <string name="sticker_tab_label">Stickers &amp; GIFs</string>
     <string name="sticker_search_title">Search stickers &amp; GIFs</string>
     <string name="sticker_no_results">No matching stickers found.</string>

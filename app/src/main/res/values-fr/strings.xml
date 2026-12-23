@@ -957,6 +957,12 @@
     <string name="onboarding_test_field_label">Tester Tapwing ici</string>
     <string name="onboarding_test_field_hint">Appuyez pour taper…</string>
     <string name="about_restart_onboarding">Relancer l\'assistant d\'accueil</string>
+    <string name="about_diagnostics_section">Diagnostic et assistance</string>
+    <string name="about_diagnostics_copy">Copier les informations de débogage</string>
+    <string name="about_diagnostics_report">Signaler un problème sur GitHub</string>
+    <string name="about_diagnostics_issue_title">Rapport de bogue</string>
+    <string name="about_diagnostics_copied">Informations de débogage copiées : aucun texte saisi ni clé</string>
+    <string name="about_diagnostics_privacy_note">Rapport sans données personnelles : uniquement des codes appareil/application (version, ABI, RAM, types de moteur, modèles installés). Aucun texte saisi, presse-papiers, clé API ni donnée de profil.</string>
     <string name="sticker_tab_label">Stickers &amp; GIFs</string>
     <string name="sticker_search_title">Chercher stickers &amp; GIFs</string>
     <string name="sticker_no_results">Aucun sticker trouvé.</string>

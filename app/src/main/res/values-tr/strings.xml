@@ -957,6 +957,12 @@
     <string name="onboarding_test_field_label">Tapwing klavyesini dene</string>
     <string name="onboarding_test_field_hint">Yazmak için dokun…</string>
     <string name="about_restart_onboarding">Kurulum sihirbazını yeniden aç</string>
+    <string name="about_diagnostics_section">Tanılama ve destek</string>
+    <string name="about_diagnostics_copy">Hata ayıklama bilgilerini kopyala</string>
+    <string name="about_diagnostics_report">Sorunu GitHub&#8217;da bildir</string>
+    <string name="about_diagnostics_issue_title">Hata raporu</string>
+    <string name="about_diagnostics_copied">Hata ayıklama bilgileri kopyalandı — girilen metin veya anahtar yok</string>
+    <string name="about_diagnostics_privacy_note">Sıfır kişisel veri raporu: yalnızca cihaz/uygulama kodları (sürüm, ABI, RAM, motor türleri, yüklü modeller). Girilen metin, pano, API anahtarları veya profil verisi yok.</string>
     <string name="sticker_tab_label">Çıkartmalar ve GIF</string>
     <string name="sticker_search_title">Çıkartma ve GIF ara</string>
     <string name="sticker_no_results">Eşleşen çıkartma yok.</string>

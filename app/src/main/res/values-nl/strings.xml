@@ -957,6 +957,12 @@
     <string name="onboarding_test_field_label">Probeer Tapwing hier</string>
     <string name="onboarding_test_field_hint">Tik om te typen…</string>
     <string name="about_restart_onboarding">Instelhulp opnieuw starten</string>
+    <string name="about_diagnostics_section">Diagnostiek en ondersteuning</string>
+    <string name="about_diagnostics_copy">Debug-info kopiëren</string>
+    <string name="about_diagnostics_report">Probleem melden op GitHub</string>
+    <string name="about_diagnostics_issue_title">Bugrapport</string>
+    <string name="about_diagnostics_copied">Debug-info gekopieerd — geen getypte tekst of sleutels</string>
+    <string name="about_diagnostics_privacy_note">Zero-PII-rapport: alleen toestel-/appcodes (versie, ABI, RAM, engine-types, geïnstalleerde modellen). Geen getypte tekst, klembord, API-sleutels of profielgegevens.</string>
     <string name="sticker_tab_label">Stickers &amp; GIFs</string>
     <string name="sticker_search_title">Stickers &amp; GIFs zoeken</string>
     <string name="sticker_no_results">Geen stickers gevonden.</string>
