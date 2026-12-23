@@ -33,3 +33,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "Tapwing"
 include(":app")
+include(":baselineprofile")

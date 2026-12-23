@@ -55,7 +55,8 @@ Tapwing bundles **no** custom fonts, **no** bundled audio files (key press audio
 
 | Category | Component | License | Origin / Notes | In `OpenSourceLicensesCatalog.kt`? |
 |---|---|---|---|---|
-| **Android / Kotlin** | AndroidX Core, Lifecycle, Activity-Compose, Compose BOM, DataStore, Autofill | Apache-2.0 | Google / AOSP (`gradle/libs.versions.toml`) | Yes |
+| **Android / Kotlin** | AndroidX Core, Lifecycle, Activity-Compose, Compose BOM, DataStore, Autofill, ProfileInstaller (bundled; installs `assets/dexopt/baseline.prof`, see `docs/BASELINE_PROFILE.md`) | Apache-2.0 | Google / AOSP (`gradle/libs.versions.toml`) | Yes |
+| **Benchmark (test-only)** | AndroidX Macrobenchmark + UiAutomator (`:baselineprofile` module only, never bundled in the app) | Apache-2.0 | Google / AOSP (`gradle/libs.versions.toml`) | No (test-only) |
 | **Kotlin Runtime** | Kotlin stdlib, `kotlinx-coroutines` | Apache-2.0 | JetBrains s.r.o. | Yes |
 | **Speech Recognition** | Sherpa-ONNX (`com.k2fsa.sherpa:sherpa-onnx-static-link-onnxruntime`) | Apache-2.0 + MIT (ONNX Runtime) | k2-fsa / Xiaomi / Microsoft | Yes |
 | **Local LLM Runtime** | Llamatik (`com.llamatik:library-android`, `llama.cpp`) & LiteRT-LM (`com.google.ai.edge.litertlm:litertlm-android`) | MIT / Apache-2.0 | Llamatik, llama.cpp & Google LiteRT-LM contributors | Yes |

@@ -241,6 +241,10 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.material.icons.extended)
 
+    // Baseline Profiles: installs the compiled profile (assets/dexopt/
+    // baseline.prof) ahead-of-time at install/update time (Issue #236).
+    implementation(libs.androidx.profileinstaller)
+
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.autofill)
     implementation(libs.kotlinx.coroutines.android)
