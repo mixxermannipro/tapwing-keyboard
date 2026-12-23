@@ -66,6 +66,13 @@ object OpenSourceLicensesCatalog {
             note = "Includes mlkit-genai-prompt, proofreading, and rewriting (covered by GPLv3 Sec. 7 exception)"
         ),
         OpenSourceNotice(
+            name = "Unicode CLDR Emoji Annotations",
+            license = "Unicode-3.0",
+            copyrightOrAuthor = "Unicode, Inc.",
+            url = "https://github.com/unicode-org/cldr",
+            note = "Localized emoji search keywords (fr/es/it/pt/nl/pl/tr/ru/uk/ar/el) in emoji_kw_<lang>.tsv; DE/EN keywords are part of the base emoji catalog"
+        ),
+        OpenSourceNotice(
             name = "LiteRT-LM (litertlm-android)",
             license = "Apache-2.0",
             copyrightOrAuthor = "Google LLC / LiteRT Contributors",

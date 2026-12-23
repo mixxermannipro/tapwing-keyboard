@@ -64,6 +64,7 @@ Tapwing bundles **no** custom fonts, **no** bundled audio files (key press audio
 | **OCR & GenAI** | Google Play Services ML Kit (`play-services-mlkit-text-recognition`, `genai-prompt`, `genai-proofreading`, `genai-rewriting`) | Google APIs / Android SDK Terms | Google LLC (covered by GPLv3 Sec. 7 exception in `LICENSE-EXCEPTION.md`) | Yes |
 | **Downloadable Dictionaries** | FrequencyWords (9 languages, SHA-256 verified on demand) | MIT / CC-BY-SA-4.0 | Hermit Dave / OpenSubtitles (`OfflineDictionaryPackManager.kt`) | Yes |
 | **Downloadable Models** | NeMo FastConformer/Nemotron/Parakeet, Sherpa Whisper/Kroko/Canary, Gemma 4 E2B/E4B (LiteRT-LM), LFM2.5, Qwen3.5 | CC-BY-4.0 / Apache-2.0 / MIT / LFM 1.0 | Hugging Face / k2-fsa / litert-community pinned commits (`LocalModelCatalog.kt`) | Yes |
+| **Emoji Annotations** | Unicode CLDR default emoji annotations (`common/annotations/<lang>.xml`, languages fr/es/it/pt/nl/pl/tr/ru/uk/ar/el), reduced to compact keyword TSVs (`app/src/main/resources/emoji_kw_<lang>.tsv`, emojis restricted to the Unicode 16 base catalog, FE0F-normalized) | Unicode-3.0 (license identifier `Unicode-3.0` as declared in the CLDR XML headers) | Unicode, Inc. — https://github.com/unicode-org/cldr (downloaded 2026-12-23); generation: default annotations only, `\|`-joined keywords space-joined | Yes |
 
 ---
 
