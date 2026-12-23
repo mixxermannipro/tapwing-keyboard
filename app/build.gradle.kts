@@ -244,7 +244,8 @@ kotlin {
 // debug-only benchmark from the release AndroidTest compilation; it remains
 // part of the debug source set and runs on device via the debug build.
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-    if (name == "compileReleaseAndroidTestKotlin") {
+    // Flavor-prefixed since Issue #325 (e.g. compilePlayReleaseAndroidTestKotlin).
+    if (name.endsWith("ReleaseAndroidTestKotlin")) {
         exclude("**/DictationBenchmarkInstrumentedTest.kt")
     }
 }
