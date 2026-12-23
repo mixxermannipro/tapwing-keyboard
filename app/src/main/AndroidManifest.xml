@@ -24,6 +24,7 @@
     </queries>
 
     <application
+        android:memtagMode="async"
         android:allowBackup="true"
         android:backupAgent=".data.TapwingBackupAgent"
         android:dataExtractionRules="@xml/data_extraction_rules"
