@@ -36,7 +36,7 @@ android {
     namespace = "com.tapwing.keyboard"
     compileSdk = 37
     // Compose 1.13.x AARs require compileSdk >= 37.1 (checkAarMetadata);
-    // API level stays 37, targetSdk unchanged.
+    // API level stays 37; targetSdk is 37 (Issue #353).
     compileSdkMinor = 2
     buildToolsVersion = "37.0.0"
     // NOTE (Issue #238): testBuildType intentionally stays at its default
@@ -48,7 +48,11 @@ android {
     defaultConfig {
         applicationId = "com.tapwing.keyboard"
         minSdk = 29
-        targetSdk = 36
+        // API 37 (Android 17) audit in #353: no orientation/resize opt-outs
+        // are relied on (manifest declares no screenOrientation), background
+        // audio is mic-press-gated per docs/battery.md, and Certificate
+        // Transparency is opt-in only for the user's own HTTPS endpoints.
+        targetSdk = 37
         versionCode = appVersionCode
         versionName = appVersionName
 
