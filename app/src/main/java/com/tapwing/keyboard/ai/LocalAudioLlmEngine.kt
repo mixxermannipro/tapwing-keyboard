@@ -25,6 +25,49 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 
+/** LiteRT-LM main-model backends, in preference order (Issue #338). */
+internal enum class AudioLlmBackend {
+    NPU,
+    GPU,
+    CPU
+}
+
+/**
+ * Pure-JVM NPU -> GPU -> CPU fallback state machine for the Audio-LLM
+ * (Issue #338). [attempt] creates and initializes an engine for a backend
+ * and throws when the device/chipset cannot use it. Backends that failed
+ * for a given model are cached and skipped on later loads in the same
+ * session, so unsupported chips never pay retry overhead. The cache is
+ * per model path and cleared on [reset] (engine unload).
+ */
+internal class AudioLlmBackendSelector {
+    private val failedBackendsByModel = HashMap<String, MutableSet<AudioLlmBackend>>()
+
+    fun failedBackends(modelKey: String): Set<AudioLlmBackend> =
+        failedBackendsByModel[modelKey]?.toSet() ?: emptySet()
+
+    fun reset() {
+        failedBackendsByModel.clear()
+    }
+
+    fun selectAndLoad(modelKey: String, attempt: (AudioLlmBackend) -> Unit): AudioLlmBackend {
+        var lastError: Throwable? = null
+        for (backend in AudioLlmBackend.values()) {
+            if (backend in failedBackends(modelKey)) continue
+            try {
+                attempt(backend)
+                return backend
+            } catch (error: Throwable) {
+                lastError = error
+                failedBackendsByModel
+                    .getOrPut(modelKey) { mutableSetOf() }
+                    .add(backend)
+            }
+        }
+        throw lastError ?: IllegalStateException("No Audio-LLM backend available for $modelKey")
+    }
+}
+
 /**
  * On-device multimodal Audio-LLM inference engine backed by LiteRT-LM (`*.litertlm`),
  * used primarily for Gemma 4 E2B / E4B direct audio-to-text dictation and voice editing.
@@ -42,6 +85,9 @@ object LocalAudioLlmEngine {
     @Volatile
     private var engine: Engine? = null
 
+    // NPU -> GPU -> CPU fallback with per-session failure caching (#338).
+    private val backendSelector = AudioLlmBackendSelector()
+
     private val slotController = NativeEngineSlotController(
         slot = NativeModelSlot.AUDIO_LLM,
         idleUnloadMs = IDLE_UNLOAD_MS,
@@ -49,6 +95,7 @@ object LocalAudioLlmEngine {
         onReleaseNative = {
             val current = engine
             engine = null
+            backendSelector.reset()
             runCatching { current?.close() }
         },
         onEvictOtherSlots = {
@@ -286,43 +333,44 @@ object LocalAudioLlmEngine {
         val threads = optimalThreads()
         val cacheDir = modelFile.parentFile?.let { File(it, ".cache") }?.apply { mkdirs() }?.absolutePath
 
-        var backendUsed = "GPU"
-        val created = try {
-            val gpuConfig = EngineConfig(
-                modelPath = modelFile.absolutePath,
-                backend = Backend.GPU(),
-                audioBackend = Backend.CPU(threadCount = threads),
-                maxNumTokens = 2048,
-                cacheDir = cacheDir
-            )
-            Engine(gpuConfig).also {
-                try {
-                    it.initialize()
-                } catch (gpuInitError: Throwable) {
-                    runCatching { it.close() }
-                    throw gpuInitError
-                }
+        // NPU -> GPU -> CPU, with failed backends cached per session
+        // (Issue #338). The audio encoder stays on CPU on every path, as
+        // before; only the main model backend changes.
+        fun createEngine(backend: AudioLlmBackend): Engine {
+            val mainBackend: Backend = when (backend) {
+                AudioLlmBackend.NPU -> Backend.NPU()
+                AudioLlmBackend.GPU -> Backend.GPU()
+                AudioLlmBackend.CPU -> Backend.CPU(threadCount = threads)
             }
-        } catch (gpuError: Throwable) {
-            Log.w(TAG, "GPU backend unavailable for ${modelFile.name}, falling back to CPU: ${gpuError.message}")
-            backendUsed = "CPU"
-            val cpuConfig = EngineConfig(
-                modelPath = modelFile.absolutePath,
-                backend = Backend.CPU(threadCount = threads),
-                audioBackend = Backend.CPU(threadCount = threads),
-                maxNumTokens = 2048,
-                cacheDir = cacheDir
+            val created = Engine(
+                EngineConfig(
+                    modelPath = modelFile.absolutePath,
+                    backend = mainBackend,
+                    audioBackend = Backend.CPU(threadCount = threads),
+                    maxNumTokens = 2048,
+                    cacheDir = cacheDir
+                )
             )
-            Engine(cpuConfig).also {
-                try {
-                    it.initialize()
-                } catch (cpuError: Throwable) {
-                    runCatching { it.close() }
-                    throw cpuError
-                }
+            try {
+                created.initialize()
+            } catch (initError: Throwable) {
+                runCatching { created.close() }
+                throw initError
+            }
+            return created
+        }
+
+        val backendUsed = backendSelector.selectAndLoad(modelFile.absolutePath) { backend ->
+            try {
+                engine = createEngine(backend)
+            } catch (error: Throwable) {
+                Log.w(
+                    TAG,
+                    "$backend backend unavailable for ${modelFile.name}, trying next backend: ${error.message}"
+                )
+                throw error
             }
         }
-        engine = created
         Log.i(TAG, "Loaded LiteRT-LM Audio-LLM (${modelFile.name}) on $backendUsed ($threads audio threads)")
     }
 
