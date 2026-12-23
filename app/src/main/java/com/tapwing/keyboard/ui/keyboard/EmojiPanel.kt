@@ -194,6 +194,29 @@ internal fun buildEmojiGridItems(
     )
 }
 
+/**
+ * Results for the inline emoji search. Non-empty queries go through
+ * [EmojiCatalog.search] with the user's enabled locales (plus the active
+ * locale) so CLDR keywords for fr/ru/ar and the other localized languages
+ * match; an empty query keeps the previous recent + first-category fallback.
+ * Skin-tone preferences are applied and results are de-duplicated, exactly
+ * as before the locale wiring.
+ */
+internal fun emojiSearchResults(
+    query: String,
+    recentEmojis: List<String>,
+    emojiSkinTones: Map<String, String>,
+    activeLocales: List<String>
+): List<String> {
+    val q = query.trim()
+    val raw = if (q.isEmpty()) {
+        (recentEmojis + EmojiCatalog.categories.first().emojis.take(32).map { it.first }).distinct().take(40)
+    } else {
+        EmojiCatalog.search(q, activeLocales).take(80)
+    }
+    return raw.map { EmojiCatalog.applyPreferredSkinTone(it, emojiSkinTones) }.distinct()
+}
+
 internal fun resolveActiveCategoryForScrollIndex(
     firstVisibleIndex: Int,
     model: ContinuousEmojiGridModel
@@ -284,14 +307,11 @@ fun EmojiPanel(
         replaceSearchSelection("", from)
     }
 
-    val searchResults = remember(searchQuery, recentEmojis, emojiSkinTones) {
-        val q = searchQuery.trim()
-        val raw = if (q.isEmpty()) {
-            (recentEmojis + EmojiCatalog.categories.first().emojis.take(32).map { it.first }).distinct().take(40)
-        } else {
-            EmojiCatalog.search(q).take(80)
-        }
-        raw.map { EmojiCatalog.applyPreferredSkinTone(it, emojiSkinTones) }.distinct()
+    val activeLocales = remember(prefs) {
+        (listOf(prefs.activeLocale) + prefs.enabledLocales).distinct()
+    }
+    val searchResults = remember(searchQuery, recentEmojis, emojiSkinTones, activeLocales) {
+        emojiSearchResults(searchQuery, recentEmojis, emojiSkinTones, activeLocales)
     }
     val stickerSearchResults = remember(searchQuery, customStickers) {
         StickerCatalog.search(searchQuery, customStickers, packFilter = null)
