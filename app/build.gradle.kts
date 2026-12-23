@@ -39,6 +39,11 @@ android {
     // API level stays 37, targetSdk unchanged.
     compileSdkMinor = 2
     buildToolsVersion = "37.0.0"
+    // NOTE (Issue #238): testBuildType intentionally stays at its default
+    // ("debug") so that :app:testDebugUnitTest and the debug instrumentation
+    // tasks keep existing. The release-smoke workflow flips testBuildType to
+    // "release" via a Gradle init script for its invocation only, so that
+    // ReleaseSmokeTest runs against the R8-minified release build.
 
     defaultConfig {
         applicationId = "com.tapwing.keyboard"
@@ -170,9 +175,36 @@ play {
 
 kover {
     reports {
+        filters {
+            excludes {
+                // Issue #238: Kover measures JVM core logic only. Compose UI
+                // screens/previews and debug screens are covered by
+                // instrumentation tests (androidTest), not by JVM unit tests,
+                // so they are excluded from the gate scope instead of counting
+                // as uncovered "logic". The remaining scope is the core logic:
+                // dictionary, ime, voice, clipboard, data, stt, undo, ai
+                // (plus the tiny emoji/util packages).
+                packages(
+                    "com.tapwing.keyboard.ui",
+                    "com.tapwing.keyboard.settings",
+                    "com.tapwing.keyboard.debug"
+                )
+                classes("*Preview*")
+            }
+        }
         verify {
-            rule {
-                minBound(29)
+            rule("core-logic") {
+                // Measured LINE coverage in the filtered scope above: 57.1%
+                // (15,398/26,960 lines) on 2026-12-23 (HEAD 0f174b9);
+                // the eight core packages alone measure 56.3%.
+                // The #238 target of 70% is NOT claimed: ime/voice contain
+                // Android-bound controllers (VoiceSessionCoordinator,
+                // TapwingVoiceController, ...) that JVM unit tests cannot reach
+                // and that are covered by instrumentation tests instead. Excluding
+                // those uncovered classes just to print 70% would be gaming the
+                // gate. This 55% floor is a strict ratchet above the old 29%
+                // single rule — raise it as real JVM coverage grows.
+                minBound(55)
             }
         }
     }
@@ -181,6 +213,17 @@ kover {
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
+    }
+}
+
+// DictationBenchmarkInstrumentedTest uses debug-only harness activities
+// (app/src/debug/.../debug/), which do not exist in the release variant that
+// release instrumentation compiles against (Issue #238). Exclude that one
+// debug-only benchmark from the release AndroidTest compilation; it remains
+// part of the debug source set and runs on device via the debug build.
+tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
+    if (name == "compileReleaseAndroidTestKotlin") {
+        exclude("**/DictationBenchmarkInstrumentedTest.kt")
     }
 }
 
@@ -230,5 +273,9 @@ dependencies {
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    // Release instrumentation (release-smoke workflow flips testBuildType)
+    // needs the Compose test activity manifest merged into the *test* APK,
+    // not only into the debug app.
+    androidTestImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 }
