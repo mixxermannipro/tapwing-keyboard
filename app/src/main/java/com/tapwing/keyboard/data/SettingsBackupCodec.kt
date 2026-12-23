@@ -106,6 +106,7 @@ object SettingsBackupCodec {
             put("oneHandedMode", prefs.oneHandedMode.name)
             put("splitKeyboardMode", prefs.splitKeyboardMode.name)
             put("hapticFeedback", prefs.hapticFeedback)
+            put("hapticIntensityPercent", prefs.hapticIntensityPercent.coerceIn(10, 100))
             put("soundOnKeypress", prefs.soundOnKeypress)
 
             put("themeMode", prefs.themeMode.name)
@@ -271,6 +272,7 @@ object SettingsBackupCodec {
             oneHandedMode = parseEnum(obj.optString("oneHandedMode"), base.oneHandedMode),
             splitKeyboardMode = parseEnum(obj.optString("splitKeyboardMode"), base.splitKeyboardMode),
             hapticFeedback = obj.optBoolean("hapticFeedback", base.hapticFeedback),
+            hapticIntensityPercent = obj.optInt("hapticIntensityPercent", base.hapticIntensityPercent).coerceIn(10, 100),
             soundOnKeypress = obj.optBoolean("soundOnKeypress", base.soundOnKeypress),
 
             themeMode = if (obj.has("themeMode")) TapwingPreferencesRepository.parseThemeMode(obj.optString("themeMode")) else base.themeMode,

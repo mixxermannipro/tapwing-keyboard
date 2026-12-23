@@ -514,6 +514,7 @@
     <string name="basics_enter_footer">Off (Recommended): Adapts the bottom-right key automatically (Search, Go, or newline).</string>
     <string name="basics_keypress_header">Key press</string>
     <string name="basics_haptic">Haptic feedback on keypress</string>
+    <string name="basics_haptic_intensity">Haptic intensity</string>
     <string name="basics_sound">Sound on keypress</string>
     <string name="basics_popup">Popup on keypress</string>
     <string name="basics_longpress_delay">Key long press delay</string>

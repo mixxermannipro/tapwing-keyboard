@@ -499,6 +499,7 @@
     <string name="basics_enter_footer">Desactivado (Recomendado): Adapta la tecla inferior derecha automáticamente (Buscar, Ir o salto de línea).</string>
     <string name="basics_keypress_header">Pulsación de teclas</string>
     <string name="basics_haptic">Vibración al pulsar teclas</string>
+    <string name="basics_haptic_intensity">Intensidad háptica</string>
     <string name="basics_sound">Sonido al pulsar teclas</string>
     <string name="basics_popup">Vista previa al pulsar teclas</string>
     <string name="basics_longpress_delay">Retardo de pulsación larga</string>

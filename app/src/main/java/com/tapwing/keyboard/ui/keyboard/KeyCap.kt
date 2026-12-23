@@ -526,9 +526,12 @@ internal fun ExpressiveKeyCap(
                     stateDescription = a11yStateDescription
                 }
                 onClick(label = a11yDescription) {
-                    if (currentPrefsState.value.hapticFeedback) {
-                        view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                    }
+                    RichHapticsPlayer.play(
+                        view,
+                        if (key.type == KeyActionType.ENTER) RichHapticsEngine.Kind.CONFIRM
+                        else RichHapticsEngine.Kind.LETTER,
+                        currentPrefsState.value
+                    )
                     currentOnKeySoundState.value()
                     val k = currentKeyState.value
                     val output = if (k.type == KeyActionType.CHAR) {
@@ -770,9 +773,7 @@ private fun Modifier.spacebarTouchModifier(
         val pid: PointerId = down.id
         onPressedChanged(true)
         currentOnCoordinatorActions.value(touchCoordinator.flushPendingRollover(markExternalChord = true))
-        if (currentPrefs.value.hapticFeedback) {
-            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-        }
+        RichHapticsPlayer.play(view, RichHapticsEngine.Kind.CONFIRM, currentPrefs.value)
         currentOnKeySound.value()
         val tracker = SpacebarTrackpadTracker(
             horizontalStepPx = cursorStepXPx,
@@ -820,9 +821,7 @@ private fun Modifier.spacebarTouchModifier(
                 }
                 if (step.hasMovement) {
                     currentOnCursorMove.value(step.dx, 0)
-                    if (currentPrefs.value.hapticFeedback) {
-                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                    }
+                    RichHapticsPlayer.play(view, RichHapticsEngine.Kind.TRACKPAD_TICK, currentPrefs.value)
                 }
                 if (tracker.isQuickHorizontalSwiping) {
                     change.consume()
@@ -865,9 +864,7 @@ private fun Modifier.backspaceTouchModifier(
         val pid: PointerId = down.id
         onPressedChanged(true)
         currentOnCoordinatorActions.value(touchCoordinator.flushPendingRollover(markExternalChord = true))
-        if (currentPrefs.value.hapticFeedback) {
-            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-        }
+        RichHapticsPlayer.play(view, RichHapticsEngine.Kind.SOFT, currentPrefs.value)
         currentOnKeySound.value()
         var triggeredRepeatOrSwipe = false
         var isHoldRepeating = false
@@ -896,9 +893,7 @@ private fun Modifier.backspaceTouchModifier(
                         currentOnPress.value("")
                     }
                 }
-                if (currentPrefs.value.hapticFeedback) {
-                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                }
+                RichHapticsPlayer.play(view, RichHapticsEngine.Kind.TRACKPAD_TICK, currentPrefs.value)
                 repeats++
                 delay(if (repeats >= 15) 95L else if (repeats > 10) 34L else 55L)
             }
@@ -921,9 +916,7 @@ private fun Modifier.backspaceTouchModifier(
                             holdJob.cancel()
                             triggeredRepeatOrSwipe = true
                             anchorX = change.position.x
-                            if (currentPrefs.value.hapticFeedback) {
-                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            }
+                            RichHapticsPlayer.play(view, RichHapticsEngine.Kind.TRACKPAD_TICK, currentPrefs.value)
                             if (selectDeltaCb != null) {
                                 usedSelectionSwipe = true
                                 selectDeltaCb(-1)
@@ -937,16 +930,12 @@ private fun Modifier.backspaceTouchModifier(
                         val dx = change.position.x - anchorX
                         if (dx <= -backspaceSwipeWordPx) {
                             anchorX = change.position.x
-                            if (currentPrefs.value.hapticFeedback) {
-                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            }
+                            RichHapticsPlayer.play(view, RichHapticsEngine.Kind.TRACKPAD_TICK, currentPrefs.value)
                             selectDeltaCb(-1)
                             change.consume()
                         } else if (dx >= backspaceSwipeWordPx) {
                             anchorX = change.position.x
-                            if (currentPrefs.value.hapticFeedback) {
-                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            }
+                            RichHapticsPlayer.play(view, RichHapticsEngine.Kind.TRACKPAD_TICK, currentPrefs.value)
                             selectDeltaCb(+1)
                             change.consume()
                         }
@@ -954,9 +943,7 @@ private fun Modifier.backspaceTouchModifier(
                         val dx = change.position.x - anchorX
                         if (dx <= -backspaceSwipeWordPx) {
                             anchorX = change.position.x
-                            if (currentPrefs.value.hapticFeedback) {
-                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            }
+                            RichHapticsPlayer.play(view, RichHapticsEngine.Kind.TRACKPAD_TICK, currentPrefs.value)
                             currentOnSwipeBackspaceWord.value()
                             change.consume()
                         }
@@ -1023,9 +1010,12 @@ private fun Modifier.standardKeyTouchModifier(
         currentOnCoordinatorActions.value(
             touchCoordinator.onPointerDown(pid.value, effectiveKeyId, effectiveKey, startRootX, startRootY)
         )
-        if (currentPrefs.value.hapticFeedback) {
-            view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-        }
+        RichHapticsPlayer.play(
+            view,
+            if (effectiveKey.type == KeyActionType.ENTER || effectiveKey.type == KeyActionType.SPACE)
+                RichHapticsEngine.Kind.CONFIRM else RichHapticsEngine.Kind.LETTER,
+            currentPrefs.value
+        )
         currentOnKeySound.value()
 
         var triggeredLong = false
@@ -1039,9 +1029,7 @@ private fun Modifier.standardKeyTouchModifier(
                     triggeredLong = true
                     touchCoordinator.markPointerAltPopup(pid.value)
                     currentOnCoordinatorActions.value(listOf(BoardTouchAction.HidePreview(pid.value)))
-                    if (currentPrefs.value.hapticFeedback) {
-                        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                    }
+                    RichHapticsPlayer.play(view, RichHapticsEngine.Kind.SOFT, currentPrefs.value)
                     currentOnLongPress.value(
                         bounds.leftRoot + bounds.widthPx / 2f,
                         bounds.topRoot,
