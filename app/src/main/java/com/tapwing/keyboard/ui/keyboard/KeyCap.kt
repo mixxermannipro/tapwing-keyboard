@@ -263,6 +263,12 @@ internal fun ExpressiveKeyCap(
     val kbColors = LocalTapwingKeyboardColors.current
     val view = LocalView.current
     var pressed by remember(keyIdentity) { mutableStateOf(false) }
+    // Resting keys (never pressed since this identity was composed) skip the
+    // three animate*AsState creations entirely (Issue #235): on cold inflate
+    // ~45 keys exist but at most 1-2 are ever pressed. The flag flips in the
+    // pointer-input callback at press time, so the very first press already
+    // runs the full expressive morph below — no first-press animation loss.
+    var hasPressed by remember(keyIdentity) { mutableStateOf(false) }
     val bounds = remember(keyIdentity) { KeyBounds() }
 
     // Keep fresh lambdas & state inside rememberUpdatedState so pointerInput NEVER restarts mid-touch!
@@ -290,27 +296,16 @@ internal fun ExpressiveKeyCap(
     val currentOnHoldBackspaceCharState = rememberUpdatedState(onHoldBackspaceChar)
     val currentNextCharWeightsProviderState = rememberUpdatedState(nextCharWeightsProvider)
 
-    val pressScale by animateFloatAsState(
-        targetValue = if (pressed) (if (kbColors.appleLiquidGlass) 0.945f else 0.972f) else 1f,
-        animationSpec = if (reduceAnimations) snap() else TapwingMotion.keyPress<Float>(),
-        label = "keyPressScale"
-    )
-
     val isActionKey = key.type == KeyActionType.ENTER
     val isModifierKey = key.type in MODIFIER_KEY_TYPES
 
+    val pressScaleTarget = if (pressed) (if (kbColors.appleLiquidGlass) 0.945f else 0.972f) else 1f
     val targetCornerRadiusDp = computeKeyCornerRadiusDp(
         pressed = pressed,
         isNumpadKey = isNumpadKey,
         roundedExpressiveKeys = prefs.roundedExpressiveKeys,
         appleLiquidGlass = kbColors.appleLiquidGlass
     ).dp
-    val animatedCornerRadius by animateDpAsState(
-        targetValue = targetCornerRadiusDp,
-        animationSpec = if (reduceAnimations) snap() else TapwingMotion.keyPress<Dp>(),
-        label = "keyMorphRadius"
-    )
-    val cornerShape: Shape = RoundedCornerShape(animatedCornerRadius)
 
     val bgTarget = when {
         pressed && isActionKey -> kbColors.keyPressed
@@ -323,15 +318,43 @@ internal fun ExpressiveKeyCap(
         else -> kbColors.keySurface
     }
 
-    val bgColor by animateColorAsState(
-        targetValue = bgTarget,
-        animationSpec = if (reduceAnimations) {
-            snap()
-        } else {
-            spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessHigh)
-        },
-        label = "keyBg"
-    )
+    // Until this key was pressed once, render the plain targets directly
+    // (identical resting appearance) without creating Animatable state or
+    // subscribing to the animation clock (Issue #235). After the first
+    // press the exact previous springs run for every subsequent toggle.
+    val animatePressFx = hasPressed || pressed
+    val pressScale: Float
+    val animatedCornerRadius: Dp
+    val bgColor: Color
+    if (animatePressFx) {
+        val animatedPressScale by animateFloatAsState(
+            targetValue = pressScaleTarget,
+            animationSpec = if (reduceAnimations) snap() else TapwingMotion.keyPress<Float>(),
+            label = "keyPressScale"
+        )
+        pressScale = animatedPressScale
+        val animatedRadius by animateDpAsState(
+            targetValue = targetCornerRadiusDp,
+            animationSpec = if (reduceAnimations) snap() else TapwingMotion.keyPress<Dp>(),
+            label = "keyMorphRadius"
+        )
+        animatedCornerRadius = animatedRadius
+        val animatedBgColor by animateColorAsState(
+            targetValue = bgTarget,
+            animationSpec = if (reduceAnimations) {
+                snap()
+            } else {
+                spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessHigh)
+            },
+            label = "keyBg"
+        )
+        bgColor = animatedBgColor
+    } else {
+        pressScale = pressScaleTarget
+        animatedCornerRadius = targetCornerRadiusDp
+        bgColor = bgTarget
+    }
+    val cornerShape: Shape = RoundedCornerShape(animatedCornerRadius)
 
     val fgColor = when {
         isActionKey -> kbColors.enterKeyText
@@ -411,7 +434,10 @@ internal fun ExpressiveKeyCap(
             currentOnCursorMove = currentOnCursorMoveState,
             currentOnTrackpadModeChanged = currentOnTrackpadModeChangedState,
             currentOnPress = currentOnPressState,
-            onPressedChanged = { pressed = it }
+            onPressedChanged = { value ->
+                pressed = value
+                if (value) hasPressed = true
+            }
         )
         KeyActionType.BACKSPACE -> Modifier.backspaceTouchModifier(
             keyIdentity = keyIdentity,
@@ -430,7 +456,10 @@ internal fun ExpressiveKeyCap(
             currentOnSwipeBackspaceCommit = currentOnSwipeBackspaceCommitState,
             currentOnSwipeBackspaceCancel = currentOnSwipeBackspaceCancelState,
             currentOnHoldBackspaceChar = currentOnHoldBackspaceCharState,
-            onPressedChanged = { pressed = it }
+            onPressedChanged = { value ->
+                pressed = value
+                if (value) hasPressed = true
+            }
         )
         else -> Modifier.standardKeyTouchModifier(
             keyIdentity = keyIdentity,
@@ -452,7 +481,10 @@ internal fun ExpressiveKeyCap(
             currentOnSwipeFinish = currentOnSwipeFinishState,
             currentOnSwipeCancel = currentOnSwipeCancelState,
             currentNextCharWeightsProvider = currentNextCharWeightsProviderState,
-            onPressedChanged = { pressed = it }
+            onPressedChanged = { value ->
+                pressed = value
+                if (value) hasPressed = true
+            }
         )
     }
 
