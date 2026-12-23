@@ -76,6 +76,34 @@ class ManifestAndPrivacyComplianceTest {
     }
 
     @Test
+    fun inputMethodXmlRegistersStylusHandwritingWithoutConnectionlessClaim() {
+        // Issue #365: only the registration, gesture handling is #366.
+        // android:supportsStylusHandwriting lives on the <input-method>
+        // element (API 33+); the manifest only wires android.view.im ->
+        // @xml/method, so there is no manifest attribute to set.
+        val methodFile = locateFile(
+            "app/src/main/res/xml/method.xml",
+            "src/main/res/xml/method.xml"
+        )
+        assertTrue("Could not locate method.xml", methodFile != null)
+        val xml = methodFile!!.readText()
+        assertTrue(
+            "method.xml must register stylus handwriting",
+            """android:supportsStylusHandwriting="true"""" in xml
+        )
+        assertFalse(
+            "Connectionless handwriting must not be claimed before #366 implements it",
+            "supportsConnectionlessStylusHandwriting" in xml
+        )
+        val manifestFile = locateFile("app/src/main/AndroidManifest.xml", "src/main/AndroidManifest.xml")
+        assertTrue("Could not locate AndroidManifest.xml", manifestFile != null)
+        assertTrue(
+            "Manifest must wire android.view.im to @xml/method",
+            """android:name="android.view.im"""" in manifestFile!!.readText()
+        )
+    }
+
+    @Test
     fun networkSecurityConfigAllowsIpv6Loopback() {
         val netSecFile = locateFile(
             "app/src/main/res/xml/network_security_config.xml",

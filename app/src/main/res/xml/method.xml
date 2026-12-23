@@ -1,9 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Stylus handwriting registration only (Issue #365, API 33+).
+     Gesture/ink handling itself lands in #366; until then the base
+     InputMethodService.onStartStylusHandwriting() returns false, so the
+     system never starts a session Tapwing cannot serve. Connectionless
+     sessions are intentionally NOT declared (they require
+     supportsStylusHandwriting plus onStartConnectionlessStylusHandwriting). -->
 <input-method xmlns:android="http://schemas.android.com/apk/res/android"
     android:settingsActivity="com.tapwing.keyboard.settings.SettingsActivity"
     android:supportsSwitchingToNextInputMethod="true"
     android:supportsInlineSuggestions="true"
-    android:supportsInlineSuggestionsWithTouchExploration="true">
+    android:supportsInlineSuggestionsWithTouchExploration="true"
+    android:supportsStylusHandwriting="true">
     <subtype
         android:icon="@mipmap/ic_launcher"
         android:imeSubtypeExtraValue="KeyboardLayoutSet=qwertz"
