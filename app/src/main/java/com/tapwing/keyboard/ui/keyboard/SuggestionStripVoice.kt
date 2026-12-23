@@ -47,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -79,8 +80,17 @@ import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.settings.springPressScale
 import com.tapwing.keyboard.ui.theme.LocalTapwingKeyboardColors
 import com.tapwing.keyboard.voice.VoiceUiState
+import kotlinx.coroutines.flow.StateFlow
 
 private val VOICE_WAVEFORM_BAR_MULTIPLIERS = floatArrayOf(0.45f, 0.72f, 0.96f, 0.68f, 1.0f, 0.76f, 0.48f)
+
+/**
+ * Voice state without the 20 Hz `rmsDb` level. Callers project the voice
+ * flow through this function into a `stateIn(..., distinctUntilChanged())`
+ * StateFlow, so rms-only emissions never invalidate them (or KeyboardGrid).
+ * Only the waveform / glow leaf reads the raw rmsDb.
+ */
+internal fun structuralVoiceState(state: VoiceUiState): VoiceUiState = state.copy(rmsDb = 0f)
 
 internal const val HOLD_TO_TALK_THRESHOLD_MS = 260L
 
@@ -305,6 +315,7 @@ internal fun VoiceWaveform(
 internal fun VoiceToolbarRow(
     prefs: TapwingPrefs,
     voiceState: VoiceUiState,
+    voiceStateFlow: StateFlow<VoiceUiState>,
     activeCloudLabel: String? = null,
     allowWaveAnimation: Boolean,
     allowDonePulse: Boolean,
@@ -316,6 +327,10 @@ internal fun VoiceToolbarRow(
 ) {
     val kbColors = LocalTapwingKeyboardColors.current
     val view = LocalView.current
+    // Only this leaf collects the raw 20 Hz rmsDb level; structural callers
+    // above collect structuralVoiceState and never invalidate on rms changes.
+    val rawVoiceState by voiceStateFlow.collectAsState()
+    val rmsDb = rawVoiceState.rmsDb
     val pulseBg by animateColorAsState(
         targetValue = if (voiceState.isListening && !voiceState.isPaused) kbColors.actionSurface else kbColors.modifierSurface,
         animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
@@ -420,7 +435,7 @@ internal fun VoiceToolbarRow(
         }
 
         VoiceWaveform(
-            rmsDb = if (voiceState.isPaused) 0f else voiceState.rmsDb,
+            rmsDb = if (voiceState.isPaused) 0f else rmsDb,
             isListening = voiceState.isListening && !voiceState.isPaused,
             allowAnimation = allowWaveAnimation
         )
@@ -553,7 +568,7 @@ internal fun VoiceToolbarRow(
         // Luminous glowing active voice pill (matching M3 Expressive glowing mic/finish pill)
         val glowPulse = ((doneBreathState?.value ?: 1.0f) - 1.0f) / 0.045f
         val rmsBoost = if (voiceState.isListening && !voiceState.isPaused) {
-            (voiceState.rmsDb / 14f).coerceIn(0f, 0.45f)
+            (rmsDb / 14f).coerceIn(0f, 0.45f)
         } else 0f
         val auraAlpha = if (voiceState.isListening && !voiceState.isPaused) {
             (0.32f + 0.16f * glowPulse + rmsBoost * 0.25f).coerceIn(0.20f, 0.65f)

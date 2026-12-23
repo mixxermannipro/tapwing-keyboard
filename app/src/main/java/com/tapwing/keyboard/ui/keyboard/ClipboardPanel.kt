@@ -63,6 +63,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -100,6 +101,7 @@ import com.tapwing.keyboard.dictionary.TextSnippet
 import com.tapwing.keyboard.ui.theme.LocalTapwingKeyboardColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.withContext
 
 private val TRAILING_WORD_REGEX = Regex("""\s*\S+\s*$""")
@@ -115,7 +117,8 @@ private enum class ClipboardInputMode {
 @Composable
 fun ClipboardPanel(
     prefs: TapwingPrefs,
-    clips: List<ClipboardClip>,
+    clipsFlow: StateFlow<List<ClipboardClip>>,
+    clipsAllowed: Boolean,
     panelHeight: Dp = 270.dp,
     onBack: () -> Unit,
     onPasteClip: (ClipboardClip) -> Unit,
@@ -137,6 +140,11 @@ fun ClipboardPanel(
     val kbColors = LocalTapwingKeyboardColors.current
     val view = LocalView.current
     val isGerman = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
+    // Collected only inside the panel (previously at the composition root),
+    // so clip changes never invalidate the rest of the keyboard. The privacy
+    // gate is applied here exactly as before: disallowed -> empty list.
+    val collectedClips by clipsFlow.collectAsState()
+    val clips: List<ClipboardClip> = if (clipsAllowed) collectedClips else emptyList()
 
     var filterMode by remember { mutableStateOf(ClipboardPanelFilter.ALL) }
     var searchQuery by remember { mutableStateOf("") }

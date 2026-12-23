@@ -86,6 +86,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
@@ -115,6 +117,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tapwing.keyboard.R
+import com.tapwing.keyboard.ai.ModelInstallState
 import com.tapwing.keyboard.ai.WritingAction
 import com.tapwing.keyboard.clipboard.ClipboardCategory
 import com.tapwing.keyboard.clipboard.RecentScreenshot
@@ -133,6 +136,11 @@ import com.tapwing.keyboard.undo.UndoReason
 import com.tapwing.keyboard.undo.UndoSnapshot
 import com.tapwing.keyboard.voice.VoiceUiState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.withContext
 
 internal fun View.tapHaptic(enabled: Boolean) {
@@ -171,7 +179,7 @@ fun SuggestionStrip(
     pendingVoiceDraft: String? = null,
     onRestoreVoiceDraft: () -> Unit = {},
     onDismissVoiceDraft: () -> Unit = {},
-    voiceState: VoiceUiState,
+    voiceStateFlow: StateFlow<VoiceUiState>,
     isTyping: Boolean,
     onOpenToolsHub: () -> Unit,
     onQuickAction: (QuickBarAction) -> Unit,
@@ -200,7 +208,10 @@ fun SuggestionStrip(
     onDismissVoiceError: () -> Unit = {},
     onRetryVoice: () -> Unit = {},
     onOpenVoiceModelDownload: () -> Unit = {},
-    voiceDownloadBannerState: VoiceBannerDownloadState? = null,
+    modelInstallStatesFlow: StateFlow<Map<String, ModelInstallState>> = kotlinx.coroutines.flow.MutableStateFlow(emptyMap()),
+    bannerTrackedModelId: String? = null,
+    bannerDismissedModelId: String? = null,
+    onVoiceBannerInstalled: (String) -> Unit = {},
     onStartVoiceModelDownload: (String) -> Unit = {},
     onCancelVoiceModelDownload: (String) -> Unit = {},
     onDismissVoiceBanner: (String) -> Unit = {},
@@ -216,6 +227,18 @@ fun SuggestionStrip(
     val kbColors = LocalTapwingKeyboardColors.current
     val view = LocalView.current
     val density = LocalDensity.current
+
+    // Structural state only: rms-only emissions are filtered out here, so
+    // the strip (and KeyboardGrid above it) never invalidates at 20 Hz.
+    // The raw rmsDb is collected only inside VoiceToolbarRow.
+    val structuralScope = rememberCoroutineScope()
+    val structuralVoiceStateFlow = remember(voiceStateFlow, structuralScope) {
+        voiceStateFlow.map { structuralVoiceState(it) }
+            .distinctUntilChanged()
+            .stateIn(structuralScope, SharingStarted.WhileSubscribed(), VoiceUiState())
+    }
+    val voiceState by structuralVoiceStateFlow.collectAsState()
+    val modelInstallStates by modelInstallStatesFlow.collectAsState()
 
     val voiceActive = voiceState.isListening || voiceState.isProcessing
     val undoAvailable = proactiveUndo != null && prefs.proactiveUndo
@@ -267,14 +290,29 @@ fun SuggestionStrip(
         44.dp
     }
 
-    val resolvedBanner = voiceDownloadBannerState ?: resolveVoiceBannerDownloadState(
-        notice = voiceState.missingModelNotice,
-        trackedModelId = null,
-        dismissedModelId = null,
-        activeLocale = prefs.activeLocale,
-        multilingual = prefs.voiceMultilingualCodeSwitching,
-        installStates = emptyMap()
-    )
+    // Download banner resolved here (model install states are collected only
+    // in this strip, not at the composition root). Same inputs as before.
+    val resolvedBanner = remember(
+        voiceState.missingModelNotice,
+        bannerTrackedModelId,
+        bannerDismissedModelId,
+        prefs.activeLocale,
+        prefs.voiceMultilingualCodeSwitching,
+        modelInstallStates
+    ) {
+        resolveVoiceBannerDownloadState(
+            notice = voiceState.missingModelNotice,
+            trackedModelId = bannerTrackedModelId,
+            dismissedModelId = bannerDismissedModelId,
+            activeLocale = prefs.activeLocale,
+            multilingual = prefs.voiceMultilingualCodeSwitching,
+            installStates = modelInstallStates
+        )
+    }
+    LaunchedEffect(resolvedBanner) {
+        val installed = resolvedBanner as? VoiceBannerDownloadState.Installed ?: return@LaunchedEffect
+        onVoiceBannerInstalled(installed.modelId)
+    }
 
     // Avoid wrapping InlineAutofillStripHost in AnimatedContent/scaleIn(graphicsLayer), which
     // misaligns remote SurfaceView bounds & touch routing for third-party password managers.
@@ -552,6 +590,7 @@ fun SuggestionStrip(
                                 }
                             }
                             if (showVoiceError && !voiceState.errorMessage.isNullOrBlank()) {
+                                val errorText = voiceState.errorMessage.orEmpty()
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -576,7 +615,7 @@ fun SuggestionStrip(
                                                 modifier = Modifier.size(16.dp)
                                             )
                                             Text(
-                                                text = voiceState.errorMessage,
+                                                text = errorText,
                                                 color = MaterialTheme.colorScheme.onErrorContainer,
                                                 fontSize = 12.sp,
                                                 fontWeight = FontWeight.Medium,
@@ -851,6 +890,7 @@ fun SuggestionStrip(
                 VoiceToolbarRow(
                     prefs = prefs,
                     voiceState = voiceState,
+                    voiceStateFlow = voiceStateFlow,
                     activeCloudLabel = activeCloudLabel,
                     allowWaveAnimation = allowWaveAnimation,
                     allowDonePulse = allowDonePulse,

@@ -11,7 +11,6 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.widget.Toast
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -52,9 +51,7 @@ import com.tapwing.keyboard.ui.keyboard.ClipboardCallbacks
 import com.tapwing.keyboard.ui.keyboard.KeySpec
 import com.tapwing.keyboard.ui.keyboard.KeyboardInputCallbacks
 import com.tapwing.keyboard.ui.keyboard.PanelNavigationCallbacks
-import com.tapwing.keyboard.ui.keyboard.VoiceBannerDownloadState
 import com.tapwing.keyboard.ui.keyboard.VoiceCallbacks
-import com.tapwing.keyboard.ui.keyboard.resolveVoiceBannerDownloadState
 import com.tapwing.keyboard.ui.keyboard.KeyboardPanelMode
 import com.tapwing.keyboard.ui.keyboard.TapwingKeyboardRoot
 import com.tapwing.keyboard.ui.keyboard.TextEditAction
@@ -189,42 +186,12 @@ internal fun createKeyboardComposeView(
     setContent {
         val prefs = bridge.prefs
         val ui = bridge.uiState
-        val voiceUiState by bridge.voiceCoordinator.voiceController.state.collectAsState()
-        val clips by bridge.clipboardController.clipboardStore.items.collectAsState()
-        val modelInstallStates by bridge.modelManager.states.collectAsState()
+        // No flow is collected at this root: voice/clips/install-state
+        // collection happens in leaf composables (SuggestionStrip,
+        // VoiceToolbarRow, ClipboardPanel), so a 20 Hz rmsDb emission
+        // never invalidates this composition or KeyboardGrid.
         var trackedBannerModelId by remember { mutableStateOf<String?>(null) }
         var dismissedBannerModelId by remember { mutableStateOf<String?>(null) }
-        val voiceBannerState = remember(
-            voiceUiState.missingModelNotice,
-            trackedBannerModelId,
-            dismissedBannerModelId,
-            prefs.activeLocale,
-            prefs.voiceMultilingualCodeSwitching,
-            modelInstallStates
-        ) {
-            resolveVoiceBannerDownloadState(
-                notice = voiceUiState.missingModelNotice,
-                trackedModelId = trackedBannerModelId,
-                dismissedModelId = dismissedBannerModelId,
-                activeLocale = prefs.activeLocale,
-                multilingual = prefs.voiceMultilingualCodeSwitching,
-                installStates = modelInstallStates
-            )
-        }
-        LaunchedEffect(voiceBannerState) {
-            val installed = voiceBannerState as? VoiceBannerDownloadState.Installed ?: return@LaunchedEffect
-            val spec = LocalModelCatalog.findById(installed.modelId)
-            bridge.updatePref { current ->
-                when {
-                    spec?.kind?.isAudioLlm == true -> current.copy(selectedAudioLlmModelId = installed.modelId)
-                    else -> current.copy(selectedWhisperModelId = installed.modelId)
-                }
-            }
-            kotlinx.coroutines.delay(3_200L)
-            if (trackedBannerModelId == installed.modelId) {
-                trackedBannerModelId = null
-            }
-        }
         val pasteChip = bridge.clipboardController.pasteSuggestion
         val recentShot = bridge.clipboardController.recentScreenshot
             .takeIf { !ui.privateEditor && !prefs.incognitoMode }
@@ -1022,17 +989,35 @@ internal fun createKeyboardComposeView(
             snippets = ui.snippets,
             recentEmojis = ui.recentEmojis,
             emojiSkinTones = ui.emojiSkinTones,
-            voiceState = voiceUiState,
+            voiceStateFlow = bridge.voiceCoordinator.voiceController.state,
             writingSourceText = ui.writingSourceText,
             writingOutput = ui.writingOutput,
             writingLoading = ui.writingLoading,
             writingAction = ui.writingAction,
             activeCloudLabel = ui.activeCloudLabel,
-            clips = clips.takeIf { bridge.clipboardAllowed() }.orEmpty(),
+            clipsFlow = bridge.clipboardController.clipboardStore.items,
+            clipsAllowed = bridge.clipboardAllowed(),
             textEditSelectionActive = ui.textEditSelectionActive,
             reduceAnimations = ui.isPowerSaveMode,
             pendingVoiceDraft = ui.pendingVoiceDraft,
-            voiceDownloadBannerState = voiceBannerState,
+            modelInstallStatesFlow = bridge.modelManager.states,
+            bannerTrackedModelId = trackedBannerModelId,
+            bannerDismissedModelId = dismissedBannerModelId,
+            onVoiceBannerInstalled = { modelId ->
+                val spec = LocalModelCatalog.findById(modelId)
+                bridge.updatePref { current ->
+                    when {
+                        spec?.kind?.isAudioLlm == true -> current.copy(selectedAudioLlmModelId = modelId)
+                        else -> current.copy(selectedWhisperModelId = modelId)
+                    }
+                }
+                bridge.scope.launch {
+                    kotlinx.coroutines.delay(3_200L)
+                    if (trackedBannerModelId == modelId) {
+                        trackedBannerModelId = null
+                    }
+                }
+            },
             inlineTranslateEnabled = ui.inlineTranslateEnabled,
             inlineTranslateTargetLocale = ui.inlineTranslateTargetLocale,
             inlineTranslatePreview = ui.inlineTranslatePreview,

@@ -2,9 +2,7 @@
 
 package com.tapwing.keyboard
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -31,10 +29,9 @@ class SuggestionStripHoldToTalkInstrumentedTest {
         onHoldReleaseVoice: () -> Unit = {},
         onFinishVoice: () -> Unit = {},
         onCancelVoice: () -> Unit = {},
-        stateHolder: androidx.compose.runtime.MutableState<VoiceUiState> = mutableStateOf(VoiceUiState())
+        stateHolder: MutableStateFlow<VoiceUiState> = MutableStateFlow(VoiceUiState())
     ) {
         composeRule.setContent {
-            val voiceState by stateHolder
             TapwingTheme {
                 SuggestionStrip(
                     prefs = TapwingPrefs(hapticFeedback = false),
@@ -46,7 +43,7 @@ class SuggestionStripHoldToTalkInstrumentedTest {
                     clipboardVerificationCode = false,
                     onPasteClipboard = {},
                     onDismissClipboard = {},
-                    voiceState = voiceState,
+                    voiceStateFlow = stateHolder,
                     isTyping = false,
                     onOpenToolsHub = {},
                     onQuickAction = {},
@@ -70,7 +67,7 @@ class SuggestionStripHoldToTalkInstrumentedTest {
 
     @Test
     fun holdPastThresholdSurvivesVoiceToolbarSwapAndReleasesOnce() {
-        val voiceState = mutableStateOf(VoiceUiState())
+        val voiceState = MutableStateFlow(VoiceUiState())
         var tapCount = 0
         var holdStartCount = 0
         var holdReleaseCount = 0

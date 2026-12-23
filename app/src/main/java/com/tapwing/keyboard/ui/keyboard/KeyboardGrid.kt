@@ -75,7 +75,7 @@ fun KeyboardGrid(
     onHoldBackspaceChar: (() -> Boolean)? = null,
     editorGeneration: Long = 0L,
     onAltPopupVisibilityChanged: (Boolean) -> Unit = {},
-    nextCharWeights: Map<Char, Float> = emptyMap(),
+    nextCharWeightsProvider: () -> Map<Char, Float> = { emptyMap() },
     @Suppress("UNUSED_PARAMETER") onSwitchLanguage: () -> Unit,
     onToggleOneHandedSide: () -> Unit = {},
     onExitOneHanded: () -> Unit = {}
@@ -138,7 +138,8 @@ fun KeyboardGrid(
     val currentIsPasswordField by rememberUpdatedState(isPasswordField)
     val currentOnSwipeWord by rememberUpdatedState(onSwipeWord)
     val currentOnSwipePreview by rememberUpdatedState(onSwipePreview)
-    val currentNextCharWeights by rememberUpdatedState(nextCharWeights)
+    val currentOnKeyPress by rememberUpdatedState(onKeyPress)
+    val currentRawLayoutPage by rememberUpdatedState(layoutPage)
     val lastSwipePreviewMsHolder = remember { longArrayOf(0L) }
 
     LaunchedEffect(altPopupState.value != null) {
@@ -146,6 +147,77 @@ fun KeyboardGrid(
     }
 
     val isNumpadPage = effectiveLayoutPage == KeyboardLayoutPage.NUMPAD || effectiveLayoutPage == KeyboardLayoutPage.PHONE_PAD
+    val currentIsNumpadPage by rememberUpdatedState(isNumpadPage)
+
+    // Single stable provider shared by every key: reads the latest
+    // password/layout state and the non-snapshot weights holder, so the
+    // grid does not invalidate when suggestion weights change.
+    val stableNextCharWeightsProvider: () -> Map<Char, Float> = remember {
+        {
+            if (currentIsPasswordField || currentLayoutPage != KeyboardLayoutPage.LETTERS) {
+                emptyMap()
+            } else {
+                nextCharWeightsProvider()
+            }
+        }
+    }
+
+    // Hoisted out of rows.forEachIndexed: one remembered handler for all
+    // keys instead of a fresh lambda per row on every recomposition. It only
+    // captures rememberUpdatedState holders and State objects, so it stays
+    // stable for the lifetime of this grid.
+    val dispatchActions: (List<BoardTouchAction>) -> Unit = remember {
+        { actions ->
+            for (action in actions) {
+                when (action) {
+                    is BoardTouchAction.CommitKey -> {
+                        val commitShift = if (action.forceShifted) ShiftState.ONCE else currentShiftState
+                        val output = if (action.key.type == KeyActionType.CHAR) {
+                            applyShiftCase(action.key.output, commitShift, currentPrefs.activeLocale)
+                        } else {
+                            action.key.output
+                        }
+                        altPopupState.value = null
+                        currentOnKeyPress(action.key, output)
+                    }
+                    is BoardTouchAction.ModifierChordStarted -> {
+                        when (action.key.type) {
+                            KeyActionType.SHIFT -> shiftChordActive = true
+                            KeyActionType.SYMBOLS_TOGGLE -> {
+                                if (currentRawLayoutPage == KeyboardLayoutPage.LETTERS) {
+                                    symbolsChordActive = true
+                                }
+                            }
+                            else -> Unit
+                        }
+                    }
+                    is BoardTouchAction.ModifierChordEnded -> {
+                        when (action.key.type) {
+                            KeyActionType.SHIFT -> shiftChordActive = false
+                            KeyActionType.SYMBOLS_TOGGLE -> symbolsChordActive = false
+                            else -> Unit
+                        }
+                    }
+                    is BoardTouchAction.ShowPreview -> {
+                        if (action.key.type == KeyActionType.CHAR && !currentIsNumpadPage &&
+                            shouldShowKeyPreview(currentPrefs.showKeyPopupPreview, currentIsPasswordField)
+                        ) {
+                            activePreviews[action.pointerId] = KeyPreviewBubble(
+                                keyId = action.keyId,
+                                char = applyShiftCase(action.key.label, currentShiftState, currentPrefs.activeLocale),
+                                centerXRoot = action.centerX,
+                                topYRoot = action.topY
+                            )
+                        }
+                    }
+                    is BoardTouchAction.HidePreview -> {
+                        activePreviews.remove(action.pointerId)
+                    }
+                }
+            }
+        }
+    }
+
     val config = LocalConfiguration.current
 
     LaunchedEffect(
@@ -221,55 +293,6 @@ fun KeyboardGrid(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        val dispatchActions: (List<BoardTouchAction>) -> Unit = { actions ->
-                            for (action in actions) {
-                                when (action) {
-                                    is BoardTouchAction.CommitKey -> {
-                                        val commitShift = if (action.forceShifted) ShiftState.ONCE else currentShiftState
-                                        val output = if (action.key.type == KeyActionType.CHAR) {
-                                            applyShiftCase(action.key.output, commitShift, currentPrefs.activeLocale)
-                                        } else {
-                                            action.key.output
-                                        }
-                                        altPopupState.value = null
-                                        onKeyPress(action.key, output)
-                                    }
-                                    is BoardTouchAction.ModifierChordStarted -> {
-                                        when (action.key.type) {
-                                            KeyActionType.SHIFT -> shiftChordActive = true
-                                            KeyActionType.SYMBOLS_TOGGLE -> {
-                                                if (layoutPage == KeyboardLayoutPage.LETTERS) {
-                                                    symbolsChordActive = true
-                                                }
-                                            }
-                                            else -> Unit
-                                        }
-                                    }
-                                    is BoardTouchAction.ModifierChordEnded -> {
-                                        when (action.key.type) {
-                                            KeyActionType.SHIFT -> shiftChordActive = false
-                                            KeyActionType.SYMBOLS_TOGGLE -> symbolsChordActive = false
-                                            else -> Unit
-                                        }
-                                    }
-                                    is BoardTouchAction.ShowPreview -> {
-                                        if (action.key.type == KeyActionType.CHAR && !isNumpadPage &&
-                                            shouldShowKeyPreview(currentPrefs.showKeyPopupPreview, currentIsPasswordField)
-                                        ) {
-                                            activePreviews[action.pointerId] = KeyPreviewBubble(
-                                                keyId = action.keyId,
-                                                char = applyShiftCase(action.key.label, currentShiftState, currentPrefs.activeLocale),
-                                                centerXRoot = action.centerX,
-                                                topYRoot = action.topY
-                                            )
-                                        }
-                                    }
-                                    is BoardTouchAction.HidePreview -> {
-                                        activePreviews.remove(action.pointerId)
-                                    }
-                                }
-                            }
-                        }
                         renderRowKeys.forEachIndexed { halfIdx, halfKeys ->
                             if (halfIdx > 0) {
                                 Spacer(Modifier.width(splitCenterGap))
@@ -488,13 +511,7 @@ fun KeyboardGrid(
                                             onSwipeBackspaceCommit = onSwipeBackspaceCommit,
                                             onSwipeBackspaceCancel = onSwipeBackspaceCancel,
                                             onHoldBackspaceChar = onHoldBackspaceChar,
-                                            nextCharWeightsProvider = {
-                                                if (currentIsPasswordField || currentLayoutPage != KeyboardLayoutPage.LETTERS) {
-                                                    emptyMap()
-                                                } else {
-                                                    currentNextCharWeights
-                                                }
-                                            }
+                                            nextCharWeightsProvider = stableNextCharWeightsProvider
                                         )
                                     }
                                 }
