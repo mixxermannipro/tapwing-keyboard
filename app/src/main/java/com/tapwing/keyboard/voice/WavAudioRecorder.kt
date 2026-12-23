@@ -191,6 +191,14 @@ class WavAudioRecorder(
         onAutoStop: ((WavStopReason) -> Unit)?
     ): WavRecordingResult {
         val audioSession = acquireAudioRoutingAndFocus(capture, onAutoStop)
+        if (audioSession.focusDenied) {
+            // AudioHardening (Issue #354): never start a capture whose
+            // exclusive focus was denied or whose request failed — that
+            // used to record silently. Release the routing acquired above
+            // and surface the failure via onError in start()'s catch.
+            releaseAudioRoutingAndFocus(audioSession)
+            error("Audio focus denied")
+        }
         val minBuffer = AudioRecord.getMinBufferSize(SAMPLE_RATE, CHANNEL_CONFIG, AUDIO_FORMAT)
         check(minBuffer > 0)
         val preferCommunication = audioSession.usedBluetoothSco || audioSession.usedCommunicationDevice
@@ -388,7 +396,8 @@ class WavAudioRecorder(
         val focusRequest: AudioFocusRequest?,
         val usedCommunicationDevice: Boolean,
         val usedBluetoothSco: Boolean,
-        val deviceCallback: AudioDeviceCallback? = null
+        val deviceCallback: AudioDeviceCallback? = null,
+        val focusDenied: Boolean = false
     )
 
     @SuppressLint("MissingPermission")
@@ -401,27 +410,36 @@ class WavAudioRecorder(
         }.getOrNull() ?: return AudioSessionHandle(null, null, false, false)
 
         val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
-            if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
-                if (!capture.stop) {
-                    capture.stopReason = WavStopReason.AUDIO_FOCUS_LOST
-                    capture.stop = true
-                    onAutoStop?.invoke(WavStopReason.AUDIO_FOCUS_LOST)
-                }
+            if (shouldStopForFocusChange(change) && !capture.stop) {
+                capture.stopReason = WavStopReason.AUDIO_FOCUS_LOST
+                capture.stop = true
+                onAutoStop?.invoke(WavStopReason.AUDIO_FOCUS_LOST)
             }
         }
-        val focusReq = runCatching {
+        // The request result must be honored (Issue #354): a denied or
+        // failed exclusive-focus request is a visible failure, not a
+        // silent recording without focus. setAcceptsDelayedFocusGain(false)
+        // keeps the outcome synchronous, so no delayed-gain limbo either.
+        var focusDenied = false
+        val focusReq: AudioFocusRequest? = try {
             val attrs = AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                 .build()
-            AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
                 .setAudioAttributes(attrs)
                 .setOnAudioFocusChangeListener(focusListener)
                 .setAcceptsDelayedFocusGain(false)
                 .setWillPauseWhenDucked(false)
                 .build()
-                .also { req -> am.requestAudioFocus(req) }
-        }.getOrNull()
+            if (isFocusGranted(am.requestAudioFocus(req))) req else {
+                focusDenied = true
+                null
+            }
+        } catch (ignored: Exception) {
+            focusDenied = true
+            null
+        }
 
         var usedCommDevice = false
         var usedSco = false
@@ -469,11 +487,11 @@ class WavAudioRecorder(
         val devCallback = if (usedCommDevice || usedSco) {
             object : AudioDeviceCallback() {
                 override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
-                    val lostBt = removedDevices.any { dev ->
-                        (activeBtDeviceId != null && dev.id == activeBtDeviceId) ||
-                            dev.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
-                            dev.type == AudioDeviceInfo.TYPE_BLE_HEADSET
-                    }
+                    val lostBt = shouldStopForDeviceRemoval(
+                        removedIds = removedDevices.map { it.id }.toSet(),
+                        removedTypes = removedDevices.map { it.type }.toSet(),
+                        activeBtDeviceId = activeBtDeviceId
+                    )
                     if (lostBt && !capture.stop) {
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                             runCatching { am.clearCommunicationDevice() }
@@ -486,7 +504,7 @@ class WavAudioRecorder(
             }.also { cb -> runCatching { am.registerAudioDeviceCallback(cb, null) } }
         } else null
 
-        return AudioSessionHandle(am, focusReq, usedCommDevice, usedSco, devCallback)
+        return AudioSessionHandle(am, focusReq, usedCommDevice, usedSco, devCallback, focusDenied)
     }
 
     private fun releaseAudioRoutingAndFocus(handle: AudioSessionHandle) {
@@ -619,6 +637,27 @@ class WavAudioRecorder(
     companion object {
         private const val TAG = "TapwingVoice"
         const val SAMPLE_RATE = 16_000
+
+        /** AudioHardening audit (Issue #354): only an explicit grant counts. */
+        internal fun isFocusGranted(requestResult: Int): Boolean =
+            requestResult == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+
+        /** Focus loss (permanent or transient) stops the capture; ducking and
+         *  gains do not. Pure, so the state transition is unit-testable. */
+        internal fun shouldStopForFocusChange(change: Int): Boolean =
+            change == AudioManager.AUDIOFOCUS_LOSS ||
+                change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
+
+        /** A removed device stops the capture only when it is the active
+         *  Bluetooth/SCO device or any Bluetooth input device. */
+        internal fun shouldStopForDeviceRemoval(
+            removedIds: Set<Int>,
+            removedTypes: Set<Int>,
+            activeBtDeviceId: Int?
+        ): Boolean =
+            (activeBtDeviceId != null && activeBtDeviceId in removedIds) ||
+                AudioDeviceInfo.TYPE_BLUETOOTH_SCO in removedTypes ||
+                AudioDeviceInfo.TYPE_BLE_HEADSET in removedTypes
         const val DEFAULT_MAX_DURATION_SECONDS = 360
         private const val PCM_BYTES_PER_SECOND = SAMPLE_RATE * 2L
         private const val EDGE_PADDING_BYTES = PCM_BYTES_PER_SECOND * 3 / 10
