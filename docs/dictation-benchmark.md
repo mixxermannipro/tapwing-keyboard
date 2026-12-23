@@ -133,3 +133,22 @@ vorher/nachher `adb shell dumpsys batterystats --charged com.tapwing.keyboard`
 bzw. Einstellungen → Akku → Tapwing, jeweils nach einem vollen Tag Alltagsnutzung;
 Ausgangswerte siehe `docs/battery.md` §1. Cloud-LLM-/Gemma-4-Audio-LLM-Messungen und
 ein separates Gboard-Pixel-Referenzgerät bleiben als offene externe Prüfungen gekennzeichnet.
+
+## 8. Acoustic WAV benchmark runner (#248)
+
+`scripts/dictation-eval/eval_acoustic.py` computes raw ASR WER, post-cleanup
+WER, entity retention, self-correction accuracy, TTFW (median/p95),
+stop-to-final latency and peak-RAM from a JSONL manifest
+(`scripts/dictation-eval/datasets/audio_manifest.example.jsonl`) whose
+hypotheses were recorded from the ASR run under test. It never transcribes
+audio itself, so it runs offline in CI:
+
+```bash
+python3 -m unittest discover -s scripts/dictation-eval/tests   # 9 tests
+python3 scripts/dictation-eval/eval_acoustic.py --dry-run-fixtures
+python3 scripts/dictation-eval/eval_acoustic.py --manifest path/to/manifest.jsonl --out report.md
+```
+
+A real acoustic measurement still needs Manuel's device + recorded WAVs
+(multilingual, dialects, noise); until then WER/TTFW figures from this runner
+are fixture-only and must not be quoted as device results.
