@@ -310,6 +310,13 @@
     <string name="privacy_export_failed">Error al exportar.</string>
     <string name="privacy_restore_ok">Ajustes restaurados correctamente.</string>
     <string name="privacy_restore_invalid">Archivo de respaldo no válido.</string>
+    <string name="privacy_full_backup_export">Exportar copia completa (ajustes, diccionario, fragmentos, clips anclados)</string>
+    <string name="privacy_full_backup_import">Importar copia completa</string>
+    <string name="privacy_full_backup_ok">Copia completa exportada.</string>
+    <string name="privacy_full_backup_restored">Copia completa restaurada (ajustes, diccionario, fragmentos, clips anclados).</string>
+    <string name="privacy_full_backup_passphrase_title">Copia cifrada</string>
+    <string name="privacy_full_backup_passphrase_body">Introduce la frase de contraseña usada para cifrar esta copia.</string>
+    <string name="privacy_full_backup_passphrase_label">Frase de contraseña</string>
     <string name="privacy_protection_header">Protección y aprendizaje</string>
     <string name="privacy_incognito_toggle">Modo incógnito (sin aprendizaje ni portapapeles)</string>
     <string name="privacy_learning_toggle">Aprender sugerencias localmente</string>

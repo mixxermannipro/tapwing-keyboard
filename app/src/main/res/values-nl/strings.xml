@@ -310,6 +310,13 @@
     <string name="privacy_export_failed">Exporteren mislukt.</string>
     <string name="privacy_restore_ok">Instellingen hersteld.</string>
     <string name="privacy_restore_invalid">Ongeldig back-upbestand.</string>
+    <string name="privacy_full_backup_export">Volledige back-up exporteren (instellingen, woordenboek, snippets, vastgezette clips)</string>
+    <string name="privacy_full_backup_import">Volledige back-up importeren</string>
+    <string name="privacy_full_backup_ok">Volledige back-up geëxporteerd.</string>
+    <string name="privacy_full_backup_restored">Volledige back-up hersteld (instellingen, woordenboek, snippets, vastgezette clips).</string>
+    <string name="privacy_full_backup_passphrase_title">Versleutelde back-up</string>
+    <string name="privacy_full_backup_passphrase_body">Voer de passphrase in waarmee deze back-up is versleuteld.</string>
+    <string name="privacy_full_backup_passphrase_label">Passphrase</string>
     <string name="privacy_protection_header">Bescherming &amp; leren</string>
     <string name="privacy_incognito_toggle">Incognitomodus (niet leren, geen klembord)</string>
     <string name="privacy_learning_toggle">Woordsuggesties lokaal leren</string>

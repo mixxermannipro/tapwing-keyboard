@@ -321,6 +321,13 @@
     <string name="privacy_export_failed">Export fehlgeschlagen.</string>
     <string name="privacy_restore_ok">Einstellungen erfolgreich wiederhergestellt.</string>
     <string name="privacy_restore_invalid">Ungültige Backup-Datei.</string>
+    <string name="privacy_full_backup_export">Voll-Backup exportieren (Einstellungen, Wörterbuch, Snippets, angepinnte Clips)</string>
+    <string name="privacy_full_backup_import">Voll-Backup importieren</string>
+    <string name="privacy_full_backup_ok">Voll-Backup exportiert.</string>
+    <string name="privacy_full_backup_restored">Voll-Backup wiederhergestellt (Einstellungen, Wörterbuch, Snippets, angepinnte Clips).</string>
+    <string name="privacy_full_backup_passphrase_title">Verschlüsseltes Backup</string>
+    <string name="privacy_full_backup_passphrase_body">Passphrase eingeben, mit der dieses Backup verschlüsselt wurde.</string>
+    <string name="privacy_full_backup_passphrase_label">Passphrase</string>
     <string name="privacy_protection_header">Schutz &amp; Lernmodus</string>
     <string name="privacy_incognito_toggle">Inkognito-Modus (kein Lernen, keine Zwischenablage)</string>
     <string name="privacy_learning_toggle">Wortvorschläge lokal lernen</string>

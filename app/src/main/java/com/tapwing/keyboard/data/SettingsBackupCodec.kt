@@ -126,6 +126,9 @@ object SettingsBackupCodec {
             put("doubleSpacePeriod", prefs.doubleSpacePeriod)
             put("learningEnabled", prefs.learningEnabled)
             put("perAppLearningEnabled", prefs.perAppLearningEnabled)
+            // Only the toggle is exported: the per-app locale map itself must
+            // never leave the device in backup exports (see MultilingualAndAppLocaleMemoryTest).
+            put("perAppLanguageMemoryEnabled", prefs.perAppLanguageMemoryEnabled)
             put("inlineAutofillEnabled", prefs.inlineAutofillEnabled)
             put("smartFillEnabled", prefs.smartFillEnabled)
             put("smartProfileAutoLearn", prefs.smartProfileAutoLearn)
@@ -288,6 +291,7 @@ object SettingsBackupCodec {
             doubleSpacePeriod = obj.optBoolean("doubleSpacePeriod", base.doubleSpacePeriod),
             learningEnabled = obj.optBoolean("learningEnabled", base.learningEnabled),
             perAppLearningEnabled = obj.optBoolean("perAppLearningEnabled", base.perAppLearningEnabled),
+            perAppLanguageMemoryEnabled = obj.optBoolean("perAppLanguageMemoryEnabled", base.perAppLanguageMemoryEnabled),
             inlineAutofillEnabled = obj.optBoolean("inlineAutofillEnabled", base.inlineAutofillEnabled),
             smartFillEnabled = obj.optBoolean("smartFillEnabled", base.smartFillEnabled),
             smartProfileAutoLearn = obj.optBoolean("smartProfileAutoLearn", base.smartProfileAutoLearn),

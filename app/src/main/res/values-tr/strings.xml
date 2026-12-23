@@ -310,6 +310,13 @@
     <string name="privacy_export_failed">Dışa aktarma başarısız.</string>
     <string name="privacy_restore_ok">Ayarlar başarıyla geri yüklendi.</string>
     <string name="privacy_restore_invalid">Geçersiz yedekleme dosyası.</string>
+    <string name="privacy_full_backup_export">Tam yedek dışa aktar (ayarlar, sözlük, parçacıklar, sabitlenmiş panolar)</string>
+    <string name="privacy_full_backup_import">Tam yedek içe aktar</string>
+    <string name="privacy_full_backup_ok">Tam yedek dışa aktarıldı.</string>
+    <string name="privacy_full_backup_restored">Tam yedek geri yüklendi (ayarlar, sözlük, parçacıklar, sabitlenmiş panolar).</string>
+    <string name="privacy_full_backup_passphrase_title">Şifreli yedek</string>
+    <string name="privacy_full_backup_passphrase_body">Bu yedeği şifrelemek için kullanılan parolayı girin.</string>
+    <string name="privacy_full_backup_passphrase_label">Parola</string>
     <string name="privacy_protection_header">Koruma ve Öğrenme</string>
     <string name="privacy_incognito_toggle">Gizli mod (öğrenme yok, pano yok)</string>
     <string name="privacy_learning_toggle">Kelime önerilerini yerel öğren</string>
