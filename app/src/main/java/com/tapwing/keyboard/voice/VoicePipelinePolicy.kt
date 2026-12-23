@@ -78,7 +78,9 @@ data class VoiceCaptureConfig(
     val keepFullCaptureForPass2: Boolean = true,
     val skipFinalTrim: Boolean = false,
     val chunkSoftMaxSeconds: Int = 14,
-    val chunkHardMaxSeconds: Int = 18
+    val chunkHardMaxSeconds: Int = 18,
+    /** Silence auto-stop timeout in ms; 0 = Off (Issue #321). */
+    val silenceAutoStopMs: Long = 0L
 )
 
 data class VoicePrivacyPolicy(
@@ -141,6 +143,7 @@ data class VoicePolicyInput(
     val languageToolsAllowed: Boolean = true,
     val voiceCloudSendContext: Boolean = false,
     val voiceAiPolish: Boolean = true,
+    val silenceAutoStopMs: Long = 0L,
     val hasValidatedNetwork: Boolean = false,
     val isPowerSaveMode: Boolean = false,
     val thermalState: VoiceThermalState = VoiceThermalState.NONE,
@@ -458,7 +461,8 @@ object VoicePipelinePolicy {
             keepFullCaptureForPass2 = needsFullCapture,
             skipFinalTrim = false,
             chunkSoftMaxSeconds = 22,
-            chunkHardMaxSeconds = 28
+            chunkHardMaxSeconds = 28,
+            silenceAutoStopMs = input.silenceAutoStopMs
         )
 
         return VoiceSessionPlan(

@@ -711,6 +711,12 @@
     <string name="voice_tts_btn">TTS-benchmark</string>
     <string name="voice_advanced_settings">Geavanceerde instellingen</string>
     <string name="voice_remove_fillers">Stopwoorden verwijderen</string>
+    <string name="voice_silence_autostop">Automatisch stoppen bij stilte</string>
+    <string name="voice_silence_autostop_desc">Dictie stoppen na deze stilte (alleen na gedetecteerde spraak).</string>
+    <string name="voice_silence_off">Uit (alleen handmatig stoppen)</string>
+    <string name="voice_silence_3s">3 seconden</string>
+    <string name="voice_silence_6s">6 seconden</string>
+    <string name="voice_silence_10s">10 seconden</string>
     <string name="voice_auto_punctuate">Automatische leestekens</string>
     <string name="voice_prefer_kb_lang">Voorkeur voor toetsenbordtaal</string>
     <string name="voice_minimize_button">Minimaliseerknop</string>

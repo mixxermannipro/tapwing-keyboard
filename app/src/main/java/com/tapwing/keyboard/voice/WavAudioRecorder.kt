@@ -40,6 +40,7 @@ import kotlin.math.sqrt
 enum class WavStopReason {
     USER_STOP,
     MAX_DURATION_REACHED,
+    SILENCE_TIMEOUT,
     AUDIO_FOCUS_LOST,
     DEVICE_DISCONNECTED,
     RECORD_ERROR
@@ -70,6 +71,22 @@ data class WavRecordingResult(
         const val MIN_VALID_SPEECH_MS: Long = 220L
         const val MIN_SPEECH_PEAK_ABS: Int = 45
         const val MIN_VOICED_FRAMES: Int = 3
+
+        /** Milliseconds of PCM bytes since the last voiced frame ended. */
+        internal fun silenceMsSinceLastVoiced(totalBytes: Long, lastActivityEnd: Long): Long =
+            (totalBytes - lastActivityEnd).coerceAtLeast(0L) * 1_000L / WavHeaderUtil.PCM_BYTES_PER_SECOND
+
+        /**
+         * Silence auto-stop decision (Issue #321): never when disabled
+         * ([timeoutMs] <= 0), never before any voiced speech (initial silence
+         * must not kill the capture), otherwise once the configured silence
+         * has elapsed. Manual stop is checked by the caller before this.
+         */
+        internal fun shouldAutoStopForSilence(
+            timeoutMs: Long,
+            silenceMs: Long,
+            hasVoicedSpeech: Boolean
+        ): Boolean = timeoutMs > 0 && hasVoicedSpeech && silenceMs >= timeoutMs
     }
 }
 
@@ -120,6 +137,7 @@ class WavAudioRecorder(
         chunkHardMaxSeconds: Int = 24,
         maxDurationSeconds: Int = DEFAULT_MAX_DURATION_SECONDS,
         maxPcmBytes: Long = maxDurationSeconds.toLong() * PCM_BYTES_PER_SECOND,
+        silenceAutoStopMs: Long = 0L,
         onAutoStop: ((WavStopReason) -> Unit)? = null
     ): Boolean {
         if (current != null) return false
@@ -133,7 +151,7 @@ class WavAudioRecorder(
                             capture, onReady, onRmsDb, onElapsedSeconds,
                             onPcm, canScheduleChunk, onSpeechChunk, skipFinalTrim,
                             chunkSoftMaxSeconds, chunkHardMaxSeconds,
-                            maxDurationSeconds, maxPcmBytes, onAutoStop
+                            maxDurationSeconds, maxPcmBytes, silenceAutoStopMs, onAutoStop
                         )
                     }
                 }
@@ -169,6 +187,7 @@ class WavAudioRecorder(
         chunkHardMaxSeconds: Int,
         maxDurationSeconds: Int,
         maxPcmBytes: Long,
+        silenceAutoStopMs: Long,
         onAutoStop: ((WavStopReason) -> Unit)?
     ): WavRecordingResult {
         val audioSession = acquireAudioRoutingAndFocus(capture, onAutoStop)
@@ -296,6 +315,19 @@ class WavAudioRecorder(
                         capture.stopReason = WavStopReason.MAX_DURATION_REACHED
                         capture.stop = true
                         onAutoStop?.invoke(WavStopReason.MAX_DURATION_REACHED)
+                        break
+                    }
+                    if (WavRecordingResult.shouldAutoStopForSilence(
+                            timeoutMs = silenceAutoStopMs,
+                            silenceMs = WavRecordingResult.silenceMsSinceLastVoiced(totalBytes + byteCount, lastActivityEnd),
+                            hasVoicedSpeech = voicedFrames > 0
+                        )
+                    ) {
+                        wav.write(bytes, 0, byteCount)
+                        totalBytes += byteCount
+                        capture.stopReason = WavStopReason.SILENCE_TIMEOUT
+                        capture.stop = true
+                        onAutoStop?.invoke(WavStopReason.SILENCE_TIMEOUT)
                         break
                     }
                     pcmChannel?.trySend(bytes.copyOf(byteCount))

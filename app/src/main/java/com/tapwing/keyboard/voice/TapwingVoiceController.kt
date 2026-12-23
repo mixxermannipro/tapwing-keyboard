@@ -771,6 +771,7 @@ internal class TapwingVoiceController(
             chunkHardMaxSeconds = plan.captureConfig.chunkHardMaxSeconds,
             maxDurationSeconds = plan.captureConfig.maxDurationSeconds,
             maxPcmBytes = plan.captureConfig.maxPcmBytes,
+            silenceAutoStopMs = plan.captureConfig.silenceAutoStopMs,
             onReady = {
                 mainHandler.post {
                     if (generation == sessionGeneration && lifecycleGuard.isCurrent(sessionId) && _state.value.isListening) {

@@ -711,6 +711,12 @@
     <string name="voice_tts_btn">Benchmark TTS</string>
     <string name="voice_advanced_settings">Paramètres avancés</string>
     <string name="voice_remove_fillers">Supprimer les hésitations</string>
+    <string name="voice_silence_autostop">Arrêt automatique au silence</string>
+    <string name="voice_silence_autostop_desc">Arrêter la dictée après ce silence (uniquement après une parole détectée).</string>
+    <string name="voice_silence_off">Désactivé (arrêt manuel uniquement)</string>
+    <string name="voice_silence_3s">3 secondes</string>
+    <string name="voice_silence_6s">6 secondes</string>
+    <string name="voice_silence_10s">10 secondes</string>
     <string name="voice_auto_punctuate">Ponctuation automatique</string>
     <string name="voice_prefer_kb_lang">Préférer la langue du clavier</string>
     <string name="voice_minimize_button">Bouton réduire</string>

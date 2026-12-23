@@ -58,6 +58,7 @@ import com.tapwing.keyboard.ai.LocalModelManager
 import com.tapwing.keyboard.ai.LocalModelSpec
 import com.tapwing.keyboard.ai.ModelInstallState
 import com.tapwing.keyboard.data.AiProviderType
+import com.tapwing.keyboard.data.SilenceAutoStop
 import com.tapwing.keyboard.data.SecureKeyStorage
 import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.data.VoiceEngineMode
@@ -502,6 +503,27 @@ internal fun VoiceSettingsScreen(
                     MinimalActionRow(stringResource(R.string.nav_dictionary_short), MaterialTheme.colorScheme.primary, onClick = onOpenDictionary)
                 }
                 AppleSectionFooter(stringResource(R.string.voice_dialect_text_only_note))
+            }
+        }
+
+        item {
+            Column {
+                AppleSectionHeader(stringResource(R.string.voice_silence_autostop))
+                AppleGroupedSurface {
+                    listOf(
+                        SilenceAutoStop.OFF to R.string.voice_silence_off,
+                        SilenceAutoStop.SECONDS_3 to R.string.voice_silence_3s,
+                        SilenceAutoStop.SECONDS_6 to R.string.voice_silence_6s,
+                        SilenceAutoStop.SECONDS_10 to R.string.voice_silence_10s
+                    ).forEachIndexed { index, (option, titleRes) ->
+                        if (index > 0) AppleHairlineDivider(startIndent = 16.dp)
+                        SimpleModeRow(
+                            title = stringResource(titleRes),
+                            subtitle = stringResource(R.string.voice_silence_autostop_desc),
+                            selected = prefs.voiceSilenceAutoStop == option
+                        ) { onUpdatePrefs { it.copy(voiceSilenceAutoStop = option) } }
+                    }
+                }
             }
         }
 
