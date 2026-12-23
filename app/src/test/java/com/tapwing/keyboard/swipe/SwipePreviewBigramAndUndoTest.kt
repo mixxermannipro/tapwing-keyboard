@@ -13,9 +13,11 @@ import com.tapwing.keyboard.dictionary.SwipePoint
 import com.tapwing.keyboard.ime.EditorSessionSnapshot
 import com.tapwing.keyboard.ime.FakeTextTarget
 import com.tapwing.keyboard.ime.ImeUiState
+import com.tapwing.keyboard.ime.CachedSwipePreview
 import com.tapwing.keyboard.ime.ResolvedImeAction
 import com.tapwing.keyboard.ime.TextInputCoordinator
 import com.tapwing.keyboard.ime.TextInputHost
+import com.tapwing.keyboard.ime.swipePreviewCacheMatches
 import com.tapwing.keyboard.ui.keyboard.KeyActionType
 import com.tapwing.keyboard.ui.keyboard.KeySpec
 import com.tapwing.keyboard.undo.UndoReason
@@ -179,6 +181,9 @@ class SwipePreviewBigramAndUndoTest {
         val coord = TextInputCoordinator()
 
         coord.handleSwipeWord(host, target, morgenPath, centers)
+        // Finger-up decode runs async on Dispatchers.Default (Issue #235);
+        // wait for the commit to land instead of asserting the old sync timing.
+        awaitText(target, "guten Morgen ")
         assertEquals("guten Morgen ", target.text)
 
         // 1-tap Backspace deletes the entire swiped word ("Morgen ") and records BULK_DELETE undo.
@@ -193,6 +198,7 @@ class SwipePreviewBigramAndUndoTest {
 
         // Typing a regular char afterwards clears pending swipe delete so Backspace deletes only 1 char.
         coord.handleSwipeWord(host, target, glidePathFor("gut", centers), centers)
+        awaitText(target, "guten Morgen gut ")
         assertTrue(target.text.endsWith("gut "))
         val afterSecondSwipe = target.text
         coord.handleKeyPress(host, target, KeySpec(label = "a"), "a")
@@ -201,5 +207,108 @@ class SwipePreviewBigramAndUndoTest {
         assertEquals(afterSecondSwipe, target.text)
 
         host.close()
+    }
+
+    @Test
+    fun fingerUpCacheHitCommitsSynchronouslyAfterPreview() {
+        val centers = buildKeyCenters(qwertz = true)
+        val morgenPath = glidePathFor("morgen", centers)
+        val host = FakeHost()
+        val target = FakeTextTarget("guten ")
+        val coord = TextInputCoordinator()
+
+        coord.handleSwipePreview(host, morgenPath, centers, target)
+        awaitCondition { host.uiState.suggestions.isNotEmpty() }
+
+        // Same gesture endpoint + unchanged context: the cached preview must
+        // commit synchronously (0 ms decode) — no waiting needed here.
+        coord.handleSwipeWord(host, target, morgenPath, centers)
+        assertEquals("guten Morgen ", target.text)
+
+        host.close()
+    }
+
+    @Test
+    fun rapidConsecutiveSwipesNeverCommitOutOfOrder() {
+        val centers = buildKeyCenters(qwertz = true)
+        val host = FakeHost()
+        val target = FakeTextTarget("guten ")
+        val coord = TextInputCoordinator()
+
+        // Two finger-ups back to back: the second must win, the first decode
+        // result must be dropped by the generation guard (Issue #235).
+        coord.handleSwipeWord(host, target, glidePathFor("gut", centers), centers)
+        coord.handleSwipeWord(host, target, glidePathFor("morgen", centers), centers)
+
+        awaitText(target, "guten Morgen ")
+        assertEquals("guten Morgen ", target.text)
+
+        host.close()
+    }
+
+    @Test
+    fun swipePreviewCacheMatcherRules() {
+        val last = SwipePoint(x = 100f, y = 200f, timestampMs = 1_000L)
+        val cache = CachedSwipePreview(
+            candidates = listOf("Morgen"),
+            lastPoint = last,
+            beforeText = "guten ",
+            locale = "de",
+            timestampMs = 1_000L
+        )
+        val fingerUp = listOf(SwipePoint(x = 0f, y = 0f, timestampMs = 900L), SwipePoint(x = 110f, y = 205f, timestampMs = 1_100L))
+
+        // Identical context, fresh, endpoint moved only ~11px: hit.
+        assertTrue(
+            swipePreviewCacheMatches(cache, fingerUp, beforeText = "guten ", locale = "de", nowUptimeMs = 1_150L)
+        )
+        // Endpoint drifted far: miss (async decode instead).
+        assertTrue(
+            !swipePreviewCacheMatches(
+                cache,
+                listOf(SwipePoint(x = 400f, y = 200f, timestampMs = 1_100L)),
+                beforeText = "guten ",
+                locale = "de",
+                nowUptimeMs = 1_150L
+            )
+        )
+        // Editor text changed while decoding: miss.
+        assertTrue(
+            !swipePreviewCacheMatches(cache, fingerUp, beforeText = "guten guten ", locale = "de", nowUptimeMs = 1_150L)
+        )
+        // Locale changed: miss.
+        assertTrue(
+            !swipePreviewCacheMatches(cache, fingerUp, beforeText = "guten ", locale = "en", nowUptimeMs = 1_150L)
+        )
+        // Stale cache: miss.
+        assertTrue(
+            !swipePreviewCacheMatches(cache, fingerUp, beforeText = "guten ", locale = "de", nowUptimeMs = 1_000L + 2_001L)
+        )
+        // Empty candidates / empty finger-up points: miss.
+        assertTrue(
+            !swipePreviewCacheMatches(
+                cache.copy(candidates = emptyList()),
+                fingerUp,
+                beforeText = "guten ",
+                locale = "de",
+                nowUptimeMs = 1_150L
+            )
+        )
+        assertTrue(
+            !swipePreviewCacheMatches(cache, emptyList(), beforeText = "guten ", locale = "de", nowUptimeMs = 1_150L)
+        )
+    }
+
+    private fun awaitCondition(timeoutMs: Long = 3_000L, condition: () -> Boolean) {
+        val deadlineNanos = System.nanoTime() + timeoutMs * 1_000_000L
+        while (System.nanoTime() < deadlineNanos) {
+            if (condition()) return
+            Thread.sleep(10L)
+        }
+        throw AssertionError("Condition not met within ${timeoutMs}ms")
+    }
+
+    private fun awaitText(target: FakeTextTarget, expected: String) {
+        awaitCondition { target.text == expected }
     }
 }

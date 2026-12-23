@@ -80,6 +80,79 @@ class EmojiCatalogTest {
     }
 
     @Test
+    fun localizedCldrKeywordsFindHeartInAllThirteenLanguages() {
+        // Each keyword below is absent from the DE/EN base catalog (verified
+        // against emoji_catalog_v16.tsv), so a hit proves the per-locale CLDR
+        // file for that language was loaded. ❤️ = U+2764 U+FE0F.
+        val heartCases: List<Pair<String, String>> = listOf(
+            "fr" to "amour",
+            "es" to "rojo",
+            "it" to "amore",
+            "pt" to "coracao",
+            "nl" to "liefde",
+            "pl" to "serce",
+            "tr" to "kalp",
+            "ru" to "сердце",
+            "uk" to "серце",
+            "ar" to "قلب",
+            "el" to "καρδια"
+        )
+        for ((lang, keyword) in heartCases) {
+            val results = EmojiCatalog.search(keyword, listOf(lang))
+            assertTrue("Expected ❤️ for $lang keyword '$keyword' with locale active, got $results", "❤️" in results)
+        }
+        // DE/EN keep working through the base catalog with locales active.
+        assertTrue("Expected ❤️ for de 'liebe'", "❤️" in EmojiCatalog.search("liebe", listOf("de", "fr")))
+        assertTrue("Expected ❤️ for en 'heart'", "❤️" in EmojiCatalog.search("heart", listOf("en", "es")))
+        // Regional locale codes resolve to their base language.
+        assertTrue(
+            "Expected ❤️ for pt_BR 'coracao'",
+            "❤️" in EmojiCatalog.search("coracao", listOf("pt_BR"))
+        )
+    }
+
+    @Test
+    fun localizedKeywordsDoNotLeakWhenLocaleIsNotActive() {
+        assertTrue(
+            "FR keyword 'amour' must not hit without fr active",
+            "❤️" !in EmojiCatalog.search("amour")
+        )
+        assertTrue(
+            "RU keyword must not hit without ru active",
+            "❤️" !in EmojiCatalog.search("сердце", listOf("de"))
+        )
+    }
+
+    @Test
+    fun diacriticFoldingCoversLatinGreekAndArabicScripts() {
+        // Spanish ñ/ó-less query finds accented CLDR keyword "corazón".
+        assertTrue(
+            "Expected ❤️ for unaccented es 'corazon'",
+            "❤️" in EmojiCatalog.search("corazon", listOf("es"))
+        )
+        // Accented query folds the same way.
+        assertTrue(
+            "Expected ❤️ for accented es 'corazón'",
+            "❤️" in EmojiCatalog.search("corazón", listOf("es"))
+        )
+        // Greek tonos-less query finds "καρδιά".
+        assertTrue(
+            "Expected ❤️ for tonos-free el 'καρδια'",
+            "❤️" in EmojiCatalog.search("καρδια", listOf("el"))
+        )
+        // Arabic harakat (vowel marks) in the query are stripped: قَلْب = قلب.
+        assertTrue(
+            "Expected ❤️ for harakat-bearing ar query",
+            "❤️" in EmojiCatalog.search("قَلْب", listOf("ar"))
+        )
+        // German folding unchanged (ä→a) via the base catalog.
+        assertTrue(
+            "Expected non-empty results for folded de 'gluck'",
+            EmojiCatalog.search("gluck", listOf("de")).isNotEmpty()
+        )
+    }
+
+    @Test
     fun kaomojiCombosAndSymbolsCatalogsArePopulated() {
         assertTrue("Expected 10 kaomoji categories", KaomojiCatalog.categories.size == 10)
         KaomojiCatalog.categories.forEach { cat ->
