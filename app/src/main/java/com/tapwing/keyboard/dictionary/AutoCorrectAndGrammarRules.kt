@@ -73,6 +73,7 @@ internal object AutoCorrectAndGrammarRules {
     )
     private val CEDILLA_NATIVE_DIACRITICS: Set<Char> = setOf('ç', 'Ç')
     private val LATIN_FOLD_RESTORE_LOCALES: Set<String> = setOf("fr", "es", "it", "pt", "nl", "pl", "tr")
+    private val ELISION_PREFIXES: Set<String> = setOf("l'", "d'", "j'", "qu'", "un'", "m'", "t'", "s'", "n'", "c'")
 
     private fun nativeExtendedDiacriticsFor(baseLang: String): Set<Char> = when (baseLang) {
         "tr" -> TURKISH_NATIVE_DIACRITICS
@@ -147,6 +148,112 @@ internal object AutoCorrectAndGrammarRules {
         return false
     }
 
+    /**
+     * Language-aware compound/inflection guard (Issue #243): Dutch compounds
+     * and Turkish agglutinative suffix chains are treated like German
+     * compounds, so valid long words are never split or autocorrected away.
+     * Conservative: a stem must be a known word (stock index, offline pack
+     * or learned dictionary) and the suffix must be a productive one.
+     */
+    fun isLikelyValidCompoundOrInflection(
+        lower: String,
+        locale: String,
+        primaryIndex: LanguageVocabularies.VocabIndex,
+        offlinePack: LoadedDictionaryPack? = null,
+        dictionaryStore: AdaptiveDictionaryStore? = null
+    ): Boolean {
+        return when (KeyboardLocales.baseLang(locale)) {
+            "de" -> isLikelyValidGermanCompoundOrInflection(lower, primaryIndex, offlinePack, dictionaryStore)
+            "nl" -> isLikelyValidDutchCompound(lower, primaryIndex, offlinePack, dictionaryStore)
+            "tr" -> isLikelyValidTurkishInflection(lower, primaryIndex, offlinePack, dictionaryStore)
+            else -> false
+        }
+    }
+
+    private fun isKnownStem(
+        stem: String,
+        primaryIndex: LanguageVocabularies.VocabIndex,
+        offlinePack: LoadedDictionaryPack?,
+        dictionaryStore: AdaptiveDictionaryStore?
+    ): Boolean = stem.length >= 3 && (
+        primaryIndex.lowerToCanonical.containsKey(stem) ||
+            offlinePack?.contains(stem) == true ||
+            dictionaryStore?.isKnownWord(stem) == true
+    )
+
+    private fun isLikelyValidDutchCompound(
+        lower: String,
+        primaryIndex: LanguageVocabularies.VocabIndex,
+        offlinePack: LoadedDictionaryPack?,
+        dictionaryStore: AdaptiveDictionaryStore?
+    ): Boolean {
+        if (lower.length < 7) return false
+        val suffixes = arrayOf(
+            "ingen", "heden", "heden", "ingen", "lich", "baar", "zaam", "ig", "ing",
+            "heid", "en", "er", "es", "te", "t"
+        )
+        for (suffix in suffixes) {
+            if (lower.endsWith(suffix) && lower.length - suffix.length >= 4 &&
+                isKnownStem(lower.substring(0, lower.length - suffix.length), primaryIndex, offlinePack, dictionaryStore)
+            ) {
+                return true
+            }
+        }
+        // Compound of two known words, with an optional Dutch linking
+        // element (fiets + en + drager, huis + s + tuin).
+        for (i in 3..lower.length - 3) {
+            if (isKnownStem(lower.substring(0, i), primaryIndex, offlinePack, dictionaryStore) &&
+                isKnownStem(lower.substring(i), primaryIndex, offlinePack, dictionaryStore)
+            ) {
+                return true
+            }
+            for (linker in arrayOf("en", "e", "s")) {
+                val rest = lower.substring(i)
+                if (rest.startsWith(linker) && rest.length - linker.length >= 3 &&
+                    isKnownStem(rest.substring(linker.length), primaryIndex, offlinePack, dictionaryStore)
+                ) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    private fun isLikelyValidTurkishInflection(
+        lower: String,
+        primaryIndex: LanguageVocabularies.VocabIndex,
+        offlinePack: LoadedDictionaryPack?,
+        dictionaryStore: AdaptiveDictionaryStore?
+    ): Boolean {
+        if (lower.length < 6) return false
+        // Turkish stems can be 2 letters ("ev", "su"), so use a local check
+        // instead of the >= 3 stem rule.
+        fun knownStem(stem: String): Boolean = stem.length >= 2 && (
+            primaryIndex.lowerToCanonical.containsKey(stem) ||
+                offlinePack?.contains(stem) == true ||
+                dictionaryStore?.isKnownWord(stem) == true
+        )
+        val suffixes = arrayOf(
+            "lar", "ler", "lara", "lere", "lari", "leri", "lardan", "lerden",
+            "imiz", "ımız", "umuz", "ümüz", "iniz", "ınız", "unuz", "ünüz",
+            "lik", "lık", "luk", "lük", "cilik", "cılık", "culuk", "cülük",
+            "daki", "deki", "dan", "den", "da", "de",
+            "in", "ın", "un", "ün", "im", "ım", "um", "üm",
+            "ya", "ye", "na", "ne"
+        )
+        // Turkish words stack suffixes (ev + imiz + de), so strip up to two
+        // productive suffixes before testing the remaining stem.
+        var remainder = lower
+        repeat(2) {
+            val stripped = suffixes.firstOrNull { suffix ->
+                remainder.endsWith(suffix) && remainder.length - suffix.length >= 2
+            } ?: return false
+            remainder = remainder.substring(0, remainder.length - stripped.length)
+            if (knownStem(remainder)) return true
+        }
+        return knownStem(remainder)
+    }
+
     fun findWordSplitCorrection(
         lower: String,
         locale: String,
@@ -161,9 +268,7 @@ internal object AutoCorrectAndGrammarRules {
         if (dictionaryStore?.isKnownWord(lower) == true) return null
 
         val baseLang = KeyboardLocales.baseLang(locale)
-        if (baseLang == "de" &&
-            isLikelyValidGermanCompoundOrInflection(lower, primaryIndex, offlinePack, dictionaryStore)
-        ) {
+        if (isLikelyValidCompoundOrInflection(lower, locale, primaryIndex, offlinePack, dictionaryStore)) {
             return null
         }
 
@@ -295,6 +400,35 @@ internal object AutoCorrectAndGrammarRules {
             return "I"
         }
         if (word.length < 2) return null
+        // FR/IT elision (l'homme, j'ai, d'accord, l'amico): autocorrect only
+        // the part after the apostrophe, preserving the clitic prefix.
+        if (baseLocale == "fr" || baseLocale == "it") {
+            val apostropheIdx = word.lastIndexOf('\'')
+            if (apostropheIdx > 0 && apostropheIdx < word.lastIndex) {
+                val prefix = word.substring(0, apostropheIdx + 1)
+                val remainder = word.substring(apostropheIdx + 1)
+                if (prefix.lowercase() in ELISION_PREFIXES && remainder.length >= 2) {
+                    val fixedRemainder = autoCorrectionFor(
+                        word = remainder,
+                        locale = locale,
+                        dictionaryStore = dictionaryStore,
+                        atSentenceStart = atSentenceStart,
+                        secondaryLocales = secondaryLocales,
+                        offlinePack = offlinePack,
+                        previousWord = previousWord,
+                        previousTwoWord = previousTwoWord,
+                        appPackage = appPackage,
+                        secondaryOfflinePacks = secondaryOfflinePacks,
+                        blockOffensiveWords = blockOffensiveWords,
+                        liveKeyCenters = liveKeyCenters,
+                        bavarianEnabled = bavarianEnabled
+                    )
+                    if (fixedRemainder != null && fixedRemainder != remainder) {
+                        return finalizeCandidate(prefix + fixedRemainder)
+                    }
+                }
+            }
+        }
         if (shouldSkipAutoCorrectToken(word, locale)) return null
         if (dictionaryStore?.isKnownWord(word) == true) {
             return null
@@ -333,7 +467,7 @@ internal object AutoCorrectAndGrammarRules {
         }
         val primaryExactValid = primaryIndex.lowerToCanonical.containsKey(lower) ||
             offlinePack?.contains(word) == true ||
-            (baseLocale == "de" && isLikelyValidGermanCompoundOrInflection(lower, primaryIndex, offlinePack, dictionaryStore))
+            isLikelyValidCompoundOrInflection(lower, locale, primaryIndex, offlinePack, dictionaryStore)
 
         val activeSentenceBase = KeyboardLocales.baseLang(
             CandidateRanker.detectSentenceLocale(
