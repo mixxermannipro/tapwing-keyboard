@@ -75,6 +75,14 @@ internal object AutoCorrectAndGrammarRules {
     private val LATIN_FOLD_RESTORE_LOCALES: Set<String> = setOf("fr", "es", "it", "pt", "nl", "pl", "tr")
     private val ELISION_PREFIXES: Set<String> = setOf("l'", "d'", "j'", "qu'", "un'", "m'", "t'", "s'", "n'", "c'")
 
+    // Lowercase letters of every supported locale's script, used to generate
+    // 1-edit neighbors in [primaryIndexNeighborCandidates] without scanning
+    // the vocabulary (Issue #300). Missing a letter only loses that single
+    // substitution/insertion candidate; scoring is unchanged.
+    private const val NEIGHBOR_ALPHABET =
+        "abcdefghijklmnopqrstuvwxyzäöüßéèêëàáâãçíìîïóòôõúùûñšžćčďľŕśşźżąćęńłøå" +
+        "αβγδεζηθικλμνξοπρστυφχψωабвгдежзийклмнопрстуфхцчшщъыьэюяіїєґ"
+
     private fun nativeExtendedDiacriticsFor(baseLang: String): Set<Char> = when (baseLang) {
         "tr" -> TURKISH_NATIVE_DIACRITICS
         "pl" -> POLISH_NATIVE_DIACRITICS
@@ -344,6 +352,66 @@ internal object AutoCorrectAndGrammarRules {
             }
         }
         return sb.toString()
+    }
+
+    /**
+     * O(1)-hash neighbor lookup replacing the former linear scan over
+     * `primaryIndex.words` for words up to 6 characters (Issue #300).
+     * Generates every 1-edit neighbor (deletion, substitution, insertion,
+     * transposition) and every 2-deletion variant of [lower] and resolves
+     * each through `lowerToCanonical` / `symSpell1Deletes` hash lookups,
+     * so cost is O(alphabet * length) instead of O(vocabulary size).
+     * Downstream scoring in [autoCorrectionFor] still decides the winner,
+     * so this only proposes candidates, it never accepts one directly.
+     */
+    internal fun primaryIndexNeighborCandidates(
+        lower: String,
+        primaryIndex: LanguageVocabularies.VocabIndex
+    ): Set<String> {
+        if (lower.length < 2) return emptySet()
+        val out = LinkedHashSet<String>(64)
+        fun addLookup(key: String) {
+            primaryIndex.lowerToCanonical[key]?.let { out += it }
+        }
+        fun addDeleteBucket(key: String) {
+            primaryIndex.symSpell1Deletes[key]?.let { out.addAll(it) }
+        }
+        // 1-deletions (also covers pure deletions from the typed word).
+        for (i in lower.indices) {
+            addLookup(lower.removeRange(i, i + 1))
+        }
+        // Transpositions of adjacent characters.
+        for (i in 0 until lower.length - 1) {
+            val chars = lower.toCharArray()
+            val tmp = chars[i]
+            chars[i] = chars[i + 1]
+            chars[i + 1] = tmp
+            addLookup(String(chars))
+        }
+        // Substitutions and insertions over the supported-locale alphabet.
+        for (pos in lower.indices) {
+            for (ch in NEIGHBOR_ALPHABET) {
+                if (ch != lower[pos]) {
+                    addLookup(lower.replaceRange(pos, pos + 1, ch.toString()))
+                }
+            }
+        }
+        for (pos in 0..lower.length) {
+            for (ch in NEIGHBOR_ALPHABET) {
+                addLookup(lower.substring(0, pos) + ch + lower.substring(pos))
+            }
+        }
+        // 2-deletions: exact lookups plus SymSpell 1-delete buckets, so
+        // two-edit neighbors (e.g. two substitutions sharing a delete key)
+        // are proposed without scanning the vocabulary.
+        for (i in lower.indices) {
+            for (j in i + 1 until lower.length) {
+                val twoDeleted = lower.removeRange(i, i + 1).removeRange(j - 1, j)
+                addLookup(twoDeleted)
+                addDeleteBucket(twoDeleted)
+            }
+        }
+        return out
     }
 
     fun shouldSkipAutoCorrectToken(word: String, locale: String = ""): Boolean {
@@ -684,10 +752,11 @@ internal object AutoCorrectAndGrammarRules {
                     primaryIndex.lowerToCanonical[collapsed]?.let { add(it) }
                     if (offlinePack?.contains(collapsed) == true) add(collapsed)
                 }
+                // O(1)-hash neighbor lookup (Issue #300): 1-edit and
+                // 2-deletion neighbors via hash lookups instead of a
+                // linear scan over every vocabulary word.
                 if (word.length <= 6) {
-                    for (w in primaryIndex.words) {
-                        if (abs(w.length - word.length) <= 1) add(w)
-                    }
+                    addAll(primaryIndexNeighborCandidates(lower, primaryIndex))
                 }
             }
             val maxRawDist = if (word.length >= 4) 1.05 else 0.95
