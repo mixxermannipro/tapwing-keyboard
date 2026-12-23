@@ -64,6 +64,9 @@ TapwingKeyboardRoot (ui/keyboard/TapwingKeyboardRoot.kt)
 11. **Immediate lifecycle & screen-off cleanup:** Transition Compose lifecycle to `Lifecycle.Event.ON_STOP` in `onFinishInputView()` and unload native speech/LLM/Audio-LLM engines on `Intent.ACTION_SCREEN_OFF` (`BatteryEfficiencyTest.kt`).
 12. **Decorative animations:** Always gate infinite Compose transitions behind `PowerEfficiencyPolicy.shouldRunDecorativeVoiceAnimation(...)` in `SuggestionStrip.kt`.
 13. **Release R8 & 16 KB ELF:** Keep ProGuard rules valid (`ReleaseProguardRulesTest.kt`), verify release APK launch behavior on changes to dependencies/manifest/ProGuard, and verify 16 KB `p_align >= 16384` on all 64-bit `.so` files in `app-release.aab`.
+    - **R8 keep rules (AGP 9 full mode, `app/proguard-rules.pro`):** explicit keeps for ML Kit/Firebase `ComponentRegistrar` implementations, Room databases (`* extends RoomDatabase`, `WorkDatabase_Impl`), AndroidX Startup `Initializer`s, and LiteRT-LM/WorkManager entry points. R8-only startup crashes (2.11.x) came from exactly these reflective registrations being stripped; any new reflective library must add keep rules in the same commit and pass `ReleaseProguardRulesTest`.
+    - **16 KB alignment gate:** CI builds the unsigned release AAB and fails unless every 64-bit `.so` in the bundle has `p_align >= 16384` (Play 16 KB page-size requirement).
+    - **Dictation benchmarks:** deterministic rule/LLM evaluation lives in `scripts/dictation-eval/` (see `docs/dictation-benchmark.md`); acoustic cloud WER is `SKIPPED_NO_API_KEY_OR_WAV_MANIFEST` in headless CI, never silently green.
 
 ---
 
