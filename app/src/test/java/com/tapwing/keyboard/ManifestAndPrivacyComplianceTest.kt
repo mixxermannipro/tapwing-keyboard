@@ -115,6 +115,42 @@ class ManifestAndPrivacyComplianceTest {
     }
 
     @Test
+    fun networkSecurityConfigKeepsCertificateTransparencyDefaultAndLoopbackOnlyCleartext() {
+        // Issue #355 (Android 17 / API 37): CT is enabled by default for
+        // HTTPS. Nothing here may disable it, and cleartext stays loopback-only.
+        val netSecFile = locateFile(
+            "app/src/main/res/xml/network_security_config.xml",
+            "src/main/res/xml/network_security_config.xml"
+        )
+        assertTrue("Could not locate network_security_config.xml", netSecFile != null)
+        // Strip comments first: the audit comment names the forbidden
+        // constructs (e.g. pin-set) in prose and must not trip the checks.
+        val xml = Regex("""<!--.*?-->""", RegexOption.DOT_MATCHES_ALL)
+            .replace(netSecFile!!.readText(), "")
+        // Base config: HTTPS only, system trust store only.
+        assertTrue("base-config must forbid cleartext", """<base-config cleartextTrafficPermitted="false">""" in xml)
+        assertTrue("base-config must trust only system certificates", """<certificates src="system" />""" in xml)
+        // No pin-set (would replace CT trust policy) and no debug user certs.
+        assertFalse("pin-set would override the Android 17 CT default", "<pin-set" in xml)
+        assertFalse("debug-overrides must not allow user certificates", "<debug-overrides" in xml)
+        assertFalse("user trust anchors must not be allowed", """<certificates src="user" />""" in xml)
+        // Cleartext allowlist must be exactly the three loopback hosts.
+        val cleartextDomains = Regex("""<domain[^>]*>([^<]+)</domain>""").findAll(xml)
+            .map { it.groupValues[1].trim() }.toList()
+        assertEquals(
+            "Cleartext must be loopback-only (localhost, 127.0.0.1, ::1)",
+            listOf("localhost", "127.0.0.1", "::1"),
+            cleartextDomains
+        )
+        val manifestFile = locateFile("app/src/main/AndroidManifest.xml", "src/main/AndroidManifest.xml")
+        assertTrue("Could not locate AndroidManifest.xml", manifestFile != null)
+        assertTrue(
+            "Manifest must set usesCleartextTraffic=false",
+            """android:usesCleartextTraffic="false"""" in manifestFile!!.readText()
+        )
+    }
+
+    @Test
     fun secureDeleteAlsoWipesSiblingTmpFile() {
         val target = File(tempFolder.root, "sensitive.json").apply { writeText("secret") }
         val siblingTmp = File(tempFolder.root, "sensitive.json.tmp").apply { writeText("temp-secret") }

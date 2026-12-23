@@ -1,4 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Network security audit for Android 17 (API 37, Issue #355):
+     Certificate Transparency is enabled by default on API 37 for HTTPS.
+     This file intentionally does NOT weaken that default:
+     - No <pin-set> / <trust-anchors> override in base-config, so the
+       platform system trust store (and its CT policy) stays authoritative.
+     - No <debug-overrides> with user-installed certificates.
+     - Cleartext is permitted ONLY for loopback (localhost, 127.0.0.1, ::1),
+       matching CloudAiClient, which requires HTTPS for every non-loopback
+       endpoint. There is deliberately no LAN exception: domain-config
+       cannot express CIDR ranges, and off-device endpoints must use HTTPS. -->
 <network-security-config>
     <!-- Enforce HTTPS/TLS for all external traffic (API keys, cloud dictation, model & dictionary downloads). -->
     <base-config cleartextTrafficPermitted="false">
