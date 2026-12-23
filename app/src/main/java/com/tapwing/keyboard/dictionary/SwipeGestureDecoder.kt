@@ -194,6 +194,8 @@ object SwipeGestureDecoder {
             val startEndPenalty = startCandidates[startRank].second / avgKeyGap +
                 endCandidates[endRank].second / avgKeyGap
 
+            val turnBonus = turningPointBonus(resampled, idealPoints, avgKeyGap)
+
             val personalScore = (dictionaryStore?.wordScore(clean) ?: 0).coerceAtMost(200)
             val contextBonus = when (val ctxRank = contextNextRank[lower]) {
                 0 -> 0.62
@@ -206,7 +208,7 @@ object SwipeGestureDecoder {
             val doubleLetterBonus = doubleLetterDwellBonus(lower, dwelledKeys)
 
             val totalCost = dtwDist * 1.0 + startEndPenalty * 0.55 + lenRatioPenalty * 0.30 -
-                contextBonus - personalBonus - freqBonus - doubleLetterBonus
+                contextBonus - personalBonus - freqBonus - doubleLetterBonus - turnBonus
             val casedWord = resolveSwipeWordCase(
                 clean = clean,
                 lower = lower,
@@ -326,6 +328,52 @@ object SwipeGestureDecoder {
             }
         }
         return dwelled
+    }
+
+    /**
+     * Significant directional turning points (corners) of a path: interior
+     * points where the direction changes sharply (cos(theta) < 0.2, i.e.
+     * more than ~78 degrees) with both adjacent segments long enough to be
+     * real travel, not resampling jitter.
+     */
+    internal fun turningPoints(path: List<SwipePoint>, minSegmentPx: Float): List<SwipePoint> {
+        if (path.size < 3) return emptyList()
+        val result = ArrayList<SwipePoint>(4)
+        for (i in 1 until path.lastIndex) {
+            val ax = path[i].x - path[i - 1].x
+            val ay = path[i].y - path[i - 1].y
+            val bx = path[i + 1].x - path[i].x
+            val by = path[i + 1].y - path[i].y
+            val lenA = hypot(ax, ay)
+            val lenB = hypot(bx, by)
+            if (lenA < minSegmentPx || lenB < minSegmentPx) continue
+            val cosTheta = (ax * bx + ay * by) / (lenA * lenB)
+            if (cosTheta < 0.2f) result += path[i]
+        }
+        return result
+    }
+
+    /**
+     * Rewards candidates whose ideal path has turning points at the same
+     * places the user turned. This separates straight-line neighbours
+     * (mit/mir, und/uns) whose DTW distance is nearly tied but whose corner
+     * structure differs. Bonus-only: paths without turns score 0, so
+     * existing ranking is preserved for straight swipes.
+     */
+    private fun turningPointBonus(
+        userPath: List<SwipePoint>,
+        idealPath: List<SwipePoint>,
+        avgKeyGap: Float
+    ): Double {
+        val userTurns = turningPoints(userPath, avgKeyGap * 0.35f)
+        if (userTurns.isEmpty()) return 0.0
+        val idealTurns = turningPoints(idealPath, avgKeyGap * 0.35f)
+        if (idealTurns.isEmpty()) return 0.0
+        val matched = userTurns.count { turn ->
+            idealTurns.any { hypot(it.x - turn.x, it.y - turn.y) <= avgKeyGap * 1.5f }
+        }
+        if (matched == 0) return 0.0
+        return (0.12 * matched.toDouble() / userTurns.size).coerceAtMost(0.12)
     }
 
     private fun doubleLetterDwellBonus(lower: String, dwelledKeys: Set<Char>): Double {
