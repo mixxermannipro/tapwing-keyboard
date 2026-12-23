@@ -96,10 +96,11 @@ class TapwingVoiceInputMethodService : InputMethodService() {
 
         val nightMode = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
             Configuration.UI_MODE_NIGHT_YES
-        val bgColor = if (nightMode) 0xFF1A1C22.toInt() else 0xFFF3F4F8.toInt()
-        val cardColor = if (nightMode) 0xFF252832.toInt() else 0xFFFFFFFF.toInt()
-        val textColor = if (nightMode) 0xFFEAECEF.toInt() else 0xFF1C1E26.toInt()
-        val accentColor = 0xFF2563EB.toInt()
+        val palette = VoiceServicePaletteResolver.resolve(nightMode)
+        val bgColor = palette.background
+        val cardColor = palette.card
+        val textColor = palette.text
+        val accentColor = palette.accent
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -160,7 +161,7 @@ class TapwingVoiceInputMethodService : InputMethodService() {
         val mic = Button(this).apply {
             text = getString(R.string.voice_ime_start_btn)
             isAllCaps = false
-            setTextColor(0xFFFFFFFF.toInt())
+            setTextColor(palette.accentContent)
             background = GradientDrawable().apply {
                 setColor(accentColor)
                 cornerRadius = dp(999).toFloat()
