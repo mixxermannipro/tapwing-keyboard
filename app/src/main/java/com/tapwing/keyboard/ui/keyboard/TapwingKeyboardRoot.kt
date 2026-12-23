@@ -34,12 +34,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import java.util.concurrent.atomic.AtomicReference
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -56,6 +60,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.tapwing.keyboard.R
+import com.tapwing.keyboard.ai.ModelInstallState
 import com.tapwing.keyboard.ai.WritingAction
 import com.tapwing.keyboard.ai.WritingToolsOutput
 import com.tapwing.keyboard.clipboard.ClipboardCategory
@@ -71,6 +76,11 @@ import com.tapwing.keyboard.ui.theme.TapwingMotion
 import com.tapwing.keyboard.ui.theme.TapwingTheme
 import com.tapwing.keyboard.undo.UndoSnapshot
 import com.tapwing.keyboard.voice.VoiceUiState
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 
 @Composable
 fun TapwingKeyboardRoot(
@@ -95,17 +105,21 @@ fun TapwingKeyboardRoot(
     snippets: List<TextSnippet> = emptyList(),
     recentEmojis: List<String> = emptyList(),
     emojiSkinTones: Map<String, String> = emptyMap(),
-    voiceState: VoiceUiState,
+    voiceStateFlow: StateFlow<VoiceUiState>,
     writingSourceText: String,
     writingOutput: WritingToolsOutput?,
     writingLoading: Boolean,
     writingAction: WritingAction?,
     activeCloudLabel: String? = null,
-    clips: List<ClipboardClip>,
+    clipsFlow: StateFlow<List<ClipboardClip>>,
+    clipsAllowed: Boolean,
     textEditSelectionActive: Boolean,
     reduceAnimations: Boolean = false,
     pendingVoiceDraft: String? = null,
-    voiceDownloadBannerState: VoiceBannerDownloadState? = null,
+    modelInstallStatesFlow: StateFlow<Map<String, ModelInstallState>>,
+    bannerTrackedModelId: String? = null,
+    bannerDismissedModelId: String? = null,
+    onVoiceBannerInstalled: (String) -> Unit = {},
     inlineTranslateEnabled: Boolean = false,
     inlineTranslateTargetLocale: String = "en",
     inlineTranslatePreview: String = "",
@@ -118,6 +132,18 @@ fun TapwingKeyboardRoot(
 ) {
     @Suppress("UNUSED_VARIABLE")
     val unusedHideKeyboard = panelCallbacks.onHideKeyboard
+    // Structural voice state only: rms-only emissions are filtered out, so
+    // this root (and KeyboardGrid below it) never invalidates at 20 Hz.
+    // Raw rmsDb is collected only inside VoiceToolbarRow.
+    // Structural StateFlow: rms-only emissions are filtered out before
+    // they reach a StateFlow, so this scope does not invalidate at 20 Hz.
+    val structuralScope = rememberCoroutineScope()
+    val structuralVoiceStateFlow = remember(voiceStateFlow, structuralScope) {
+        voiceStateFlow.map { structuralVoiceState(it) }
+            .distinctUntilChanged()
+            .stateIn(structuralScope, SharingStarted.WhileSubscribed(), VoiceUiState())
+    }
+    val voiceState by structuralVoiceStateFlow.collectAsState()
     val baseCtx = LocalContext.current
     val localizedCtx = remember(baseCtx, prefs.appUiLocale) {
         KeyboardLocales.localizedContext(baseCtx, prefs.appUiLocale)
@@ -290,7 +316,8 @@ fun TapwingKeyboardRoot(
                             KeyboardPanelMode.CLIPBOARD -> {
                                 ClipboardPanel(
                                     prefs = prefs,
-                                    clips = clips,
+                                    clipsFlow = clipsFlow,
+                                    clipsAllowed = clipsAllowed,
                                     panelHeight = panelHeight,
                                     onBack = panelCallbacks.onCloseSubPanel,
                                     onPasteClip = clipboardCallbacks.onPasteClip,
@@ -311,7 +338,13 @@ fun TapwingKeyboardRoot(
                                 )
                             }
                             KeyboardPanelMode.SNIPPETS -> {
-                                val latestClipText = clips.firstOrNull { !it.isImage }?.text.orEmpty()
+                                // Collected only while the snippets panel is visible.
+                                val clips by clipsFlow.collectAsState()
+                                val latestClipText = if (clipsAllowed) {
+                                    clips.firstOrNull { !it.isImage }?.text.orEmpty()
+                                } else {
+                                    ""
+                                }
                                 SnippetsPanel(
                                     prefs = prefs,
                                     snippets = snippets,
@@ -367,8 +400,13 @@ fun TapwingKeyboardRoot(
                                 )
                             }
                             KeyboardPanelMode.KEYS -> {
-                                var altPopupVisible by remember { mutableStateOf(false) }
-                                val nextCharWeights = remember(
+                                val altPopupVisibleState = remember { mutableStateOf(false) }
+                                val altPopupVisible = altPopupVisibleState.value
+                                // Non-snapshot holder: suggestion changes update the
+                                // weights without invalidating KeyboardGrid. Keys
+                                // read the current map only on pointer down.
+                                val nextCharWeightsRef = remember { AtomicReference<Map<Char, Float>>(emptyMap()) }
+                                val computedNextCharWeights = remember(
                                     suggestions,
                                     isPasswordField,
                                     fieldContext,
@@ -383,6 +421,9 @@ fun TapwingKeyboardRoot(
                                         locale = prefs.activeLocale
                                     )
                                 }
+                                SideEffect { nextCharWeightsRef.set(computedNextCharWeights) }
+                                val nextCharWeightsProvider: () -> Map<Char, Float> =
+                                    remember { { nextCharWeightsRef.get() } }
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -413,7 +454,7 @@ fun TapwingKeyboardRoot(
                                         pendingVoiceDraft = pendingVoiceDraft,
                                         onRestoreVoiceDraft = voiceCallbacks.onRestoreVoiceDraft,
                                         onDismissVoiceDraft = voiceCallbacks.onDismissVoiceDraft,
-                                        voiceState = voiceState,
+                                        voiceStateFlow = voiceStateFlow,
                                         isTyping = isTyping,
                                         onOpenToolsHub = panelCallbacks.onOpenToolsHub,
                                         onQuickAction = panelCallbacks.onQuickAction,
@@ -440,7 +481,10 @@ fun TapwingKeyboardRoot(
                                         onDismissVoiceError = voiceCallbacks.onDismissVoiceError,
                                         onRetryVoice = voiceCallbacks.onRetryVoice,
                                         onOpenVoiceModelDownload = voiceCallbacks.onOpenVoiceModelDownload,
-                                        voiceDownloadBannerState = voiceDownloadBannerState,
+                                        modelInstallStatesFlow = modelInstallStatesFlow,
+                                        bannerTrackedModelId = bannerTrackedModelId,
+                                        bannerDismissedModelId = bannerDismissedModelId,
+                                        onVoiceBannerInstalled = onVoiceBannerInstalled,
                                         onStartVoiceModelDownload = voiceCallbacks.onStartVoiceModelDownload,
                                         onCancelVoiceModelDownload = voiceCallbacks.onCancelVoiceModelDownload,
                                         onDismissVoiceBanner = voiceCallbacks.onDismissVoiceBanner,
@@ -474,8 +518,10 @@ fun TapwingKeyboardRoot(
                                             onSwipeBackspaceCancel = inputCallbacks.onSwipeBackspaceCancel,
                                             onHoldBackspaceChar = inputCallbacks.onHoldBackspaceChar,
                                             editorGeneration = editorGeneration,
-                                            onAltPopupVisibilityChanged = { visible -> altPopupVisible = visible },
-                                            nextCharWeights = nextCharWeights,
+                                            onAltPopupVisibilityChanged = remember {
+                                                { visible -> altPopupVisibleState.value = visible }
+                                            },
+                                            nextCharWeightsProvider = nextCharWeightsProvider,
                                             onSwitchLanguage = inputCallbacks.onSwitchLanguage,
                                             onToggleOneHandedSide = panelCallbacks.onToggleOneHandedSide,
                                             onExitOneHanded = panelCallbacks.onExitOneHanded
