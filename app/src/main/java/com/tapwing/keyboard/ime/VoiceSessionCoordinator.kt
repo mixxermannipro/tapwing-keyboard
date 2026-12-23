@@ -1360,6 +1360,34 @@ internal class VoiceSessionCoordinator(
         }
     }
 
+    /**
+     * Issue #246: if the user edited the previous dictation block (e.g. ASR
+     * heard "Maier", user fixed it to "Meyer"), feed high-confidence
+     * near-spelling corrections into the dictionary. Strictly guarded:
+     * learning must be enabled, and privateEditor / incognito / fields that
+     * disallow language tools never trigger learning.
+     */
+    private fun maybeLearnFromEditedVoiceBlock(prefs: TapwingPrefs) {
+        val committed = lastDictatedBlockText
+        if (committed.isBlank()) return
+        if (!prefs.learningEnabled || prefs.incognitoMode) return
+        val snapshot = editorSnapshotProvider()
+        if (snapshot.privateEditor || !snapshot.languageToolsAllowed) return
+        val connection = connectionProvider() ?: return
+        val before = connection.safeGetSurroundingSnapshot(beforeChars = 600, afterChars = 0).before
+        val corrections = com.tapwing.keyboard.stt.AutoDiffLearner.correctionsFromEditedBlock(committed, before)
+        if (corrections.isEmpty()) return
+        val store = dictionaryStoreProvider()
+        corrections.forEach { correction ->
+            store.recordVoiceCorrection(
+                heardWord = correction.heardWord,
+                correctedWord = correction.correctedWord,
+                learningEnabled = prefs.learningEnabled,
+                incognito = prefs.incognitoMode
+            )
+        }
+    }
+
     private fun insertVoiceText(
         text: String,
         prefs: TapwingPrefs,
@@ -1370,6 +1398,8 @@ internal class VoiceSessionCoordinator(
             clearLiveComposingText()
             return
         }
+        // Learn from edits the user made to the previously committed block.
+        maybeLearnFromEditedVoiceBlock(prefs)
         val de = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
         val undoLabel = customUndoLabel ?: if (de) "Diktat rückgängig" else "Undo dictation"
         val committedText: String = if (streamingComposingActive) {

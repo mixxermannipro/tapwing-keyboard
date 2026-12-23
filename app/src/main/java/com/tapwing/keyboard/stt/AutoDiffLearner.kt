@@ -49,6 +49,23 @@ object AutoDiffLearner {
             .map { (heard, corrected) -> WordCorrection(heard, corrected) }
     }
 
+    /**
+     * Block-level variant used after a new dictation block is committed: the
+     * previously committed block may have been edited by the user in the
+     * meantime. Compares the committed block against the last N tokens of
+     * [currentBeforeCursor] (N = token count of the committed block) and
+     * returns conservative near-spelling corrections only.
+     */
+    fun correctionsFromEditedBlock(committedBlock: String, currentBeforeCursor: String): List<WordCorrection> {
+        val committedTokens = tokenize(committedBlock)
+        if (committedTokens.size < 2) return emptyList()
+        val currentTokens = tokenize(currentBeforeCursor)
+        if (currentTokens.size < committedTokens.size) return emptyList()
+        val editedTail = currentTokens.takeLast(committedTokens.size).joinToString(" ")
+        return detectCorrections(committedBlock, editedTail)
+            .filter { it.heardWord.lowercase() != it.correctedWord.lowercase() }
+    }
+
     private fun tokenize(text: String): List<String> =
         text.split(Regex("""\s+"""))
             .map { it.trim(*EDGE_PUNCTUATION) }
