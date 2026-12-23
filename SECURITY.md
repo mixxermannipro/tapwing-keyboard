@@ -16,6 +16,17 @@ If a credential was committed, revoke or rotate it with its issuer immediately. 
 - **Signing material stays private:** keystores, passwords, and Play service-account JSON are never committed (see `.gitignore`); release signing secrets live only in the maintainer's environment/secret store.
 - **Rebuildability:** the Gradle wrapper is validated in CI and the full build is scripted (`./scripts/build-release.sh`, `./gradlew :app:assembleRelease :app:bundleRelease`), so anyone can rebuild a release from the same source commit with the pinned JDK 21 / SDK 37 toolchain. Bit-for-bit identical artifacts across environments are not guaranteed.
 
+## Native memory hardening (Armv9 MTE, 16 KB pages)
+
+- Release builds set `android:memtagMode="async"` and debug/CI builds
+  `android:memtagMode="sync"` in the manifests, so Armv9 Hardware Memory
+  Tagging detects heap overflows / use-after-free in bundled native engines
+  (Sherpa-ONNX, Llamatik, LiteRT-LM) on supported devices.
+- Every 64-bit `.so` in the release AAB must have `p_align >= 16384` on all
+  `PT_LOAD` segments and no executable `PT_GNU_STACK`. CI enforces this on
+  every PR; locally run `scripts/check-16kb-alignment.sh` (builds the
+  unsigned bundle if needed).
+
 ## Scope notes
 
 This policy covers the Tapwing Keyboard app and its release pipeline. Bundled third-party components keep their own licenses/upstream security processes (see `docs/provenance.md`); please report upstream library vulnerabilities to the respective projects as well.
