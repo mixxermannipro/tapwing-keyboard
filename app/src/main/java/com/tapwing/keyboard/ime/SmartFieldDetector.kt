@@ -4,6 +4,7 @@ package com.tapwing.keyboard.ime
 
 import android.text.InputType
 import com.tapwing.keyboard.data.SmartFieldType
+import com.tapwing.keyboard.dictionary.LanguageVocabularies
 
 /**
  * Multi-signal semantic field & conversational intent detector for Tapwing Smart Fill.
@@ -235,36 +236,100 @@ object SmartFieldDetector {
         "meine e-mail-adresse ist", "e-mail-adresse:", "email-adresse:", "e-mail:", "email:",
         "schreib mir an", "schick es an", "schicke es an", "senden an",
         "my email is", "my email address is", "email me at", "send it to", "reach me at", "mail:"
+,
+        "mon e-mail est", "mon email est", "mon adresse e-mail est", "e-mail:",
+        "mi correo es", "mi correo electronico es", "mi direccion de correo es", "correo:",
+        "la mia email è", "la mia e-mail è", "la mia casella di posta è",
+        "meu e-mail é", "meu email é", "meu endereco de e-mail é",
+        "mijn e-mail is", "mijn email is", "mijn e-mailadres is", "e-mailadres:",
+        "moj adres e-mail to", "moj e-mail to", "adres e-mail:",
+        "e-postam", "e-postam:", "e-posta adresim", "e-posta:"
     )
     private val PHONE_CUES = listOf(
         "meine nummer ist", "meine telefonnummer ist", "meine handynummer ist", "meine mobilnummer ist",
         "ruf mich an unter", "erreichst mich unter", "erreichbar unter", "telefonnummer:", "handynummer:",
         "telefon:", "mobil:", "handy:", "tel:", "tel.:",
         "my number is", "my phone is", "my phone number is", "call me at", "text me at", "phone:", "mobile:"
+,
+        "mon numero est", "mon numero de telephone est", "appelle-moi au", "telephone:", "numero:",
+        "mi numero es", "mi numero de telefono es", "llamame al", "telefono:", "numero:",
+        "il mio numero è", "il mio numero di telefono è", "chiamami al", "telefono:", "numero:",
+        "meu numero é", "meu numero de telefone é", "liga para mim em", "telefone:", "numero:",
+        "mijn nummer is", "mijn telefoonnummer is", "bel mij op", "telefoon:", "nummer:",
+        "moj numer telefonu to", "moj numer to", "zadzwon do mnie pod", "telefon:", "numer:",
+        "telefon numaram", "cep telefonum", "telefon numarasi:", "cep:"
     )
     private val FULL_NAME_CUES = listOf(
         "ich heiße", "ich heisse", "mein name ist", "my name is", "name:"
+,
+        "je m'appelle", "mon nom est", "nom:",
+        "me llamo", "mi nombre es", "nombre:",
+        "mi chiamo", "il mio nome è", "nome:",
+        "me chamo", "meu nome é", "nome:",
+        "ik heet", "mijn naam is", "naam:",
+        "nazywam sie", "moje imie to", "imie i nazwisko:",
+        "benim adim", "adim:", "isim:"
     )
     private val SIGNATURE_LINE_CUES = listOf(
         "mit freundlichen grüßen", "mit freundlichen gruessen", "freundliche grüße",
         "viele grüße", "viele gruesse", "liebe grüße", "liebe gruesse", "beste grüße",
         "herzliche grüße", "schöne grüße",
         "best regards", "kind regards", "warm regards", "sincerely", "cheers", "thanks", "best"
+,
+        "cordialement", "meilleures salutations", "bien cordialement",
+        "saludos cordiales", "un cordial saludo", "atentamente",
+        "cordiali saluti", "con i migliori auguri",
+        "atenciosamente", "com os melhores cumprimentos",
+        "met vriendelijke groet", "met vriendelijke groeten", "hartelijke groeten",
+        "z powazaniem", "serdecznie pozdrawiam",
+        "saygilarimla", "en iyi dileklerimle", "selamlar"
     )
     private val ADDRESS_CUES = listOf(
         "meine adresse ist", "meine anschrift ist", "adresse:", "anschrift:", "lieferadresse:",
         "my address is", "address:"
+,
+        "mon adresse est", "adresse:",
+        "mi direccion es", "direccion:",
+        "il mio indirizzo è", "indirizzo:",
+        "meu endereco é", "endereco:",
+        "mijn adres is", "adres:",
+        "moj adres to", "adres:",
+        "adresim", "adres:"
     )
     private val CITY_CUES = listOf(
         "ich wohne in", "ich lebe in", "ich komme aus", "wohnort:", "stadt:",
         "i live in", "i'm from", "i am from", "city:"
+,
+        "j'habite a", "je vis a", "je viens de", "ville:",
+        "vivo en", "soy de", "ciudad:",
+        "vivo a", "vengo da", "citta:",
+        "moro em", "sou de", "cidade:",
+        "ik woon in", "ik kom uit", "plaats:",
+        "mieszkam w", "jestem z", "miasto:",
+        "yasiyorum", "sehir:"
     )
     private val BIRTHDATE_CUES = listOf(
         "geboren am", "geburtsdatum:", "mein geburtsdatum ist", "geburtstag:",
         "born on", "date of birth:", "birthday:", "dob:"
+,
+        "ne le", "nee le", "date de naissance:", "ma date de naissance est",
+        "naci el", "fecha de nacimiento:", "mi fecha de nacimiento es",
+        "nato il", "nata il", "data di nascita:", "la mia data di nascita è",
+        "nasci em", "data de nascimento:", "a minha data de nascimento é",
+        "geboren op", "geboortedatum:", "mijn geboortedatum is",
+        "urodzilem sie", "urodzilam sie", "data urodzenia:", "data urodzenia to",
+        "dogdum", "dogum tarihi:", "dogum tarihim"
     )
     private val AGE_CUES = listOf(
         "mein alter ist", "alter:", "my age is", "age:"
+,
+        "j'ai", "mon age est", "age:",
+        "tengo", "mi edad es", "edad:",
+        "la mia eta è", "eta:",
+        "tenho", "a minha idade é", "idade:",
+        "ik ben", "mijn leeftijd is", "leeftijd:",
+        "moj wiek to", "wiek:",
+        "yasim", "yas:"
     )
 
     /**
@@ -305,13 +370,16 @@ object SmartFieldDetector {
             }
         }
 
-        val normalizedPrompt = promptPart.trimEnd().lowercase()
+        // Cues are stored ASCII-folded, so fold the prompt the same way
+        // ("numéro" -> "numero", "grüße" -> "gruesse") before matching.
+        val normalizedPrompt = LanguageVocabularies.foldDiacritics(promptPart.trimEnd(), isGerman = false)
         if (normalizedPrompt.isEmpty()) return null
 
         fun matchesAny(cues: List<String>): Boolean {
             for (cue in cues) {
-                if (normalizedPrompt.endsWith(cue)) {
-                    val boundaryIdx = normalizedPrompt.length - cue.length - 1
+                val foldedCue = LanguageVocabularies.foldDiacritics(cue, isGerman = false)
+                if (normalizedPrompt.endsWith(foldedCue)) {
+                    val boundaryIdx = normalizedPrompt.length - foldedCue.length - 1
                     if (boundaryIdx < 0 || !normalizedPrompt[boundaryIdx].isLetterOrDigit()) {
                         return true
                     }
