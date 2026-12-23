@@ -98,7 +98,7 @@ Voraussetzungen: **JDK 21**, **Android SDK 37**, **Build-Tools 37.0.0** (Release
 ```bash
 ./scripts/check-docs-version.sh
 ./scripts/check-spdx-headers.sh
-JAVA_HOME="$JDK21_HOME" ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:lintRelease :app:koverVerify
+JAVA_HOME="$JDK21_HOME" ./gradlew :app:assemblePlayDebug :app:assembleFossDebug :app:testPlayDebugUnitTest :app:testFossDebugUnitTest :app:lintPlayDebug :app:lintFossDebug :app:lintPlayRelease :app:lintFossRelease :app:koverVerify
 ```
 
 Release-APK & signiertes Play-Store-AAB bauen:

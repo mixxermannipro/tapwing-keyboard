@@ -11,7 +11,7 @@ Welches Problem löst das?
 - [ ] `./scripts/check-docs-version.sh`
 - [ ] `./scripts/check-spdx-headers.sh`
 - [ ] `reuse lint`
-- [ ] `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug`
+- [ ] `./gradlew :app:assemblePlayDebug :app:assembleFossDebug :app:testPlayDebugUnitTest :app:testFossDebugUnitTest :app:lintPlayDebug :app:lintFossDebug`
 - [ ] `git diff --check`
 - [ ] manuell angesehen
 

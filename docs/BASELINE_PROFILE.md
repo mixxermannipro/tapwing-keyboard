@@ -4,7 +4,7 @@ Tapwing ships a Jetpack Baseline Profile so ART ahead-of-time compiles the
 cold-start critical path (Settings launch, IME inflate, typing path) at
 install/update time instead of JIT-compiling it on first use. The compiled
 profile is embedded in release builds as `assets/dexopt/baseline.prof`
-(verify: `./gradlew :app:assembleRelease`, then
+(verify: `./gradlew :app:assemblePlayRelease`, then
 `unzip -l app/build/outputs/apk/release/app-release-unsigned.apk | grep dexopt`).
 
 ## What is checked in
@@ -61,7 +61,7 @@ real ART profile dump).
    text (`baseline-prof.txt`) rules and merge them into
    `app/src/main/baseline-prof.txt`, keeping the curated section comments.
 4. Rebuild and verify embedding:
-   `./gradlew :app:assembleRelease` + the `unzip -l` check above.
+   `./gradlew :app:assemblePlayRelease` + the `unzip -l` check above.
    Confirm the Tapwing section survived R8 rewriting in
    `app/build/intermediates/merged_art_profile/` (pre-R8) and
    `combined_art_profile/` (post-R8).

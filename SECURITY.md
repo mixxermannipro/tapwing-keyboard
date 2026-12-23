@@ -14,7 +14,7 @@ If a credential was committed, revoke or rotate it with its issuer immediately. 
 - **Pull-request-only workflow:** changes land on topic branches via pull requests (never direct commits to `main`), every commit is DCO signed-off (`git commit -s`), and CI must pass before merge: unit tests, Debug/Release lint, REUSE license lint, DCO check, dependency review, CodeQL, and the unsigned-release AAB + 16 KB alignment check.
 - **Supply chain:** dependency and model versions are pinned in `gradle/libs.versions.toml` / `version.properties`; downloadable models are pinned by commit, exact byte size, and SHA-256 (`LocalModelCatalog.kt`, `DownloadIntegrityVerifier`). New libraries/datasets require provenance entries (`docs/provenance.md`, `OpenSourceLicensesCatalog.kt`) in the same change.
 - **Signing material stays private:** keystores, passwords, and Play service-account JSON are never committed (see `.gitignore`); release signing secrets live only in the maintainer's environment/secret store.
-- **Rebuildability:** the Gradle wrapper is validated in CI and the full build is scripted (`./scripts/build-release.sh`, `./gradlew :app:assembleRelease :app:bundleRelease`), so anyone can rebuild a release from the same source commit with the pinned JDK 21 / SDK 37 toolchain. Bit-for-bit identical artifacts across environments are not guaranteed.
+- **Rebuildability:** the Gradle wrapper is validated in CI and the full build is scripted (`./scripts/build-release.sh`, `./gradlew :app:assemblePlayRelease :app:bundlePlayRelease`), so anyone can rebuild a release from the same source commit with the pinned JDK 21 / SDK 37 toolchain. Bit-for-bit identical artifacts across environments are not guaranteed.
 
 ## Native memory hardening (Armv9 MTE, 16 KB pages)
 

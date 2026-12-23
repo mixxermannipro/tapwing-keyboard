@@ -46,7 +46,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
 
       # testBuildType stays "debug" in app/build.gradle.kts so that
-      # :app:testDebugUnitTest keeps existing. This init script flips it to
+      # :app:testPlayDebugUnitTest keeps existing. This init script flips it to
       # "release" for this workflow's Gradle invocations only, which makes
       # AGP produce the release AndroidTest variant (Issue #238).
       - name: Create testBuildType init script
@@ -63,7 +63,7 @@ jobs:
           EOF
 
       - name: Build release APK and release AndroidTest APK
-        run: ./gradlew -I "$RUNNER_TEMP/release-test.init.gradle" :app:assembleRelease :app:assembleReleaseAndroidTest --no-daemon
+        run: ./gradlew -I "$RUNNER_TEMP/release-test.init.gradle" :app:assemblePlayRelease :app:assemblePlayReleaseAndroidTest --no-daemon
 
       # GitHub ubuntu runners expose /dev/kvm but the runner user is not in
       # the kvm group, so the emulator action otherwise falls back to
@@ -85,7 +85,7 @@ jobs:
           enable-hardware-acceleration: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-snapshot-load -no-snapshot-save
           emulator-boot-timeout: 900
-          script: ./gradlew -I "$RUNNER_TEMP/release-test.init.gradle" :app:connectedReleaseAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.tapwing.keyboard.ReleaseSmokeTest --no-daemon
+          script: ./gradlew -I "$RUNNER_TEMP/release-test.init.gradle" :app:connectedPlayReleaseAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.tapwing.keyboard.ReleaseSmokeTest --no-daemon
 
       - name: Upload instrumentation results
         if: ${{ !cancelled() }}

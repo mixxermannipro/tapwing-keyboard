@@ -13,7 +13,7 @@ ENFORCE="${2:-false}"
 AUDIO_MANIFEST="${3:-}"
 
 TAPWING_EVAL_OUT="$ROOT_DIR/$OUT_FILE" TAPWING_EVAL_ENFORCE="$ENFORCE" \
-./gradlew :app:testDebugUnitTest \
+./gradlew :app:testPlayDebugUnitTest \
     --tests "com.tapwing.keyboard.voice.DictationEvalSuiteTest" \
     --rerun-tasks \
     --no-daemon

@@ -71,9 +71,10 @@ Weitere Leitfäden:
   ```bash
   ./scripts/check-docs-version.sh
   ./scripts/check-spdx-headers.sh
-  ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:lintRelease \
-    :app:assembleDebugAndroidTest :app:koverXmlReport :app:koverVerify --no-daemon
-  ./gradlew :app:bundleRelease --no-daemon
+  ./gradlew :app:assemblePlayDebug :app:assembleFossDebug :app:testPlayDebugUnitTest :app:testFossDebugUnitTest \
+    :app:lintPlayDebug :app:lintFossDebug :app:lintPlayRelease :app:lintFossRelease \
+    :app:assemblePlayDebugAndroidTest :app:koverXmlReport :app:koverVerify --no-daemon
+  ./gradlew :app:bundlePlayRelease --no-daemon
   ```
-- **Release-Bundle ohne produktive Signing-Zugangsdaten bauen.** Die CI prüft jede 64-Bit-`.so` im `app/build/outputs/bundle/release/app-release.aab`: `PT_LOAD`-Alignment mindestens 16 KiB. Siehe [CI](../.github/workflows/ci.yml) und [Play-Release](../.github/workflows/play-store-release.yml).
-- **R8-Smoke-Test bei Änderungen an Abhängigkeiten, ProGuard oder Manifest-Komponenten:** Das minimierte Release-APK (`./gradlew :app:assembleRelease`) auf Emulator oder Gerät prüfen. `SettingsActivity` und `TapwingInputMethodService` müssen ohne `FATAL EXCEPTION` in `logcat` starten; ein Debug-Start genügt nicht.
+- **Release-Bundle ohne produktive Signing-Zugangsdaten bauen.** Die CI prüft jede 64-Bit-`.so` im `app/build/outputs/bundle/playRelease/app-play-release.aab`: `PT_LOAD`-Alignment mindestens 16 KiB. Siehe [CI](../.github/workflows/ci.yml) und [Play-Release](../.github/workflows/play-store-release.yml).
+- **R8-Smoke-Test bei Änderungen an Abhängigkeiten, ProGuard oder Manifest-Komponenten:** Das minimierte Release-APK (`./gradlew :app:assemblePlayRelease`) auf Emulator oder Gerät prüfen. `SettingsActivity` und `TapwingInputMethodService` müssen ohne `FATAL EXCEPTION` in `logcat` starten; ein Debug-Start genügt nicht.

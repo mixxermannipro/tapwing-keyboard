@@ -32,14 +32,14 @@ VERSION_NAME="${VERSION_NAME:-1.0.0}"
 
 echo "=== 1. Running Tapwing Unit Tests, Release Lint & Docs Version Check ==="
 ./scripts/check-docs-version.sh
-./gradlew :app:testDebugUnitTest :app:lintRelease --no-daemon
+./gradlew :app:testPlayDebugUnitTest :app:lintPlayRelease --no-daemon
 
 echo "=== 2. Building Signed Release APK & AAB ==="
-./gradlew assembleRelease bundleRelease --no-daemon
+./gradlew :app:assemblePlayRelease :app:bundlePlayRelease --no-daemon
 
 mkdir -p dist
-APK_SRC="app/build/outputs/apk/release/app-release.apk"
-AAB_SRC="app/build/outputs/bundle/release/app-release.aab"
+APK_SRC="app/build/outputs/apk/play/release/app-play-release.apk"
+AAB_SRC="app/build/outputs/bundle/playRelease/app-play-release.aab"
 MAP_SRC="app/build/outputs/mapping/release/mapping.txt"
 APK_DST="dist/Tapwing-v${VERSION_NAME}-release.apk"
 AAB_DST="dist/Tapwing-v${VERSION_NAME}-release.aab"
