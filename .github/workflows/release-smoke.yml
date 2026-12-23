@@ -29,7 +29,7 @@ jobs:
   release-smoke:
     name: R8 Release Smoke Test (emulator)
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -65,14 +65,26 @@ jobs:
       - name: Build release APK and release AndroidTest APK
         run: ./gradlew -I "$RUNNER_TEMP/release-test.init.gradle" :app:assembleRelease :app:assembleReleaseAndroidTest --no-daemon
 
+      # GitHub ubuntu runners expose /dev/kvm but the runner user is not in
+      # the kvm group, so the emulator action otherwise falls back to
+      # `-accel off` and the guest never boots within the timeout (seen
+      # 2026-12-23 on PR #277). Grant access explicitly (standard recipe).
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm || true
+          ls -l /dev/kvm
+
       - name: Run ReleaseSmokeTest against the R8-minified build
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 36
           arch: x86_64
           target: google_apis
+          enable-hardware-acceleration: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-snapshot-load -no-snapshot-save
-          emulator-boot-timeout: 600
+          emulator-boot-timeout: 900
           script: ./gradlew -I "$RUNNER_TEMP/release-test.init.gradle" :app:connectedReleaseAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.tapwing.keyboard.ReleaseSmokeTest --no-daemon
 
       - name: Upload instrumentation results
