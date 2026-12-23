@@ -262,6 +262,11 @@ internal object AutoCorrectAndGrammarRules {
         dictionaryStore: AdaptiveDictionaryStore? = null
     ): String? {
         if (lower.length !in 4..22) return null
+        // Technical tokens (e-mail, URL, @handle, path, camelCase already
+        // lowercased here) never get split (Issue #313).
+        if (lower.any { it == '_' || it == '/' || it == '@' || it == ':' || it == '#' || it == '+' || it.isDigit() }) {
+            return null
+        }
         if (primaryIndex.lowerToCanonical.containsKey(lower)) return null
         if (LanguageVocabularies.isKnownBilingualLoanword(lower)) return null
         if (offlinePack?.contains(lower) == true) return null
@@ -345,7 +350,7 @@ internal object AutoCorrectAndGrammarRules {
         if (word.length < 2) return true
         for (i in word.indices) {
             val ch = word[i]
-            if (ch == '_' || ch == '/' || ch == '@' || ch == ':' || ch.isDigit()) return true
+            if (ch == '_' || ch == '/' || ch == '@' || ch == ':' || ch == '#' || ch == '+' || ch.isDigit()) return true
             if (ch == '.' && i > 0 && i < word.lastIndex) return true
         }
         if (word.length >= 2 && word.all { !it.isLetter() || it.isUpperCase() } && word.any { it.isLetter() }) {
