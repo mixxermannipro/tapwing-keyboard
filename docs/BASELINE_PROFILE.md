@@ -38,12 +38,21 @@ Macrobenchmark/profile generation is only meaningful on a physical device
 (emulator numbers are not representative; generation itself also needs a
 real ART profile dump).
 
-1. Connect a device (USB debugging, Tapwing installed as release or debug
-   build is irrelevant — the generator profiles the installed
-   `com.tapwing.keyboard` package; use a profile-able build).
+1. Connect a device (USB debugging). Install a **debug** build of the app
+   first (`./gradlew :app:installDebug`): the IME flows need the debug-only
+   editor host `DebugImeTestActivity`, which release builds do not contain.
+   The generator profiles the installed `com.tapwing.keyboard` package
+   (use a profile-able build).
 2. `./gradlew :baselineprofile:connectedAndroidTest`
-   - `BaselineProfileGenerator` launches Settings, navigates to Privacy,
-     and collects the profile (best-effort `ime enable/set` Tapwing first).
+   - `BaselineProfileGenerator.generateSettingsProfile` launches Settings,
+     navigates to Privacy, and collects the profile (best-effort
+     `ime enable/set` Tapwing first).
+   - `BaselineProfileGenerator.generateImeTypingProfile` (Issue #374) opens
+     the debug editor host, focuses its `EditText` (IME cold inflate),
+     types `Hallo` via real key taps, switches `?123` → `ABC`, and tries
+     the Clipboard and Emoji panel entry points (localized descriptions).
+     Every IME step is best-effort: a missing host/key/panel node skips
+     that step instead of failing profile generation.
    - `StartupBenchmark` records the Settings cold start
      (`CompilationMode.None` = worst case without a profile).
 3. The generator writes the collected profile to its output location
@@ -59,11 +68,8 @@ real ART profile dump).
 
 ## Not yet covered (follow-ups)
 
-- IME cold inflate, rapid typing, ?123/=\\< page switches, Emoji and
-  Clipboard panels: these need an editor host focused while Tapwing is the
-  active IME inside the generator (UiAutomator tap/type steps against a
-  test editor). The generator pre-selects Tapwing via shell `ime` commands
-  so those steps can be added; until then the curated class rules above
-  cover the inflate/typing entry classes.
-- Frame-time (120 Hz) benchmarks: add `FrameTimingMetric` measures once
-  the editor-host flows exist; run only on device.
+- `=\<` (extended symbols) page switches and `FrameTimingMetric` frame-time
+  (120 Hz) benchmarks: the generator now has editor-host flows, so these
+  can be added as further best-effort steps; run only on device.
+- Regenerating `app/src/main/baseline-prof.txt` from a device run (Issue
+  #375) still needs a device and stays a manual, documented step above.
