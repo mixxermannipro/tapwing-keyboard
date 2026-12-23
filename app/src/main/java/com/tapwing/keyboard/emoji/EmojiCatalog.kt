@@ -4,6 +4,8 @@ package com.tapwing.keyboard.emoji
 
 import java.io.BufferedReader
 import java.io.InputStreamReader
+import java.text.Normalizer
+import java.util.concurrent.ConcurrentHashMap
 
 data class EmojiCategory(
     val id: String,
@@ -231,13 +233,121 @@ object EmojiCatalog {
         return true
     }
 
-    private fun foldDiacritics(raw: String): String = raw.lowercase()
-        .replace('ä', 'a')
-        .replace('ö', 'o')
-        .replace('ü', 'u')
-        .replace("ß", "ss")
+    /**
+     * Diacritic folding across all supported scripts (Issue #244): NFD
+     * decomposition + combining-mark stripping covers Latin (ä→a, ñ→n, ç→c),
+     * Greek tonos (ά→α), Cyrillic (ё→е) and Arabic harakat (ًٌٍَُِّْ → nothing).
+     * Letters that do not decompose get explicit folds (ß→ss, ł→l, ø→o,
+     * æ→ae, œ→oe, þ→th, Arabic أإآ→ا, ة→ه, ى→ي, ؤ→و, ئ→ي, tatweel removal,
+     * Greek final sigma ς→σ). Keeps the previous German behaviour
+     * (ä→a, ö→o, ü→u, ß→ss) exactly.
+     */
+    private fun foldDiacritics(raw: String): String {
+        val decomposed = Normalizer.normalize(raw.lowercase(), Normalizer.Form.NFD)
+        val sb = StringBuilder(decomposed.length)
+        for (ch in decomposed) {
+            if (Character.getType(ch) != Character.NON_SPACING_MARK.toInt()) {
+                sb.append(ch)
+            }
+        }
+        return sb.toString()
+            .replace("ß", "ss")
+            .replace("æ", "ae")
+            .replace("œ", "oe")
+            .replace('ø', 'o')
+            .replace('ł', 'l')
+            .replace('đ', 'd')
+            .replace('ð', 'd')
+            .replace("þ", "th")
+            .replace('ı', 'i')
+            .replace('ς', 'σ')
+            .replace('أ', 'ا')
+            .replace('إ', 'ا')
+            .replace('آ', 'ا')
+            .replace('ة', 'ه')
+            .replace('ى', 'ي')
+            .replace('ؤ', 'و')
+            .replace('ئ', 'ي')
+            .replace("\u0640", "")
+    }
 
-    fun search(query: String): List<String> {
+    // Localized CLDR keywords (Issue #244), loaded lazily per base language
+    // and cached for the process lifetime. Keys are the FE0F-stripped emoji
+    // (CLDR annotation codepoints ship without U+FE0F), values are the
+    // diacritic-folded keywords plus their token list. DE/EN need no file:
+    // the base catalog already carries German + English keywords.
+    private data class LocalizedKeywords(
+        val folded: String,
+        val tokens: List<String>
+    )
+
+    private val localizedKeywordsCache = ConcurrentHashMap<String, Map<String, LocalizedKeywords>>()
+
+    private fun baseLangOf(locale: String): String =
+        locale.trim().lowercase().replace('-', '_').substringBefore('_')
+
+    private fun localizedKeywordsFor(baseLang: String): Map<String, LocalizedKeywords> {
+        if (baseLang == "de" || baseLang == "en" || baseLang.isEmpty()) return emptyMap()
+        return localizedKeywordsCache.computeIfAbsent(baseLang) { lang ->
+            val map = HashMap<String, LocalizedKeywords>(1536)
+            val stream = EmojiCatalog::class.java.classLoader?.getResourceAsStream("emoji_kw_$lang.tsv")
+                ?: EmojiCatalog::class.java.getResourceAsStream("/emoji_kw_$lang.tsv")
+            if (stream != null) {
+                BufferedReader(InputStreamReader(stream, Charsets.UTF_8)).use { reader ->
+                    var line = reader.readLine()
+                    while (line != null) {
+                        val tab = line.indexOf('\t')
+                        if (tab > 0) {
+                            val key = line.substring(0, tab).replace("\uFE0F", "")
+                            val folded = foldDiacritics(line.substring(tab + 1))
+                            map[key] = LocalizedKeywords(
+                                folded = folded,
+                                tokens = folded.split(' ').filter { it.isNotEmpty() }
+                            )
+                        }
+                        line = reader.readLine()
+                    }
+                }
+            }
+            map
+        }
+    }
+
+    /** 0 = no hit, 1 = contains, 2 = token prefix, 3 = exact token. */
+    private fun localizedTier(
+        emoji: String,
+        maps: List<Map<String, LocalizedKeywords>>,
+        q: String
+    ): Int {
+        if (maps.isEmpty()) return 0
+        val key = emoji.replace("\uFE0F", "")
+        var best = 0
+        for (map in maps) {
+            val localized = map[key] ?: continue
+            val tier = when {
+                localized.tokens.any { it == q } -> 3
+                localized.tokens.any { it.startsWith(q) } -> 2
+                localized.folded.contains(q) -> 1
+                else -> 0
+            }
+            if (tier > best) {
+                best = tier
+                if (best == 3) break
+            }
+        }
+        return best
+    }
+
+    fun search(query: String): List<String> = search(query, emptyList())
+
+    /**
+     * Search with optional localized CLDR keywords for the user's active
+     * keyboard locales (Issue #244). Only locales passed here load their
+     * `emoji_kw_<lang>.tsv` (lazily, cached); DE/EN are always covered by
+     * the base catalog. EmojiPanel wiring of active locales is a follow-up;
+     * the default empty list preserves the previous behaviour exactly.
+     */
+    fun search(query: String, activeLocales: List<String>): List<String> {
         val q = foldDiacritics(query.trim())
         if (q.isEmpty()) return categories.flatMap { cat -> cat.emojis.map { it.first } }
 
@@ -254,16 +364,29 @@ object EmojiCatalog {
         val exact = ArrayList<String>(32)
         val prefix = ArrayList<String>(64)
         val contains = ArrayList<String>(64)
+        val localizedMaps = activeLocales
+            .map { baseLangOf(it) }
+            .filter { it != "de" && it != "en" && it.isNotEmpty() }
+            .distinct()
+            .map { localizedKeywordsFor(it) }
+            .filter { it.isNotEmpty() }
         val entries = loaded.searchEntries
         for (entry in entries) {
             if (entry.emoji == q) {
                 exact += entry.emoji
                 continue
             }
-            when {
-                entry.tokens.any { it == q } -> exact += entry.emoji
-                entry.tokens.any { it.startsWith(q) } -> prefix += entry.emoji
-                entry.foldedKeywords.contains(q) -> contains += entry.emoji
+            val baseTier = when {
+                entry.tokens.any { it == q } -> 3
+                entry.tokens.any { it.startsWith(q) } -> 2
+                entry.foldedKeywords.contains(q) -> 1
+                else -> 0
+            }
+            val tier = maxOf(baseTier, localizedTier(entry.emoji, localizedMaps, q))
+            when (tier) {
+                3 -> exact += entry.emoji
+                2 -> prefix += entry.emoji
+                1 -> contains += entry.emoji
             }
         }
 

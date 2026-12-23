@@ -24,7 +24,7 @@ object OpenSourceLicensesCatalog {
             license = "Apache-2.0",
             copyrightOrAuthor = "The Android Open Source Project",
             url = "https://developer.android.com/jetpack",
-            note = "Core-KTX, Lifecycle, Activity-Compose, DataStore, Autofill, Material 3"
+            note = "Core-KTX, Lifecycle, Activity-Compose, DataStore, Autofill, Material 3, ProfileInstaller (Baseline Profiles; Macrobenchmark is test-only and not bundled)"
         ),
         OpenSourceNotice(
             name = "Kotlin Standard Library & Coroutines",
@@ -64,6 +64,13 @@ object OpenSourceLicensesCatalog {
             copyrightOrAuthor = "Google LLC",
             url = "https://developers.google.com/ml-kit/terms",
             note = "Includes mlkit-genai-prompt, proofreading, and rewriting (covered by GPLv3 Sec. 7 exception)"
+        ),
+        OpenSourceNotice(
+            name = "Unicode CLDR Emoji Annotations",
+            license = "Unicode-3.0",
+            copyrightOrAuthor = "Unicode, Inc.",
+            url = "https://github.com/unicode-org/cldr",
+            note = "Localized emoji search keywords (fr/es/it/pt/nl/pl/tr/ru/uk/ar/el) in emoji_kw_<lang>.tsv; DE/EN keywords are part of the base emoji catalog"
         ),
         OpenSourceNotice(
             name = "LiteRT-LM (litertlm-android)",

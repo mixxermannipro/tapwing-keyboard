@@ -26,6 +26,7 @@ import com.tapwing.keyboard.ui.keyboard.KeyboardPanelMode
 import com.tapwing.keyboard.ui.keyboard.ShiftState
 import com.tapwing.keyboard.ui.keyboard.TextEditAction
 import com.tapwing.keyboard.ui.keyboard.resolveShiftTap
+import com.tapwing.keyboard.util.runCatchingCancellable
 import com.tapwing.keyboard.undo.UndoAnchor
 import com.tapwing.keyboard.undo.UndoManager
 import com.tapwing.keyboard.undo.UndoReason
@@ -37,6 +38,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
+import kotlin.math.hypot
 
 private val PASTE_DISMISS_KEYS = setOf(
     KeyActionType.CHAR,
@@ -49,6 +51,45 @@ private val PUNCTUATION_OUTPUTS = setOf(".", ",", "!", "?", ":", ";", ")", "]", 
 private val DOUBLE_SPACE_CLOSERS = setOf(')', ']', '"', '”', '“', '»', '’', '\'')
 private val FRENCH_SPACE_PUNCTUATION = setOf("!", "?", ":", ";")
 private const val SOFT_KEY_FLAGS = KeyEvent.FLAG_SOFT_KEYBOARD or KeyEvent.FLAG_KEEP_TOUCH_MODE
+
+/**
+ * Latest live-preview decode result, cached so finger-up can commit in 0 ms
+ * when the gesture barely moved after the last preview (Issue #235).
+ * [beforeText]/[locale] pin the decode context; [timestampMs] is the last
+ * preview point's timestamp.
+ */
+internal data class CachedSwipePreview(
+    val candidates: List<String>,
+    val lastPoint: SwipePoint,
+    val beforeText: String,
+    val locale: String,
+    val timestampMs: Long
+)
+
+internal const val SWIPE_PREVIEW_CACHE_MAX_AGE_MS: Long = 2_000L
+internal const val SWIPE_PREVIEW_CACHE_MAX_ENDPOINT_DISTANCE_PX: Float = 56f
+
+/**
+ * Pure cache-validity check for the finger-up fast path. Any context drift
+ * (editor text, locale), staleness, or endpoint movement falls back to the
+ * asynchronous decode instead of committing a stale preview result.
+ */
+internal fun swipePreviewCacheMatches(
+    cache: CachedSwipePreview,
+    fingerUpPoints: List<SwipePoint>,
+    beforeText: String,
+    locale: String,
+    nowUptimeMs: Long
+): Boolean {
+    if (cache.candidates.isEmpty() || fingerUpPoints.isEmpty()) return false
+    if (cache.beforeText != beforeText || cache.locale != locale) return false
+    val ageMs = (nowUptimeMs - cache.timestampMs).coerceAtLeast(0L)
+    if (ageMs > SWIPE_PREVIEW_CACHE_MAX_AGE_MS) return false
+    val end = fingerUpPoints.last()
+    val dx = end.x - cache.lastPoint.x
+    val dy = end.y - cache.lastPoint.y
+    return hypot(dx, dy) <= SWIPE_PREVIEW_CACHE_MAX_ENDPOINT_DISTANCE_PX
+}
 
 /**
  * Host contract providing environment dependencies for [TextInputCoordinator].
@@ -100,6 +141,9 @@ class TextInputCoordinator(
     private var pastedSkipAnchor: UndoAnchor? = null
     private var lastUndoPostAnchor: UndoAnchor? = null
     private var swipePreviewJob: Job? = null
+    private var swipeCommitJob: Job? = null
+    private val swipeCommitGeneration = AtomicLong(0L)
+    private var lastSwipePreviewCache: CachedSwipePreview? = null
     private var manualShiftActive: Boolean = false
     private var lastManualShiftTapUptimeMs: Long = 0L
     private var lastAutoCapDismissUptimeMs: Long = 0L
@@ -137,6 +181,10 @@ class TextInputCoordinator(
         lastAutoLearnedCorrection = null
         swipePreviewJob?.cancel()
         swipePreviewJob = null
+        swipeCommitJob?.cancel()
+        swipeCommitJob = null
+        swipeCommitGeneration.incrementAndGet()
+        lastSwipePreviewCache = null
         pendingSwipeDeletedChunks.clear()
         pendingHoldCharCount = 0
         swipeSelectionAnchorEnd = -1
@@ -684,6 +732,19 @@ class TextInputCoordinator(
                 )
             }
             if (suggestionGeneration.get() == gen && candidates.isNotEmpty()) {
+                // Cache for the 0 ms finger-up commit (Issue #235): valid only
+                // while editor text + locale stay identical and the finger
+                // barely moves after this point (see swipePreviewCacheMatches).
+                val lastPoint = points.lastOrNull()
+                if (lastPoint != null) {
+                    lastSwipePreviewCache = CachedSwipePreview(
+                        candidates = candidates,
+                        lastPoint = lastPoint,
+                        beforeText = before,
+                        locale = prefs.activeLocale,
+                        timestampMs = lastPoint.timestampMs
+                    )
+                }
                 undoManager.dismissBanner()
                 host.updateUiState {
                     it.copy(
@@ -709,25 +770,100 @@ class TextInputCoordinator(
         if (!editor.interactiveTypingAllowed || !prefs.glideTypingEnabled) return
         swipePreviewJob?.cancel()
         swipePreviewJob = null
+        swipeCommitJob?.cancel()
+        val commitGen = swipeCommitGeneration.incrementAndGet()
+        val suggestionGenAtStart = suggestionGeneration.get()
         finishComposing(target)
         val before = target.getTextBeforeCursor(80)
         val atStart = SuggestionEngine.isAtSentenceStart(before, "")
         val (p1, p2) = SuggestionEngine.extractPreviousTwoWords(before)
         val appPkg = if (prefs.perAppLearningEnabled) editor.packageName else null
 
-        val candidates = SwipeGestureDecoder.decodeSwipe(
-            points = points,
-            keyCenters = keyCenters,
-            locale = prefs.activeLocale,
-            previousWord = p1,
-            dictionaryStore = host.dictionaryStoreOrNull()?.takeUnless { prefs.incognitoMode },
-            secondaryLocales = secondaryLocales(prefs),
-            atSentenceStart = atStart,
-            offlinePack = host.offlinePack(prefs.activeLocale),
-            previousTwoWord = p2.takeIf { it.isNotEmpty() },
-            appPackage = appPkg,
-            blockOffensiveWords = prefs.blockOffensiveWords
-        )
+        // 0 ms fast path (Issue #235): the live preview already decoded this
+        // exact gesture/context and the finger barely moved since. The cache
+        // is single-use — consumed whether it matches or not.
+        val cache = lastSwipePreviewCache
+        lastSwipePreviewCache = null
+        if (cache != null && swipePreviewCacheMatches(
+                cache = cache,
+                fingerUpPoints = points,
+                beforeText = before,
+                locale = prefs.activeLocale,
+                nowUptimeMs = uptimeMsProvider()
+            )
+        ) {
+            commitSwipeWord(
+                host = host,
+                target = target,
+                candidates = cache.candidates,
+                before = before,
+                p1 = p1,
+                p2 = p2,
+                atStart = atStart,
+                appPkg = appPkg,
+                prefs = prefs,
+                editor = editor
+            )
+            return
+        }
+
+        // Asynchronous path (Issue #235): decode off the Main thread, then
+        // commit on Main. Guards drop stale results so rapid consecutive
+        // swipes can never commit out of order: a newer finger-up bumps
+        // swipeCommitGeneration (and cancels this job), preview/editor
+        // resets bump suggestionGeneration, and any text typed meanwhile is
+        // caught by the before-text comparison at commit time.
+        val dictSnapshot = host.dictionaryStoreOrNull()?.takeUnless { prefs.incognitoMode }
+        val secondarySnapshot = secondaryLocales(prefs)
+        val offlinePackSnapshot = host.offlinePack(prefs.activeLocale)
+        swipeCommitJob = host.scope.launch {
+            val candidates = runCatchingCancellable {
+                withContext(Dispatchers.Default) {
+                    SwipeGestureDecoder.decodeSwipe(
+                        points = points,
+                        keyCenters = keyCenters,
+                        locale = prefs.activeLocale,
+                        previousWord = p1,
+                        dictionaryStore = dictSnapshot,
+                        secondaryLocales = secondarySnapshot,
+                        atSentenceStart = atStart,
+                        offlinePack = offlinePackSnapshot,
+                        previousTwoWord = p2.takeIf { it.isNotEmpty() },
+                        appPackage = appPkg,
+                        blockOffensiveWords = prefs.blockOffensiveWords
+                    )
+                }
+            }.getOrDefault(emptyList())
+            if (swipeCommitGeneration.get() != commitGen) return@launch
+            if (suggestionGeneration.get() != suggestionGenAtStart) return@launch
+            if (target.getTextBeforeCursor(80) != before) return@launch
+            commitSwipeWord(
+                host = host,
+                target = target,
+                candidates = candidates,
+                before = before,
+                p1 = p1,
+                p2 = p2,
+                atStart = atStart,
+                appPkg = appPkg,
+                prefs = prefs,
+                editor = editor
+            )
+        }
+    }
+
+    private fun commitSwipeWord(
+        host: TextInputHost,
+        target: TextTarget,
+        candidates: List<String>,
+        before: String,
+        p1: String,
+        p2: String,
+        atStart: Boolean,
+        appPkg: String?,
+        prefs: TapwingPrefs,
+        editor: EditorSessionSnapshot
+    ) {
         val top = candidates.firstOrNull() ?: return
         val needsSpace = before.isNotEmpty() && !before.last().isWhitespace()
         val insertion = (if (needsSpace) " " else "") + top + " "
