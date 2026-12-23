@@ -32,3 +32,6 @@ dist/
 # Python helper cache
 __pycache__/
 *.pyc
+
+# Local AI tooling config
+.gemini/
