@@ -726,6 +726,12 @@
     <string name="voice_tts_btn">TTS Benchmark</string>
     <string name="voice_advanced_settings">Advanced settings</string>
     <string name="voice_remove_fillers">Remove filler words</string>
+    <string name="voice_silence_autostop">Silence auto-stop</string>
+    <string name="voice_silence_autostop_desc">Stop dictation after this much silence (only after speech was heard).</string>
+    <string name="voice_silence_off">Off (manual stop only)</string>
+    <string name="voice_silence_3s">3 seconds</string>
+    <string name="voice_silence_6s">6 seconds</string>
+    <string name="voice_silence_10s">10 seconds</string>
     <string name="voice_auto_punctuate">Auto-punctuation</string>
     <string name="voice_prefer_kb_lang">Prefer keyboard language</string>
     <string name="voice_minimize_button">Minimize button</string>

@@ -711,6 +711,12 @@
     <string name="voice_tts_btn">Benchmark TTS</string>
     <string name="voice_advanced_settings">Impostazioni avanzate</string>
     <string name="voice_remove_fillers">Rimuovi intercalari</string>
+    <string name="voice_silence_autostop">Arresto automatico per silenzio</string>
+    <string name="voice_silence_autostop_desc">Interrompe il dettato dopo questo silenzio (solo dopo parlato rilevato).</string>
+    <string name="voice_silence_off">Disattivato (solo arresto manuale)</string>
+    <string name="voice_silence_3s">3 secondi</string>
+    <string name="voice_silence_6s">6 secondi</string>
+    <string name="voice_silence_10s">10 secondi</string>
     <string name="voice_auto_punctuate">Punteggiatura automatica</string>
     <string name="voice_prefer_kb_lang">Preferisci lingua della tastiera</string>
     <string name="voice_minimize_button">Pulsante riduci</string>

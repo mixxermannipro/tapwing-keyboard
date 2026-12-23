@@ -711,6 +711,12 @@
     <string name="voice_tts_btn">TTS Testi</string>
     <string name="voice_advanced_settings">Gelişmiş ayarlar</string>
     <string name="voice_remove_fillers">Dolgu kelimeleri kaldır</string>
+    <string name="voice_silence_autostop">Sessizlikte otomatik durdurma</string>
+    <string name="voice_silence_autostop_desc">Konuşma duyulduktan sonra bu sessizlikte dikteyi durdur.</string>
+    <string name="voice_silence_off">Kapalı (yalnızca manuel durdurma)</string>
+    <string name="voice_silence_3s">3 saniye</string>
+    <string name="voice_silence_6s">6 saniye</string>
+    <string name="voice_silence_10s">10 saniye</string>
     <string name="voice_auto_punctuate">Otomatik noktalama</string>
     <string name="voice_prefer_kb_lang">Klavye dilini tercih et</string>
     <string name="voice_minimize_button">Küçültme düğmesi</string>

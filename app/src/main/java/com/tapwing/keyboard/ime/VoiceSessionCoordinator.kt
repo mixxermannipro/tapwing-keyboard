@@ -451,6 +451,7 @@ internal class VoiceSessionCoordinator(
                 languageToolsAllowed = snapshot.languageToolsAllowed,
                 voiceCloudSendContext = prefs.voiceCloudSendContext,
                 voiceAiPolish = prefs.voiceAiPolish,
+                silenceAutoStopMs = prefs.voiceSilenceAutoStop.timeoutMs,
                 hasValidatedNetwork = VoicePipelinePolicy.hasValidatedNetwork(context),
                 isPowerSaveMode = VoicePipelinePolicy.queryPowerSaveMode(context),
                 thermalState = VoicePipelinePolicy.queryThermalState(context),

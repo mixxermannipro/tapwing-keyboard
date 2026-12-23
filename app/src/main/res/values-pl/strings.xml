@@ -711,6 +711,12 @@
     <string name="voice_tts_btn">Test TTS</string>
     <string name="voice_advanced_settings">Ustawienia zaawansowane</string>
     <string name="voice_remove_fillers">Usuń słowa-wypełniacze</string>
+    <string name="voice_silence_autostop">Automatyczne zatrzymanie przy ciszy</string>
+    <string name="voice_silence_autostop_desc">Zatrzymaj dyktowanie po tej ciszy (tylko po wykrytej mowie).</string>
+    <string name="voice_silence_off">Wyłączone (tylko zatrzymanie ręczne)</string>
+    <string name="voice_silence_3s">3 sekundy</string>
+    <string name="voice_silence_6s">6 sekund</string>
+    <string name="voice_silence_10s">10 sekund</string>
     <string name="voice_auto_punctuate">Automatyczna interpunkcja</string>
     <string name="voice_prefer_kb_lang">Preferuj język klawiatury</string>
     <string name="voice_minimize_button">Przycisk minimalizuj</string>

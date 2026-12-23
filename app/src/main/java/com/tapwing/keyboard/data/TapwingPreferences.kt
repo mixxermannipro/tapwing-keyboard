@@ -62,6 +62,14 @@ enum class VoiceDictationMode {
     CONCISE
 }
 
+/** Silence auto-stop for hands-free dictation (Issue #321). OFF never stops. */
+enum class SilenceAutoStop(val timeoutMs: Long) {
+    OFF(0L),
+    SECONDS_3(3_000L),
+    SECONDS_6(6_000L),
+    SECONDS_10(10_000L)
+}
+
 /**
  * Simplified consumer-facing processing mode for voice dictation.
  * Legacy technical keys ([VoiceEngineMode], [VoiceEngineTierPreference], [AiProviderType])
@@ -208,6 +216,7 @@ data class TapwingPrefs(
     val voiceMinimizeButton: Boolean = true,
     val voiceRotationGraceMs: Long = 1500L,
     val voiceAiPolish: Boolean = true,
+    val voiceSilenceAutoStop: SilenceAutoStop = SilenceAutoStop.OFF,
     val voiceOnboardingSeen: Boolean = false,
     val sttPipelineMode: com.tapwing.keyboard.stt.SttPipelineMode =
         com.tapwing.keyboard.stt.SttPipelineMode.TURBO_FREE_CASCADE,
@@ -357,6 +366,7 @@ class TapwingPreferencesRepository private constructor(
         val VOICE_MINIMIZE_BUTTON = booleanPreferencesKey("voice_minimize_button")
         val VOICE_ROTATION_GRACE_MS = longPreferencesKey("voice_rotation_grace_ms")
         val VOICE_AI_POLISH = booleanPreferencesKey("voice_ai_polish")
+        val VOICE_SILENCE_AUTO_STOP = stringPreferencesKey("voice_silence_auto_stop")
         val VOICE_ONBOARDING_SEEN = booleanPreferencesKey("voice_onboarding_seen")
         val STT_PIPELINE_MODE = stringPreferencesKey("stt_pipeline_mode")
         val DIALECT_PROFILE = stringPreferencesKey("dialect_profile")
@@ -599,6 +609,7 @@ class TapwingPreferencesRepository private constructor(
             voiceMinimizeButton = p[Keys.VOICE_MINIMIZE_BUTTON] ?: true,
             voiceRotationGraceMs = (p[Keys.VOICE_ROTATION_GRACE_MS] ?: 1500L).coerceIn(500L, 4000L),
             voiceAiPolish = p[Keys.VOICE_AI_POLISH] ?: true,
+            voiceSilenceAutoStop = parseEnum(p[Keys.VOICE_SILENCE_AUTO_STOP], SilenceAutoStop.OFF),
             voiceOnboardingSeen = p[Keys.VOICE_ONBOARDING_SEEN] ?: false,
             sttPipelineMode = parseEnum(
                 p[Keys.STT_PIPELINE_MODE],
@@ -775,6 +786,7 @@ class TapwingPreferencesRepository private constructor(
         mutable[Keys.VOICE_MINIMIZE_BUTTON] = next.voiceMinimizeButton
         mutable[Keys.VOICE_ROTATION_GRACE_MS] = next.voiceRotationGraceMs.coerceIn(500L, 4000L)
         mutable[Keys.VOICE_AI_POLISH] = next.voiceAiPolish
+        mutable[Keys.VOICE_SILENCE_AUTO_STOP] = next.voiceSilenceAutoStop.name
         mutable[Keys.VOICE_ONBOARDING_SEEN] = next.voiceOnboardingSeen
         mutable[Keys.STT_PIPELINE_MODE] = next.sttPipelineMode.name
         mutable[Keys.DIALECT_PROFILE] = next.dialectProfile.name
