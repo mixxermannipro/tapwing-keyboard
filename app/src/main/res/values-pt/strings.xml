@@ -310,6 +310,13 @@
     <string name="privacy_export_failed">Falha ao exportar.</string>
     <string name="privacy_restore_ok">Definições restauradas com sucesso.</string>
     <string name="privacy_restore_invalid">Ficheiro de cópia inválido.</string>
+    <string name="privacy_full_backup_export">Exportar backup completo (definições, dicionário, trechos, clipes fixados)</string>
+    <string name="privacy_full_backup_import">Importar backup completo</string>
+    <string name="privacy_full_backup_ok">Backup completo exportado.</string>
+    <string name="privacy_full_backup_restored">Backup completo restaurado (definições, dicionário, trechos, clipes fixados).</string>
+    <string name="privacy_full_backup_passphrase_title">Backup encriptado</string>
+    <string name="privacy_full_backup_passphrase_body">Introduza a frase-passe usada para encriptar este backup.</string>
+    <string name="privacy_full_backup_passphrase_label">Frase-passe</string>
     <string name="privacy_protection_header">Proteção e aprendizagem</string>
     <string name="privacy_incognito_toggle">Modo anónimo (sem aprendizagem nem área de transferência)</string>
     <string name="privacy_learning_toggle">Aprender sugestões localmente</string>

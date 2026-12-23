@@ -310,6 +310,13 @@
     <string name="privacy_export_failed">Esportazione non riuscita.</string>
     <string name="privacy_restore_ok">Impostazioni ripristinate.</string>
     <string name="privacy_restore_invalid">File di backup non valido.</string>
+    <string name="privacy_full_backup_export">Esporta backup completo (impostazioni, dizionario, snippet, clip fissati)</string>
+    <string name="privacy_full_backup_import">Importa backup completo</string>
+    <string name="privacy_full_backup_ok">Backup completo esportato.</string>
+    <string name="privacy_full_backup_restored">Backup completo ripristinato (impostazioni, dizionario, snippet, clip fissati).</string>
+    <string name="privacy_full_backup_passphrase_title">Backup crittografato</string>
+    <string name="privacy_full_backup_passphrase_body">Inserisci la passphrase usata per crittografare questo backup.</string>
+    <string name="privacy_full_backup_passphrase_label">Passphrase</string>
     <string name="privacy_protection_header">Protezione e apprendimento</string>
     <string name="privacy_incognito_toggle">Modalità incognito (nessun apprendimento, nessun appunto)</string>
     <string name="privacy_learning_toggle">Apprendi suggerimenti localmente</string>

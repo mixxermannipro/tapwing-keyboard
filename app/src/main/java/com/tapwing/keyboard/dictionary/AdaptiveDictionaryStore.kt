@@ -1401,6 +1401,23 @@ class AdaptiveDictionaryStore(
         DictionaryPersistenceCodec.exportJson(persistenceState)
     }
 
+    /** Restores a dictionary exported via [exportJson] (e.g. from a full backup), merging with existing data. */
+    fun restoreFromExportJson(rawJson: String): Boolean = rwLock.write {
+        val root = runCatching { org.json.JSONObject(rawJson) }.getOrNull() ?: return@write false
+        runCatching {
+            recencyClock = DictionaryPersistenceCodec.loadFromJson(
+                root = root,
+                state = persistenceState,
+                mergeWithExisting = true,
+                seedDefaultShortcuts = ::seedDefaultShortcutsIfEmpty,
+                seedDefaultSnippets = ::seedDefaultSnippetsIfEmpty
+            )
+            rebuildPrefixIndex()
+            saveToDisk()
+            true
+        }.getOrDefault(false)
+    }
+
     fun exportGboardTsv(defaultLocaleTag: String = "de-DE"): String = rwLock.read {
         DictionaryPersistenceCodec.exportGboardTsv(persistenceState, defaultLocaleTag)
     }

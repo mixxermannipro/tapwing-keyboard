@@ -325,6 +325,13 @@
     <string name="privacy_export_failed">Export failed.</string>
     <string name="privacy_restore_ok">Settings restored successfully.</string>
     <string name="privacy_restore_invalid">Invalid backup file.</string>
+    <string name="privacy_full_backup_export">Export full backup (settings, dictionary, snippets, pinned clips)</string>
+    <string name="privacy_full_backup_import">Import full backup</string>
+    <string name="privacy_full_backup_ok">Full backup exported.</string>
+    <string name="privacy_full_backup_restored">Full backup restored (settings, dictionary, snippets, pinned clips).</string>
+    <string name="privacy_full_backup_passphrase_title">Encrypted backup</string>
+    <string name="privacy_full_backup_passphrase_body">Enter the passphrase used to encrypt this backup.</string>
+    <string name="privacy_full_backup_passphrase_label">Passphrase</string>
     <string name="privacy_protection_header">Protection &amp; Learning</string>
     <string name="privacy_incognito_toggle">Incognito mode (no learning, no clipboard)</string>
     <string name="privacy_learning_toggle">Learn word suggestions locally</string>

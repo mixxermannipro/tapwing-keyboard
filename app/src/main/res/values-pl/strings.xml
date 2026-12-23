@@ -310,6 +310,13 @@
     <string name="privacy_export_failed">Eksport nie powiódł się.</string>
     <string name="privacy_restore_ok">Pomyślnie przywrócono ustawienia.</string>
     <string name="privacy_restore_invalid">Nieprawidłowy plik kopii zapasowej.</string>
+    <string name="privacy_full_backup_export">Eksportuj pełną kopię zapasową (ustawienia, słownik, fragmenty, przypięte klipy)</string>
+    <string name="privacy_full_backup_import">Importuj pełną kopię zapasową</string>
+    <string name="privacy_full_backup_ok">Pełna kopia zapasowa wyeksportowana.</string>
+    <string name="privacy_full_backup_restored">Pełna kopia zapasowa przywrócona (ustawienia, słownik, fragmenty, przypięte klipy).</string>
+    <string name="privacy_full_backup_passphrase_title">Zaszyfrowana kopia zapasowa</string>
+    <string name="privacy_full_backup_passphrase_body">Podaj hasło użyte do zaszyfrowania tej kopii zapasowej.</string>
+    <string name="privacy_full_backup_passphrase_label">Hasło</string>
     <string name="privacy_protection_header">Ochrona i uczenie się</string>
     <string name="privacy_incognito_toggle">Tryb incognito (bez nauki i schowka)</string>
     <string name="privacy_learning_toggle">Ucz się sugestii lokalnie</string>

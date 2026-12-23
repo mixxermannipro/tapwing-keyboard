@@ -310,6 +310,13 @@
     <string name="privacy_export_failed">Échec de l\'exportation.</string>
     <string name="privacy_restore_ok">Paramètres restaurés avec succès.</string>
     <string name="privacy_restore_invalid">Fichier de sauvegarde invalide.</string>
+    <string name="privacy_full_backup_export">Exporter la sauvegarde complète (paramètres, dictionnaire, extraits, presse-papiers épinglés)</string>
+    <string name="privacy_full_backup_import">Importer une sauvegarde complète</string>
+    <string name="privacy_full_backup_ok">Sauvegarde complète exportée.</string>
+    <string name="privacy_full_backup_restored">Sauvegarde complète restaurée (paramètres, dictionnaire, extraits, presse-papiers épinglés).</string>
+    <string name="privacy_full_backup_passphrase_title">Sauvegarde chiffrée</string>
+    <string name="privacy_full_backup_passphrase_body">Saisissez la phrase de passe utilisée pour chiffrer cette sauvegarde.</string>
+    <string name="privacy_full_backup_passphrase_label">Phrase de passe</string>
     <string name="privacy_protection_header">Protection et apprentissage</string>
     <string name="privacy_incognito_toggle">Mode incognito (sans apprentissage ni presse-papiers)</string>
     <string name="privacy_learning_toggle">Apprendre les suggestions localement</string>
