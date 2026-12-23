@@ -8,7 +8,7 @@ or assets. Before submitting code, run:
 ./scripts/check-docs-version.sh
 ./scripts/check-spdx-headers.sh
 reuse lint
-./gradlew testDebugUnitTest assembleDebug
+./gradlew :app:testPlayDebugUnitTest :app:assemblePlayDebug :app:assembleFossDebug
 git diff --check
 ```
 

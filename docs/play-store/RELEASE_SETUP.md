@@ -44,4 +44,4 @@ Den ausgegebenen Text komplett in `SIGNING_KEYSTORE_BASE64` einfügen. Auf macOS
 
 ## 4. Lokale Open-Source-Builds
 
-Wenn die Umgebungsvariablen `SIGNING_KEYSTORE_PATH`, `SIGNING_KEY_ALIAS`, `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_PASSWORD` und `PLAY_SERVICE_ACCOUNT_JSON_PATH` lokal **nicht** gesetzt sind, baut `./gradlew assembleDebug` (und `./gradlew bundleRelease`) weiterhin fehlerfrei ohne Release-Signierung und ohne Play-Upload.
+Wenn die Umgebungsvariablen `SIGNING_KEYSTORE_PATH`, `SIGNING_KEY_ALIAS`, `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_PASSWORD` und `PLAY_SERVICE_ACCOUNT_JSON_PATH` lokal **nicht** gesetzt sind, baut `./gradlew assemblePlayDebug` (und `./gradlew bundlePlayRelease`) weiterhin fehlerfrei ohne Release-Signierung und ohne Play-Upload.

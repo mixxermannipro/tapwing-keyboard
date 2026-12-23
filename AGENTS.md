@@ -8,7 +8,7 @@ Run commands at the repo root. Android needs a full JDK 21 (`JAVA_HOME`), the An
 
 | Change | First check from the repo root |
 | --- | --- |
-| Keyboard logic | `./gradlew :app:testDebugUnitTest --tests 'com.tapwing.keyboard.KeyboardGridMetricsTest'` (substitute the relevant test class) |
+| Keyboard logic | `./gradlew :app:testPlayDebugUnitTest --tests 'com.tapwing.keyboard.KeyboardGridMetricsTest'` (substitute the relevant test class) |
 | Website | `bash scripts/check-website.sh` (Node 22), then `./scripts/check-docs-version.sh` |
 | Docs, version, privacy | `./scripts/check-docs-version.sh`; if inputs changed, run `./scripts/sync-docs-version.sh` and commit the generated updates |
 

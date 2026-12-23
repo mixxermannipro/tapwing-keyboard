@@ -37,13 +37,13 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
 
       - name: Build R8-minified test APK
-        run: ./gradlew :app:assembleRelease -PtapwingTestBuild=true --no-daemon
+        run: ./gradlew :app:assemblePlayRelease -PtapwingTestBuild=true --no-daemon
 
       - name: Verify test APK package, label and signature
         shell: bash
         run: |
           set -euo pipefail
-          apk=app/build/outputs/apk/release/app-release.apk
+          apk=app/build/outputs/apk/play/release/app-play-release.apk
           test -s "$apk"
           build_tools=$(find "$ANDROID_HOME/build-tools" -maxdepth 1 -mindepth 1 -type d | sort -V | tail -1)
           badging=$("$build_tools/aapt" dump badging "$apk")
@@ -57,7 +57,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist-test
-          cp app/build/outputs/apk/release/app-release.apk dist-test/Tapwing-test.apk
+          cp app/build/outputs/apk/play/release/app-play-release.apk dist-test/Tapwing-test.apk
           (cd dist-test && sha256sum Tapwing-test.apk > SHA256SUMS.txt)
           ls -lh dist-test
 

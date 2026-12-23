@@ -160,15 +160,15 @@ jobs:
           # The bump commit pushed afterwards carries no [skip ci], so the
           # resulting main commit also gets its own CI run.
           echo "Release source commit: $(git rev-parse HEAD) (+ local version bump, uncommitted)"
-          ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:lintRelease :app:assembleDebugAndroidTest :app:koverXmlReport :app:koverVerify --no-daemon
-          ./gradlew :app:bundleRelease :app:assembleRelease --no-daemon
+          ./gradlew :app:assemblePlayDebug :app:assembleFossDebug :app:testPlayDebugUnitTest :app:testFossDebugUnitTest :app:lintPlayDebug :app:lintFossDebug :app:lintPlayRelease :app:lintFossRelease :app:assemblePlayDebugAndroidTest :app:koverXmlReport :app:koverVerify --no-daemon
+          ./gradlew :app:bundlePlayRelease :app:assemblePlayRelease --no-daemon
           mkdir -p "$RUNNER_TEMP/release-assets"
-          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/release-assets/Tapwing-v${NEW_NAME}-release.apk"
+          cp app/build/outputs/apk/play/release/app-play-release.apk "$RUNNER_TEMP/release-assets/Tapwing-v${NEW_NAME}-release.apk"
           (cd "$RUNNER_TEMP/release-assets" && sha256sum "Tapwing-v${NEW_NAME}-release.apk" > SHA256SUMS.txt)
 
       - name: Verify 16 KB ELF Page Alignment on signed AAB
         run: |
-          python3 - app/build/outputs/bundle/release/app-release.aab <<'PY'
+          python3 - app/build/outputs/bundle/playRelease/app-play-release.aab <<'PY'
           import os, struct, sys, zipfile
           from collections import defaultdict
 
@@ -232,7 +232,7 @@ jobs:
           PLAY_TRACK: ${{ inputs.track }}
         run: |
           set -euo pipefail
-          ./gradlew :app:publishReleaseBundle --no-daemon
+          ./gradlew :app:publishPlayReleaseBundle --no-daemon
 
       - name: Commit bumped version.properties and push release tag
         env:

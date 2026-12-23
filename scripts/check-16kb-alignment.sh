@@ -8,10 +8,10 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-AAB="${1:-app/build/outputs/bundle/release/app-release.aab}"
+AAB="${1:-app/build/outputs/bundle/playRelease/app-play-release.aab}"
 if [ ! -f "$AAB" ]; then
     echo "AAB not found at $AAB — building unsigned release bundle..."
-    ./gradlew :app:bundleRelease --no-daemon
+    ./gradlew :app:bundlePlayRelease --no-daemon
 fi
 
 python3 - "$AAB" <<'PY'

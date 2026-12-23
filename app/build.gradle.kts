@@ -40,10 +40,11 @@ android {
     compileSdkMinor = 2
     buildToolsVersion = "37.0.0"
     // NOTE (Issue #238): testBuildType intentionally stays at its default
-    // ("debug") so that :app:testDebugUnitTest and the debug instrumentation
-    // tasks keep existing. The release-smoke workflow flips testBuildType to
-    // "release" via a Gradle init script for its invocation only, so that
-    // ReleaseSmokeTest runs against the R8-minified release build.
+    // ("debug") so that the flavored debug unit-test and instrumentation
+    // tasks (e.g. :app:testPlayDebugUnitTest) keep existing. The
+    // release-smoke workflow flips testBuildType to "release" via a Gradle
+    // init script for its invocation only, so that ReleaseSmokeTest runs
+    // against the R8-minified release build.
 
     defaultConfig {
         applicationId = "com.tapwing.keyboard"
@@ -79,6 +80,23 @@ android {
                 enableV2Signing = true
                 enableV3Signing = true
             }
+        }
+    }
+
+    // Issue #325: distribution flavors. `play` is the default (Play Store,
+    // current dependency set). `foss` is a separate build target for the
+    // F-Droid/IzzyOnDroid distribution; its dependency, manifest and
+    // source-set separation (no INTERNET, no Google ML Kit / Play
+    // services) lands in #326 — until then both flavors compile the same
+    // code and dependencies. Signing and Play publishing stay on `play`.
+    flavorDimensions += "distribution"
+    productFlavors {
+        create("play") {
+            dimension = "distribution"
+            isDefault = true
+        }
+        create("foss") {
+            dimension = "distribution"
         }
     }
 
@@ -226,7 +244,8 @@ kotlin {
 // debug-only benchmark from the release AndroidTest compilation; it remains
 // part of the debug source set and runs on device via the debug build.
 tasks.withType<org.jetbrains.kotlin.gradle.tasks.KotlinCompile>().configureEach {
-    if (name == "compileReleaseAndroidTestKotlin") {
+    // Flavor-prefixed since Issue #325 (e.g. compilePlayReleaseAndroidTestKotlin).
+    if (name.endsWith("ReleaseAndroidTestKotlin")) {
         exclude("**/DictationBenchmarkInstrumentedTest.kt")
     }
 }
