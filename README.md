@@ -107,6 +107,17 @@ Release-APK & signiertes Play-Store-AAB bauen:
 ./scripts/build-release.sh
 ```
 
+### Release-APK prüfen
+
+Jede signierte Release-APK liegt mit `SHA256SUMS.txt` und einer SLSA-Herkunfts-Attestierung (Sigstore) vor. Integrität und Herkunft lokal prüfen:
+
+```bash
+sha256sum -c SHA256SUMS.txt
+gh attestation verify Tapwing-v<version>-release.apk --owner mixxermannipro
+```
+
+Alternativ beides in einem Schritt: `./scripts/verify-reproducible-build.sh --sums SHA256SUMS.txt --attest Tapwing-v<version>-release.apk` (Details in [SECURITY.md](SECURITY.md)).
+
 Weitere Details: [docs/seo-and-visibility.md](docs/seo-and-visibility.md), [docs/dictation-vs-rambler.md](docs/dictation-vs-rambler.md), [docs/dictation-benchmark.md](docs/dictation-benchmark.md), [docs/provenance.md](docs/provenance.md), [docs/licensing.md](docs/licensing.md) und [PLAY_STORE_GUIDE.md](PLAY_STORE_GUIDE.md).
 
 > Versions-Badge, Release-Link und der Block „Nächste Änderungen“ werden automatisch aus `version.properties`, `PRIVACY_POLICY.md` und `CHANGELOG.md` erzeugt. Nach Änderungen genügt `./scripts/sync-docs-version.sh`; CI und GitHub Actions prüfen bzw. aktualisieren den Stand.
