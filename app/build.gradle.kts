@@ -39,6 +39,11 @@ android {
     // API level stays 37; targetSdk is 37 (Issue #353).
     compileSdkMinor = 2
     buildToolsVersion = "37.0.0"
+    // Issue #368: pin the NDK so the declared toolchain cannot drift with
+    // whatever SDK happens to be installed on the build host. No native
+    // code is compiled in this project (engines ship as prebuilt AARs);
+    // the pin keeps the toolchain declaration exact either way.
+    ndkVersion = "28.2.13676358"
     // NOTE (Issue #238): testBuildType intentionally stays at its default
     // ("debug") so that the flavored debug unit-test and instrumentation
     // tasks (e.g. :app:testPlayDebugUnitTest) keep existing. The
@@ -139,6 +144,9 @@ android {
     }
 
     packaging {
+        // Issue #368: strip volatile metadata from packaged resources so
+        // archive contents depend only on the source tree, never on build
+        // order or host state (reproducible-build support).
         resources {
             excludes += setOf(
                 "/META-INF/*.version",
@@ -183,6 +191,19 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
+}
+
+// Issue #368: deterministic archive packaging for reproducible builds.
+// Every archive task (bundle/zip/jar outputs) writes its entries in a
+// stable order with a fixed timestamp instead of file modification times,
+// so two builds from the same source tree on the same toolchain produce
+// identical SHA-256 hashes. Toolchain pins: JDK 21 (CI setup-java step),
+// Gradle wrapper distribution SHA-256 (gradle/wrapper/
+// gradle-wrapper.properties), compileSdk/build-tools 37 and the NDK pin
+// above.
+tasks.withType<org.gradle.api.tasks.bundling.AbstractArchiveTask>().configureEach {
+    isPreserveFileTimestamps = false
+    isReproducibleFileOrder = true
 }
 
 play {
