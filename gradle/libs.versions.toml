@@ -22,7 +22,7 @@ commonsCompress = "1.28.0"
 okhttp = "5.5.1"
 mlkitGenai = "1.0.0-beta1"
 mlkitGenaiPrompt = "1.0.0"
-litertlm = "0.20.1"
+litertlm = "0.21.0"
 
 junit = "4.13.2"
 json = "20261213"
