@@ -18,7 +18,22 @@ data class OpenSourceNotice(
  */
 object OpenSourceLicensesCatalog {
 
-    val libraries: List<OpenSourceNotice> = listOf(
+    /** Google ML Kit is linked in the play flavor only (Issue #326). */
+    private val mlKitNotices: List<OpenSourceNotice> = if (DistributionCapabilities.INCLUDES_GOOGLE_ML_KIT) {
+        listOf(
+            OpenSourceNotice(
+                name = "Google Play Services ML Kit (Text Recognition & GenAI Prompt)",
+                license = "Android Software Development Kit License / Google APIs Terms",
+                copyrightOrAuthor = "Google LLC",
+                url = "https://developers.google.com/ml-kit/terms",
+                note = "Includes mlkit-genai-prompt, proofreading, and rewriting (covered by GPLv3 Sec. 7 exception)"
+            )
+        )
+    } else {
+        emptyList()
+    }
+
+    val libraries: List<OpenSourceNotice> = mlKitNotices + listOf(
         OpenSourceNotice(
             name = "AndroidX & Jetpack Compose",
             license = "Apache-2.0",
@@ -57,13 +72,6 @@ object OpenSourceLicensesCatalog {
             license = "Apache-2.0",
             copyrightOrAuthor = "The Apache Software Foundation",
             url = "https://commons.apache.org/proper/commons-compress/"
-        ),
-        OpenSourceNotice(
-            name = "Google Play Services ML Kit (Text Recognition & GenAI Prompt)",
-            license = "Android Software Development Kit License / Google APIs Terms",
-            copyrightOrAuthor = "Google LLC",
-            url = "https://developers.google.com/ml-kit/terms",
-            note = "Includes mlkit-genai-prompt, proofreading, and rewriting (covered by GPLv3 Sec. 7 exception)"
         ),
         OpenSourceNotice(
             name = "Unicode CLDR Emoji Annotations",

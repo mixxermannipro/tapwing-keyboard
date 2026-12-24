@@ -268,6 +268,8 @@ class OfflineDictionaryPackManager(
     }
 
     fun startDownload(spec: OfflinePackSpec) {
+        // foss: no network permission, so no in-app pack downloads (Issue #326).
+        if (!com.tapwing.keyboard.ai.DistributionCapabilities.IN_APP_DOWNLOADS_ENABLED) return
         if (activeJobs[spec.langCode]?.isActive == true) return
         val job = scope.launch {
             val target = packFileFor(spec.langCode)

@@ -33,13 +33,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.security.MessageDigest
 
-enum class NanoAvailability {
-    AVAILABLE,
-    DOWNLOADABLE,
-    DOWNLOADING,
-    UNAVAILABLE
-}
-
 /**
  * Defensive wrapper around Google ML Kit GenAI Proofreading & Rewriting (backed by Gemini Nano / AICore).
  * On devices with AICore (Pixel, supported Galaxy/flagships), runs fast on-device cleanup & rewrites.

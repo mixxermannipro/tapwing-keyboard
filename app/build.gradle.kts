@@ -92,8 +92,8 @@ android {
     // current dependency set). `foss` is a separate build target for the
     // F-Droid/IzzyOnDroid distribution; its dependency, manifest and
     // source-set separation (no INTERNET, no Google ML Kit / Play
-    // services) lands in #326 — until then both flavors compile the same
-    // code and dependencies. Signing and Play publishing stay on `play`.
+    // services) is in app/src/foss vs app/src/play (#326). Signing and
+    // Play publishing stay on `play`.
     flavorDimensions += "distribution"
     productFlavors {
         create("play") {
@@ -293,8 +293,10 @@ dependencies {
     implementation(libs.androidx.autofill)
     implementation(libs.kotlinx.coroutines.android)
 
-    // Play Services dynamically delivered ML Kit OCR (~260 KB vs ~13.5 MB bundled native library)
-    implementation(libs.play.services.mlkit.text.recognition)
+    // Google ML Kit / Play services exist only in the `play` flavor (Issue #326);
+    // the foss flavor links none of them. Play Services dynamically delivers ML Kit
+    // OCR (~260 KB vs ~13.5 MB bundled native library).
+    "playImplementation"(libs.play.services.mlkit.text.recognition)
     implementation(libs.llamatik.android)
     implementation(libs.sherpa.onnx) {
         artifact {
@@ -303,11 +305,11 @@ dependencies {
     }
     implementation(libs.commons.compress)
     implementation(libs.okhttp)
-    implementation(libs.mlkit.genai.proofreading)
-    implementation(libs.mlkit.genai.rewriting)
-    implementation(libs.mlkit.genai.prompt)
+    "playImplementation"(libs.mlkit.genai.proofreading)
+    "playImplementation"(libs.mlkit.genai.rewriting)
+    "playImplementation"(libs.mlkit.genai.prompt)
     implementation(libs.litertlm.android)
-    implementation(libs.kotlinx.coroutines.guava)
+    "playImplementation"(libs.kotlinx.coroutines.guava)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
