@@ -77,7 +77,7 @@ object OpenSourceLicensesCatalog {
             license = "Apache-2.0",
             copyrightOrAuthor = "Google LLC / LiteRT Contributors",
             url = "https://github.com/google-ai-edge/LiteRT-LM",
-            note = "On-device multimodal Audio-LLM inference runtime (Gemma 4 E2B / E4B .litertlm); transitive Gson and Guava (Apache-2.0)"
+            note = "On-device multimodal Audio-LLM inference runtime (Gemma 4 E2B / E4B .litertlm); transitive Gson and Guava (Apache-2.0); NPU -> GPU -> CPU backend order, no proprietary vendor NPU binaries in the foss flavor"
         )
     )
 

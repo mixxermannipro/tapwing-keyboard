@@ -38,7 +38,8 @@ internal enum class AudioLlmBackend {
  * and throws when the device/chipset cannot use it. Backends that failed
  * for a given model are cached and skipped on later loads in the same
  * session, so unsupported chips never pay retry overhead. The cache is
- * per model path and cleared on [reset] (engine unload).
+ * per model path and cleared on [reset] (engine unload). Vendor NPU runtimes
+ * are never bundled in the `foss` flavor (see docs/ARCHITECTURE.md).
  */
 internal class AudioLlmBackendSelector {
     private val failedBackendsByModel = HashMap<String, MutableSet<AudioLlmBackend>>()
