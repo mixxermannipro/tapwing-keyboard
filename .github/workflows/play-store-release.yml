@@ -39,6 +39,15 @@ jobs:
     name: Build, Verify & Publish to Google Play
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    # Issue #369: job-scoped permissions. The workflow-level defaults stay
+    # for any future jobs; this job additionally gets id-token/attestations
+    # write for the SLSA build-provenance attestation below — nothing else.
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+      id-token: write
+      attestations: write
 
     steps:
       - name: Checkout main branch
@@ -161,10 +170,11 @@ jobs:
           # resulting main commit also gets its own CI run.
           echo "Release source commit: $(git rev-parse HEAD) (+ local version bump, uncommitted)"
           ./gradlew :app:assemblePlayDebug :app:assembleFossDebug :app:testPlayDebugUnitTest :app:testFossDebugUnitTest :app:lintPlayDebug :app:lintFossDebug :app:lintPlayRelease :app:lintFossRelease :app:assemblePlayDebugAndroidTest :app:koverXmlReport :app:koverVerify --no-daemon
-          ./gradlew :app:bundlePlayRelease :app:assemblePlayRelease --no-daemon
+          ./gradlew :app:bundlePlayRelease :app:assemblePlayRelease :app:assembleFossRelease --no-daemon
           mkdir -p "$RUNNER_TEMP/release-assets"
           cp app/build/outputs/apk/play/release/app-play-release.apk "$RUNNER_TEMP/release-assets/Tapwing-v${NEW_NAME}-release.apk"
-          (cd "$RUNNER_TEMP/release-assets" && sha256sum "Tapwing-v${NEW_NAME}-release.apk" > SHA256SUMS.txt)
+          cp app/build/outputs/apk/foss/release/app-foss-release.apk "$RUNNER_TEMP/release-assets/Tapwing-v${NEW_NAME}-foss-release.apk"
+          (cd "$RUNNER_TEMP/release-assets" && sha256sum "Tapwing-v${NEW_NAME}-release.apk" "Tapwing-v${NEW_NAME}-foss-release.apk" > SHA256SUMS.txt)
 
       - name: Verify 16 KB ELF Page Alignment on signed AAB
         run: |
@@ -205,6 +215,17 @@ jobs:
                   print(f"ERROR: {name} PT_LOAD alignment < 16KB: {aligns}")
               sys.exit(1)
           PY
+
+      # Issue #369: SLSA build provenance (Sigstore) for every signed APK
+      # published with this release. Attestations are bound to the subject
+      # file hashes, so verification needs only the downloaded APK:
+      #   gh attestation verify <apk> --owner mixxermannipro
+      - name: Attest build provenance for signed release APKs
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            ${{ runner.temp }}/release-assets/Tapwing-v${{ steps.version.outputs.version_name }}-release.apk
+            ${{ runner.temp }}/release-assets/Tapwing-v${{ steps.version.outputs.version_name }}-foss-release.apk
 
       - name: Write Play Store release notes
         env:
@@ -282,12 +303,13 @@ jobs:
           set -euo pipefail
           tag_name="v${NEW_NAME}"
           apk_path="$RUNNER_TEMP/release-assets/Tapwing-v${NEW_NAME}-release.apk"
+          foss_apk_path="$RUNNER_TEMP/release-assets/Tapwing-v${NEW_NAME}-foss-release.apk"
           sums_path="$RUNNER_TEMP/release-assets/SHA256SUMS.txt"
           notes_text="${INPUT_RELEASE_NOTES:-Release ${tag_name} (versionCode ${NEW_CODE})}"
           if gh release view "$tag_name" >/dev/null 2>&1; then
-            gh release upload "$tag_name" "$apk_path" "$sums_path" --clobber
+            gh release upload "$tag_name" "$apk_path" "$foss_apk_path" "$sums_path" --clobber
           else
-            gh release create "$tag_name" "$apk_path" "$sums_path" \
+            gh release create "$tag_name" "$apk_path" "$foss_apk_path" "$sums_path" \
               --title "Tapwing ${tag_name}" \
               --notes "$notes_text"
           fi
