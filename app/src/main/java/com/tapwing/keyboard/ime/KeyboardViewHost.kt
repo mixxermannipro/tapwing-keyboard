@@ -384,7 +384,7 @@ internal fun createKeyboardComposeView(
                     )
                 },
                 onCursorMove = { dx, dy ->
-                    bridge.currentTarget()?.let { bridge.textCoordinator.moveCursor2D(it, dx, dy) }
+                    bridge.currentTarget()?.let { bridge.textCoordinator.moveCursor2D(it, dx, dy, bridge.textInputHost.currentPrefs.activeLocale) }
                 },
                 onDeletePreviousWord = {
                     bridge.currentTarget()?.let { bridge.textCoordinator.deletePreviousWordStep(it) }

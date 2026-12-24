@@ -22,6 +22,7 @@ import com.tapwing.keyboard.dictionary.SwipePoint
 import com.tapwing.keyboard.ui.keyboard.KeyActionType
 import com.tapwing.keyboard.ui.keyboard.KeySpec
 import com.tapwing.keyboard.ui.keyboard.KeyboardLayoutPage
+import com.tapwing.keyboard.ui.keyboard.RtlBehavior
 import com.tapwing.keyboard.ui.keyboard.KeyboardPanelMode
 import com.tapwing.keyboard.ui.keyboard.ShiftState
 import com.tapwing.keyboard.ui.keyboard.TextEditAction
@@ -1521,7 +1522,16 @@ class TextInputCoordinator(
         finishBackspaceSwipe(host, target)
     }
 
-    internal fun moveCursor2D(target: TextTarget, dx: Int, @Suppress("UNUSED_PARAMETER") dy: Int) {
+    internal fun moveCursor2D(
+        target: TextTarget,
+        dx: Int,
+        @Suppress("UNUSED_PARAMETER") dy: Int,
+        locale: String = "en"
+    ) {
+        moveCursorLogical(target, RtlBehavior.cursorDeltaForSwipe(locale, dx))
+    }
+
+    private fun moveCursorLogical(target: TextTarget, dx: Int) {
         if (dx == 0) return
         finishComposing(target)
         pendingSmartUndoPair = null
