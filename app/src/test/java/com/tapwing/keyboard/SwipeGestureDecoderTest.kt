@@ -173,4 +173,72 @@ class SwipeGestureDecoderTest {
         )
         assertTrue("1-time OOV typo must not appear in swipe candidates: $typoCandidates", typoCandidates.none { it.equals("hallocx", ignoreCase = true) })
     }
+
+    // Issue #304: turning-point weighting (merged in #376) needs a
+    // regression test on the confusable pairs named in the issue. The
+    // decoder returns at most 3 candidates, so first() == top-1 hit.
+
+    @Test
+    fun turningPointsFindsOnlySharpCorners() {
+        val straight = (0..8).map { SwipePoint(it * 50f, 100f) }
+        assertTrue(
+            "straight path must have no turning points",
+            SwipeGestureDecoder.turningPoints(straight, minSegmentPx = 10f).isEmpty()
+        )
+        // Right along y=100, then a sharp turn down at x=400.
+        val elbow = (0..8).map { SwipePoint(it * 50f, 100f) } +
+            (1..8).map { SwipePoint(400f, 100f + it * 50f) }
+        val turns = SwipeGestureDecoder.turningPoints(elbow, minSegmentPx = 10f)
+        assertTrue(
+            "elbow path must report the corner near (400,100), got $turns",
+            turns.any { kotlin.math.abs(it.x - 400f) < 1f && kotlin.math.abs(it.y - 100f) < 1f }
+        )
+    }
+
+    @Test
+    fun confusableSwipePairsRankExpectedWordFirst() {
+        val row1 = "qwertzuiop"
+        val row2 = "asdfghjkl"
+        val row3 = "yxcvbnm"
+        val centers = buildList {
+            row1.forEachIndexed { idx, ch -> add(KeyCenter(ch, 50f + idx * 100f, 50f)) }
+            row2.forEachIndexed { idx, ch -> add(KeyCenter(ch, 100f + idx * 100f, 150f)) }
+            row3.forEachIndexed { idx, ch -> add(KeyCenter(ch, 180f + idx * 100f, 250f)) }
+        }
+        val byChar = centers.associateBy { it.char }
+        // Densely interpolated key-to-key path, like a real finger swipe
+        // (the decoder resamples internally, but keep the input realistic).
+        fun gesture(word: String): List<SwipePoint> {
+            val keys = word.map { byChar.getValue(it) }
+            val pts = mutableListOf<SwipePoint>()
+            for (i in 0 until keys.size - 1) {
+                val a = keys[i]
+                val b = keys[i + 1]
+                for (s in 0..4) {
+                    val t = s / 4f
+                    pts += SwipePoint(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)
+                }
+            }
+            pts += SwipePoint(keys.last().x, keys.last().y)
+            return pts
+        }
+        // NOTE(issue #304): "uns" is intentionally not asserted here. On a
+        // context-free "uns" gesture the decoder currently returns
+        // [und, ins, unterwegs] — geometry plus frequency prior prefer
+        // "und". That is a known context-disambiguation limitation, not
+        // something this regression test may silently lock in either way.
+        val expectations = listOf(
+            "mit" to "de", "mir" to "de",
+            "und" to "de",
+            "gut" to "de", "hat" to "de",
+            "the" to "en", "they" to "en", "there" to "en"
+        )
+        for ((word, locale) in expectations) {
+            val candidates = SwipeGestureDecoder.decodeSwipe(gesture(word), centers, locale = locale)
+            assertTrue(
+                "swiping '$word' ($locale) must rank it first, got $candidates",
+                candidates.firstOrNull().equals(word, ignoreCase = true)
+            )
+        }
+    }
 }

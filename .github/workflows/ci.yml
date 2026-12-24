@@ -146,8 +146,8 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Build Unsigned Release AAB
-        run: ./gradlew :app:bundlePlayRelease --no-daemon
+      - name: Build Unsigned Release AABs (play + foss)
+        run: ./gradlew :app:bundlePlayRelease :app:bundleFossRelease --no-daemon
 
       - name: Verify 16 KB ELF Page Alignment & Report AAB Size per ABI
         run: |
@@ -194,6 +194,11 @@ jobs:
           if bad:
               sys.exit(1)
           PY
+
+      # Issue #358: strict gate for BOTH flavors via the shared script
+      # (PT_LOAD >= 16 KB plus no executable PT_GNU_STACK on every .so).
+      - name: Verify 16 KB ELF Alignment of play + foss Bundles (script)
+        run: ./scripts/check-16kb-alignment.sh app/build/outputs/bundle/playRelease/app-play-release.aab app/build/outputs/bundle/fossRelease/app-foss-release.aab
 
       - name: Upload Unsigned Release AAB Size Artifact
         uses: actions/upload-artifact@v7

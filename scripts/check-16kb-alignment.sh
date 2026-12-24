@@ -1,20 +1,30 @@
 #!/usr/bin/env bash
 # Verify 16 KB ELF PT_LOAD alignment (and no executable stacks) for every
-# 64-bit .so inside a release AAB (Issue #264). Mirrors the CI check in
-# .github/workflows/ci.yml; use this locally before Play uploads.
-# Usage: scripts/check-16kb-alignment.sh [path/to/app-release.aab]
+# 64-bit .so inside release AABs (Issues #264/#358). CI runs this script on
+# BOTH the playRelease and fossRelease bundles; use it locally before Play
+# uploads or F-Droid/IzzyOnDroid submissions.
+# Usage: scripts/check-16kb-alignment.sh [path/to/bundle.aab ...]
+# With no arguments, both flavor bundles are checked (built if missing).
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-AAB="${1:-app/build/outputs/bundle/playRelease/app-play-release.aab}"
-if [ ! -f "$AAB" ]; then
-    echo "AAB not found at $AAB — building unsigned release bundle..."
-    ./gradlew :app:bundlePlayRelease --no-daemon
+if [ $# -eq 0 ]; then
+    set -- app/build/outputs/bundle/playRelease/app-play-release.aab \
+           app/build/outputs/bundle/fossRelease/app-foss-release.aab
 fi
 
-python3 - "$AAB" <<'PY'
+for AAB in "$@"; do
+    if [ ! -f "$AAB" ]; then
+        echo "AAB not found at $AAB — building unsigned release bundle..."
+        case "$AAB" in
+            *fossRelease*|*foss*) ./gradlew :app:bundleFossRelease --no-daemon ;;
+            *) ./gradlew :app:bundlePlayRelease --no-daemon ;;
+        esac
+    fi
+
+    python3 - "$AAB" <<'PY'
 import os, struct, sys, zipfile
 
 aab = sys.argv[1]
@@ -47,3 +57,4 @@ if bad:
     sys.exit(1)
 print("16KB_ALIGN_OK")
 PY
+done
