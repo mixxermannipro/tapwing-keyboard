@@ -1,0 +1,5 @@
+Neu in Tapwing 2.11.x:
+• Diktat-Upgrade: keine Stille-Halluzinationen, bis 10 Min. & 2,4 s Denkpausen, universeller Namensschutz, 10 weitere Sprachen + Empfehlung vom Tapwing-Macher
+• Tippen & Vorhersage: DE/EN stark verbessert + Alltagsfixes für alle 15 Tastatur- & 9 App-Sprachen
+• Modernes Inline-Autofill & Passkeys (Material 3 Expressive)
+• Zwischenablage: besserer Secret-/OTP-Schutz & kein Wiederauftauchen gelöschter Einträge
