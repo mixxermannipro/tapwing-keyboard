@@ -37,10 +37,11 @@ class FastlaneMetadataTest {
 
     @Test
     fun changelogMatchesCurrentVersionCode() {
-        val code = repoDir(".").let { root ->
-            File(root, "version.properties").readLines()
-                .first { it.startsWith("versionCode=") }.substringAfter('=').trim()
-        }
+        val props = listOf(File("version.properties"), File("../version.properties"), File("../../version.properties"))
+            .firstOrNull { it.isFile }
+        assertNotNull("Could not locate version.properties", props)
+        val code = requireNotNull(props).readLines()
+            .first { it.startsWith("versionCode=") }.substringAfter('=').trim()
         for (locale in locales) {
             val f = File(localeDir(locale), "changelogs/$code.txt")
             assertTrue("$locale changelog for versionCode $code missing", f.isFile)
