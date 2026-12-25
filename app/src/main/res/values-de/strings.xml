@@ -965,6 +965,17 @@
     <string name="onboarding_ime_enabled_done">Tapwing in Android aktiviert ✓</string>
     <string name="onboarding_ime_selected_done">Tapwing als aktive Tastatur gewählt ✓</string>
     <string name="onboarding_step1_privacy_note">Android zeigt bei jeder Tastatur einen Standard-Warnhinweis. Tapwing arbeitet 100 % lokal — kein Tracking, kein Upload deiner Eingaben.</string>
+    <string name="onboarding_privacy_card_title">Bevor Android seine Warnung zeigt</string>
+    <string name="onboarding_privacy_android_title">Was Android anzeigt</string>
+    <string name="onboarding_privacy_android_body">Android zeigt bei jeder Drittanbieter-Tastatur denselben Standard-Hinweis, dass Eingaben erfasst werden könnten. Apps können diesen Systemdialog nicht ausblenden oder ändern.</string>
+    <string name="onboarding_privacy_tapwing_title">Wie Tapwing dich schützt</string>
+    <string name="onboarding_privacy_point_local">Lokal zuerst: Tippen, Vorschläge, Autokorrektur und Offline-Wörterbücher bleiben auf deinem Gerät.</string>
+    <string name="onboarding_privacy_point_tracking">Kein Tracking: keine Werbung, keine Analyse-SDKs, keine Absturz-Tracker, kein Upload deiner Eingaben.</string>
+    <string name="onboarding_privacy_point_sensitive">Sensible Felder geschützt: Bei Passwörtern, OTP/PIN/Karten und im Inkognito-Modus pausieren Lernen und Zwischenablage automatisch.</string>
+    <string name="onboarding_privacy_point_cloud">Cloud nur optional per Opt-in: Cloud-KI und Cloud-Diktat bleiben aus, bis du sie pro Anbieter ausdrücklich freigibst.</string>
+    <string name="onboarding_privacy_explainer_title">Kurzer Hinweis vor den Android-Einstellungen</string>
+    <string name="onboarding_privacy_explainer_cancel">Noch nicht</string>
+    <string name="onboarding_privacy_explainer_continue">Verstanden — Einstellungen öffnen</string>
     <string name="onboarding_step2_title">Sprachen wählen</string>
     <string name="onboarding_step2_desc">Wähle eine oder mehrere Tippsprachen. Über die Globus-Taste wechselst du jederzeit.</string>
     <string name="onboarding_step3_title">Lokales Diktat-Modell</string>
