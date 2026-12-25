@@ -163,27 +163,154 @@ internal object CandidateRanker {
         }
     }
 
+    private const val PERSONAL_PRIORITY_COUNT_THRESHOLD = 2
+    private const val LEARNED_SCORE_WEIGHT = 1.4
+    private const val HANDWRITTEN_CONTEXT_WEIGHT = 0.14
+    private const val CONFIRMED_PERSONAL_TIER = 2.0
+    private const val STATIC_BIGRAM_TIER = 1.0
+    private const val STATIC_BIGRAM_WEIGHT = 0.28
+    private const val TENTATIVE_PERSONAL_WEIGHT = 0.08
+    // Strictly below 1/255 * STATIC_BIGRAM_WEIGHT (~0.001098) even combined (0.0007),
+    // so tie-breakers never invert two static bigrams with different quantized scores.
+    private const val STATIC_TENTATIVE_TIE_BREAK_WEIGHT = 0.0005
+    private const val STATIC_CONTEXT_TIE_BREAK_WEIGHT = 0.0002
+
+    /**
+     * Blends personal learned next-word scores from [AdaptiveDictionaryStore], quantized static
+     * bigram scores (`1..255`) from [StaticNgramTable], and handwritten contextual fallbacks.
+     *
+     * Priority rules (#302):
+     * - Confirmed personal history (count >= [PERSONAL_PRIORITY_COUNT_THRESHOLD] in
+     *   [personalCounts], or key present in [confirmedPersonalKeys]) deterministically ranks
+     *   above static bigrams and handwritten fallbacks.
+     * - Tentative personal observations (count < [PERSONAL_PRIORITY_COUNT_THRESHOLD]) never
+     *   override static bigrams; they act only as tie-breakers for equal static scores and fill
+     *   remaining slots below static bigrams.
+     * - Calling with default empty [staticBigrams], empty [personalCounts], and null
+     *   [confirmedPersonalKeys] preserves the original blending behavior.
+     */
     fun blendNextWordCandidates(
         learnedScored: List<Pair<String, Double>>,
-        contextual: List<String>
+        contextual: List<String>,
+        staticBigrams: List<BigramScore> = emptyList(),
+        personalCounts: Map<String, Int> = emptyMap(),
+        confirmedPersonalKeys: Set<String>? = null
     ): List<String> {
-        if (learnedScored.isEmpty()) return contextual
-        if (contextual.isEmpty()) return learnedScored.map { it.first }
-        val combined = linkedMapOf<String, Double>()
+        if (staticBigrams.isEmpty() && personalCounts.isEmpty() && confirmedPersonalKeys == null) {
+            if (learnedScored.isEmpty()) return contextual
+            if (contextual.isEmpty()) return learnedScored.map { it.first }
+            val combined = linkedMapOf<String, Double>()
+            val forms = linkedMapOf<String, String>()
+            for ((word, score) in learnedScored) {
+                val k = word.lowercase()
+                forms.putIfAbsent(k, word)
+                combined[k] = (combined[k] ?: 0.0) + score * LEARNED_SCORE_WEIGHT
+            }
+            contextual.forEachIndexed { idx, word ->
+                val k = word.lowercase()
+                forms.putIfAbsent(k, word)
+                val backoffScore = HANDWRITTEN_CONTEXT_WEIGHT / (idx + 1)
+                combined[k] = (combined[k] ?: 0.0) + backoffScore
+            }
+            return combined.entries
+                .sortedByDescending { it.value }
+                .map { forms.getValue(it.key) }
+        }
+
         val forms = linkedMapOf<String, String>()
+        val learnedByKey = linkedMapOf<String, Double>()
         for ((word, score) in learnedScored) {
             val k = word.lowercase()
             forms.putIfAbsent(k, word)
-            combined[k] = (combined[k] ?: 0.0) + score * 1.4
+            learnedByKey[k] = (learnedByKey[k] ?: 0.0) + score
         }
+
+        val staticByKey = linkedMapOf<String, Int>()
+        for (entry in staticBigrams) {
+            if (entry.score <= 0) continue
+            val k = entry.nextWord.lowercase()
+            forms.putIfAbsent(k, entry.nextWord)
+            val clamped = entry.score.coerceIn(StaticNgramStore.MIN_SCORE, StaticNgramStore.MAX_SCORE)
+            val existing = staticByKey[k]
+            if (existing == null || clamped > existing) {
+                staticByKey[k] = clamped
+            }
+        }
+
+        val contextRankByKey = linkedMapOf<String, Int>()
         contextual.forEachIndexed { idx, word ->
             val k = word.lowercase()
             forms.putIfAbsent(k, word)
-            val backoffScore = 0.14 / (idx + 1)
-            combined[k] = (combined[k] ?: 0.0) + backoffScore
+            contextRankByKey.putIfAbsent(k, idx)
         }
+
+        if (forms.isEmpty()) return emptyList()
+
+        val normalizedCounts = HashMap<String, Int>(personalCounts.size)
+        for ((word, count) in personalCounts) {
+            normalizedCounts[word.lowercase()] = count
+        }
+        val normalizedConfirmed = confirmedPersonalKeys?.mapTo(HashSet(confirmedPersonalKeys.size)) { it.lowercase() }
+
+        fun isConfirmedPersonal(key: String): Boolean {
+            val explicitCount = normalizedCounts[key]
+            if (explicitCount != null) {
+                return explicitCount >= PERSONAL_PRIORITY_COUNT_THRESHOLD
+            }
+            if (normalizedConfirmed != null) {
+                return key in normalizedConfirmed
+            }
+            return true
+        }
+
+        val combined = linkedMapOf<String, Double>()
+        for (k in forms.keys) {
+            val learnedScore = learnedByKey[k]
+            val staticScore = staticByKey[k]
+            val contextIdx = contextRankByKey[k]
+            val staticNorm = if (staticScore != null) {
+                staticScore.toDouble() / StaticNgramStore.MAX_SCORE
+            } else {
+                0.0
+            }
+
+            combined[k] = when {
+                learnedScore != null && isConfirmedPersonal(k) -> {
+                    val contextBonus = if (contextIdx != null) HANDWRITTEN_CONTEXT_WEIGHT / (contextIdx + 1) else 0.0
+                    CONFIRMED_PERSONAL_TIER +
+                        learnedScore * LEARNED_SCORE_WEIGHT +
+                        staticNorm * STATIC_BIGRAM_WEIGHT +
+                        contextBonus
+                }
+                staticScore != null -> {
+                    val tentativeTieBreak = (learnedScore ?: 0.0).coerceIn(0.0, 1.0) * STATIC_TENTATIVE_TIE_BREAK_WEIGHT
+                    val contextTieBreak = if (contextIdx != null) {
+                        STATIC_CONTEXT_TIE_BREAK_WEIGHT / (contextIdx + 1)
+                    } else {
+                        0.0
+                    }
+                    STATIC_BIGRAM_TIER +
+                        staticNorm * STATIC_BIGRAM_WEIGHT +
+                        tentativeTieBreak +
+                        contextTieBreak
+                }
+                else -> {
+                    val tentativeScore = (learnedScore ?: 0.0).coerceIn(0.0, 1.0) * TENTATIVE_PERSONAL_WEIGHT
+                    val contextScore = if (contextIdx != null) {
+                        HANDWRITTEN_CONTEXT_WEIGHT / (contextIdx + 1)
+                    } else {
+                        0.0
+                    }
+                    tentativeScore + contextScore
+                }
+            }
+        }
+
         return combined.entries
-            .sortedByDescending { it.value }
+            .sortedWith(
+                compareByDescending<Map.Entry<String, Double>> { it.value }
+                    .thenBy { it.key }
+            )
             .map { forms.getValue(it.key) }
     }
 
