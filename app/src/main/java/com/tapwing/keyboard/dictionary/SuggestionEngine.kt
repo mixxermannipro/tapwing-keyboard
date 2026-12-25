@@ -303,6 +303,11 @@ object SuggestionEngine {
         val primaryLang = activeLangOrder.first()
         val primaryBase = KeyboardLocales.baseLang(primaryLang)
         val primaryIndex = LanguageVocabularies.indexFor(primaryLang)
+        val activeOfflinePack = if (primaryBase == baseLocale) {
+            offlinePack
+        } else {
+            secondaryOfflinePacks[primaryBase] ?: secondaryOfflinePacks[primaryLang]
+        }
 
         if (currentWord.isBlank()) {
             // In URL/browser search bar when completely empty, keep toolbar uncluttered (no forced "Hallo/Danke/Okay")
@@ -393,6 +398,24 @@ object SuggestionEngine {
             }
         }
 
+        // Canonical casing from case-preserving offline pack (e.g. DE "fenster" -> "Fenster", EN "monday" -> "Monday")
+        if (!knownByUser &&
+            results.size < 3 &&
+            currentWord.first().isLowerCase() &&
+            activeOfflinePack != null &&
+            activeOfflinePack.lowerToCanonical.isNotEmpty() &&
+            !LanguageVocabularies.isNeverAutoCapitalizeMidSentence(lower, primaryLang)
+        ) {
+            val packCanonical = activeOfflinePack.canonicalOf(currentWord)
+            if (packCanonical != currentWord && results.none { it.text == packCanonical }) {
+                results += SuggestionChip(
+                    text = packCanonical,
+                    isCorrection = true,
+                    replaceCharCount = currentWord.length
+                )
+            }
+        }
+
         if (includeEmoji && results.size < 3) {
             val learnedEmoji = dictionaryStore?.preferredEmojiFor(lower)
             val emoji = learnedEmoji ?: LanguageVocabularies.emojiTriggers[lower]
@@ -453,11 +476,6 @@ object SuggestionEngine {
             val prefixes = BavarianVocabulary.prefixMatches(lower, limit = 4)
             listOfNotNull(typo) + prefixes
         } else emptyList()
-        val activeOfflinePack = if (primaryBase == baseLocale) {
-            offlinePack
-        } else {
-            secondaryOfflinePacks[primaryBase] ?: secondaryOfflinePacks[primaryLang]
-        }
         val packPrefixes = activeOfflinePack?.prefixMatches(lower, limit = 6).orEmpty()
 
         // O(1) diacritic/umlaut restoration across ALL 9 languages (e.g. "uber"->"über", "francais"->"français", "manana"->"mañana")
@@ -590,7 +608,7 @@ object SuggestionEngine {
             }
             if (activeOfflinePack != null) {
                 for (cand in activeOfflinePack.symSpellCandidates(lower, limit = 48)) {
-                    val freq = activeOfflinePack.wordFreq[cand] ?: 1
+                    val freq = activeOfflinePack.frequencyOf(cand).coerceAtLeast(1)
                     considerCandidate(cand, (kotlin.math.ln1p(freq.toDouble()) * 3.0).toInt())
                 }
             }
@@ -599,7 +617,7 @@ object SuggestionEngine {
             if (collapsed != lower && collapsed.length >= 2) {
                 primaryIndex.lowerToCanonical[collapsed]?.let { considerCandidate(it, 55) }
                 if (activeOfflinePack?.contains(collapsed) == true) {
-                    considerCandidate(collapsed, 45)
+                    considerCandidate(activeOfflinePack.canonicalOf(collapsed), 45)
                 }
                 for (cand in primaryIndex.symSpellCandidates(collapsed)) {
                     considerCandidate(cand, 25)
@@ -776,21 +794,72 @@ object SuggestionEngine {
         blockOffensiveWords: Boolean = true,
         liveKeyCenters: List<KeyCenter> = emptyList(),
         bavarianEnabled: Boolean = false
-    ): String? = AutoCorrectAndGrammarRules.autoCorrectionFor(
-        word = word,
-        locale = locale,
-        dictionaryStore = dictionaryStore,
-        atSentenceStart = atSentenceStart,
-        secondaryLocales = secondaryLocales,
-        offlinePack = offlinePack,
-        previousWord = previousWord,
-        previousTwoWord = previousTwoWord,
-        appPackage = appPackage,
-        secondaryOfflinePacks = secondaryOfflinePacks,
-        blockOffensiveWords = blockOffensiveWords,
-        liveKeyCenters = liveKeyCenters,
-        bavarianEnabled = bavarianEnabled
-    )
+    ): String? {
+        val baseResult = AutoCorrectAndGrammarRules.autoCorrectionFor(
+            word = word,
+            locale = locale,
+            dictionaryStore = dictionaryStore,
+            atSentenceStart = atSentenceStart,
+            secondaryLocales = secondaryLocales,
+            offlinePack = offlinePack,
+            previousWord = previousWord,
+            previousTwoWord = previousTwoWord,
+            appPackage = appPackage,
+            secondaryOfflinePacks = secondaryOfflinePacks,
+            blockOffensiveWords = blockOffensiveWords,
+            liveKeyCenters = liveKeyCenters,
+            bavarianEnabled = bavarianEnabled
+        )
+        if (baseResult != null) return baseResult
+        return canonicalPackAutoCorrection(
+            word = word,
+            locale = locale,
+            dictionaryStore = dictionaryStore,
+            secondaryLocales = secondaryLocales,
+            offlinePack = offlinePack,
+            secondaryOfflinePacks = secondaryOfflinePacks,
+            blockOffensiveWords = blockOffensiveWords,
+            bavarianEnabled = bavarianEnabled
+        )
+    }
+
+    private fun canonicalPackAutoCorrection(
+        word: String,
+        locale: String,
+        dictionaryStore: AdaptiveDictionaryStore?,
+        secondaryLocales: List<String>,
+        offlinePack: LoadedDictionaryPack?,
+        secondaryOfflinePacks: Map<String, LoadedDictionaryPack>,
+        blockOffensiveWords: Boolean,
+        bavarianEnabled: Boolean
+    ): String? {
+        if (offlinePack == null || offlinePack.lowerToCanonical.isEmpty()) return null
+        if (word.length < 2 || !word.first().isLowerCase()) return null
+        if (shouldSkipAutoCorrectToken(word, locale)) return null
+        if (dictionaryStore?.isKnownWord(word) == true) return null
+        if (dictionaryStore?.canonicalMidSentenceCasingFor(word, locale) != null) return null
+        val baseLocale = KeyboardLocales.baseLang(locale)
+        if (bavarianEnabled && baseLocale == "de" && BavarianVocabulary.contains(word)) return null
+        val lower = BundledDictionaryLoader.normalizeKey(word, baseLocale)
+        if (LanguageVocabularies.isNeverAutoCapitalizeMidSentence(lower, locale)) return null
+        val validLowerInSecondary = secondaryLocales.any { sec ->
+            val secBase = KeyboardLocales.baseLang(sec)
+            if (secBase == baseLocale) return@any false
+            val secIdx = LanguageVocabularies.indexFor(sec)
+            val secCanon = secIdx.lowerToCanonical[lower]
+            (secCanon != null && secCanon.first().isLowerCase()) ||
+                (secondaryOfflinePacks[secBase]?.let {
+                    it.contains(lower) && it.canonicalOf(lower).first().isLowerCase()
+                } == true)
+        }
+        if (validLowerInSecondary) return null
+        val canonical = offlinePack.canonicalOf(word)
+        if (canonical == word) return null
+        if (dictionaryStore?.isBlockedWord(canonical) == true) return null
+        if (blockOffensiveWords && LanguageVocabularies.isOffensiveWord(canonical)) return null
+        val localized = LanguageVocabularies.applySwissGermanOrthography(canonical, locale)
+        return if (localized == word) null else localized
+    }
 
     fun detectGrammarHint(textBeforeCursor: String, locale: String): GrammarHint? =
         AutoCorrectAndGrammarRules.detectGrammarHint(textBeforeCursor, locale)

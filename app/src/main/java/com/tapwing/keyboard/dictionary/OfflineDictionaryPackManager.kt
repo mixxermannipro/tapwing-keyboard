@@ -21,6 +21,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.text.Normalizer
 import java.util.concurrent.ConcurrentHashMap
 
 import com.tapwing.keyboard.ai.DownloadIntegrityVerifier
@@ -53,18 +54,36 @@ class LoadedDictionaryPack(
     val symSpell1Deletes: Map<String, List<String>> = emptyMap(),
     val foldedPrefix2: Map<String, List<String>> = emptyMap(),
     val swipeBuckets: Map<Int, List<String>> = emptyMap(),
-    val wordsByPrefix3: Map<String, List<Pair<String, Int>>> = emptyMap()
+    val wordsByPrefix3: Map<String, List<Pair<String, Int>>> = emptyMap(),
+    val lowerToCanonical: Map<String, String> = emptyMap()
 ) {
-    fun contains(word: String): Boolean = wordFreq.containsKey(word.lowercase())
+    private fun normalizeKey(word: String): String =
+        BundledDictionaryLoader.normalizeKey(word, langCode)
+
+    private fun fastLower(word: String): String =
+        if (langCode == "tr") normalizeKey(word) else word.lowercase()
+
+    fun contains(word: String): Boolean = wordFreq.containsKey(normalizeKey(word))
+
+    fun canonicalOf(word: String): String {
+        if (lowerToCanonical.isEmpty()) return word
+        return lowerToCanonical[normalizeKey(word)] ?: word
+    }
+
+    fun frequencyOf(word: String): Int = wordFreq[normalizeKey(word)] ?: 0
 
     fun prefixMatches(prefix: String, limit: Int = 6): List<String> {
-        val lower = prefix.lowercase()
+        val lower = normalizeKey(prefix)
         if (lower.isEmpty()) return emptyList()
         if (lower.length == 1) {
             return topSwipePool
                 .asSequence()
-                .filter { it.startsWith(lower) && it != lower }
+                .filter {
+                    val key = if (lowerToCanonical.isEmpty()) it else fastLower(it)
+                    key.startsWith(lower) && key != lower
+                }
                 .take(limit)
+                .map(::canonicalOf)
                 .toList()
         }
         val bucket = if (lower.length >= 3 && wordsByPrefix3.isNotEmpty()) {
@@ -75,7 +94,7 @@ class LoadedDictionaryPack(
         val out = ArrayList<String>(limit)
         for ((w, _) in bucket) {
             if (w.length > lower.length && w.startsWith(lower)) {
-                out += w
+                out += canonicalOf(w)
                 if (out.size >= limit) break
             }
         }
@@ -89,7 +108,7 @@ class LoadedDictionaryPack(
         val out = ArrayList<String>(limit)
         for (w in bucket) {
             if (LanguageVocabularies.foldDiacritics(w, isGerman).startsWith(foldedPrefix)) {
-                out += w
+                out += canonicalOf(w)
                 if (out.size >= limit) break
             }
         }
@@ -98,17 +117,18 @@ class LoadedDictionaryPack(
 
     fun symSpellCandidates(lowerQuery: String, limit: Int = 48): List<String> {
         if (symSpell1Deletes.isEmpty() || lowerQuery.length < 3) return emptyList()
+        val query = normalizeKey(lowerQuery)
         val out = LinkedHashSet<String>(limit)
-        symSpell1Deletes[lowerQuery]?.forEach { if (out.size < limit) out += it }
-        val sb = StringBuilder(lowerQuery.length - 1)
-        for (i in lowerQuery.indices) {
+        symSpell1Deletes[query]?.forEach { if (out.size < limit) out += canonicalOf(it) }
+        val sb = StringBuilder(query.length - 1)
+        for (i in query.indices) {
             if (out.size >= limit) break
             sb.setLength(0)
-            sb.append(lowerQuery, 0, i)
-            sb.append(lowerQuery, i + 1, lowerQuery.length)
+            sb.append(query, 0, i)
+            sb.append(query, i + 1, query.length)
             val del = sb.toString()
-            if (wordFreq.containsKey(del) && out.size < limit) out += del
-            symSpell1Deletes[del]?.forEach { if (out.size < limit) out += it }
+            if (wordFreq.containsKey(del) && out.size < limit) out += canonicalOf(del)
+            symSpell1Deletes[del]?.forEach { if (out.size < limit) out += canonicalOf(it) }
         }
         return out.toList()
     }
@@ -502,10 +522,53 @@ class OfflineDictionaryPackManager(
             )
         )
 
-        fun parseFrequencyWordList(langCode: String, lines: Sequence<String>): LoadedDictionaryPack {
+        fun fromBundledPack(pack: BundledDictionaryPack): LoadedDictionaryPack {
+            val baseLang = KeyboardLocales.baseLang(pack.langCode)
+            val sortedEntries = pack.wordFreq.entries
+                .asSequence()
+                .sortedByDescending { it.value }
+                .map { (lower, freq) -> (pack.lowerToCanonical[lower] ?: lower) to freq }
+            return buildLoadedPack(baseLang = baseLang, entries = sortedEntries, preserveCase = true)
+        }
+
+        fun parseFrequencyWordList(
+            langCode: String,
+            lines: Sequence<String>,
+            preserveCase: Boolean = false
+        ): LoadedDictionaryPack {
             val baseLang = KeyboardLocales.baseLang(langCode)
+            var sawTsv = false
+            val entries = lines.mapNotNull { rawLine ->
+                val trimmed = rawLine.trim()
+                if (trimmed.isEmpty() || trimmed.startsWith("#")) return@mapNotNull null
+                val tabIdx = trimmed.indexOf('\t')
+                val (wordRaw, freq) = if (tabIdx > 0) {
+                    sawTsv = true
+                    val f = trimmed.substring(tabIdx + 1).trim().toIntOrNull() ?: return@mapNotNull null
+                    trimmed.substring(0, tabIdx) to f
+                } else {
+                    val spaceIdx = trimmed.indexOf(' ')
+                    val w = if (spaceIdx > 0) trimmed.substring(0, spaceIdx) else trimmed
+                    val f = if (spaceIdx > 0) trimmed.substring(spaceIdx + 1).trim().toIntOrNull() ?: 1 else 1
+                    w to f
+                }
+                if (freq <= 0) return@mapNotNull null
+                val clean = wordRaw.trim()
+                if (!BundledDictionaryLoader.isValidWord(clean)) return@mapNotNull null
+                clean to freq
+            }
+            return buildLoadedPack(baseLang = baseLang, entries = entries, preserveCase = preserveCase, detectTsv = { sawTsv })
+        }
+
+        private fun buildLoadedPack(
+            baseLang: String,
+            entries: Sequence<Pair<String, Int>>,
+            preserveCase: Boolean,
+            detectTsv: () -> Boolean = { false }
+        ): LoadedDictionaryPack {
             val isGerman = baseLang == "de"
             val wordFreq = HashMap<String, Int>(52_000)
+            val lowerToCanonical = HashMap<String, String>(16_384)
             val buckets = HashMap<String, ArrayList<Pair<String, Int>>>(1_200)
             val buckets3 = HashMap<String, ArrayList<Pair<String, Int>>>(4_096)
             val topPool = ArrayList<String>(10_000)
@@ -514,31 +577,25 @@ class OfflineDictionaryPackManager(
             val swipeBuckets = HashMap<Int, ArrayList<String>>(512)
             val sb = StringBuilder(24)
 
-            for (rawLine in lines) {
-                val trimmed = rawLine.trim()
-                if (trimmed.isEmpty() || trimmed.startsWith("#")) continue
-                val spaceIdx = trimmed.indexOf(' ')
-                val wordRaw = if (spaceIdx > 0) trimmed.substring(0, spaceIdx) else trimmed
-                val freq = if (spaceIdx > 0) trimmed.substring(spaceIdx + 1).trim().toIntOrNull() ?: 1 else 1
-                val clean = wordRaw.trim()
-                if (clean.length < 2 ||
-                    !clean.any { it.isLetter() } ||
-                    clean.equals("n't", ignoreCase = true) ||
-                    clean.first() == '\'' || clean.first() == '-' ||
-                    clean.last() == '\'' || clean.last() == '-' ||
-                    !clean.all { it.isLetter() || it == '\'' || it == '-' }
-                ) continue
-
-                val lower = clean.lowercase()
+            for ((rawWord, freq) in entries) {
+                val canonical = Normalizer.normalize(rawWord, Normalizer.Form.NFC)
+                val lower = BundledDictionaryLoader.normalizeKey(canonical, baseLang)
+                val keepCase = preserveCase || detectTsv()
                 if (!wordFreq.containsKey(lower)) {
                     wordFreq[lower] = freq
+                    val storedForm = if (keepCase && canonical != lower) {
+                        lowerToCanonical[lower] = canonical
+                        canonical
+                    } else {
+                        lower
+                    }
                     val rank = topPool.size
                     if (rank < 10_000) {
-                        topPool += lower
+                        topPool += storedForm
                         val fChar = LanguageVocabularies.foldCharBase(lower[0])
                         val lChar = LanguageVocabularies.foldCharBase(lower[lower.length - 1])
                         val sKey = (fChar.code shl 16) or lChar.code
-                        swipeBuckets.getOrPut(sKey) { ArrayList(16) }.add(lower)
+                        swipeBuckets.getOrPut(sKey) { ArrayList(16) }.add(storedForm)
 
                         // Build O(1) SymSpell 1-delete index for top 6,000 most frequent words
                         if (rank < 6_000 && lower.length in 3..18) {
@@ -585,7 +642,8 @@ class OfflineDictionaryPackManager(
                 symSpell1Deletes = symSpell,
                 foldedPrefix2 = foldedPrefix2,
                 swipeBuckets = swipeBuckets,
-                wordsByPrefix3 = buckets3
+                wordsByPrefix3 = buckets3,
+                lowerToCanonical = lowerToCanonical
             )
         }
     }
