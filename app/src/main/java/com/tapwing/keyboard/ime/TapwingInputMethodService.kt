@@ -429,7 +429,27 @@ class TapwingInputMethodService :
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 if (intent?.action != Intent.ACTION_SCREEN_OFF) return
-                handleScreenOff()
+                teardownEnginesForScreenOff(
+                    isolatedAiClient = if (::isolatedAiClient.isInitialized) isolatedAiClient else null,
+                    cancelVoice = {
+                        if (::voiceCoordinator.isInitialized) {
+                            voiceCoordinator.cancel(keepRotationResume = false)
+                            voiceCoordinator.clearPendingRetryAudio()
+                        }
+                    },
+                    clearSensitiveClipboard = { clipboardController.clearSensitiveVolatile() },
+                    clearKeyCache = {
+                        if (::secureKeyStorage.isInitialized) {
+                            secureKeyStorage.clearMemoryCache()
+                        }
+                    },
+                    unloadLocalEngines = {
+                        LocalInferenceEngine.unloadAll()
+                        LocalLlmEngine.unloadAll()
+                        LocalAudioLlmEngine.unloadAll()
+                        SherpaOnnxEngine.unloadAll()
+                    }
+                )
             }
         }
         screenOffReceiver = receiver
@@ -441,30 +461,6 @@ class TapwingInputMethodService :
                 ContextCompat.RECEIVER_NOT_EXPORTED
             )
         }
-    }
-
-    private fun handleScreenOff() {
-        teardownEnginesForScreenOff(
-            isolatedAiClient = if (::isolatedAiClient.isInitialized) isolatedAiClient else null,
-            cancelVoice = {
-                if (::voiceCoordinator.isInitialized) {
-                    voiceCoordinator.cancel(keepRotationResume = false)
-                    voiceCoordinator.clearPendingRetryAudio()
-                }
-            },
-            clearSensitiveClipboard = { clipboardController.clearSensitiveVolatile() },
-            clearKeyCache = {
-                if (::secureKeyStorage.isInitialized) {
-                    secureKeyStorage.clearMemoryCache()
-                }
-            },
-            unloadLocalEngines = {
-                LocalInferenceEngine.unloadAll()
-                LocalLlmEngine.unloadAll()
-                LocalAudioLlmEngine.unloadAll()
-                SherpaOnnxEngine.unloadAll()
-            }
-        )
     }
 
     private fun registerUserUnlockedReceiverIfNeeded() {
