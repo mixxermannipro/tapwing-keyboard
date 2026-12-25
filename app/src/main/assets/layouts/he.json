@@ -1,0 +1,225 @@
+{
+  "schemaVersion": 1,
+  "code": "he",
+  "variant": "hebrew",
+  "bcp47Tag": "he-IL",
+  "nativeLabel": "עברית",
+  "layoutLabel": "עברית",
+  "spaceLabel": "עברית",
+  "currency": "₪",
+  "datePattern": "dd/MM/yyyy",
+  "usesCommaDecimal": false,
+  "rtl": true,
+  "domainAlternates": [
+    ".co.il",
+    ".il",
+    ".com",
+    ".net",
+    ".org"
+  ],
+  "commaKey": ",",
+  "periodAlternates": [
+    "?",
+    "!",
+    ",",
+    ":",
+    ";",
+    "-",
+    "'"
+  ],
+  "rows": [
+    [
+      {
+        "label": "/",
+        "hint": "1",
+        "alternates": [
+          "1",
+          "\\"
+        ]
+      },
+      {
+        "label": "'",
+        "hint": "2",
+        "alternates": [
+          "2",
+          "׳",
+          "״",
+          "\""
+        ]
+      },
+      {
+        "label": "ק",
+        "hint": "3",
+        "alternates": [
+          "3"
+        ]
+      },
+      {
+        "label": "ר",
+        "hint": "4",
+        "alternates": [
+          "4"
+        ]
+      },
+      {
+        "label": "א",
+        "hint": "5",
+        "alternates": [
+          "5"
+        ]
+      },
+      {
+        "label": "ט",
+        "hint": "6",
+        "alternates": [
+          "6"
+        ]
+      },
+      {
+        "label": "ו",
+        "hint": "7",
+        "alternates": [
+          "7"
+        ]
+      },
+      {
+        "label": "ן",
+        "hint": "8",
+        "alternates": [
+          "8"
+        ]
+      },
+      {
+        "label": "ם",
+        "hint": "9",
+        "alternates": [
+          "9"
+        ]
+      },
+      {
+        "label": "פ",
+        "hint": "0",
+        "alternates": [
+          "0"
+        ]
+      }
+    ],
+    [
+      {
+        "label": "ש",
+        "alternates": [
+          "שׁ",
+          "שׂ"
+        ]
+      },
+      {
+        "label": "ד"
+      },
+      {
+        "label": "ג"
+      },
+      {
+        "label": "כ"
+      },
+      {
+        "label": "ע"
+      },
+      {
+        "label": "י"
+      },
+      {
+        "label": "ח"
+      },
+      {
+        "label": "ל"
+      },
+      {
+        "label": "ך"
+      },
+      {
+        "label": "ף"
+      }
+    ],
+    [
+      {
+        "label": "⇧",
+        "weight": 1.35,
+        "type": "SHIFT"
+      },
+      {
+        "label": "ז"
+      },
+      {
+        "label": "ס"
+      },
+      {
+        "label": "ב"
+      },
+      {
+        "label": "ה"
+      },
+      {
+        "label": "נ"
+      },
+      {
+        "label": "מ"
+      },
+      {
+        "label": "צ"
+      },
+      {
+        "label": "ת"
+      },
+      {
+        "label": "ץ"
+      },
+      {
+        "label": "⌫",
+        "weight": 1.35,
+        "type": "BACKSPACE"
+      }
+    ]
+  ],
+  "bottomRow": [
+    {
+      "label": "?123",
+      "weight": 1.42,
+      "type": "SYMBOLS_TOGGLE"
+    },
+    {
+      "label": ",",
+      "weight": 0.95,
+      "type": "COMMA"
+    },
+    {
+      "label": "☺",
+      "weight": 0.95,
+      "type": "EMOJI_PANEL"
+    },
+    {
+      "label": "עברית",
+      "output": " ",
+      "weight": 4.18,
+      "type": "SPACE"
+    },
+    {
+      "label": ".",
+      "weight": 0.95,
+      "type": "PERIOD",
+      "alternates": [
+        "?",
+        "!",
+        ",",
+        ":",
+        ";",
+        "-",
+        "'"
+      ]
+    },
+    {
+      "label": "↵",
+      "weight": 1.55,
+      "type": "ENTER"
+    }
+  ]
+}

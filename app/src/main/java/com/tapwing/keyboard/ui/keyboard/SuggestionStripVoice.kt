@@ -4,16 +4,15 @@ package com.tapwing.keyboard.ui.keyboard
 
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -23,6 +22,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -51,10 +51,12 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -81,6 +83,7 @@ import com.tapwing.keyboard.settings.springPressScale
 import com.tapwing.keyboard.ui.theme.LocalTapwingKeyboardColors
 import com.tapwing.keyboard.voice.VoiceUiState
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
 
 private val VOICE_WAVEFORM_BAR_MULTIPLIERS = floatArrayOf(0.45f, 0.72f, 0.96f, 0.68f, 1.0f, 0.76f, 0.48f)
 
@@ -215,28 +218,32 @@ internal fun VoiceMicStripButton(
                     modifier = Modifier.size(21.dp)
                 )
                 // Subtle 4-point sparkle accent beside the mic icon (M3 Expressive voice indicator)
-                Canvas(
+                val sparkleColorState = rememberUpdatedState(kbColors.modifierText)
+                Spacer(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .size(9.dp)
-                ) {
-                    val cx = size.width * 0.62f
-                    val cy = size.height * 0.36f
-                    val r = size.minDimension * 0.44f
-                    val inner = r * 0.32f
-                    val star = Path().apply {
-                        moveTo(cx, cy - r)
-                        lineTo(cx + inner, cy - inner)
-                        lineTo(cx + r, cy)
-                        lineTo(cx + inner, cy + inner)
-                        lineTo(cx, cy + r)
-                        lineTo(cx - inner, cy + inner)
-                        lineTo(cx - r, cy)
-                        lineTo(cx - inner, cy - inner)
-                        close()
-                    }
-                    drawPath(path = star, color = kbColors.modifierText.copy(alpha = 0.85f))
-                }
+                        .drawWithCache {
+                            val cx = size.width * 0.62f
+                            val cy = size.height * 0.36f
+                            val r = size.minDimension * 0.44f
+                            val inner = r * 0.32f
+                            val star = Path().apply {
+                                moveTo(cx, cy - r)
+                                lineTo(cx + inner, cy - inner)
+                                lineTo(cx + r, cy)
+                                lineTo(cx + inner, cy + inner)
+                                lineTo(cx, cy + r)
+                                lineTo(cx - inner, cy + inner)
+                                lineTo(cx - r, cy)
+                                lineTo(cx - inner, cy - inner)
+                                close()
+                            }
+                            onDrawBehind {
+                                drawPath(path = star, color = sparkleColorState.value.copy(alpha = 0.85f))
+                            }
+                        }
+                )
             }
         }
     }
@@ -248,12 +255,30 @@ internal fun VoiceWaveform(
     isListening: Boolean,
     allowAnimation: Boolean
 ) {
-    val targetNormalized = (rmsDb / 12f).coerceIn(0.08f, 1f)
-    val smoothedNormalizedState = animateFloatAsState(
-        targetValue = targetNormalized,
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
-        label = "waveRms"
+    val latestRmsDb by rememberUpdatedState(rmsDb)
+    VoiceWaveform(
+        rmsDbProvider = { latestRmsDb },
+        isListening = isListening,
+        allowAnimation = allowAnimation
     )
+}
+
+@Composable
+internal fun VoiceWaveform(
+    rmsDbProvider: () -> Float,
+    isListening: Boolean,
+    allowAnimation: Boolean
+) {
+    val smoothedNormalizedAnim = remember { Animatable(0.08f) }
+    LaunchedEffect(rmsDbProvider) {
+        snapshotFlow { (rmsDbProvider() / 12f).coerceIn(0.08f, 1f) }
+            .collectLatest { target ->
+                smoothedNormalizedAnim.animateTo(
+                    targetValue = target,
+                    animationSpec = spring(stiffness = Spring.StiffnessMedium)
+                )
+            }
+    }
     val shimmerState = if (allowAnimation) {
         val transition = rememberInfiniteTransition(label = "voiceWave")
         transition.animateFloat(
@@ -277,38 +302,41 @@ internal fun VoiceWaveform(
     val barCount = VOICE_WAVEFORM_BAR_MULTIPLIERS.size
     val totalWidthDp = remember { (3f * barCount + 2.5f * (barCount - 1)).dp }
 
-    Canvas(
+    Spacer(
         modifier = Modifier
             .width(totalWidthDp)
             .height(22.dp)
-    ) {
-        val shimmer = shimmerState?.value ?: 0.5f
-        val normalized = smoothedNormalizedState.value
-        val barWidthPx = 3.dp.toPx()
-        val gapPx = 2.5.dp.toPx()
-        val cornerPx = 1.5.dp.toPx()
-        val cornerRadius = CornerRadius(cornerPx, cornerPx)
-        val maxHeightPx = size.height
+            .drawWithCache {
+                val barWidthPx = 3.dp.toPx()
+                val gapPx = 2.5.dp.toPx()
+                val cornerPx = 1.5.dp.toPx()
+                val cornerRadius = CornerRadius(cornerPx, cornerPx)
+                val maxHeightPx = size.height
+                onDrawBehind {
+                    val shimmer = shimmerState?.value ?: 0.5f
+                    val normalized = smoothedNormalizedAnim.value
 
-        for (idx in VOICE_WAVEFORM_BAR_MULTIPLIERS.indices) {
-            val mult = VOICE_WAVEFORM_BAR_MULTIPLIERS[idx]
-            val phase = if (idx % 2 == 0) shimmer else 1f - shimmer
-            val fraction = if (isListening) {
-                (0.22f + normalized * mult * (0.65f + 0.35f * phase)).coerceIn(0.2f, 1f)
-            } else {
-                (0.28f + 0.42f * phase).coerceIn(0.22f, 0.8f)
+                    for (idx in VOICE_WAVEFORM_BAR_MULTIPLIERS.indices) {
+                        val mult = VOICE_WAVEFORM_BAR_MULTIPLIERS[idx]
+                        val phase = if (idx % 2 == 0) shimmer else 1f - shimmer
+                        val fraction = if (isListening) {
+                            (0.22f + normalized * mult * (0.65f + 0.35f * phase)).coerceIn(0.2f, 1f)
+                        } else {
+                            (0.28f + 0.42f * phase).coerceIn(0.22f, 0.8f)
+                        }
+                        val barHeightPx = maxHeightPx * fraction
+                        val leftPx = idx * (barWidthPx + gapPx)
+                        val topPx = (maxHeightPx - barHeightPx) * 0.5f
+                        drawRoundRect(
+                            brush = waveBrush,
+                            topLeft = Offset(leftPx, topPx),
+                            size = Size(barWidthPx, barHeightPx),
+                            cornerRadius = cornerRadius
+                        )
+                    }
+                }
             }
-            val barHeightPx = maxHeightPx * fraction
-            val leftPx = idx * (barWidthPx + gapPx)
-            val topPx = (maxHeightPx - barHeightPx) * 0.5f
-            drawRoundRect(
-                brush = waveBrush,
-                topLeft = Offset(leftPx, topPx),
-                size = Size(barWidthPx, barHeightPx),
-                cornerRadius = cornerRadius
-            )
-        }
-    }
+    )
 }
 
 @Composable
@@ -327,11 +355,14 @@ internal fun VoiceToolbarRow(
 ) {
     val kbColors = LocalTapwingKeyboardColors.current
     val view = LocalView.current
-    // Only this leaf collects the raw 20 Hz rmsDb level; structural callers
-    // above collect structuralVoiceState and never invalidate on rms changes.
-    val rawVoiceState by voiceStateFlow.collectAsState()
-    val rmsDb = rawVoiceState.rmsDb
-    val pulseBg by animateColorAsState(
+    // Only draw/layout lambdas read rawVoiceStateState.value.rmsDb so 20 Hz
+    // rms emissions never recompose VoiceToolbarRow; structural callers above
+    // collect structuralVoiceState and never invalidate on rms changes.
+    val rawVoiceStateState = voiceStateFlow.collectAsState()
+    val rmsDbProvider: () -> Float = remember(rawVoiceStateState, voiceState.isPaused) {
+        { if (voiceState.isPaused) 0f else rawVoiceStateState.value.rmsDb }
+    }
+    val pulseBgState = animateColorAsState(
         targetValue = if (voiceState.isListening && !voiceState.isPaused) kbColors.actionSurface else kbColors.modifierSurface,
         animationSpec = spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow),
         label = "voicePulseBg"
@@ -435,7 +466,7 @@ internal fun VoiceToolbarRow(
         }
 
         VoiceWaveform(
-            rmsDb = if (voiceState.isPaused) 0f else rmsDb,
+            rmsDbProvider = rmsDbProvider,
             isListening = voiceState.isListening && !voiceState.isPaused,
             allowAnimation = allowWaveAnimation
         )
@@ -566,33 +597,33 @@ internal fun VoiceToolbarRow(
         }
 
         // Luminous glowing active voice pill (matching M3 Expressive glowing mic/finish pill)
-        val glowPulse = ((doneBreathState?.value ?: 1.0f) - 1.0f) / 0.045f
-        val rmsBoost = if (voiceState.isListening && !voiceState.isPaused) {
-            (rmsDb / 14f).coerceIn(0f, 0.45f)
-        } else 0f
-        val auraAlpha = if (voiceState.isListening && !voiceState.isPaused) {
-            (0.32f + 0.16f * glowPulse + rmsBoost * 0.25f).coerceIn(0.20f, 0.65f)
-        } else 0f
+        val isActiveListening = voiceState.isListening && !voiceState.isPaused
         val auraColor = kbColors.actionSurface
         Box(
             modifier = Modifier
                 .drawBehind {
-                    if (auraAlpha > 0.01f) {
-                        val center = Offset(size.width * 0.5f, size.height * 0.5f)
-                        val radius = size.width * (0.78f + 0.12f * glowPulse + rmsBoost * 0.14f)
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    auraColor.copy(alpha = auraAlpha),
-                                    auraColor.copy(alpha = auraAlpha * 0.42f),
-                                    Color.Transparent
+                    if (isActiveListening) {
+                        val glowPulse = ((doneBreathState?.value ?: 1.0f) - 1.0f) / 0.045f
+                        val rmsBoost = (rawVoiceStateState.value.rmsDb / 14f).coerceIn(0f, 0.45f)
+                        val auraAlpha = (0.32f + 0.16f * glowPulse + rmsBoost * 0.25f)
+                            .coerceIn(0.20f, 0.65f)
+                        if (auraAlpha > 0.01f) {
+                            val center = Offset(size.width * 0.5f, size.height * 0.5f)
+                            val radius = size.width * (0.78f + 0.12f * glowPulse + rmsBoost * 0.14f)
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        auraColor.copy(alpha = auraAlpha),
+                                        auraColor.copy(alpha = auraAlpha * 0.42f),
+                                        Color.Transparent
+                                    ),
+                                    center = center,
+                                    radius = radius
                                 ),
-                                center = center,
-                                radius = radius
-                            ),
-                            radius = radius,
-                            center = center
-                        )
+                                radius = radius,
+                                center = center
+                            )
+                        }
                     }
                 }
                 .size(width = 48.dp, height = 34.dp)
@@ -603,7 +634,9 @@ internal fun VoiceToolbarRow(
                 }
                 .springPressScale(doneInteraction, pressedScale = 0.92f)
                 .clip(RoundedCornerShape(percent = 50))
-                .background(pulseBg)
+                .drawBehind {
+                    drawRect(pulseBgState.value)
+                }
                 .clickable(interactionSource = doneInteraction, indication = ripple()) {
                     view.confirmHaptic(prefs.hapticFeedback)
                     onFinishVoice()

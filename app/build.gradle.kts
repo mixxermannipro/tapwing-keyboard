@@ -246,6 +246,43 @@ android {
     }
 }
 
+// Issue #364: AGP 9 reads startup-prof.txt from baselineProfiles source
+// directories (default: app/src/main/baselineProfiles/), and MergeArtProfileTask
+// sweeps every file in those directories. Stage only app/src/main/startup-prof.txt
+// into a dedicated generated directory so non-profile files under src/main/ are
+// never merged into baseline-prof.txt.
+@CacheableTask
+abstract class StageStartupProfileTask : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val sourceFile: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun stage() {
+        val dir = outputDir.get().asFile
+        dir.deleteRecursively()
+        dir.mkdirs()
+        sourceFile.get().asFile.copyTo(dir.resolve("startup-prof.txt"), overwrite = true)
+    }
+}
+
+val stageStartupProfile = tasks.register<StageStartupProfileTask>("stageStartupProfile") {
+    sourceFile.set(layout.projectDirectory.file("src/main/startup-prof.txt"))
+    outputDir.set(layout.buildDirectory.dir("generated/startupProfile/main"))
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.baselineProfiles?.addGeneratedSourceDirectory(
+            stageStartupProfile,
+            StageStartupProfileTask::outputDir
+        )
+    }
+}
+
 // Issue #368: deterministic archive packaging for reproducible builds.
 // Every archive task (bundle/zip/jar outputs) writes its entries in a
 // stable order with a fixed timestamp instead of file modification times,
@@ -291,15 +328,16 @@ kover {
         verify {
             rule("core-logic") {
                 // Measured LINE coverage in the filtered scope above (PlayDebug):
-                // 63.18% (17,631/27,905 lines) on 2026-12-25 (Issue #371),
-                // up from 58.02% (16,086/27,723 lines) on baseline main 0d10e61
-                // (and 57.1%, 15,398/26,960 lines, on 2026-12-23 / HEAD 0f174b9).
-                // VoiceCoordinatorCore + VoiceControllerCore extractions and
-                // VoiceControllerCoreTest raised VoiceSessionCoordinator.kt to
-                // 81.69% (919/1,125) and TapwingVoiceController.kt to 37.20%
-                // (433/1,164) with zero new excludes.
-                // This 60% floor is a strict ratchet above 55% with >3pp buffer.
-                minBound(60)
+                // 70.22% (20,443/29,111 lines) on 2026-12-25 (Issue #372),
+                // up from 62.98% (18,335/29,111 lines) on baseline main 671f5b6
+                // (Issue #371 measured 63.18%, 17,631/27,905 lines).
+                // Splitting LanguageVocabularies static tables into
+                // LanguageTypoMaps + LanguageNextWordsData resolved the Kover
+                // ASM MethodTooLargeException on LanguageVocabularies.<clinit>,
+                // and CoverageRatchet65Test added +555 covered lines across
+                // dictionary/clipboard/undo/emoji with zero new excludes.
+                // This 65% floor is a strict ratchet above 60% with >5pp buffer.
+                minBound(65)
             }
         }
     }
@@ -363,6 +401,7 @@ dependencies {
     implementation(libs.okhttp)
     "playImplementation"(libs.mlkit.genai.proofreading)
     "playImplementation"(libs.mlkit.genai.rewriting)
+    "playImplementation"(libs.mlkit.genai.speech.recognition)
     "playImplementation"(libs.mlkit.genai.prompt)
     implementation(libs.litertlm.android)
     "playImplementation"(libs.kotlinx.coroutines.guava)
