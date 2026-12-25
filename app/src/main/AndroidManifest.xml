@@ -78,6 +78,11 @@
                 android:resource="@xml/recognition_service" />
         </service>
 
+        <service
+            android:name=".ai.IsolatedAiService"
+            android:exported="false"
+            android:process=":ai" />
+
         <activity
             android:name=".voice.TapwingVoiceRecognitionActivity"
             android:exported="true"
