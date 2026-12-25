@@ -2,9 +2,23 @@
 
 package com.tapwing.keyboard.dictionary
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.ceil
+import kotlin.math.hypot
+import kotlin.random.Random
 
 class SwipeGestureDecoderTest {
 
@@ -616,5 +630,561 @@ class SwipeGestureDecoderTest {
             secondaryLocales = listOf("en")
         )
         assertTrue("de_CH+EN swipe must never emit ß: $swissBi", swissBi.none { it.contains('ß') })
+    }
+
+    // Issue #337: Async neural swipe inference on Dispatchers.Default with strict < 15 ms p95 budget.
+
+    private fun qwertyCenters(): List<KeyCenter> = buildList {
+        "qwertyuiop".forEachIndexed { idx, ch -> add(KeyCenter(ch, 50f + idx * 100f, 50f)) }
+        "asdfghjkl".forEachIndexed { idx, ch -> add(KeyCenter(ch, 100f + idx * 100f, 150f)) }
+        "zxcvbnm".forEachIndexed { idx, ch -> add(KeyCenter(ch, 180f + idx * 100f, 250f)) }
+    }
+
+    private fun syntheticTimedGesture(
+        word: String,
+        centers: List<KeyCenter>,
+        rng: Random? = null,
+        jitterPx: Float = 0f
+    ): List<SwipePoint> {
+        val byChar = centers.associateBy { it.char }
+        val resolved = word.lowercase().mapNotNull { ch ->
+            byChar[ch] ?: byChar[LanguageVocabularies.foldCharBase(ch)]
+        }
+        if (resolved.size < 2) return emptyList()
+        val pts = ArrayList<SwipePoint>(resolved.size * 5)
+        var timeMs = 0L
+        for (i in resolved.indices) {
+            val curr = resolved[i]
+            val prev = if (i > 0) resolved[i - 1] else null
+            if (prev != null && prev.char == curr.char) {
+                timeMs += 85L
+                pts += SwipePoint(curr.x, curr.y, timeMs)
+                continue
+            }
+            if (prev != null) {
+                val dist = hypot(curr.x - prev.x, curr.y - prev.y)
+                val segDuration = (dist * 0.45f).toLong().coerceIn(25L, 120L)
+                for (s in 1..4) {
+                    val t = s / 4f
+                    val jx = if (rng != null && jitterPx > 0f && s < 4) (rng.nextFloat() * 2f - 1f) * jitterPx else 0f
+                    val jy = if (rng != null && jitterPx > 0f && s < 4) (rng.nextFloat() * 2f - 1f) * jitterPx else 0f
+                    pts += SwipePoint(
+                        x = prev.x + (curr.x - prev.x) * t + jx,
+                        y = prev.y + (curr.y - prev.y) * t + jy,
+                        timestampMs = timeMs + (segDuration * t).toLong()
+                    )
+                }
+                timeMs += segDuration
+            } else {
+                pts += SwipePoint(curr.x, curr.y, timeMs)
+            }
+        }
+        return pts
+    }
+
+    private fun percentileMs(samplesMs: List<Double>, percentile: Double): Double {
+        if (samplesMs.isEmpty()) return 0.0
+        val sorted = samplesMs.sorted()
+        val idx = (ceil(percentile * sorted.size).toInt() - 1).coerceIn(0, sorted.lastIndex)
+        return sorted[idx]
+    }
+
+    /**
+     * Synthetic compact logits runner (NOT real SKNN v1 weights and NOT device latency).
+     * Emits frame-by-frame CTC logits purely from Euclidean distance to key centers with zero
+     * access to the target word, so the real [NeuralSwipeDecoder] Trie-masked beam search runs
+     * end-to-end against real vocabularies.
+     */
+    private class SyntheticGeometricLogitsRunner : NeuralSwipeModelRunner {
+        override val modelName: String = "synthetic-geometric-fake-runner"
+        override val modelFormat: String = "synthetic-logits"
+        override val supportedLocales: Set<String> = setOf("de", "en")
+        override val isReady: Boolean = true
+
+        override fun infer(
+            points: List<SwipePoint>,
+            keyCenters: List<KeyCenter>,
+            locale: String
+        ): NeuralSwipeLogits? {
+            if (points.size < 2 || keyCenters.isEmpty()) return null
+            val alphabet = keyCenters.map { it.char.lowercaseChar() }.distinct().toCharArray()
+            val byChar = keyCenters.associateBy { it.char.lowercaseChar() }
+            val scale = (SwipeGestureDecoder.estimateKeyWidth(keyCenters) * 0.55f).coerceAtLeast(30f)
+
+            val maxFrames = 28
+            val step = if (points.size <= maxFrames) 1.0 else (points.size - 1).toDouble() / (maxFrames - 1)
+            val frameCount = if (points.size <= maxFrames) points.size else maxFrames
+
+            val charLogits = Array(frameCount) { FloatArray(alphabet.size) }
+            val blankLogits = FloatArray(frameCount)
+            var prevTopChar = '\u0000'
+            var prevTimeMs = points.first().timestampMs
+
+            for (f in 0 until frameCount) {
+                val ptIdx = (f * step).toInt().coerceIn(0, points.lastIndex)
+                val pt = points[ptIdx]
+                val row = charLogits[f]
+                var bestLogit = -100f
+                var bestChar = '\u0000'
+                for (c in alphabet.indices) {
+                    val ch = alphabet[c]
+                    val kc = byChar[ch]
+                    val dist = if (kc != null) hypot(pt.x - kc.x, pt.y - kc.y) else 1000f
+                    val logit = -dist / scale
+                    row[c] = logit
+                    if (logit > bestLogit) {
+                        bestLogit = logit
+                        bestChar = ch
+                    }
+                }
+                val isRepeatDwell = bestChar == prevTopChar && (pt.timestampMs - prevTimeMs) >= 65L
+                blankLogits[f] = if (isRepeatDwell) {
+                    bestLogit + 1.5f
+                } else {
+                    bestLogit - 0.85f
+                }
+                prevTopChar = bestChar
+                prevTimeMs = pt.timestampMs
+            }
+            return NeuralSwipeLogits(alphabet = alphabet, charLogits = charLogits, blankLogits = blankLogits)
+        }
+    }
+
+    @Test
+    fun asyncNeuralDecodeRunsOnDefaultDispatcherAndReturnsOutcome() = runBlocking {
+        val centers = qwertzCenters()
+        val callerThread = Thread.currentThread().name
+        var executedThread: String? = null
+        val tracker = SwipeLatencyTracker()
+
+        val backend = object : SwipeDecoderBackend {
+            override val backendName: String = "fake-async-neural"
+            override val supportedLocales: Set<String> = setOf("de")
+            override val isAvailable: Boolean = true
+            override fun decode(request: SwipeDecodeRequest): List<String> = error("Expected decodeAsync")
+            override suspend fun decodeAsync(request: SwipeDecodeRequest): List<String> {
+                executedThread = Thread.currentThread().name
+                return listOf("hallo", "halte")
+            }
+        }
+
+        val outcome = SwipeGestureDecoder.decodeSwipeWithOutcomeAsync(
+            points = denseGesture("hallo", centers),
+            keyCenters = centers,
+            locale = "de",
+            neuralBackend = backend,
+            dispatcher = Dispatchers.Default,
+            budgetMs = 15L,
+            latencyTracker = tracker
+        )
+
+        assertEquals(SwipeDecodeSource.NEURAL, outcome.source)
+        assertNull(outcome.fallbackReason)
+        assertEquals(listOf("hallo", "halte"), outcome.candidates)
+        assertEquals("fake-async-neural", outcome.backendName)
+        assertNotNull(outcome.latencyMs)
+        assertTrue("Expected non-negative latency, got ${outcome.latencyMs}", (outcome.latencyMs ?: -1.0) >= 0.0)
+        assertNotNull(executedThread)
+        assertNotEquals("Neural inference must not run on caller thread", callerThread, executedThread)
+        assertTrue(
+            "Expected Dispatchers.Default worker thread, got $executedThread",
+            executedThread?.contains("DefaultDispatcher") == true
+        )
+        assertEquals(1, tracker.sampleCount())
+    }
+
+    @Test
+    fun asyncNeuralDecodeTimeoutFallsBackToDtwAndRecordsLatency() = runTest {
+        val centers = qwertzCenters()
+        val tracker = SwipeLatencyTracker(windowSize = 32, minSamplesForGate = 20, budgetNanos = 15_000_000L)
+
+        val slowBackend = object : SwipeDecoderBackend {
+            override val backendName: String = "slow-neural"
+            override val supportedLocales: Set<String> = setOf("de")
+            override val isAvailable: Boolean = true
+            override fun decode(request: SwipeDecodeRequest): List<String> = listOf("should-not-win")
+            override suspend fun decodeAsync(request: SwipeDecodeRequest): List<String> {
+                delay(100L)
+                return listOf("should-not-win")
+            }
+        }
+
+        val outcome = SwipeGestureDecoder.decodeSwipeWithOutcomeAsync(
+            points = denseGesture("hallo", centers),
+            keyCenters = centers,
+            locale = "de",
+            neuralBackend = slowBackend,
+            dispatcher = Dispatchers.Unconfined,
+            budgetMs = 15L,
+            latencyTracker = tracker
+        )
+
+        assertEquals(SwipeDecodeSource.DTW_FALLBACK, outcome.source)
+        assertEquals(SwipeFallbackReason.TIMEOUT, outcome.fallbackReason)
+        assertEquals(CompositeSwipeDecoder.DTW_BACKEND_NAME, outcome.backendName)
+        assertTrue("Expected DTW fallback to decode 'hallo', got ${outcome.candidates}", outcome.candidates.any { it.equals("hallo", ignoreCase = true) })
+        assertEquals(1, tracker.sampleCount())
+        assertTrue("Expected recorded timeout latency >= 15 ms, got ${tracker.p95Millis()}", (tracker.p95Millis() ?: 0.0) >= 15.0)
+    }
+
+    @Test
+    fun asyncNeuralDecodeShortCircuitsWhenRollingP95ExceedsBudget() = runTest {
+        val centers = qwertzCenters()
+        val tracker = SwipeLatencyTracker(windowSize = 32, minSamplesForGate = 20, budgetNanos = 15_000_000L)
+        repeat(20) { tracker.record(20_000_000L) }
+        assertTrue("Expected tracker to flag rolling p95 overrun", tracker.isOverBudget())
+
+        var neuralCalls = 0
+        val backend = object : SwipeDecoderBackend {
+            override val backendName: String = "fast-after-spike"
+            override val supportedLocales: Set<String> = setOf("de")
+            override val isAvailable: Boolean = true
+            override fun decode(request: SwipeDecodeRequest): List<String> = listOf("neural-hit")
+            override suspend fun decodeAsync(request: SwipeDecodeRequest): List<String> {
+                neuralCalls++
+                return listOf("neural-hit")
+            }
+        }
+
+        val overBudgetOutcome = SwipeGestureDecoder.decodeSwipeWithOutcomeAsync(
+            points = denseGesture("hallo", centers),
+            keyCenters = centers,
+            locale = "de",
+            neuralBackend = backend,
+            dispatcher = Dispatchers.Unconfined,
+            budgetMs = 15L,
+            latencyTracker = tracker
+        )
+
+        assertEquals(SwipeDecodeSource.DTW_FALLBACK, overBudgetOutcome.source)
+        assertEquals(SwipeFallbackReason.LATENCY_BUDGET_EXCEEDED, overBudgetOutcome.fallbackReason)
+        assertEquals(0, neuralCalls)
+        assertTrue("Expected DTW fallback 'hallo', got ${overBudgetOutcome.candidates}", overBudgetOutcome.candidates.any { it.equals("hallo", ignoreCase = true) })
+
+        tracker.reset()
+        assertFalse(tracker.isOverBudget())
+
+        val recoveredOutcome = SwipeGestureDecoder.decodeSwipeWithOutcomeAsync(
+            points = denseGesture("hallo", centers),
+            keyCenters = centers,
+            locale = "de",
+            neuralBackend = backend,
+            dispatcher = Dispatchers.Unconfined,
+            budgetMs = 15L,
+            latencyTracker = tracker
+        )
+        assertEquals(SwipeDecodeSource.NEURAL, recoveredOutcome.source)
+        assertEquals(1, neuralCalls)
+    }
+
+    @Test
+    fun asyncNeuralDecodePropagatesCancellationException() = runBlocking {
+        val centers = qwertzCenters()
+        val started = CompletableDeferred<Unit>()
+        var dtwCalled = false
+
+        val composite = CompositeSwipeDecoder(
+            neuralBackend = object : SwipeDecoderBackend {
+                override val backendName: String = "suspending-neural"
+                override val supportedLocales: Set<String> = setOf("de")
+                override val isAvailable: Boolean = true
+                override fun decode(request: SwipeDecodeRequest): List<String> = emptyList()
+                override suspend fun decodeAsync(request: SwipeDecodeRequest): List<String> {
+                    started.complete(Unit)
+                    delay(5_000L)
+                    return listOf("late")
+                }
+            },
+            dtwFallback = {
+                dtwCalled = true
+                listOf("dtw")
+            }
+        )
+
+        val job = launch(Dispatchers.Default) {
+            composite.decodeWithFallbackAsync(
+                request = SwipeDecodeRequest(
+                    points = denseGesture("hallo", centers),
+                    keyCenters = centers,
+                    locale = "de"
+                ),
+                dispatcher = Dispatchers.Default,
+                budgetMs = 2_000L
+            )
+        }
+        started.await()
+        job.cancel()
+        job.join()
+
+        assertTrue("Coroutine must end cancelled", job.isCancelled)
+        assertFalse("DTW fallback must not run on coroutine cancellation", dtwCalled)
+    }
+
+    @Test
+    fun asyncNeuralDecodePropagatesDirectCancellationException() = runTest {
+        val centers = qwertzCenters()
+        var thrown: Throwable? = null
+
+        val cancellingBackend = object : SwipeDecoderBackend {
+            override val backendName: String = "cancelling-neural"
+            override val supportedLocales: Set<String> = setOf("de")
+            override val isAvailable: Boolean = true
+            override fun decode(request: SwipeDecodeRequest): List<String> = emptyList()
+            override suspend fun decodeAsync(request: SwipeDecodeRequest): List<String> {
+                throw CancellationException("caller cancelled")
+            }
+        }
+
+        try {
+            SwipeGestureDecoder.decodeSwipeWithOutcomeAsync(
+                points = denseGesture("hallo", centers),
+                keyCenters = centers,
+                locale = "de",
+                neuralBackend = cancellingBackend,
+                dispatcher = Dispatchers.Unconfined,
+                budgetMs = 15L
+            )
+        } catch (ce: CancellationException) {
+            thrown = ce
+        }
+        assertTrue("Expected CancellationException to propagate, got $thrown", thrown is CancellationException)
+    }
+
+    @Test
+    fun asyncNeuralDecodeFiltersBlockedWordsAndFallsBackWhenEmpty() = runTest {
+        val centers = qwertzCenters()
+        val store = AdaptiveDictionaryStore(storageFile = null, synchronousPersistence = true)
+        store.removeLearnedWord("badword")
+
+        val backend = object : SwipeDecoderBackend {
+            override val backendName: String = "async-filter-test"
+            override val supportedLocales: Set<String> = setOf("de")
+            override val isAvailable: Boolean = true
+            override fun decode(request: SwipeDecodeRequest): List<String> = error("Expected decodeAsync")
+            override suspend fun decodeAsync(request: SwipeDecodeRequest): List<String> = listOf("badword")
+        }
+
+        val outcome = SwipeGestureDecoder.decodeSwipeWithOutcomeAsync(
+            points = denseGesture("hallo", centers),
+            keyCenters = centers,
+            locale = "de",
+            dictionaryStore = store,
+            neuralBackend = backend,
+            dispatcher = Dispatchers.Unconfined,
+            budgetMs = 15L
+        )
+        assertEquals(SwipeDecodeSource.DTW_FALLBACK, outcome.source)
+        assertEquals(SwipeFallbackReason.EMPTY_RESULT, outcome.fallbackReason)
+        assertTrue("Blocked word must not appear", outcome.candidates.none { it.equals("badword", ignoreCase = true) })
+        assertTrue("Expected DTW fallback 'hallo', got ${outcome.candidates}", outcome.candidates.any { it.equals("hallo", ignoreCase = true) })
+    }
+
+    @Test
+    fun asyncNeuralDecodeWithoutBackendUsesDtwAndReportsLatency() = runBlocking {
+        val centers = qwertzCenters()
+        val outcome = SwipeGestureDecoder.decodeSwipeWithOutcomeAsync(
+            points = denseGesture("hallo", centers),
+            keyCenters = centers,
+            locale = "de",
+            neuralBackend = null,
+            dispatcher = Dispatchers.Default
+        )
+        assertEquals(SwipeDecodeSource.DTW_FALLBACK, outcome.source)
+        assertEquals(SwipeFallbackReason.NO_NEURAL_BACKEND, outcome.fallbackReason)
+        assertNotNull(outcome.latencyMs)
+        assertTrue("Expected 'hallo', got ${outcome.candidates}", outcome.candidates.any { it.equals("hallo", ignoreCase = true) })
+    }
+
+    @Test
+    fun swipeLatencyTrackerHandlesRolloverAndReset() {
+        val tracker = SwipeLatencyTracker(windowSize = 20, minSamplesForGate = 20, budgetNanos = 15_000_000L)
+        assertNull(tracker.p95Nanos())
+        assertNull(tracker.p95Millis())
+        assertFalse(tracker.isOverBudget())
+
+        repeat(19) { tracker.record(20_000_000L) }
+        assertFalse("Must not trip before minSamplesForGate", tracker.isOverBudget())
+        tracker.record(20_000_000L)
+        assertTrue(tracker.isOverBudget())
+
+        // Roll over the entire 20-sample ring buffer with fast 2 ms samples.
+        repeat(20) { tracker.record(2_000_000L) }
+        assertFalse("Rolling window of fast samples must recover", tracker.isOverBudget())
+        assertEquals(20, tracker.sampleCount())
+        assertEquals(2.0, tracker.p95Millis() ?: -1.0, 0.001)
+
+        tracker.reset()
+        assertEquals(0, tracker.sampleCount())
+        assertNull(tracker.p95Nanos())
+    }
+
+    @Test
+    fun benchmarkDtwVsSyntheticNeuralAsyncOn100PlusTraces() = runBlocking {
+        val deWords = listOf(
+            "hallo", "danke", "bitte", "heute", "morgen", "gestern", "jetzt", "gleich",
+            "immer", "wieder", "mehr", "sehr", "viele", "vielleicht", "eigentlich", "genau",
+            "super", "perfekt", "alles", "machen", "gehen", "kommen", "sehen", "sagen",
+            "wissen", "geben", "nehmen", "finden", "bleiben", "brauchen", "wollen", "sollen",
+            "mit", "mir", "und", "gut", "hat", "der", "die", "das",
+            "nicht", "auch", "eine", "haben", "aber", "noch", "mich", "wenn",
+            "dann", "kaffee", "wasser", "freund", "familie", "arbeit", "problem", "projekt",
+            "nachricht", "termin", "woche", "einfach"
+        )
+        val enWords = listOf(
+            "the", "they", "there", "that", "this", "with", "what", "when",
+            "would", "could", "should", "about", "think", "great", "good", "hello",
+            "thanks", "thank", "please", "sorry", "today", "tomorrow", "yesterday", "morning",
+            "evening", "night", "weekend", "meeting", "message", "phone", "number", "work",
+            "office", "company", "project", "home", "house", "street", "friend", "friends",
+            "family", "coffee", "water", "lunch", "dinner", "really", "actually", "probably",
+            "maybe", "always", "never", "often", "already", "still", "right", "perfect",
+            "awesome", "ready", "check", "update"
+        )
+        val corpus = deWords.map { it to "de" } + enWords.map { it to "en" }
+        assertTrue("Expected >= 100 synthetic traces, got ${corpus.size}", corpus.size >= 100)
+
+        val deCenters = qwertzCenters()
+        val enCenters = qwertyCenters()
+
+        fun buildTrie(locale: String): SwipePrefixTrie {
+            val index = LanguageVocabularies.indexFor(locale)
+            val vocabSize = index.frequencyRank.size + 1
+            val trie = SwipePrefixTrie(locale)
+            for (word in index.lowerToCanonical.keys) {
+                val rank = index.frequencyRank[word] ?: vocabSize
+                val weight = 1.0 - (rank.toDouble() / vocabSize)
+                trie.insert(word, weight = weight, displayForm = word)
+            }
+            return trie
+        }
+
+        val tries = mapOf("de" to buildTrie("de"), "en" to buildTrie("en"))
+        val neuralDecoder = NeuralSwipeDecoder(
+            runner = SyntheticGeometricLogitsRunner(),
+            trieProvider = { locale -> tries[locale] },
+            beamWidth = 12,
+            priorWeight = 1.2
+        )
+
+        suspend fun runEvaluation(jitterPx: Float, seed: Int): Map<String, Double> {
+            val rng = if (jitterPx > 0f) Random(seed) else null
+            val tracker = SwipeLatencyTracker(
+                windowSize = corpus.size * 2,
+                minSamplesForGate = 20,
+                budgetNanos = 15_000_000L
+            )
+
+            // Warmup JIT & Dispatchers.Default pool before measuring steady-state latency.
+            for (i in 0 until 16) {
+                val (word, locale) = corpus[i]
+                val centers = if (locale == "de") deCenters else enCenters
+                val pts = syntheticTimedGesture(word, centers, rng, jitterPx)
+                SwipeGestureDecoder.decodeSwipeDtw(pts, centers, locale)
+                SwipeGestureDecoder.decodeSwipeWithOutcomeAsync(
+                    points = pts,
+                    keyCenters = centers,
+                    locale = locale,
+                    neuralBackend = neuralDecoder,
+                    dispatcher = Dispatchers.Default,
+                    budgetMs = 15L,
+                    latencyTracker = tracker
+                )
+            }
+            tracker.reset()
+
+            val dtwLatenciesMs = ArrayList<Double>(corpus.size)
+            val neuralLatenciesMs = ArrayList<Double>(corpus.size)
+            var dtwTop1 = 0
+            var dtwTop3 = 0
+            var neuralTop1 = 0
+            var neuralTop3 = 0
+            var neuralHits = 0
+            var fallbacks = 0
+            var timeouts = 0
+
+            for ((word, locale) in corpus) {
+                val centers = if (locale == "de") deCenters else enCenters
+                val pts = syntheticTimedGesture(word, centers, rng, jitterPx)
+
+                val dtwStart = System.nanoTime()
+                val dtwRes = SwipeGestureDecoder.decodeSwipeDtw(pts, centers, locale)
+                dtwLatenciesMs += (System.nanoTime() - dtwStart).coerceAtLeast(0L) / 1_000_000.0
+                if (dtwRes.firstOrNull().equals(word, ignoreCase = true)) dtwTop1++
+                if (dtwRes.any { it.equals(word, ignoreCase = true) }) dtwTop3++
+
+                val neuralOutcome = SwipeGestureDecoder.decodeSwipeWithOutcomeAsync(
+                    points = pts,
+                    keyCenters = centers,
+                    locale = locale,
+                    neuralBackend = neuralDecoder,
+                    dispatcher = Dispatchers.Default,
+                    budgetMs = 15L,
+                    latencyTracker = tracker
+                )
+                neuralLatenciesMs += (neuralOutcome.latencyMs ?: 0.0)
+                if (neuralOutcome.source == SwipeDecodeSource.NEURAL) {
+                    neuralHits++
+                } else {
+                    fallbacks++
+                    if (neuralOutcome.fallbackReason == SwipeFallbackReason.TIMEOUT) timeouts++
+                }
+                if (neuralOutcome.candidates.firstOrNull().equals(word, ignoreCase = true)) neuralTop1++
+                if (neuralOutcome.candidates.any { it.equals(word, ignoreCase = true) }) neuralTop3++
+            }
+
+            val n = corpus.size.toDouble()
+            val dtwP50 = percentileMs(dtwLatenciesMs, 0.50)
+            val dtwP95 = percentileMs(dtwLatenciesMs, 0.95)
+            val dtwP99 = percentileMs(dtwLatenciesMs, 0.99)
+            val dtwMax = dtwLatenciesMs.maxOrNull() ?: 0.0
+            val neuralP50 = percentileMs(neuralLatenciesMs, 0.50)
+            val neuralP95 = percentileMs(neuralLatenciesMs, 0.95)
+            val neuralP99 = percentileMs(neuralLatenciesMs, 0.99)
+            val neuralMax = neuralLatenciesMs.maxOrNull() ?: 0.0
+
+            val label = if (jitterPx > 0f) "jitter=${jitterPx}px" else "clean"
+            println("=== Issue #337 Async Swipe Benchmark ($label, N=${corpus.size}, SYNTHETIC fake logits runner) ===")
+            println(
+                String.format(
+                    "  DTW           Top-1=%5.1f%% (%d/%d)  Top-3=%5.1f%% (%d/%d)  p50=%.2fms  p95=%.2fms  p99=%.2fms  max=%.2fms",
+                    100.0 * dtwTop1 / n, dtwTop1, corpus.size,
+                    100.0 * dtwTop3 / n, dtwTop3, corpus.size,
+                    dtwP50, dtwP95, dtwP99, dtwMax
+                )
+            )
+            println(
+                String.format(
+                    "  Neural(async) Top-1=%5.1f%% (%d/%d)  Top-3=%5.1f%% (%d/%d)  p50=%.2fms  p95=%.2fms  p99=%.2fms  max=%.2fms  hits=%d  fallbacks=%d  timeouts=%d",
+                    100.0 * neuralTop1 / n, neuralTop1, corpus.size,
+                    100.0 * neuralTop3 / n, neuralTop3, corpus.size,
+                    neuralP50, neuralP95, neuralP99, neuralMax,
+                    neuralHits, fallbacks, timeouts
+                )
+            )
+            return mapOf(
+                "dtwP95" to dtwP95,
+                "neuralP95" to neuralP95,
+                "dtwTop1" to 100.0 * dtwTop1 / n,
+                "dtwTop3" to 100.0 * dtwTop3 / n,
+                "neuralTop1" to 100.0 * neuralTop1 / n,
+                "neuralTop3" to 100.0 * neuralTop3 / n
+            )
+        }
+
+        val clean = runEvaluation(jitterPx = 0f, seed = 0)
+        val jittered = runEvaluation(jitterPx = 18f, seed = 337)
+
+        assertTrue(
+            String.format("DTW clean p95 must be < 15.0 ms, got %.2f ms", clean.getValue("dtwP95")),
+            clean.getValue("dtwP95") < 15.0
+        )
+        assertTrue(
+            String.format("Async synthetic neural clean p95 must be < 15.0 ms, got %.2f ms", clean.getValue("neuralP95")),
+            clean.getValue("neuralP95") < 15.0
+        )
+        assertTrue(
+            String.format("Async synthetic neural jittered p95 must be < 15.0 ms, got %.2f ms", jittered.getValue("neuralP95")),
+            jittered.getValue("neuralP95") < 15.0
+        )
     }
 }
