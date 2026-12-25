@@ -18,6 +18,7 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InlineSuggestionsRequest
 import android.view.inputmethod.InlineSuggestionsResponse
@@ -79,6 +80,7 @@ import com.tapwing.keyboard.ui.keyboard.KeyboardPanelMode
 import com.tapwing.keyboard.ui.keyboard.ShiftState
 import com.tapwing.keyboard.ui.theme.LocalTapwingKeyboardColors
 import com.tapwing.keyboard.ui.theme.TapwingTheme
+import com.tapwing.keyboard.ui.theme.resolveLiquidGlassBlurState
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -88,6 +90,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import java.util.function.Consumer
+import kotlin.math.roundToInt
 
 class TapwingInputMethodService :
     InputMethodService(),
@@ -130,7 +134,13 @@ class TapwingInputMethodService :
         }
 
     private val editorController = EditorSessionController()
-    private val textCoordinator = TextInputCoordinator()
+    private val textCoordinator = TextInputCoordinator(
+        onVoiceCommitDiff = { event ->
+            if (::voiceCoordinator.isInitialized) {
+                voiceCoordinator.handleVoiceCommitDiff(event)
+            }
+        }
+    )
     private val clipboardController = ClipboardSessionController()
     private val writingCoordinator = WritingToolsCoordinator()
     private val autofillCoordinator = InlineAutofillCoordinator()
@@ -150,6 +160,7 @@ class TapwingInputMethodService :
     private val unlockHandled = AtomicBoolean(false)
     private var userUnlockedReceiver: BroadcastReceiver? = null
     private var screenOffReceiver: BroadcastReceiver? = null
+    private var crossWindowBlurListener: Consumer<Boolean>? = null
     private var lastDiskStateRefreshElapsedMs: Long = -1L
     private var prefsLoaded = false
     private val panelBackSync = PanelBackSyncState()
@@ -286,7 +297,8 @@ class TapwingInputMethodService :
         com.tapwing.keyboard.data.CloudTransparencyLog.init(this)
         offlinePackManager = OfflineDictionaryPackManager(this)
         stylusController = StylusHandwritingController(
-            StylusGestureConfig.fromDensity(resources.displayMetrics.density)
+            config = StylusGestureConfig.fromDensity(resources.displayMetrics.density),
+            inkRecognizer = MlKitDigitalInkRecognizer.create()
         )
         modelManager = LocalModelManager.getInstance(this)
         isolatedAiClient = IsolatedAiClient.create(this, serviceScope)
@@ -325,6 +337,7 @@ class TapwingInputMethodService :
         }
         registerUserUnlockedReceiverIfNeeded()
         registerScreenOffReceiver()
+        registerCrossWindowBlurListenerIfNeeded()
         uiState = uiState.copy(isPowerSaveMode = isDevicePowerSaveMode())
         hardwareKeyboardActive = isHardwareKeyboardActive(resources.configuration)
 
@@ -374,11 +387,17 @@ class TapwingInputMethodService :
                 val clipboardWasAllowed = clipboardAllowed()
                 prefs = nextPrefs
                 prefsLoaded = true
+                val blurPrefsChanged = !hadPrefs ||
+                    previous.appleModeEnabled != nextPrefs.appleModeEnabled ||
+                    previous.highContrastKeys != nextPrefs.highContrastKeys
                 if (!hadPrefs || previous.darkMode != nextPrefs.darkMode ||
                     previous.themeMode != nextPrefs.themeMode ||
                     previous.appleModeEnabled != nextPrefs.appleModeEnabled
                 ) {
                     updateWindowNavBarAppearance(window?.window, nextPrefs, isSystemNightMode())
+                }
+                if (blurPrefsChanged) {
+                    syncWindowBackgroundBlur(targetPrefs = nextPrefs)
                 }
                 if (inputViewActive) {
                     editorController.refreshImeAction(nextPrefs.enterKeyAlwaysNewline)
@@ -423,6 +442,45 @@ class TapwingInputMethodService :
 
     private fun isDevicePowerSaveMode(): Boolean =
         runCatching { getSystemService(PowerManager::class.java)?.isPowerSaveMode == true }.getOrDefault(false)
+
+    private fun isCrossWindowBlurActive(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
+        return runCatching {
+            getSystemService(WindowManager::class.java)?.isCrossWindowBlurEnabled == true
+        }.getOrDefault(false)
+    }
+
+    private fun syncWindowBackgroundBlur(
+        targetPrefs: TapwingPrefs = prefs,
+        powerSaveMode: Boolean = isDevicePowerSaveMode(),
+        crossWindowBlurEnabled: Boolean = isCrossWindowBlurActive()
+    ) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+        val win = window?.window ?: return
+        val radiusPx = resolveWindowBackgroundBlurRadiusPx(
+            prefs = targetPrefs,
+            apiLevel = Build.VERSION.SDK_INT,
+            powerSaveMode = powerSaveMode,
+            crossWindowBlurEnabled = crossWindowBlurEnabled,
+            density = resources.displayMetrics.density
+        )
+        runCatching { win.setBackgroundBlurRadius(radiusPx) }
+    }
+
+    private fun registerCrossWindowBlurListenerIfNeeded() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || crossWindowBlurListener != null) return
+        val windowManager = runCatching { getSystemService(WindowManager::class.java) }.getOrNull() ?: return
+        val listener = Consumer<Boolean> { enabled ->
+            syncWindowBackgroundBlur(crossWindowBlurEnabled = enabled)
+        }
+        val registered = runCatching {
+            windowManager.addCrossWindowBlurEnabledListener(ContextCompat.getMainExecutor(this), listener)
+            true
+        }.getOrDefault(false)
+        if (registered) {
+            crossWindowBlurListener = listener
+        }
+    }
 
     private fun registerScreenOffReceiver() {
         if (screenOffReceiver != null) return
@@ -521,6 +579,7 @@ class TapwingInputMethodService :
     override fun onCreateInputView(): View {
         attachViewTreeOwners(window?.window?.decorView, this, this, this)
         updateWindowNavBarAppearance(window?.window, prefs, isSystemNightMode())
+        syncWindowBackgroundBlur()
         val container = FrameLayout(this).apply {
             layoutParams = ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
@@ -568,6 +627,7 @@ class TapwingInputMethodService :
         }
         syncInputRootView()
         syncEditorUiState()
+        syncWindowBackgroundBlur(powerSaveMode = uiState.isPowerSaveMode)
         if (inputViewActive) {
             clipboardController.updatePasteSuggestion(
                 context = this,
@@ -676,6 +736,7 @@ class TapwingInputMethodService :
         )
         syncInputRootView()
         syncEditorUiState()
+        syncWindowBackgroundBlur(powerSaveMode = uiState.isPowerSaveMode)
 
         val target = currentTarget()
         textCoordinator.refreshContextAndSuggestions(textInputHost, target)
@@ -693,6 +754,7 @@ class TapwingInputMethodService :
         }
         syncClipboard(updateStrip = inputViewActive)
         updateWindowNavBarAppearance(window?.window, prefs, isSystemNightMode())
+        syncWindowBackgroundBlur(powerSaveMode = powerSave)
         syncBackCallback(uiState.panelMode)
     }
 
@@ -872,7 +934,7 @@ class TapwingInputMethodService :
         fullKeyboardView = null
         inputRootContainer = null
         showingCompanionBar = null
-        if (::stylusController.isInitialized) stylusController.finishSession()
+        if (::stylusController.isInitialized) stylusController.close()
         dictionaryStore?.flush()
         statsStore?.flush()
         clipboardController.flushIfReady()
@@ -885,6 +947,14 @@ class TapwingInputMethodService :
         screenOffReceiver?.let { receiver ->
             runCatching { unregisterReceiver(receiver) }
             screenOffReceiver = null
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            crossWindowBlurListener?.let { listener ->
+                runCatching {
+                    getSystemService(WindowManager::class.java)?.removeCrossWindowBlurEnabledListener(listener)
+                }
+                crossWindowBlurListener = null
+            }
         }
         if (::isolatedAiClient.isInitialized) {
             VoiceCaptureTranscriber.detachIsolatedAiClient(isolatedAiClient)
@@ -1126,6 +1196,27 @@ internal fun isDarkThemeForNavBar(prefs: TapwingPrefs, systemNightMode: Boolean)
         DarkModePreference.LIGHT -> false
         DarkModePreference.DARK -> true
     }
+
+internal fun resolveWindowBackgroundBlurRadiusPx(
+    prefs: TapwingPrefs,
+    apiLevel: Int,
+    powerSaveMode: Boolean,
+    crossWindowBlurEnabled: Boolean,
+    density: Float
+): Int {
+    val blurState = resolveLiquidGlassBlurState(
+        appleLiquidGlass = prefs.appleModeEnabled,
+        apiLevel = apiLevel,
+        powerSaveMode = powerSaveMode,
+        highContrast = prefs.highContrastKeys,
+        crossWindowBlurEnabled = crossWindowBlurEnabled
+    )
+    return if (blurState.hardwareBlurEnabled && blurState.windowBlurRadiusDp > 0f && density > 0f) {
+        (blurState.windowBlurRadiusDp * density).roundToInt()
+    } else {
+        0
+    }
+}
 
 internal fun teardownEnginesForScreenOff(
     isolatedAiClient: IsolatedAiClient?,

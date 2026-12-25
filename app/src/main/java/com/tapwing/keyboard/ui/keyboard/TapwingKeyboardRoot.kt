@@ -170,6 +170,12 @@ fun TapwingKeyboardRoot(
     inlineTranslatePreview: String = "",
     inlineTranslateLoading: Boolean = false,
     editorGeneration: Long = 0L,
+    onTranslateSpeech: (suspend (sourceText: String, sourceLocale: String, targetLocale: String) -> WritingToolsOutput)? = null,
+    onStartVoiceDictation: ((onTranscript: (String) -> Unit, onError: (String?) -> Unit) -> Unit)? = null,
+    onStopVoiceDictation: () -> Unit = {},
+    onCancelVoiceDictation: () -> Unit = {},
+    onCommitTranslatedWithUndo: ((translatedText: String, sourceText: String) -> Unit)? = null,
+    onUndoCommittedTranslation: (() -> Boolean)? = null,
     inputCallbacks: KeyboardInputCallbacks,
     clipboardCallbacks: ClipboardCallbacks,
     voiceCallbacks: VoiceCallbacks,
@@ -664,7 +670,13 @@ fun TapwingKeyboardRoot(
                                     onTranslateText = panelCallbacks.onTranslateText,
                                     onCommitTranslatedText = panelCallbacks.onCommitTranslatedText,
                                     onEnableInlineTranslate = panelCallbacks.onEnableInlineTranslate,
-                                    onSwitchLanguage = inputCallbacks.onSwitchLanguage
+                                    onSwitchLanguage = inputCallbacks.onSwitchLanguage,
+                                    onTranslateSpeech = onTranslateSpeech,
+                                    onStartVoiceDictation = onStartVoiceDictation,
+                                    onStopVoiceDictation = onStopVoiceDictation,
+                                    onCancelVoiceDictation = onCancelVoiceDictation,
+                                    onCommitTranslatedWithUndo = onCommitTranslatedWithUndo,
+                                    onUndoCommittedTranslation = onUndoCommittedTranslation
                                 )
                             }
                             KeyboardPanelMode.KEYS -> {
