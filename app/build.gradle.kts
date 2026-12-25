@@ -401,6 +401,7 @@ dependencies {
     implementation(libs.okhttp)
     "playImplementation"(libs.mlkit.genai.proofreading)
     "playImplementation"(libs.mlkit.genai.rewriting)
+    "playImplementation"(libs.mlkit.genai.speech.recognition)
     "playImplementation"(libs.mlkit.genai.prompt)
     implementation(libs.litertlm.android)
     "playImplementation"(libs.kotlinx.coroutines.guava)

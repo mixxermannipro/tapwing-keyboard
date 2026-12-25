@@ -64,6 +64,7 @@ import com.tapwing.keyboard.data.KeyboardLocales
 import com.tapwing.keyboard.data.OneHandedMode
 import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.ui.theme.LocalTapwingKeyboardColors
+import com.tapwing.keyboard.util.runCatchingCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -156,9 +157,186 @@ internal fun applyMicTranscript(
 }
 
 /**
+ * Pure-JVM phase for speech-to-text translation inside [TranslatePanel] (Issue #352).
+ */
+internal enum class TranslateSpeechPhase {
+    IDLE,
+    RECORDING,
+    TRANSLATING,
+    PREVIEW_READY,
+    COMMITTED
+}
+
+internal data class PendingSpeechTranslation(
+    val sourceText: String,
+    val translatedText: String,
+    val badge: String = "",
+    val isLocal: Boolean = true,
+    val fallbackNote: String? = null
+)
+
+internal data class TranslateSpeechUiState(
+    val micState: TranslateMicState = TranslateMicState.IDLE,
+    val phase: TranslateSpeechPhase = TranslateSpeechPhase.IDLE,
+    val inputText: String = "",
+    val sourcePreviewText: String = "",
+    val pendingTranslation: PendingSpeechTranslation? = null,
+    val priorInputSnapshot: String? = null,
+    val lastCommittedText: String? = null,
+    val statusNote: String? = null
+) {
+    val isRecording: Boolean
+        get() = micState == TranslateMicState.RECORDING
+    val hasPendingPreview: Boolean
+        get() = phase == TranslateSpeechPhase.PREVIEW_READY &&
+            pendingTranslation != null &&
+            pendingTranslation.translatedText.isNotBlank()
+    val canUndoCommit: Boolean
+        get() = lastCommittedText != null && priorInputSnapshot != null
+}
+
+/**
+ * Pure-JVM state machine for TranslatePanel speech translation preview,
+ * commit, cancel, and 1-tap Undo (Issue #352).
+ */
+internal object TranslateSpeechStateMachine {
+
+    fun startRecording(state: TranslateSpeechUiState): TranslateSpeechUiState =
+        state.copy(
+            micState = TranslateMicState.RECORDING,
+            phase = TranslateSpeechPhase.RECORDING,
+            sourcePreviewText = state.inputText.trim(),
+            pendingTranslation = null,
+            statusNote = null
+        )
+
+    fun onTranscriptReceived(
+        state: TranslateSpeechUiState,
+        transcript: String,
+        maxLength: Int = MAX_TRANSLATE_INPUT_LENGTH
+    ): TranslateSpeechUiState {
+        val merged = applyMicTranscript(state.inputText, transcript, maxLength)
+        return state.copy(
+            inputText = merged,
+            sourcePreviewText = merged.trim(),
+            pendingTranslation = null,
+            statusNote = null
+        )
+    }
+
+    fun onInputEdited(
+        state: TranslateSpeechUiState,
+        newText: String
+    ): TranslateSpeechUiState = state.copy(
+        inputText = newText,
+        sourcePreviewText = if (state.isRecording) newText.trim() else state.sourcePreviewText,
+        pendingTranslation = null,
+        phase = if (state.isRecording) TranslateSpeechPhase.RECORDING else TranslateSpeechPhase.IDLE,
+        statusNote = null
+    )
+
+    fun beginTranslating(
+        state: TranslateSpeechUiState,
+        sourceText: String = state.sourcePreviewText.ifBlank { state.inputText }
+    ): TranslateSpeechUiState {
+        val cleanSource = sourceText.trim()
+        if (cleanSource.isEmpty()) {
+            return cancelPending(state)
+        }
+        return state.copy(
+            micState = TranslateMicState.IDLE,
+            phase = TranslateSpeechPhase.TRANSLATING,
+            sourcePreviewText = cleanSource,
+            pendingTranslation = null,
+            statusNote = null
+        )
+    }
+
+    fun onTranslationReady(
+        state: TranslateSpeechUiState,
+        output: WritingToolsOutput,
+        sourceText: String = state.sourcePreviewText.ifBlank { state.inputText },
+        isLocal: Boolean = true
+    ): TranslateSpeechUiState {
+        val cleanSource = sourceText.trim()
+        val cleanTranslated = output.rewrittenText.trim()
+        if (cleanTranslated.isEmpty()) {
+            return state.copy(
+                micState = TranslateMicState.IDLE,
+                phase = TranslateSpeechPhase.IDLE,
+                sourcePreviewText = "",
+                pendingTranslation = null,
+                statusNote = output.fallbackNote?.takeIf { it.isNotBlank() }
+            )
+        }
+        return state.copy(
+            micState = TranslateMicState.IDLE,
+            phase = TranslateSpeechPhase.PREVIEW_READY,
+            sourcePreviewText = cleanSource,
+            pendingTranslation = PendingSpeechTranslation(
+                sourceText = cleanSource,
+                translatedText = cleanTranslated,
+                badge = output.badge,
+                isLocal = isLocal,
+                fallbackNote = output.fallbackNote
+            ),
+            statusNote = null
+        )
+    }
+
+    fun commitPendingTranslation(
+        state: TranslateSpeechUiState,
+        currentInputSnapshot: String = state.inputText
+    ): Pair<TranslateSpeechUiState, String?> {
+        val translated = state.pendingTranslation?.translatedText?.trim()?.takeIf { it.isNotEmpty() }
+            ?: return state to null
+        val next = state.copy(
+            micState = TranslateMicState.IDLE,
+            phase = TranslateSpeechPhase.COMMITTED,
+            sourcePreviewText = "",
+            pendingTranslation = null,
+            priorInputSnapshot = currentInputSnapshot,
+            lastCommittedText = translated,
+            statusNote = null
+        )
+        return next to translated
+    }
+
+    fun undoLastCommit(
+        state: TranslateSpeechUiState
+    ): Pair<TranslateSpeechUiState, String?> {
+        val snapshot = state.priorInputSnapshot ?: return state to null
+        if (state.lastCommittedText == null) return state to null
+        val next = state.copy(
+            micState = TranslateMicState.IDLE,
+            phase = TranslateSpeechPhase.IDLE,
+            inputText = snapshot,
+            sourcePreviewText = "",
+            pendingTranslation = null,
+            priorInputSnapshot = null,
+            lastCommittedText = null,
+            statusNote = null
+        )
+        return next to snapshot
+    }
+
+    fun cancelPending(
+        state: TranslateSpeechUiState,
+        statusNote: String? = null
+    ): TranslateSpeechUiState = state.copy(
+        micState = cancelTranslateMic(state.micState),
+        phase = TranslateSpeechPhase.IDLE,
+        sourcePreviewText = "",
+        pendingTranslation = null,
+        statusNote = statusNote?.takeIf { it.isNotBlank() }
+    )
+}
+
+/**
  * Inline Translate Panel matching Material 3 Expressive inline translation UX:
  * - Top bar: Back | Source language pill | Swap | Target language pill | Confirm/Apply
- * - Dark rounded input container ("Zum Übersetzen hier tippen") + live translated preview bar
+ * - Dark rounded input container ("Zum Übersetzen hier tippen") + live source/translated preview bar
+ * - 1-tap Undo restoring the exact prior text snapshot after commit
  * - Embedded keyboard directly underneath for immediate typing.
  */
 @Composable
@@ -168,7 +346,13 @@ fun TranslatePanel(
     onTranslateText: suspend (sourceText: String, targetLocale: String) -> WritingToolsOutput,
     onCommitTranslatedText: (String) -> Unit,
     onEnableInlineTranslate: (targetLocale: String) -> Unit = {},
-    onSwitchLanguage: () -> Unit = {}
+    onSwitchLanguage: () -> Unit = {},
+    onTranslateSpeech: (suspend (sourceText: String, sourceLocale: String, targetLocale: String) -> WritingToolsOutput)? = null,
+    onStartVoiceDictation: ((onTranscript: (String) -> Unit, onError: (String?) -> Unit) -> Unit)? = null,
+    onStopVoiceDictation: () -> Unit = {},
+    onCancelVoiceDictation: () -> Unit = {},
+    onCommitTranslatedWithUndo: ((translatedText: String, sourceText: String) -> Unit)? = null,
+    onUndoCommittedTranslation: (() -> Boolean)? = null
 ) {
     val kbColors = LocalTapwingKeyboardColors.current
     val view = LocalView.current
@@ -182,27 +366,118 @@ fun TranslatePanel(
     var inputField by remember { mutableStateOf(TextFieldValue("")) }
     var translatedOutput by remember { mutableStateOf<WritingToolsOutput?>(null) }
     var isTranslating by remember { mutableStateOf(false) }
-    // UI-only mic state (Issue #350); STT wiring is #351.
-    var micState by remember { mutableStateOf(TranslateMicState.IDLE) }
+    var speechState by remember { mutableStateOf(TranslateSpeechUiState()) }
 
     var keyboardPage by remember { mutableStateOf(KeyboardLayoutPage.LETTERS) }
     var shiftState by remember { mutableStateOf(ShiftState.OFF) }
     val lastShiftTapMsHolder = remember { longArrayOf(0L) }
 
     val inputText = inputField.text
+    val micState = speechState.micState
 
-    // Debounced live translation as the user types
-    LaunchedEffect(inputText, targetLang) {
+    fun cancelSpeechPreview(clearInput: Boolean = false, statusNote: String? = null) {
+        if (speechState.isRecording) {
+            onCancelVoiceDictation()
+        }
+        speechState = TranslateSpeechStateMachine.cancelPending(
+            state = if (clearInput) speechState.copy(inputText = "") else speechState,
+            statusNote = statusNote
+        )
+        translatedOutput = null
+        isTranslating = false
+        if (clearInput) {
+            inputField = TextFieldValue("")
+        }
+    }
+
+    fun commitPreviewOrOutput(candidateText: String, sourceOverride: String? = null) {
+        val cleanCandidate = candidateText.trim()
+        if (cleanCandidate.isEmpty()) return
+        val sourceForCommit = sourceOverride?.trim()?.ifEmpty { null }
+            ?: speechState.sourcePreviewText.trim().ifEmpty { inputField.text.trim() }
+        val stateWithReady = if (speechState.hasPendingPreview) {
+            speechState
+        } else {
+            TranslateSpeechStateMachine.onTranslationReady(
+                state = speechState,
+                output = translatedOutput ?: WritingToolsOutput(cleanCandidate, "On-Device"),
+                sourceText = sourceForCommit
+            )
+        }
+        val (committedState, committedText) = TranslateSpeechStateMachine.commitPendingTranslation(
+            state = stateWithReady,
+            currentInputSnapshot = inputField.text
+        )
+        if (committedText == null) return
+        speechState = committedState
+        translatedOutput = null
+        if (onCommitTranslatedWithUndo != null) {
+            onCommitTranslatedWithUndo(committedText, sourceForCommit)
+        } else {
+            onCommitTranslatedText(committedText)
+        }
+    }
+
+    fun performUndo() {
+        val (restoredState, restoredSnapshot) = TranslateSpeechStateMachine.undoLastCommit(speechState)
+        if (restoredSnapshot == null) return
+        val editorUndone = onUndoCommittedTranslation?.invoke() ?: true
+        if (!editorUndone) return
+        speechState = restoredState
+        inputField = TextFieldValue(restoredSnapshot, TextRange(restoredSnapshot.length))
+        translatedOutput = null
+    }
+
+    suspend fun translateSource(trimmed: String, viaSpeech: Boolean): WritingToolsOutput {
+        val result = runCatchingCancellable {
+            if (viaSpeech && onTranslateSpeech != null) {
+                onTranslateSpeech(trimmed, sourceLang, targetLang)
+            } else {
+                onTranslateText(trimmed, targetLang)
+            }
+        }
+        return result.getOrElse { error ->
+            WritingToolsOutput(
+                rewrittenText = "",
+                badge = "On-Device",
+                fallbackNote = error.message
+            )
+        }
+    }
+
+    // Debounced live translation as the user types (paused while dictating,
+    // translating, preview-ready, or immediately after commit)
+    LaunchedEffect(inputText, targetLang, speechState.phase) {
+        if (speechState.isRecording ||
+            speechState.phase == TranslateSpeechPhase.TRANSLATING ||
+            speechState.phase == TranslateSpeechPhase.COMMITTED
+        ) {
+            return@LaunchedEffect
+        }
         val trimmed = inputText.trim()
         if (trimmed.isEmpty()) {
             translatedOutput = null
             isTranslating = false
             return@LaunchedEffect
         }
+        if (speechState.hasPendingPreview && speechState.sourcePreviewText == trimmed) {
+            return@LaunchedEffect
+        }
         delay(550L)
         isTranslating = true
+        val hasVoicePreview = speechState.sourcePreviewText.isNotEmpty()
+        speechState = TranslateSpeechStateMachine.beginTranslating(
+            state = speechState.copy(inputText = inputText),
+            sourceText = trimmed
+        )
         try {
-            translatedOutput = onTranslateText(trimmed, targetLang)
+            val out = translateSource(trimmed, viaSpeech = onTranslateSpeech != null && hasVoicePreview)
+            translatedOutput = out
+            speechState = TranslateSpeechStateMachine.onTranslationReady(
+                state = speechState,
+                output = out,
+                sourceText = trimmed
+            )
         } finally {
             isTranslating = false
         }
@@ -214,6 +489,7 @@ fun TranslatePanel(
         val next = inputField.text.replaceRange(safeStart, safeEnd, text)
         if (next.length <= MAX_TRANSLATE_INPUT_LENGTH) {
             inputField = TextFieldValue(next, TextRange(safeStart + text.length))
+            speechState = TranslateSpeechStateMachine.onInputEdited(speechState, next)
         }
     }
 
@@ -226,23 +502,73 @@ fun TranslatePanel(
     }
 
     fun runImmediateTranslateOrCommit() {
-        val ready = translatedOutput?.rewrittenText?.takeIf { it.isNotBlank() }
+        val ready = speechState.pendingTranslation?.translatedText?.takeIf { it.isNotBlank() }
+            ?: translatedOutput?.rewrittenText?.takeIf { it.isNotBlank() }
         if (ready != null) {
-            onCommitTranslatedText(ready)
+            commitPreviewOrOutput(ready)
             return
         }
         val trimmed = inputText.trim()
         if (trimmed.isEmpty() || isTranslating) return
         scope.launch {
             isTranslating = true
+            speechState = TranslateSpeechStateMachine.beginTranslating(
+                state = speechState.copy(inputText = inputText),
+                sourceText = trimmed
+            )
             try {
-                val out = onTranslateText(trimmed, targetLang)
+                val out = translateSource(trimmed, viaSpeech = onTranslateSpeech != null)
                 translatedOutput = out
-                if (out.rewrittenText.isNotBlank()) {
-                    onCommitTranslatedText(out.rewrittenText)
-                }
+                speechState = TranslateSpeechStateMachine.onTranslationReady(
+                    state = speechState,
+                    output = out,
+                    sourceText = trimmed
+                )
             } finally {
                 isTranslating = false
+            }
+        }
+    }
+
+    fun handleMicTap() {
+        if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        if (toggleTranslateMicState(speechState.micState) == TranslateMicState.RECORDING) {
+            speechState = TranslateSpeechStateMachine.startRecording(speechState.copy(inputText = inputField.text))
+            translatedOutput = null
+            onStartVoiceDictation?.invoke(
+                { spoken ->
+                    val next = TranslateSpeechStateMachine.onTranscriptReceived(speechState, spoken)
+                    speechState = next
+                    inputField = TextFieldValue(next.inputText, TextRange(next.inputText.length))
+                },
+                { errorNote ->
+                    cancelSpeechPreview(clearInput = false, statusNote = errorNote)
+                }
+            )
+        } else {
+            onStopVoiceDictation()
+            val trimmed = inputField.text.trim()
+            if (trimmed.isEmpty()) {
+                speechState = TranslateSpeechStateMachine.cancelPending(speechState)
+                return
+            }
+            scope.launch {
+                isTranslating = true
+                speechState = TranslateSpeechStateMachine.beginTranslating(
+                    state = speechState.copy(inputText = inputField.text),
+                    sourceText = trimmed
+                )
+                try {
+                    val out = translateSource(trimmed, viaSpeech = true)
+                    translatedOutput = out
+                    speechState = TranslateSpeechStateMachine.onTranslationReady(
+                        state = speechState,
+                        output = out,
+                        sourceText = trimmed
+                    )
+                } finally {
+                    isTranslating = false
+                }
             }
         }
     }
@@ -268,6 +594,7 @@ fun TranslatePanel(
             IconButton(
                 onClick = {
                     if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    cancelSpeechPreview(clearInput = false)
                     onBack()
                 },
                 modifier = Modifier.size(34.dp)
@@ -537,6 +864,7 @@ fun TranslatePanel(
                             onValueChange = { next ->
                                 if (next.text.length <= MAX_TRANSLATE_INPUT_LENGTH) {
                                     inputField = next
+                                    speechState = TranslateSpeechStateMachine.onInputEdited(speechState, next.text)
                                 }
                             },
                             singleLine = true,
@@ -546,15 +874,14 @@ fun TranslatePanel(
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
-                    if (inputText.isNotEmpty()) {
+                    if (inputText.isNotEmpty() || speechState.hasPendingPreview) {
                         Box(
                             modifier = Modifier
                                 .size(22.dp)
                                 .clip(CircleShape)
                                 .clickable {
                                     if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                    inputField = TextFieldValue("")
-                                    translatedOutput = null
+                                    cancelSpeechPreview(clearInput = true)
                                 },
                             contentAlignment = Alignment.Center
                         ) {
@@ -566,10 +893,9 @@ fun TranslatePanel(
                             )
                         }
                     }
-                    // Mic button (Issue #350, UI only): toggles the
-                    // ready/recording state; dictation itself is wired in
-                    // #351. While recording, the source preview below shows
-                    // the text that will be translated.
+                    // Mic button (Issues #350-#352): records speech, keeps a
+                    // visible source-text preview alongside the translated
+                    // output, supports cancel without commit and 1-tap Undo.
                     Box(
                         modifier = Modifier
                             .size(28.dp)
@@ -581,10 +907,7 @@ fun TranslatePanel(
                                     kbColors.modifierSurface
                                 }
                             )
-                            .clickable(role = Role.Button) {
-                                if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                micState = toggleTranslateMicState(micState)
-                            },
+                            .clickable(role = Role.Button) { handleMicTap() },
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -600,10 +923,15 @@ fun TranslatePanel(
                     }
                 }
 
-                // Source-text preview while dictating (Issue #350). The
-                // Undo button is a placeholder: it stays disabled until
-                // #351 delivers transcripts that can be undone.
-                if (micState == TranslateMicState.RECORDING && inputText.isNotEmpty()) {
+                // Source-text preview while dictating or waiting for commit,
+                // plus Cancel (clears pending preview, inserts nothing) and
+                // 1-tap Undo (restores exact prior text snapshot after commit).
+                val activeSourcePreview = speechState.sourcePreviewText.ifBlank { inputText }
+                val showSourcePreviewRow =
+                    (speechState.isRecording && activeSourcePreview.isNotEmpty()) ||
+                        (speechState.phase == TranslateSpeechPhase.TRANSLATING && activeSourcePreview.isNotEmpty()) ||
+                        speechState.canUndoCommit
+                if (showSourcePreviewRow) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
@@ -613,34 +941,66 @@ fun TranslatePanel(
                             modifier = Modifier
                                 .size(8.dp)
                                 .clip(CircleShape)
-                                .background(kbColors.actionSurface)
+                                .background(
+                                    if (speechState.isRecording) kbColors.actionSurface
+                                    else kbColors.keyHintText.copy(alpha = 0.6f)
+                                )
                         )
                         Text(
-                            text = inputText,
+                            text = if (speechState.canUndoCommit && !speechState.isRecording) {
+                                stringResource(R.string.btn_undo)
+                            } else {
+                                activeSourcePreview
+                            },
                             color = kbColors.keyHintText,
                             fontSize = 12.5.sp,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f)
                         )
-                        IconButton(
-                            onClick = {},
-                            enabled = false,
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Undo,
-                                contentDescription = stringResource(R.string.btn_undo),
-                                tint = kbColors.keyHintText,
-                                modifier = Modifier.size(16.dp)
-                            )
+                        if (speechState.canUndoCommit) {
+                            IconButton(
+                                onClick = {
+                                    if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                    performUndo()
+                                },
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Undo,
+                                    contentDescription = stringResource(R.string.btn_undo),
+                                    tint = kbColors.actionSurface,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                        if (speechState.isRecording || speechState.phase == TranslateSpeechPhase.TRANSLATING) {
+                            IconButton(
+                                onClick = {
+                                    if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                    cancelSpeechPreview(clearInput = false)
+                                },
+                                modifier = Modifier.size(28.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = stringResource(R.string.btn_cancel),
+                                    tint = kbColors.keyHintText,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
                         }
                     }
                 }
 
-                // Live translated preview or status hint
-                val translatedText = translatedOutput?.rewrittenText?.takeIf { it.isNotBlank() }
-                val noteText = translatedOutput?.fallbackNote?.takeIf { it.isNotBlank() }
+                // Live translated preview alongside source preview before commit
+                val pending = speechState.pendingTranslation
+                val translatedText = pending?.translatedText?.takeIf { it.isNotBlank() }
+                    ?: translatedOutput?.rewrittenText?.takeIf { it.isNotBlank() }
+                val previewSourceText = pending?.sourceText?.takeIf { it.isNotBlank() }
+                    ?: speechState.sourcePreviewText.takeIf { it.isNotBlank() }
+                val noteText = speechState.statusNote?.takeIf { it.isNotBlank() }
+                    ?: translatedOutput?.fallbackNote?.takeIf { it.isNotBlank() }
                 if (translatedText != null) {
                     Row(
                         modifier = Modifier
@@ -649,21 +1009,48 @@ fun TranslatePanel(
                             .background(kbColors.actionSurface.copy(alpha = 0.16f))
                             .clickable(role = Role.Button) {
                                 if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                                onCommitTranslatedText(translatedText)
+                                commitPreviewOrOutput(translatedText, previewSourceText)
                             }
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(
-                            text = translatedText,
-                            color = kbColors.actionSurface,
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            if (!previewSourceText.isNullOrBlank() && previewSourceText != translatedText) {
+                                Text(
+                                    text = previewSourceText,
+                                    color = kbColors.keyHintText,
+                                    fontSize = 11.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Text(
+                                text = translatedText,
+                                color = kbColors.actionSurface,
+                                fontSize = 13.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        IconButton(
+                            onClick = {
+                                if (prefs.hapticFeedback) view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                                cancelSpeechPreview(clearInput = false)
+                            },
+                            modifier = Modifier.size(26.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = stringResource(R.string.btn_cancel),
+                                tint = kbColors.keyHintText,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
                         Icon(
                             imageVector = Icons.Rounded.Check,
                             contentDescription = stringResource(R.string.btn_apply),

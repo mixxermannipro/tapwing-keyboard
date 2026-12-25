@@ -5,8 +5,11 @@ package com.tapwing.keyboard.ime
 import android.content.Context
 import android.view.inputmethod.InputConnection
 import com.tapwing.keyboard.ai.AiModelCatalog
+import com.tapwing.keyboard.ai.CleanupPromptBuilder
+import com.tapwing.keyboard.ai.CloudConsent
 import com.tapwing.keyboard.ai.CloudProviderPolicy
 import com.tapwing.keyboard.ai.GeminiNanoClient
+import com.tapwing.keyboard.ai.LocalLlmEngine
 import com.tapwing.keyboard.ai.LocalModelManager
 import com.tapwing.keyboard.ai.NanoAvailability
 import com.tapwing.keyboard.ai.ConnectionPreWarmer
@@ -50,11 +53,513 @@ import com.tapwing.keyboard.voice.VoicePipelinePolicy
 import com.tapwing.keyboard.voice.VoicePlan
 import com.tapwing.keyboard.voice.VoicePolicyInput
 import com.tapwing.keyboard.voice.VoiceSessionPlan
+import com.tapwing.keyboard.util.runCatchingCancellable
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
+
+internal enum class SpeechTranslationRoute {
+    REFUSED_PRIVACY,
+    PASSTHROUGH_SAME_LANGUAGE,
+    LOCAL_MLKIT_GENAI_SPEECH_TRANSLATION,
+    LOCAL_WHISPER_DIRECT_ENGLISH,
+    LOCAL_ASR_PLUS_GEMINI_NANO,
+    LOCAL_ASR_PLUS_LOCAL_LLM,
+    CLOUD_CONSENTED_TRANSLATION,
+    UNAVAILABLE
+}
+
+internal enum class SpeechTranslationBlockReason {
+    PRIVATE_EDITOR,
+    INCOGNITO_MODE,
+    NON_INTERACTIVE_EDITOR,
+    NO_PERSONALIZED_LEARNING,
+    SENSITIVE_FIELD,
+    OFFLINE_ONLY,
+    MISSING_CLOUD_CONSENT,
+    MISSING_API_KEY,
+    NO_NETWORK,
+    NO_LOCAL_ENGINE
+}
+
+internal data class SpeechTranslationRoutingInput(
+    val sourceLanguage: String,
+    val targetLanguage: String,
+    val isPrivateEditor: Boolean = false,
+    val isIncognitoMode: Boolean = false,
+    val interactiveTypingAllowed: Boolean = true,
+    val languageToolsAllowed: Boolean = true,
+    val isSensitiveContextField: Boolean = false,
+    val processingMode: VoiceProcessingMode = VoiceProcessingMode.AUTOMATIC,
+    val sttPipelineMode: SttPipelineMode = SttPipelineMode.TURBO_FREE_CASCADE,
+    val hasValidatedNetwork: Boolean = false,
+    val hasInstalledWhisperModel: Boolean = false,
+    val hasInstalledAnyLocalAsr: Boolean = false,
+    val hasInstalledLocalLlm: Boolean = false,
+    val mlKitGenAiSpeechTranslationAvailable: Boolean = false,
+    val geminiNanoAvailable: Boolean = false,
+    val geminiNanoCoolingDown: Boolean = false,
+    val cloudProvider: AiProviderType = AiProviderType.LOCAL_RULES,
+    val consentedCloudProviders: Set<String> = emptySet(),
+    val hasCloudApiKey: Boolean = false,
+    val allowSurroundingContext: Boolean = false
+)
+
+internal data class SpeechTranslationRoutePlan(
+    val route: SpeechTranslationRoute,
+    val isLocal: Boolean,
+    val allowCloudNetwork: Boolean,
+    val allowSurroundingContext: Boolean,
+    val allowCustomVocabulary: Boolean,
+    val cloudProvider: AiProviderType? = null,
+    val cloudConsent: CloudConsent? = null,
+    val blockReason: SpeechTranslationBlockReason? = null,
+    val fallbackRoutes: List<SpeechTranslationRoute> = emptyList()
+)
+
+internal data class SpeechTranslationExecutionResult(
+    val translatedText: String,
+    val usedRoute: SpeechTranslationRoute,
+    val isLocal: Boolean,
+    val usedCloudProvider: AiProviderType? = null,
+    val fallbackUsed: Boolean = false
+)
+
+internal class SpeechTranslationUnavailableException(
+    val plan: SpeechTranslationRoutePlan,
+    message: String
+) : IllegalStateException(message)
+
+internal enum class SpeechTranslationSessionPhase {
+    IDLE,
+    RECORDING,
+    TRANSLATING,
+    PREVIEW_READY,
+    COMMITTED,
+    CANCELLED
+}
+
+internal data class SpeechTranslationCommitSnapshot(
+    val sourceText: String,
+    val translatedText: String,
+    val priorEditorText: String,
+    val usedRoute: SpeechTranslationRoute,
+    val isLocal: Boolean,
+    val usedCloudProvider: AiProviderType? = null,
+    val undoLabel: String = ""
+)
+
+internal data class SpeechTranslationSessionState(
+    val phase: SpeechTranslationSessionPhase = SpeechTranslationSessionPhase.IDLE,
+    val sourceText: String = "",
+    val translatedText: String = "",
+    val usedRoute: SpeechTranslationRoute? = null,
+    val isLocal: Boolean = true,
+    val usedCloudProvider: AiProviderType? = null,
+    val fallbackUsed: Boolean = false,
+    val pendingCommit: SpeechTranslationCommitSnapshot? = null,
+    val lastCommitSnapshot: SpeechTranslationCommitSnapshot? = null,
+    val errorMessage: String? = null
+) {
+    val hasPendingPreview: Boolean
+        get() = phase == SpeechTranslationSessionPhase.PREVIEW_READY &&
+            translatedText.isNotBlank()
+    val canUndo: Boolean
+        get() = lastCommitSnapshot != null
+}
+
+/**
+ * Pure-JVM state machine for previewing, committing, cancelling, and undoing
+ * speech-translated text (Issue #352).
+ *
+ * Guarantees:
+ * - A preview always carries the source text alongside the translated output before commit.
+ * - Committing records the exact prior text snapshot so 1-tap Undo restores it verbatim.
+ * - Cancelling inserts nothing and clears every pending preview field cleanly.
+ */
+internal object SpeechTranslationCommitStateMachine {
+
+    fun beginRecording(
+        current: SpeechTranslationSessionState = SpeechTranslationSessionState()
+    ): SpeechTranslationSessionState = SpeechTranslationSessionState(
+        phase = SpeechTranslationSessionPhase.RECORDING,
+        lastCommitSnapshot = current.lastCommitSnapshot
+    )
+
+    fun updateSourceTranscript(
+        current: SpeechTranslationSessionState,
+        transcript: String
+    ): SpeechTranslationSessionState {
+        val clean = transcript.trim()
+        return current.copy(
+            sourceText = clean,
+            translatedText = "",
+            pendingCommit = null,
+            errorMessage = null
+        )
+    }
+
+    fun beginTranslating(
+        current: SpeechTranslationSessionState,
+        sourceText: String = current.sourceText
+    ): SpeechTranslationSessionState {
+        val clean = sourceText.trim()
+        if (clean.isEmpty()) {
+            return cancel(current)
+        }
+        return current.copy(
+            phase = SpeechTranslationSessionPhase.TRANSLATING,
+            sourceText = clean,
+            translatedText = "",
+            pendingCommit = null,
+            errorMessage = null
+        )
+    }
+
+    fun onTranslationResult(
+        current: SpeechTranslationSessionState,
+        sourceText: String,
+        result: SpeechTranslationExecutionResult,
+        priorEditorText: String,
+        de: Boolean = true
+    ): SpeechTranslationSessionState {
+        val cleanSource = sourceText.trim()
+        val cleanTranslated = result.translatedText.trim()
+        if (cleanTranslated.isEmpty()) {
+            return current.copy(
+                phase = SpeechTranslationSessionPhase.IDLE,
+                sourceText = cleanSource,
+                translatedText = "",
+                pendingCommit = null,
+                usedRoute = result.usedRoute,
+                isLocal = result.isLocal,
+                usedCloudProvider = result.usedCloudProvider,
+                fallbackUsed = result.fallbackUsed
+            )
+        }
+        val undoLabel = if (de) "Übersetzung rückgängig" else "Undo translation"
+        val snapshot = SpeechTranslationCommitSnapshot(
+            sourceText = cleanSource,
+            translatedText = cleanTranslated,
+            priorEditorText = priorEditorText,
+            usedRoute = result.usedRoute,
+            isLocal = result.isLocal,
+            usedCloudProvider = result.usedCloudProvider,
+            undoLabel = undoLabel
+        )
+        return current.copy(
+            phase = SpeechTranslationSessionPhase.PREVIEW_READY,
+            sourceText = cleanSource,
+            translatedText = cleanTranslated,
+            usedRoute = result.usedRoute,
+            isLocal = result.isLocal,
+            usedCloudProvider = result.usedCloudProvider,
+            fallbackUsed = result.fallbackUsed,
+            pendingCommit = snapshot,
+            errorMessage = null
+        )
+    }
+
+    fun onTranslationError(
+        current: SpeechTranslationSessionState,
+        message: String
+    ): SpeechTranslationSessionState = current.copy(
+        phase = SpeechTranslationSessionPhase.IDLE,
+        translatedText = "",
+        pendingCommit = null,
+        errorMessage = message
+    )
+
+    fun commit(
+        current: SpeechTranslationSessionState,
+        priorEditorTextOverride: String? = null
+    ): Pair<SpeechTranslationSessionState, SpeechTranslationCommitSnapshot?> {
+        val pending = current.pendingCommit
+        val translated = pending?.translatedText?.trim().orEmpty()
+        if (pending == null || current.phase != SpeechTranslationSessionPhase.PREVIEW_READY || translated.isEmpty()) {
+            return current to null
+        }
+        val finalSnapshot = if (priorEditorTextOverride != null) {
+            pending.copy(priorEditorText = priorEditorTextOverride)
+        } else {
+            pending
+        }
+        val next = SpeechTranslationSessionState(
+            phase = SpeechTranslationSessionPhase.COMMITTED,
+            sourceText = finalSnapshot.sourceText,
+            translatedText = finalSnapshot.translatedText,
+            usedRoute = finalSnapshot.usedRoute,
+            isLocal = finalSnapshot.isLocal,
+            usedCloudProvider = finalSnapshot.usedCloudProvider,
+            fallbackUsed = current.fallbackUsed,
+            pendingCommit = null,
+            lastCommitSnapshot = finalSnapshot
+        )
+        return next to finalSnapshot
+    }
+
+    fun undo(
+        current: SpeechTranslationSessionState
+    ): Pair<SpeechTranslationSessionState, String?> {
+        val committed = current.lastCommitSnapshot ?: return current to null
+        val next = SpeechTranslationSessionState(
+            phase = SpeechTranslationSessionPhase.IDLE,
+            sourceText = "",
+            translatedText = "",
+            pendingCommit = null,
+            lastCommitSnapshot = null
+        )
+        return next to committed.priorEditorText
+    }
+
+    fun cancel(
+        current: SpeechTranslationSessionState
+    ): SpeechTranslationSessionState = SpeechTranslationSessionState(
+        phase = SpeechTranslationSessionPhase.CANCELLED,
+        sourceText = "",
+        translatedText = "",
+        usedRoute = null,
+        isLocal = true,
+        usedCloudProvider = null,
+        fallbackUsed = false,
+        pendingCommit = null,
+        lastCommitSnapshot = current.lastCommitSnapshot,
+        errorMessage = null
+    )
+}
+
+/**
+ * Pure-JVM local-first routing and execution policy for Speech-to-Text translation (Issue #351).
+ *
+ * Enforces:
+ * - Hard privacy refusal in `privateEditor`, `incognitoMode`, or non-interactive editors.
+ * - Zero surrounding context / custom vocabulary / cloud egress when `IME_FLAG_NO_PERSONALIZED_LEARNING`
+ *   (`languageToolsAllowed == false`) or `isSensitiveContextField` is set.
+ * - Local-first execution: ML Kit GenAI Speech Translation (play when available) -> Whisper direct
+ *   to English -> Local ASR + Gemini Nano -> Local ASR + Local LLM.
+ * - Cloud translation ONLY when explicitly permitted by per-provider [CloudConsent], validated network,
+ *   API key, and non-offline mode.
+ */
+internal object SpeechTranslationRouter {
+
+    private fun normalizeLang(raw: String): String {
+        val cleaned = raw.trim().lowercase()
+        if (cleaned.isEmpty() || cleaned == "auto") return ""
+        return KeyboardLocales.baseLang(cleaned)
+    }
+
+    fun resolvePlan(input: SpeechTranslationRoutingInput): SpeechTranslationRoutePlan {
+        // Hard privacy refusal gates (zero local/cloud context, zero network)
+        if (input.isPrivateEditor) {
+            return SpeechTranslationRoutePlan(
+                route = SpeechTranslationRoute.REFUSED_PRIVACY,
+                isLocal = true,
+                allowCloudNetwork = false,
+                allowSurroundingContext = false,
+                allowCustomVocabulary = false,
+                blockReason = SpeechTranslationBlockReason.PRIVATE_EDITOR
+            )
+        }
+        if (input.isIncognitoMode) {
+            return SpeechTranslationRoutePlan(
+                route = SpeechTranslationRoute.REFUSED_PRIVACY,
+                isLocal = true,
+                allowCloudNetwork = false,
+                allowSurroundingContext = false,
+                allowCustomVocabulary = false,
+                blockReason = SpeechTranslationBlockReason.INCOGNITO_MODE
+            )
+        }
+        if (!input.interactiveTypingAllowed) {
+            return SpeechTranslationRoutePlan(
+                route = SpeechTranslationRoute.REFUSED_PRIVACY,
+                isLocal = true,
+                allowCloudNetwork = false,
+                allowSurroundingContext = false,
+                allowCustomVocabulary = false,
+                blockReason = SpeechTranslationBlockReason.NON_INTERACTIVE_EDITOR
+            )
+        }
+
+        val srcBase = normalizeLang(input.sourceLanguage)
+        val tgtBase = normalizeLang(input.targetLanguage)
+        val contextBlocked = !input.languageToolsAllowed || input.isSensitiveContextField
+        val allowContext = !contextBlocked && input.allowSurroundingContext
+        val allowVocab = !contextBlocked
+
+        if (srcBase.isNotEmpty() && srcBase == tgtBase) {
+            return SpeechTranslationRoutePlan(
+                route = SpeechTranslationRoute.PASSTHROUGH_SAME_LANGUAGE,
+                isLocal = true,
+                allowCloudNetwork = false,
+                allowSurroundingContext = allowContext,
+                allowCustomVocabulary = allowVocab
+            )
+        }
+
+        val isOfflineOnly = input.processingMode == VoiceProcessingMode.OFFLINE_ONLY ||
+            input.sttPipelineMode == SttPipelineMode.LOCAL_ONLY
+        val isCloudCandidate = CloudProviderPolicy.isCloudProvider(input.cloudProvider)
+        val consent = if (isCloudCandidate) {
+            CloudProviderPolicy.consentOrNull(input.consentedCloudProviders, input.cloudProvider)
+        } else {
+            null
+        }
+        val cloudBlockReason: SpeechTranslationBlockReason? = when {
+            isOfflineOnly -> SpeechTranslationBlockReason.OFFLINE_ONLY
+            !input.languageToolsAllowed -> SpeechTranslationBlockReason.NO_PERSONALIZED_LEARNING
+            input.isSensitiveContextField -> SpeechTranslationBlockReason.SENSITIVE_FIELD
+            !isCloudCandidate -> SpeechTranslationBlockReason.NO_LOCAL_ENGINE
+            consent == null -> SpeechTranslationBlockReason.MISSING_CLOUD_CONSENT
+            !input.hasCloudApiKey -> SpeechTranslationBlockReason.MISSING_API_KEY
+            !input.hasValidatedNetwork -> SpeechTranslationBlockReason.NO_NETWORK
+            else -> null
+        }
+        val cloudAllowed = cloudBlockReason == null && consent != null
+
+        val localRoutes = mutableListOf<SpeechTranslationRoute>()
+        val hasAnyLocalAsr = input.hasInstalledAnyLocalAsr || input.hasInstalledWhisperModel
+
+        if (input.mlKitGenAiSpeechTranslationAvailable) {
+            localRoutes += SpeechTranslationRoute.LOCAL_MLKIT_GENAI_SPEECH_TRANSLATION
+        }
+        if (tgtBase == "en" && input.hasInstalledWhisperModel) {
+            localRoutes += SpeechTranslationRoute.LOCAL_WHISPER_DIRECT_ENGLISH
+        }
+        if (hasAnyLocalAsr && input.geminiNanoAvailable && !input.geminiNanoCoolingDown) {
+            localRoutes += SpeechTranslationRoute.LOCAL_ASR_PLUS_GEMINI_NANO
+        }
+        if (hasAnyLocalAsr && input.hasInstalledLocalLlm) {
+            localRoutes += SpeechTranslationRoute.LOCAL_ASR_PLUS_LOCAL_LLM
+        }
+
+        if (localRoutes.isNotEmpty()) {
+            val primary = localRoutes.first()
+            val fallbacks = localRoutes.drop(1).toMutableList()
+            if (cloudAllowed) {
+                fallbacks += SpeechTranslationRoute.CLOUD_CONSENTED_TRANSLATION
+            }
+            return SpeechTranslationRoutePlan(
+                route = primary,
+                isLocal = true,
+                allowCloudNetwork = cloudAllowed,
+                allowSurroundingContext = allowContext,
+                allowCustomVocabulary = allowVocab,
+                cloudProvider = if (cloudAllowed) input.cloudProvider else null,
+                cloudConsent = if (cloudAllowed) consent else null,
+                fallbackRoutes = fallbacks
+            )
+        }
+
+        if (cloudAllowed) {
+            return SpeechTranslationRoutePlan(
+                route = SpeechTranslationRoute.CLOUD_CONSENTED_TRANSLATION,
+                isLocal = false,
+                allowCloudNetwork = true,
+                allowSurroundingContext = allowContext,
+                allowCustomVocabulary = allowVocab,
+                cloudProvider = input.cloudProvider,
+                cloudConsent = consent
+            )
+        }
+
+        return SpeechTranslationRoutePlan(
+            route = SpeechTranslationRoute.UNAVAILABLE,
+            isLocal = true,
+            allowCloudNetwork = false,
+            allowSurroundingContext = allowContext,
+            allowCustomVocabulary = allowVocab,
+            blockReason = cloudBlockReason ?: SpeechTranslationBlockReason.NO_LOCAL_ENGINE
+        )
+    }
+
+    /**
+     * Executes the resolved [plan] with strict privacy and consent gating.
+     * Cloud callbacks are never invoked when [SpeechTranslationRoutePlan.allowCloudNetwork] is false
+     * or [SpeechTranslationRoutePlan.cloudConsent] is missing.
+     */
+    suspend fun execute(
+        plan: SpeechTranslationRoutePlan,
+        onPassthrough: suspend () -> Result<String> = { Result.success("") },
+        onMlKitGenAi: (suspend () -> Result<String>)? = null,
+        onWhisperDirectEnglish: (suspend () -> Result<String>)? = null,
+        onGeminiNano: (suspend () -> Result<String>)? = null,
+        onLocalLlm: (suspend () -> Result<String>)? = null,
+        onCloud: (suspend (AiProviderType, CloudConsent) -> Result<String>)? = null
+    ): Result<SpeechTranslationExecutionResult> {
+        if (plan.route == SpeechTranslationRoute.REFUSED_PRIVACY ||
+            plan.route == SpeechTranslationRoute.UNAVAILABLE
+        ) {
+            return Result.failure(
+                SpeechTranslationUnavailableException(
+                    plan = plan,
+                    message = "Speech translation blocked (${plan.route.name}: ${plan.blockReason?.name ?: "UNKNOWN"})"
+                )
+            )
+        }
+
+        if (plan.route == SpeechTranslationRoute.PASSTHROUGH_SAME_LANGUAGE) {
+            return runCatchingCancellable {
+                val text = onPassthrough().getOrThrow()
+                SpeechTranslationExecutionResult(
+                    translatedText = text,
+                    usedRoute = SpeechTranslationRoute.PASSTHROUGH_SAME_LANGUAGE,
+                    isLocal = true
+                )
+            }
+        }
+
+        val candidates = listOf(plan.route) + plan.fallbackRoutes
+        var lastError: Throwable? = null
+        for ((index, candidate) in candidates.withIndex()) {
+            val result: Result<String>? = when (candidate) {
+                SpeechTranslationRoute.LOCAL_MLKIT_GENAI_SPEECH_TRANSLATION -> onMlKitGenAi?.invoke()
+                SpeechTranslationRoute.LOCAL_WHISPER_DIRECT_ENGLISH -> onWhisperDirectEnglish?.invoke()
+                SpeechTranslationRoute.LOCAL_ASR_PLUS_GEMINI_NANO -> onGeminiNano?.invoke()
+                SpeechTranslationRoute.LOCAL_ASR_PLUS_LOCAL_LLM -> onLocalLlm?.invoke()
+                SpeechTranslationRoute.CLOUD_CONSENTED_TRANSLATION -> {
+                    val provider = plan.cloudProvider
+                    val consent = plan.cloudConsent
+                    if (plan.allowCloudNetwork &&
+                        provider != null &&
+                        consent != null &&
+                        CloudProviderPolicy.isConsentValid(consent, provider)
+                    ) {
+                        onCloud?.invoke(provider, consent)
+                    } else {
+                        null
+                    }
+                }
+                SpeechTranslationRoute.REFUSED_PRIVACY,
+                SpeechTranslationRoute.PASSTHROUGH_SAME_LANGUAGE,
+                SpeechTranslationRoute.UNAVAILABLE -> null
+            }
+            if (result == null) continue
+            val value = result.getOrNull()
+            if (result.isSuccess && value != null) {
+                return Result.success(
+                    SpeechTranslationExecutionResult(
+                        translatedText = value,
+                        usedRoute = candidate,
+                        isLocal = candidate != SpeechTranslationRoute.CLOUD_CONSENTED_TRANSLATION,
+                        usedCloudProvider = if (candidate == SpeechTranslationRoute.CLOUD_CONSENTED_TRANSLATION) plan.cloudProvider else null,
+                        fallbackUsed = index > 0
+                    )
+                )
+            }
+            lastError = result.exceptionOrNull()
+        }
+
+        return Result.failure(
+            lastError ?: SpeechTranslationUnavailableException(
+                plan = plan,
+                message = "No speech translation route succeeded (${plan.route.name})"
+            )
+        )
+    }
+}
 
 private val VOICE_WORD_REGEX = Regex("""[\p{L}]{2,}""")
 
@@ -543,6 +1048,7 @@ internal class VoiceSessionCoordinator(
         private set
 
     private var lastRawTranscriptForUndo: String = ""
+    private var speechTranslationState: SpeechTranslationSessionState = SpeechTranslationSessionState()
 
     private var voicePrefs: TapwingPrefs? = null
     private var voiceTierChain: List<ResolvedVoiceTier> = listOf(ResolvedVoiceTier.LOCAL_BASIC)
@@ -641,6 +1147,283 @@ internal class VoiceSessionCoordinator(
 
     fun resolveMultilingualLanguages(prefs: TapwingPrefs): Pair<List<String>, String?> =
         VoiceCoordinatorCore.resolveMultilingualLanguages(prefs)
+
+    /**
+     * Resolves the local-first Speech-to-Text translation route plan for the current editor and
+     * privacy state (Issue #351). Never enables surrounding context or cloud calls in
+     * `privateEditor`, `incognitoMode`, or `IME_FLAG_NO_PERSONALIZED_LEARNING`.
+     */
+    fun resolveSpeechTranslationPlan(
+        sourceLanguage: String,
+        targetLanguage: String,
+        mlKitGenAiSpeechTranslationAvailable: Boolean = false,
+        forWavAudio: Boolean = true
+    ): SpeechTranslationRoutePlan {
+        val prefs = prefsProvider()
+        val snapshot = editorSnapshotProvider()
+        val isSensitive = DictationContextPolicy.isSensitiveContextField(snapshot)
+        val cloudProvider = prefs.aiProvider.takeIf(CloudProviderPolicy::isCloudProvider)
+            ?: prefs.aiFallbackProvider.takeIf(CloudProviderPolicy::isCloudProvider)
+            ?: AiProviderType.LOCAL_RULES
+        val hasCloudKey = CloudProviderPolicy.isCloudProvider(cloudProvider) &&
+            SecureKeyStorage.isValidApiKey(secureKeyStorage.readKey(cloudProvider))
+        val installedWhisper = if (forWavAudio) {
+            modelManager.firstInstalledModel(
+                kind = com.tapwing.keyboard.ai.LocalModelKind.WHISPER_STT,
+                preferredId = prefs.selectedWhisperModelId
+            ) != null
+        } else {
+            false
+        }
+        val hasInstalledAnyLocalAsr = installedWhisper || modelManager.bestInstalledSpeechModel(
+            preferredId = prefs.selectedWhisperModelId,
+            locale = sourceLanguage.ifBlank { prefs.activeLocale },
+            preferMultilingual = true
+        ) != null
+        val hasInstalledLocalLlm = modelManager.bestInstalledLlmModel(prefs.selectedLlmModelId) != null
+        return SpeechTranslationRouter.resolvePlan(
+            SpeechTranslationRoutingInput(
+                sourceLanguage = sourceLanguage,
+                targetLanguage = targetLanguage,
+                isPrivateEditor = snapshot.privateEditor,
+                isIncognitoMode = prefs.incognitoMode,
+                interactiveTypingAllowed = snapshot.interactiveTypingAllowed,
+                languageToolsAllowed = snapshot.languageToolsAllowed,
+                isSensitiveContextField = isSensitive,
+                processingMode = VoiceCoordinatorCore.resolveEffectiveProcessingMode(
+                    prefs.sttPipelineMode,
+                    prefs.voiceProcessingMode
+                ),
+                sttPipelineMode = prefs.sttPipelineMode,
+                hasValidatedNetwork = VoicePipelinePolicy.hasValidatedNetwork(context),
+                hasInstalledWhisperModel = installedWhisper,
+                hasInstalledAnyLocalAsr = hasInstalledAnyLocalAsr,
+                hasInstalledLocalLlm = hasInstalledLocalLlm,
+                mlKitGenAiSpeechTranslationAvailable = mlKitGenAiSpeechTranslationAvailable,
+                geminiNanoAvailable = cachedNanoPromptAvailable,
+                cloudProvider = cloudProvider,
+                consentedCloudProviders = prefs.consentedCloudProviders,
+                hasCloudApiKey = hasCloudKey,
+                allowSurroundingContext = false
+            )
+        )
+    }
+
+    /**
+     * Translates an already-transcribed speech utterance using local-first routing (Issue #351).
+     * Uses only `GeminiNanoClient.runPrompt(...)` (foss-compatible; Play handles BUSY/quota
+     * instant fallback inside `GeminiNanoClient`), `LocalLlmEngine.translateText(...)`, and
+     * cloud translation strictly gated by explicit per-provider [CloudConsent].
+     */
+    suspend fun translateSpeechTranscript(
+        transcript: String,
+        sourceLanguage: String,
+        targetLanguage: String,
+        mlKitGenAiSpeechTranslationAvailable: Boolean = false,
+        onMlKitGenAi: (suspend () -> Result<String>)? = null
+    ): Result<SpeechTranslationExecutionResult> {
+        val cleanInput = transcript.trim()
+        val plan = resolveSpeechTranslationPlan(
+            sourceLanguage = sourceLanguage,
+            targetLanguage = targetLanguage,
+            mlKitGenAiSpeechTranslationAvailable = mlKitGenAiSpeechTranslationAvailable,
+            forWavAudio = false
+        )
+        if (plan.route == SpeechTranslationRoute.REFUSED_PRIVACY) {
+            return Result.failure(
+                SpeechTranslationUnavailableException(
+                    plan = plan,
+                    message = "Speech translation refused by privacy policy (${plan.blockReason?.name})"
+                )
+            )
+        }
+        if (cleanInput.isEmpty()) {
+            return Result.success(
+                SpeechTranslationExecutionResult(
+                    translatedText = "",
+                    usedRoute = plan.route,
+                    isLocal = plan.isLocal
+                )
+            )
+        }
+        val prefs = prefsProvider()
+        val snapshot = editorSnapshotProvider()
+        val customVocab = if (plan.allowCustomVocabulary) {
+            buildCustomVoiceVocabulary(
+                prefs = prefs,
+                privateEditor = snapshot.privateEditor,
+                dictionaryStore = dictionaryStoreProvider(),
+                appPackage = if (prefs.perAppLearningEnabled) snapshot.packageName else null
+            )
+        } else {
+            emptySet()
+        }
+        return SpeechTranslationRouter.execute(
+            plan = plan,
+            onPassthrough = { Result.success(cleanInput) },
+            onMlKitGenAi = onMlKitGenAi,
+            onGeminiNano = {
+                val prompt = LocalLlmEngine.buildTranslationSystemPrompt(
+                    sourceLanguage = sourceLanguage,
+                    targetLanguage = targetLanguage,
+                    customVocabulary = customVocab
+                ) + "\n\n" + com.tapwing.keyboard.voice.PromptInjectionGuard.wrapUserSpeech(
+                    CleanupPromptBuilder.sanitizeUserInput(cleanInput)
+                )
+                GeminiNanoClient.runPrompt(prompt).map(CleanupPromptBuilder::sanitizeModelOutput)
+            },
+            onLocalLlm = {
+                val installed = modelManager.bestInstalledLlmModel(prefs.selectedLlmModelId)
+                    ?: return@execute Result.failure(IllegalStateException("No local LLM installed"))
+                LocalLlmEngine.translateText(
+                    text = cleanInput,
+                    sourceLanguage = sourceLanguage,
+                    targetLanguage = targetLanguage,
+                    spec = installed.first,
+                    modelFile = installed.second,
+                    customVocabulary = customVocab
+                )
+            },
+            onCloud = { provider, _ ->
+                onCloudBadgeChange(CloudProviderPolicy.badgeLabelFor(provider))
+                try {
+                    val cloudPrefs = prefs.copy(
+                        activeLocale = targetLanguage,
+                        aiProvider = provider,
+                        aiFallbackProvider = AiProviderType.LOCAL_RULES
+                    )
+                    val out = writingToolsEngine.runAction(
+                        sourceText = cleanInput,
+                        action = WritingAction.TRANSLATE,
+                        prefs = cloudPrefs,
+                        appPackage = null
+                    )
+                    if (out.rewrittenText.isNotBlank()) {
+                        Result.success(out.rewrittenText)
+                    } else {
+                        Result.failure(IllegalStateException(out.fallbackNote ?: "Cloud translation returned empty text"))
+                    }
+                } finally {
+                    onCloudBadgeChange(null)
+                }
+            }
+        )
+    }
+
+    fun currentSpeechTranslationState(): SpeechTranslationSessionState = speechTranslationState
+
+    /**
+     * Produces a pending speech-translation preview carrying both the source utterance
+     * and the translated text before anything is inserted into the editor (Issue #352).
+     * Never reads surrounding text in `privateEditor`, `incognitoMode`, or
+     * `IME_FLAG_NO_PERSONALIZED_LEARNING` fields.
+     */
+    suspend fun previewSpeechTranslation(
+        transcript: String,
+        sourceLanguage: String,
+        targetLanguage: String,
+        mlKitGenAiSpeechTranslationAvailable: Boolean = false,
+        onMlKitGenAi: (suspend () -> Result<String>)? = null
+    ): Result<SpeechTranslationSessionState> {
+        val prefs = prefsProvider()
+        val snapshot = editorSnapshotProvider()
+        val de = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
+        val cleanSource = transcript.trim()
+        speechTranslationState = SpeechTranslationCommitStateMachine.beginTranslating(
+            current = speechTranslationState,
+            sourceText = cleanSource
+        )
+        if (cleanSource.isEmpty()) {
+            return Result.success(speechTranslationState)
+        }
+        val priorEditorText = if (!snapshot.privateEditor && !prefs.incognitoMode && snapshot.languageToolsAllowed) {
+            connectionProvider()?.safeGetSurroundingSnapshot(beforeChars = 500, afterChars = 500)?.let {
+                it.before + it.selected + it.after
+            }.orEmpty()
+        } else {
+            ""
+        }
+        val result = translateSpeechTranscript(
+            transcript = cleanSource,
+            sourceLanguage = sourceLanguage,
+            targetLanguage = targetLanguage,
+            mlKitGenAiSpeechTranslationAvailable = mlKitGenAiSpeechTranslationAvailable,
+            onMlKitGenAi = onMlKitGenAi
+        )
+        return result.fold(
+            onSuccess = { execution ->
+                speechTranslationState = SpeechTranslationCommitStateMachine.onTranslationResult(
+                    current = speechTranslationState,
+                    sourceText = cleanSource,
+                    result = execution,
+                    priorEditorText = priorEditorText,
+                    de = de
+                )
+                Result.success(speechTranslationState)
+            },
+            onFailure = { error ->
+                speechTranslationState = SpeechTranslationCommitStateMachine.onTranslationError(
+                    current = speechTranslationState,
+                    message = error.message ?: "Speech translation failed"
+                )
+                Result.failure(error)
+            }
+        )
+    }
+
+    /**
+     * Commits the pending translated preview into the editor with an undo snapshot
+     * and preserves the source utterance as the raw transcript (Issue #352).
+     */
+    fun commitPendingSpeechTranslation(): Boolean {
+        val snapshot = editorSnapshotProvider()
+        if (snapshot.privateEditor || !snapshot.interactiveTypingAllowed) {
+            return false
+        }
+        val (next, commitSnapshot) = SpeechTranslationCommitStateMachine.commit(speechTranslationState)
+        if (commitSnapshot == null) return false
+        val committed = onCommitTextWithUndo(
+            commitSnapshot.translatedText,
+            UndoReason.VOICE_INSERT,
+            commitSnapshot.undoLabel
+        )
+        if (!committed) return false
+        speechTranslationState = next
+        lastDictatedBlockText = commitSnapshot.translatedText
+        val rawToAttach = VoiceCoordinatorCore.resolveRawTranscriptToAttach(
+            rawTranscript = commitSnapshot.sourceText,
+            committedText = commitSnapshot.translatedText
+        )
+        if (rawToAttach != null) {
+            lastRawTranscriptForUndo = rawToAttach
+            onAttachRawTranscript(rawToAttach)
+        }
+        onRefreshContext()
+        return true
+    }
+
+    /**
+     * Discards any pending speech-translation preview cleanly without inserting text (Issue #352).
+     */
+    fun cancelPendingSpeechTranslation() {
+        speechTranslationState = SpeechTranslationCommitStateMachine.cancel(speechTranslationState)
+    }
+
+    /**
+     * Performs 1-tap Undo of the most recently committed speech translation (Issue #352).
+     */
+    fun undoLastSpeechTranslation(): Boolean {
+        val (next, restoredSnapshot) = SpeechTranslationCommitStateMachine.undo(speechTranslationState)
+        if (restoredSnapshot == null) return false
+        val undone = onPerformUndo()
+        if (undone) {
+            speechTranslationState = next
+            lastDictatedBlockText = ""
+            lastRawTranscriptForUndo = ""
+            onRefreshContext()
+        }
+        return undone
+    }
 
     fun toggleMultilingual() {
         val next = !prefsProvider().voiceMultilingualCodeSwitching
