@@ -52,7 +52,7 @@ jobs:
     needs: scope
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - name: Require a valid change classification
         shell: bash
@@ -102,9 +102,13 @@ jobs:
         if: needs.scope.outputs.android == 'true'
         run: ./scripts/check-spdx-headers.sh
 
-      - name: Build Debug, Unit Tests, Lint (Debug & Release), AndroidTest APK & Kover Verification
+      - name: Build Debug, Unit Tests, AndroidTest APK & Kover Verification
         if: needs.scope.outputs.android == 'true'
-        run: ./gradlew :app:assemblePlayDebug :app:assembleFossDebug :app:testPlayDebugUnitTest :app:testFossDebugUnitTest :app:lintPlayDebug :app:lintFossDebug :app:lintPlayRelease :app:lintFossRelease :app:assemblePlayDebugAndroidTest :app:koverXmlReport :app:koverVerify --no-daemon
+        run: ./gradlew :app:assemblePlayDebug :app:assembleFossDebug :app:testPlayDebugUnitTest :app:testFossDebugUnitTest :app:assemblePlayDebugAndroidTest :app:koverXmlReport :app:koverVerify
+
+      - name: Lint (Debug & Release, play + foss)
+        if: needs.scope.outputs.android == 'true'
+        run: ./gradlew :app:lintPlayDebug :app:lintFossDebug :app:lintPlayRelease :app:lintFossRelease --max-workers=2
 
       - name: Upload Kover Coverage Report
         if: ${{ !cancelled() && needs.scope.outputs.android == 'true' }}
