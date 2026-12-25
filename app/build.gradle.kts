@@ -290,17 +290,16 @@ kover {
         }
         verify {
             rule("core-logic") {
-                // Measured LINE coverage in the filtered scope above: 57.1%
-                // (15,398/26,960 lines) on 2026-12-23 (HEAD 0f174b9);
-                // the eight core packages alone measure 56.3%.
-                // The #238 target of 70% is NOT claimed: ime/voice contain
-                // Android-bound controllers (VoiceSessionCoordinator,
-                // TapwingVoiceController, ...) that JVM unit tests cannot reach
-                // and that are covered by instrumentation tests instead. Excluding
-                // those uncovered classes just to print 70% would be gaming the
-                // gate. This 55% floor is a strict ratchet above the old 29%
-                // single rule — raise it as real JVM coverage grows.
-                minBound(55)
+                // Measured LINE coverage in the filtered scope above (PlayDebug):
+                // 63.18% (17,631/27,905 lines) on 2026-12-25 (Issue #371),
+                // up from 58.02% (16,086/27,723 lines) on baseline main 0d10e61
+                // (and 57.1%, 15,398/26,960 lines, on 2026-12-23 / HEAD 0f174b9).
+                // VoiceCoordinatorCore + VoiceControllerCore extractions and
+                // VoiceControllerCoreTest raised VoiceSessionCoordinator.kt to
+                // 81.69% (919/1,125) and TapwingVoiceController.kt to 37.20%
+                // (433/1,164) with zero new excludes.
+                // This 60% floor is a strict ratchet above 55% with >3pp buffer.
+                minBound(60)
             }
         }
     }
