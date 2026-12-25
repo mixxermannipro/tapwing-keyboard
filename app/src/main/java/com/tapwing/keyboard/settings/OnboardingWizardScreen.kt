@@ -2,6 +2,8 @@
 
 package com.tapwing.keyboard.settings
 
+import android.app.ActivityManager
+import android.content.Context
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -59,6 +61,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -73,6 +76,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.util.Locale
 import kotlinx.coroutines.delay
 import com.tapwing.keyboard.R
 import com.tapwing.keyboard.ai.LocalModelCatalog
@@ -251,6 +255,34 @@ internal object OnboardingPlayground {
  */
 internal object OnboardingFlow {
     const val TOTAL_STEPS: Int = 3
+    const val DEFAULT_ASSUMED_RAM_GB: Int = 4
+
+    private val RECOMMENDED_SPEECH_MODEL_COMPARATOR: Comparator<LocalModelSpec> =
+        compareByDescending<LocalModelSpec> { it.kind.isSherpa }
+            .thenByDescending { it.nativePunctuation }
+            .thenByDescending { it.minRamGb }
+            .thenBy { if (it.supportedLanguages.isEmpty()) Int.MAX_VALUE else it.supportedLanguages.size }
+            .thenByDescending { it.isRecommended }
+            .thenBy { it.approxSizeMb }
+            .thenBy { it.id }
+
+    /**
+     * Pure JVM-testable selection of the best local speech model for [totalRamGb] and
+     * [languageCode] using only metadata from [models] (e.g. [LocalModelCatalog.speechModels]).
+     * Never returns a non-speech model or a model whose `minRamGb` exceeds [totalRamGb].
+     */
+    fun selectRecommendedSpeechModel(
+        models: List<LocalModelSpec>,
+        totalRamGb: Int,
+        languageCode: String
+    ): LocalModelSpec? {
+        if (totalRamGb <= 0) return null
+        val withinRamBudget = models.filter { it.kind.isSpeechModel && it.minRamGb <= totalRamGb }
+        if (withinRamBudget.isEmpty()) return null
+        val matchingLocale = withinRamBudget.filter { it.supportsLocale(languageCode) }
+        if (matchingLocale.isEmpty()) return null
+        return matchingLocale.minWithOrNull(RECOMMENDED_SPEECH_MODEL_COMPARATOR)
+    }
 
     fun resolveInitialStep(imeEnabled: Boolean, imeSelected: Boolean): OnboardingStep = when {
         imeEnabled && imeSelected -> OnboardingStep.READY
@@ -304,9 +336,15 @@ internal object OnboardingFlow {
     fun onDismissPrivacyExplainer(): EnableKeyboardExplainerState =
         EnableKeyboardExplainerState.NOT_SHOWN
 
-    fun recommendedBeginnerVoiceModel(locale: String): LocalModelSpec =
-        LocalModelCatalog.curatedPrimarySpeechModels(locale).firstOrNull()
-            ?: LocalModelCatalog.recommendedSherpa()
+    fun recommendedBeginnerVoiceModel(
+        locale: String,
+        totalRamGb: Int = DEFAULT_ASSUMED_RAM_GB
+    ): LocalModelSpec =
+        selectRecommendedSpeechModel(
+            models = LocalModelCatalog.speechModels,
+            totalRamGb = totalRamGb,
+            languageCode = locale
+        ) ?: LocalModelCatalog.recommendedWhisper()
 }
 
 @Composable
@@ -735,6 +773,16 @@ private fun WizardSelectKeyboardStep(
     AppleSectionFooter(stringResource(R.string.onboarding_step4_no_cloud_default))
 }
 
+private fun queryDeviceTotalRamGb(context: Context): Int {
+    val am = context.getSystemService(ActivityManager::class.java) ?: return OnboardingFlow.DEFAULT_ASSUMED_RAM_GB
+    val memInfo = ActivityManager.MemoryInfo()
+    am.getMemoryInfo(memInfo)
+    if (memInfo.totalMem <= 0L) return OnboardingFlow.DEFAULT_ASSUMED_RAM_GB
+    return ((memInfo.totalMem + 512L * 1024L * 1024L) / (1024L * 1024L * 1024L))
+        .toInt()
+        .coerceAtLeast(1)
+}
+
 @Composable
 private fun WizardReadyStep(
     prefs: TapwingPrefs,
@@ -745,10 +793,15 @@ private fun WizardReadyStep(
     onPlaygroundStateChange: (PlaygroundState) -> Unit,
     onUpdatePrefs: ((TapwingPrefs) -> TapwingPrefs) -> Unit
 ) {
-    val recommended = remember(prefs.activeLocale) {
-        OnboardingFlow.recommendedBeginnerVoiceModel(prefs.activeLocale)
+    val context = LocalContext.current
+    val totalRamGb = remember(context) { queryDeviceTotalRamGb(context) }
+    val recommended = remember(prefs.activeLocale, totalRamGb) {
+        OnboardingFlow.selectRecommendedSpeechModel(
+            models = LocalModelCatalog.speechModels,
+            totalRamGb = totalRamGb,
+            languageCode = prefs.activeLocale
+        )
     }
-    val modelState = modelStates[recommended.id] ?: ModelInstallState.NotInstalled
     val isDe = KeyboardLocales.baseLang(prefs.appUiLocale.takeUnless { it == "system" } ?: prefs.activeLocale) == "de"
 
     WizardHeaderBlock(
@@ -757,101 +810,142 @@ private fun WizardReadyStep(
         subtitle = stringResource(R.string.onboarding_step3_desc)
     )
 
-    fun startOfflinePackDownload() {
-        onUpdatePrefs { current ->
-            TapwingPreferencesRepository.applyConsumerProcessingMode(
-                current.copy(selectedWhisperModelId = recommended.id),
-                VoiceProcessingMode.OFFLINE_ONLY
-            )
-        }
-        modelManager.startDownload(recommended)
-    }
+    if (recommended != null) {
+        val modelState = modelStates[recommended.id] ?: ModelInstallState.NotInstalled
+        val langTag = KeyboardLocales.baseLang(prefs.activeLocale).uppercase(Locale.ROOT)
+        val highlightTag = if (isDe) recommended.highlightTagDe else recommended.highlightTagEn
+        val reasonLabel = "$langTag · $totalRamGb GB RAM · ~${recommended.approxSizeMb} MB"
 
-    Surface(
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+        fun startOfflinePackDownload() {
+            onUpdatePrefs { current ->
+                TapwingPreferencesRepository.applyConsumerProcessingMode(
+                    current.copy(selectedWhisperModelId = recommended.id),
+                    VoiceProcessingMode.OFFLINE_ONLY
+                )
+            }
+            modelManager.startDownload(recommended)
+        }
+
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Text(
-                text = recommended.displayName.substringBefore(" ("),
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 16.sp
-            )
-            Text(
-                text = if (isDe) recommended.summaryDe else recommended.summaryEn,
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            when (modelState) {
-                is ModelInstallState.Installed -> {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.CheckCircle,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
+                        Text(
+                            text = stringResource(R.string.voice_profile_recommended_tag),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
+                    Text(
+                        text = reasonLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    text = recommended.displayName.substringBefore(" ("),
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 16.sp,
+                    modifier = Modifier.semantics { heading() }
+                )
+                if (highlightTag.isNotBlank()) {
+                    Text(
+                        text = highlightTag,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                Text(
+                    text = if (isDe) recommended.summaryDe else recommended.summaryEn,
+                    fontSize = 13.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                when (modelState) {
+                    is ModelInstallState.Installed -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = stringResource(R.string.onboarding_model_installed),
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    }
+                    is ModelInstallState.Downloading -> {
+                        LinearProgressIndicator(
+                            progress = { modelState.progress.coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth(),
+                            strokeCap = StrokeCap.Round
+                        )
+                        OutlinedButton(
+                            onClick = { modelManager.cancelDownload(recommended.id) },
+                            shape = RoundedCornerShape(999.dp)
+                        ) {
+                            Text(stringResource(R.string.btn_cancel))
+                        }
+                    }
+                    is ModelInstallState.Extracting -> {
+                        LinearProgressIndicator(
+                            progress = { modelState.progress.coerceIn(0f, 1f) },
+                            modifier = Modifier.fillMaxWidth(),
+                            strokeCap = StrokeCap.Round
                         )
                         Text(
-                            text = stringResource(R.string.onboarding_model_installed),
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.primary
+                            text = stringResource(R.string.onboarding_model_extracting),
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                }
-                is ModelInstallState.Downloading -> {
-                    LinearProgressIndicator(
-                        progress = { modelState.progress.coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth(),
-                        strokeCap = StrokeCap.Round
-                    )
-                    OutlinedButton(
-                        onClick = { modelManager.cancelDownload(recommended.id) },
-                        shape = RoundedCornerShape(999.dp)
-                    ) {
-                        Text(stringResource(R.string.btn_cancel))
+                    is ModelInstallState.Error -> {
+                        Text(
+                            text = modelState.message,
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        Button(
+                            onClick = ::startOfflinePackDownload,
+                            shape = RoundedCornerShape(999.dp)
+                        ) {
+                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.size(6.dp))
+                            Text(stringResource(R.string.onboarding_model_download_fmt, recommended.approxSizeMb))
+                        }
                     }
-                }
-                is ModelInstallState.Extracting -> {
-                    LinearProgressIndicator(
-                        progress = { modelState.progress.coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth(),
-                        strokeCap = StrokeCap.Round
-                    )
-                    Text(
-                        text = stringResource(R.string.onboarding_model_extracting),
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                is ModelInstallState.Error -> {
-                    Text(
-                        text = modelState.message,
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.error
-                    )
-                    Button(
-                        onClick = ::startOfflinePackDownload,
-                        shape = RoundedCornerShape(999.dp)
-                    ) {
-                        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.size(6.dp))
-                        Text(stringResource(R.string.onboarding_model_download_fmt, recommended.approxSizeMb))
-                    }
-                }
-                ModelInstallState.NotInstalled -> {
-                    Button(
-                        onClick = ::startOfflinePackDownload,
-                        shape = RoundedCornerShape(999.dp)
-                    ) {
-                        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.size(6.dp))
-                        Text(stringResource(R.string.onboarding_model_download_fmt, recommended.approxSizeMb))
+                    ModelInstallState.NotInstalled -> {
+                        Button(
+                            onClick = ::startOfflinePackDownload,
+                            shape = RoundedCornerShape(999.dp)
+                        ) {
+                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.size(6.dp))
+                            Text(stringResource(R.string.onboarding_model_download_fmt, recommended.approxSizeMb))
+                        }
                     }
                 }
             }
