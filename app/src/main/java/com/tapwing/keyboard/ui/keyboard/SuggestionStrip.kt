@@ -132,6 +132,8 @@ import com.tapwing.keyboard.ime.PowerEfficiencyPolicy
 import com.tapwing.keyboard.settings.springPressScale
 import com.tapwing.keyboard.ui.theme.LocalTapwingKeyboardColors
 import com.tapwing.keyboard.ui.theme.TapwingMotion
+import com.tapwing.keyboard.ui.theme.liquidGlassBlurLayer
+import com.tapwing.keyboard.ui.theme.resolveLiquidGlassBlurState
 import com.tapwing.keyboard.undo.UndoReason
 import com.tapwing.keyboard.undo.UndoSnapshot
 import com.tapwing.keyboard.voice.VoiceUiState
@@ -335,6 +337,52 @@ fun SuggestionStrip(
         }
 
         Box(modifier = Modifier.fillMaxWidth()) {
+            val stripBlurState = remember(
+                kbColors.appleLiquidGlass,
+                kbColors.hardwareBlurEnabled,
+                kbColors.windowBlurRadiusDp,
+                prefs.highContrastKeys,
+                reduceAnimations
+            ) {
+                resolveLiquidGlassBlurState(
+                    appleLiquidGlass = kbColors.appleLiquidGlass,
+                    apiLevel = Build.VERSION.SDK_INT,
+                    powerSaveMode = reduceAnimations || (kbColors.appleLiquidGlass && !kbColors.hardwareBlurEnabled),
+                    highContrast = prefs.highContrastKeys,
+                    crossWindowBlurEnabled = kbColors.windowBlurRadiusDp > 0f
+                )
+            }
+            if (stripBlurState.hardwareBlurEnabled) {
+                // Sibling RenderEffect backdrop layer keeps InlineAutofillStripHost outside any
+                // graphicsLayer (preserving remote SurfaceView bounds) and keeps text/icons sharp.
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .liquidGlassBlurLayer(stripBlurState)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    kbColors.stripChipSurface.copy(
+                                        alpha = (kbColors.stripChipSurface.alpha * 0.55f).coerceIn(0f, 1f)
+                                    ),
+                                    kbColors.boardBackground.copy(
+                                        alpha = (kbColors.boardBackground.alpha * 0.35f).coerceIn(0f, 1f)
+                                    )
+                                )
+                            )
+                        )
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    kbColors.keyGlassHighlight.copy(
+                                        alpha = (kbColors.keyGlassHighlight.alpha * 0.28f).coerceIn(0f, 1f)
+                                    ),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                )
+            }
             if (!voiceActive) {
                 Row(
                     modifier = Modifier
