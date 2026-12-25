@@ -3,6 +3,7 @@
 package com.tapwing.keyboard.dictionary
 
 import com.tapwing.keyboard.data.KeyboardLocales
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -27,6 +28,19 @@ object SwipeGestureDecoder {
 
     private const val RESAMPLE_COUNT = 20
     private const val DTW_BAND = 4
+    private val TURKISH_LOCALE: Locale = Locale.forLanguageTag("tr")
+
+    private fun lowercaseForLang(text: String, baseLang: String): String =
+        if (baseLang == "tr") {
+            BundledDictionaryLoader.normalizeKey(text, baseLang)
+        } else {
+            text.lowercase(Locale.ROOT)
+        }
+
+    private fun capitalizeFirstForLang(text: String, baseLang: String): String =
+        text.replaceFirstChar { ch ->
+            if (baseLang == "tr") ch.titlecase(TURKISH_LOCALE) else ch.titlecase(Locale.ROOT)
+        }
 
     private val dtwScratch = object : ThreadLocal<Pair<DoubleArray, DoubleArray>>() {
         override fun initialValue(): Pair<DoubleArray, DoubleArray> =
@@ -89,7 +103,16 @@ object SwipeGestureDecoder {
         val primaryRankMap = primaryIndex.frequencyRank
         val secondaryIndices = secondaryLocales
             .filter { KeyboardLocales.baseLang(it) != baseLang }
+            .distinctBy { KeyboardLocales.baseLang(it) }
             .map { it to LanguageVocabularies.indexFor(it) }
+        val activeSecondaryLangs = detectActiveSecondaryLangs(
+            previousWord = previousWord,
+            previousTwoWord = previousTwoWord,
+            baseLang = baseLang,
+            primaryIndex = primaryIndex,
+            offlinePack = offlinePack,
+            secondaryIndices = secondaryIndices
+        )
 
         // Compute the 3x3 = 9 spatial bucket keys matching (startCandidates x endCandidates)
         val bucketKeys = IntArray(startCandidates.size * endCandidates.size)
@@ -106,7 +129,7 @@ object SwipeGestureDecoder {
         val candidatesPool = ArrayList<String>(192)
         fun addIfMatches(word: String) {
             if (word.length < 2) return
-            val lower = word.lowercase()
+            val lower = lowercaseForLang(word, baseLang)
             if (dictionaryStore?.isBlockedWord(lower) == true) return
             if (blockOffensiveWords && LanguageVocabularies.isOffensiveWord(lower)) return
             if (seenLower.add(lower)) candidatesPool += word
@@ -126,8 +149,9 @@ object SwipeGestureDecoder {
         if (offlinePack != null && offlinePack.swipeBuckets.isEmpty() && offlinePack.topSwipePool.isNotEmpty()) {
             for (word in offlinePack.topSwipePool) {
                 if (word.length >= 2) {
-                    val f = baseSwipeChar(word[0], centerByChar)
-                    val l = baseSwipeChar(word[word.length - 1], centerByChar)
+                    val lowerWord = lowercaseForLang(word, baseLang)
+                    val f = baseSwipeChar(lowerWord[0], centerByChar)
+                    val l = baseSwipeChar(lowerWord[lowerWord.length - 1], centerByChar)
                     if (candidateRank(startCandidates, f) >= 0 && candidateRank(endCandidates, l) >= 0) {
                         addIfMatches(word)
                     }
@@ -137,7 +161,7 @@ object SwipeGestureDecoder {
 
         val contextNextRank = HashMap<String, Int>(16)
         fun recordContextNext(word: String, rank: Int) {
-            val key = word.lowercase()
+            val key = lowercaseForLang(word, baseLang)
             val prev = contextNextRank[key]
             if (prev == null || rank < prev) {
                 contextNextRank[key] = rank
@@ -154,8 +178,9 @@ object SwipeGestureDecoder {
             LanguageVocabularies.commonNextWords(locale, previousWord, previousTwoWord.orEmpty())
                 .forEachIndexed { idx, w -> recordContextNext(w, idx) }
             for ((secLoc, _) in secondaryIndices) {
+                val rankOffset = if (KeyboardLocales.baseLang(secLoc) in activeSecondaryLangs) 0 else 2
                 LanguageVocabularies.commonNextWords(secLoc, previousWord, previousTwoWord.orEmpty())
-                    .forEachIndexed { idx, w -> recordContextNext(w, idx + 2) }
+                    .forEachIndexed { idx, w -> recordContextNext(w, idx + rankOffset) }
             }
         }
 
@@ -163,7 +188,7 @@ object SwipeGestureDecoder {
         for (word in candidatesPool) {
             val clean = word.trim()
             if (clean.length < 2) continue
-            val lower = clean.lowercase()
+            val lower = lowercaseForLang(clean, baseLang)
 
             val firstChar = baseSwipeChar(lower[0], centerByChar)
             val startRank = candidateRank(startCandidates, firstChar)
@@ -204,7 +229,15 @@ object SwipeGestureDecoder {
                 else -> 0.42
             }
             val personalBonus = (personalScore / 200.0) * 0.35
-            val freqBonus = frequencyPriorBonus(lower, primaryRankMap, offlinePack, secondaryIndices)
+            val freqBonus = frequencyPriorBonus(
+                clean = clean,
+                lower = lower,
+                baseLang = baseLang,
+                primaryRankMap = primaryRankMap,
+                offlinePack = offlinePack,
+                secondaryIndices = secondaryIndices,
+                activeSecondaryLangs = activeSecondaryLangs
+            )
             val doubleLetterBonus = doubleLetterDwellBonus(lower, dwelledKeys)
 
             val totalCost = dtwDist * 1.0 + startEndPenalty * 0.55 + lenRatioPenalty * 0.30 -
@@ -218,7 +251,8 @@ object SwipeGestureDecoder {
                 previousWord = previousWord,
                 primaryIndex = primaryIndex,
                 secondaryIndices = secondaryIndices,
-                dictionaryStore = dictionaryStore
+                dictionaryStore = dictionaryStore,
+                offlinePack = offlinePack
             )
             val finalWord = LanguageVocabularies.applySwissGermanOrthography(casedWord, locale)
             scored += finalWord to totalCost
@@ -240,65 +274,136 @@ object SwipeGestureDecoder {
         previousWord: String?,
         primaryIndex: LanguageVocabularies.VocabIndex,
         secondaryIndices: List<Pair<String, LanguageVocabularies.VocabIndex>>,
-        dictionaryStore: AdaptiveDictionaryStore?
+        dictionaryStore: AdaptiveDictionaryStore?,
+        offlinePack: LoadedDictionaryPack? = null
     ): String {
+        val packCanonical = offlinePack
+            ?.takeIf { it.lowerToCanonical.isNotEmpty() }
+            ?.let { pack -> pack.lowerToCanonical[packKeyFor(clean, lower, baseLang, pack)] }
+        val stockCanonical = primaryIndex.lowerToCanonical[lower]
+        val userCanonical = dictionaryStore?.canonicalMidSentenceCasingFor(clean, locale)
+
         if (atSentenceStart) {
-            return clean.replaceFirstChar { it.uppercaseChar() }
+            val base = userCanonical ?: packCanonical ?: stockCanonical ?: clean
+            return capitalizeFirstForLang(base, baseLang)
         }
-        val prevLower = previousWord?.trim()?.lowercase().orEmpty()
+        val prevLower = previousWord?.trim()?.let { lowercaseForLang(it, baseLang) }.orEmpty()
         if (baseLang == "de" &&
             prevLower in LanguageVocabularies.germanGreetingPrecursors &&
             lower in LanguageVocabularies.germanGreetingTimeNouns
         ) {
-            return clean.replaceFirstChar { it.uppercaseChar() }
+            return capitalizeFirstForLang(clean, baseLang)
         }
         if (LanguageVocabularies.isNeverAutoCapitalizeMidSentence(clean, locale)) {
-            return clean.lowercase()
+            return lowercaseForLang(clean, baseLang)
         }
-        val userCanonical = dictionaryStore?.canonicalMidSentenceCasingFor(clean, locale)
         if (userCanonical != null) {
             return userCanonical
         }
-        val knownInSecondary = secondaryIndices.any { (_, secIdx) ->
-            secIdx.lowerToCanonical.containsKey(lower)
+        val knownInSecondaryLower = secondaryIndices.any { (_, secIdx) ->
+            val secCanon = secIdx.lowerToCanonical[lower]
+            secCanon != null && secCanon.firstOrNull()?.isLowerCase() == true
+        }
+        if (packCanonical != null) {
+            return if (baseLang == "de" && knownInSecondaryLower && packCanonical.firstOrNull()?.isUpperCase() == true) {
+                lower
+            } else {
+                packCanonical
+            }
         }
         if (baseLang == "de") {
-            val stockCanonical = primaryIndex.lowerToCanonical[lower]
             if (stockCanonical != null && stockCanonical.firstOrNull()?.isUpperCase() == true) {
                 return stockCanonical
+            }
+            val knownInSecondary = secondaryIndices.any { (_, secIdx) ->
+                secIdx.lowerToCanonical.containsKey(lower)
             }
             if (!knownInSecondary && (
                 lower in LanguageVocabularies.germanCapitalNouns ||
                     LanguageVocabularies.isLikelyGermanNounBySuffix(lower)
                 )
             ) {
-                return clean.replaceFirstChar { it.uppercaseChar() }
+                return capitalizeFirstForLang(clean, baseLang)
             }
+        } else if (stockCanonical != null && stockCanonical != lower) {
+            return stockCanonical
         }
         return clean
     }
 
-    private fun frequencyPriorBonus(
-        lower: String,
-        primaryRankMap: Map<String, Int>,
+    private fun packKeyFor(clean: String, lower: String, baseLang: String, pack: LoadedDictionaryPack): String =
+        if (pack.langCode == baseLang) lower else BundledDictionaryLoader.normalizeKey(clean, pack.langCode)
+
+    private fun detectActiveSecondaryLangs(
+        previousWord: String?,
+        previousTwoWord: String?,
+        baseLang: String,
+        primaryIndex: LanguageVocabularies.VocabIndex,
         offlinePack: LoadedDictionaryPack?,
         secondaryIndices: List<Pair<String, LanguageVocabularies.VocabIndex>>
-    ): Double {
-        val primaryRank = primaryRankMap[lower]
-        if (primaryRank != null) {
-            return (0.22 * (1.0 - (primaryRank.toDouble() / (primaryRankMap.size + 1)))).coerceIn(0.04, 0.22)
+    ): Set<String> {
+        if (secondaryIndices.isEmpty()) return emptySet()
+        val prevTrimmed = previousWord?.trim().orEmpty()
+        val prev2Trimmed = previousTwoWord?.trim().orEmpty()
+        if (prevTrimmed.isEmpty() && prev2Trimmed.isEmpty()) return emptySet()
+        val prevLower = prevTrimmed.takeIf { it.isNotEmpty() }?.let { lowercaseForLang(it, baseLang) }
+        val prev2Lower = prev2Trimmed.takeIf { it.isNotEmpty() }?.let { lowercaseForLang(it, baseLang) }
+
+        fun inPrimary(raw: String, lower: String): Boolean {
+            if (primaryIndex.lowerToCanonical.containsKey(lower)) return true
+            val pack = offlinePack ?: return false
+            return pack.wordFreq.containsKey(packKeyFor(raw, lower, baseLang, pack))
         }
-        val freq = offlinePack?.wordFreq?.get(lower)
-        if (freq != null) {
-            return (kotlin.math.ln1p(freq.toDouble()) / 20.0).coerceIn(0.0, 0.14)
-        }
-        for ((_, secIndex) in secondaryIndices) {
-            val secRank = secIndex.frequencyRank[lower]
-            if (secRank != null) {
-                return (0.14 * (1.0 - (secRank.toDouble() / (secIndex.frequencyRank.size + 1)))).coerceIn(0.03, 0.14)
+
+        val prevInPrimary = prevLower != null && inPrimary(prevTrimmed, prevLower)
+        val prev2InPrimary = prev2Lower != null && inPrimary(prev2Trimmed, prev2Lower)
+        val active = HashSet<String>(secondaryIndices.size)
+        for ((secLoc, secIndex) in secondaryIndices) {
+            val prevInSecOnly = prevLower != null && !prevInPrimary && secIndex.lowerToCanonical.containsKey(prevLower)
+            val prev2InSecOnly = prev2Lower != null && !prev2InPrimary && secIndex.lowerToCanonical.containsKey(prev2Lower)
+            val hasSecPhrase = prevLower != null && prev2Lower != null &&
+                LanguageVocabularies.hasPhraseNextWords(secLoc, prevLower, prev2Lower) &&
+                !LanguageVocabularies.hasPhraseNextWords(baseLang, prevLower, prev2Lower)
+            if (prevInSecOnly || hasSecPhrase || (prev2InSecOnly && (prevLower == null || !prevInPrimary))) {
+                active += KeyboardLocales.baseLang(secLoc)
             }
         }
-        return 0.0
+        return active
+    }
+
+    private fun frequencyPriorBonus(
+        clean: String,
+        lower: String,
+        baseLang: String,
+        primaryRankMap: Map<String, Int>,
+        offlinePack: LoadedDictionaryPack?,
+        secondaryIndices: List<Pair<String, LanguageVocabularies.VocabIndex>>,
+        activeSecondaryLangs: Set<String>
+    ): Double {
+        var best = 0.0
+        val primaryRank = primaryRankMap[lower]
+        if (primaryRank != null) {
+            best = (0.22 * (1.0 - (primaryRank.toDouble() / (primaryRankMap.size + 1)))).coerceIn(0.04, 0.22)
+        } else if (offlinePack != null) {
+            val freq = offlinePack.wordFreq[packKeyFor(clean, lower, baseLang, offlinePack)]
+            if (freq != null) {
+                best = (kotlin.math.ln1p(freq.toDouble()) / 20.0).coerceIn(0.0, 0.14)
+            }
+        }
+        val primaryInStock = primaryRank != null
+        for ((secLoc, secIndex) in secondaryIndices) {
+            val secRank = secIndex.frequencyRank[lower] ?: continue
+            val isActive = KeyboardLocales.baseLang(secLoc) in activeSecondaryLangs
+            val maxBonus = when {
+                isActive && !primaryInStock -> 0.22
+                isActive -> 0.20
+                else -> 0.17
+            }
+            val secBonus = (maxBonus * (1.0 - (secRank.toDouble() / (secIndex.frequencyRank.size + 1))))
+                .coerceIn(0.03, maxBonus)
+            if (secBonus > best) best = secBonus
+        }
+        return best
     }
 
     private fun detectDwelledKeys(

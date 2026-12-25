@@ -278,4 +278,88 @@ class SuggestionEngineTest {
         assertEquals(false, SuggestionEngine.isAtSentenceStart("z.B. "))
         assertEquals(false, SuggestionEngine.isAtSentenceStart("e.g. "))
     }
+
+    @Test
+    fun canonicalCasingFromOfflinePackHandlesGermanNounsAndFoldedPrefixes() {
+        val dePack = OfflineDictionaryPackManager.parseFrequencyWordList(
+            langCode = "de",
+            lines = sequenceOf(
+                "Fenster\t13233",
+                "Schlüssel\t17425",
+                "hallo\t128561",
+                "ich\t5890279"
+            )
+        )
+
+        val fensterChips = SuggestionEngine.suggestionsFor("ich putze das fenster", "de", offlinePack = dePack)
+        assertTrue("Expected Fenster chip in $fensterChips", fensterChips.any { it.text == "Fenster" })
+        assertEquals("Fenster", SuggestionEngine.autoCorrectionFor("fenster", "de", offlinePack = dePack))
+        assertEquals("Fenster", SuggestionEngine.autoCorrectionFor("fensetr", "de", offlinePack = dePack))
+
+        val schlueChips = SuggestionEngine.suggestionsFor("wo ist der schlue", "de", offlinePack = dePack)
+        assertTrue("Expected Schlüssel completion for schlue in $schlueChips", schlueChips.any { it.text == "Schlüssel" })
+        assertEquals("Schlüssel", SuggestionEngine.autoCorrectionFor("schluessel", "de", offlinePack = dePack))
+    }
+
+    @Test
+    fun canonicalCasingFromOfflinePackPreservesEnglishProperNounsAndRespectsLowercaseInput() {
+        val enPack = OfflineDictionaryPackManager.parseFrequencyWordList(
+            langCode = "en",
+            lines = sequenceOf(
+                "Monday\t20923",
+                "London\t42880",
+                "I'm\t2228863",
+                "table\t67702",
+                "hello\t405534"
+            )
+        )
+
+        val mondayChips = SuggestionEngine.suggestionsFor("see you on mond", "en", offlinePack = enPack)
+        assertTrue("Expected Monday chip in $mondayChips", mondayChips.any { it.text == "Monday" })
+        assertEquals("Monday", SuggestionEngine.autoCorrectionFor("monday", "en", offlinePack = enPack))
+        assertEquals("London", SuggestionEngine.autoCorrectionFor("london", "en", offlinePack = enPack))
+        assertEquals("I'm", SuggestionEngine.autoCorrectionFor("i'm", "en", offlinePack = enPack))
+        assertNull(SuggestionEngine.autoCorrectionFor("table", "en", offlinePack = enPack))
+        assertNull(SuggestionEngine.autoCorrectionFor("hello", "en", offlinePack = enPack))
+
+        // User-known lowercase word is never forcefully overwritten
+        val store = AdaptiveDictionaryStore(storageFile = null, synchronousPersistence = true)
+        store.addCustomWord("fenster", weight = 50)
+        val dePack = OfflineDictionaryPackManager.parseFrequencyWordList(
+            langCode = "de",
+            lines = sequenceOf("Fenster\t13233", "ich\t5890279")
+        )
+        assertNull(SuggestionEngine.autoCorrectionFor("fenster", "de", dictionaryStore = store, offlinePack = dePack))
+        val userLowerChips = SuggestionEngine.suggestionsFor("fenster", "de", dictionaryStore = store, offlinePack = dePack)
+        assertTrue("User-known lowercase token must not get forced capitalization chip: $userLowerChips", userLowerChips.none { it.text == "Fenster" })
+
+        // Never corrupt ALL-CAPS or words from packs without lowerToCanonical
+        assertNull(SuggestionEngine.autoCorrectionFor("FENSTER", "de", offlinePack = dePack))
+        val legacyPack = LoadedDictionaryPack(
+            langCode = "de",
+            wordFreq = mapOf("fenster" to 13233),
+            wordsByPrefix2 = mapOf("fe" to listOf("fenster" to 13233)),
+            topSwipePool = listOf("fenster")
+        )
+        assertNull(SuggestionEngine.autoCorrectionFor("fenster", "de", offlinePack = legacyPack))
+
+        // Swipe candidates from case-preserving packs keep canonical case
+        val keyCenters = listOf(
+            KeyCenter('f', 30f, 10f), KeyCenter('e', 20f, 0f), KeyCenter('n', 50f, 20f),
+            KeyCenter('s', 10f, 10f), KeyCenter('t', 40f, 0f), KeyCenter('r', 30f, 0f)
+        )
+        val swipePoints = listOf(
+            SwipePoint(30f, 10f, 0L), SwipePoint(20f, 0f, 40L), SwipePoint(50f, 20f, 80L),
+            SwipePoint(10f, 10f, 120L), SwipePoint(40f, 0f, 160L), SwipePoint(20f, 0f, 200L),
+            SwipePoint(30f, 0f, 240L)
+        )
+        val swiped = SwipeGestureDecoder.decodeSwipe(
+            points = swipePoints,
+            keyCenters = keyCenters,
+            locale = "de",
+            atSentenceStart = false,
+            offlinePack = dePack
+        )
+        assertTrue("Expected canonical Fenster in swipe candidates: $swiped", swiped.contains("Fenster"))
+    }
 }

@@ -269,4 +269,90 @@ class OfflineDictionaryPackManagerTest {
         return candidates.firstOrNull { it.isFile }
             ?: error("Could not locate $relativePath (tried ${candidates.map { it.path }})")
     }
+
+    @Test
+    fun loadedDictionaryPackStoresOnlyNonLowercaseCanonicalEntriesAndDefaultsToEmpty() {
+        val bundled = BundledDictionaryLoader.parseTsvLines(
+            langCode = "de",
+            lines = sequenceOf(
+                "Fenster\t13233",
+                "Schlüssel\t17425",
+                "hallo\t128561",
+                "ich\t5890279"
+            )
+        )
+        val loaded = OfflineDictionaryPackManager.fromBundledPack(bundled)
+
+        assertEquals(2, loaded.lowerToCanonical.size)
+        assertEquals("Fenster", loaded.lowerToCanonical["fenster"])
+        assertEquals("Schlüssel", loaded.lowerToCanonical["schlüssel"])
+        assertFalse(loaded.lowerToCanonical.containsKey("hallo"))
+        assertFalse(loaded.lowerToCanonical.containsKey("ich"))
+
+        assertEquals("Fenster", loaded.canonicalOf("fenster"))
+        assertEquals("Fenster", loaded.canonicalOf("FENSTER"))
+        assertEquals("Schlüssel", loaded.canonicalOf("schlüssel"))
+        assertEquals("hallo", loaded.canonicalOf("hallo"))
+        assertEquals("unbekannt", loaded.canonicalOf("unbekannt"))
+
+        // Backwards compatibility: default constructor leaves lowerToCanonical empty
+        val compatPack = LoadedDictionaryPack(
+            langCode = "de",
+            wordFreq = mapOf("fenster" to 100),
+            wordsByPrefix2 = mapOf("fe" to listOf("fenster" to 100)),
+            topSwipePool = listOf("fenster")
+        )
+        assertTrue(compatPack.lowerToCanonical.isEmpty())
+        assertEquals("fenster", compatPack.canonicalOf("fenster"))
+        assertEquals(listOf("fenster"), compatPack.prefixMatches("fe", limit = 3))
+    }
+
+    @Test
+    fun loadedDictionaryPackHandlesTsvAndTurkishCanonicalCasing() {
+        val trPack = OfflineDictionaryPackManager.parseFrequencyWordList(
+            langCode = "tr",
+            lines = sequenceOf(
+                "İstanbul\t12000",
+                "Işık\t8000",
+                "merhaba\t15000"
+            )
+        )
+        assertTrue(trPack.contains("istanbul"))
+        assertTrue(trPack.contains("İstanbul"))
+        assertEquals("İstanbul", trPack.canonicalOf("istanbul"))
+        assertEquals("İstanbul", trPack.canonicalOf("İSTANBUL"))
+        assertEquals(listOf("İstanbul"), trPack.prefixMatches("is", limit = 3))
+        assertEquals(listOf("İstanbul"), trPack.prefixMatches("İs", limit = 3))
+        assertTrue(trPack.contains("ışık"))
+        assertEquals("Işık", trPack.canonicalOf("ışık"))
+        assertEquals("Işık", trPack.canonicalOf("IŞIK"))
+        assertEquals("merhaba", trPack.canonicalOf("merhaba"))
+    }
+
+    @Test
+    fun loadedBundledGermanAndEnglishPacksExposeCanonicalCaseInLookups() {
+        val deFile = locateRepoFile("app/src/main/assets/dictionaries/de.tsv.gz")
+        val enFile = locateRepoFile("app/src/main/assets/dictionaries/en.tsv.gz")
+
+        val dePack = OfflineDictionaryPackManager.fromBundledPack(
+            deFile.inputStream().use { BundledDictionaryLoader.loadGzip("de", it) }
+        )
+        val enPack = OfflineDictionaryPackManager.fromBundledPack(
+            enFile.inputStream().use { BundledDictionaryLoader.loadGzip("en", it) }
+        )
+
+        assertTrue(dePack.lowerToCanonical.size < dePack.wordFreq.size)
+        assertTrue(enPack.lowerToCanonical.size < enPack.wordFreq.size)
+        assertEquals("Fenster", dePack.canonicalOf("fenster"))
+        assertTrue(dePack.prefixMatches("fenst", limit = 5).contains("Fenster"))
+        assertTrue(dePack.foldedPrefixMatches("schlue", limit = 5).contains("Schlüssel"))
+        assertTrue(dePack.symSpellCandidates("fensetr", limit = 20).contains("Fenster"))
+
+        assertEquals("Monday", enPack.canonicalOf("monday"))
+        assertEquals("London", enPack.canonicalOf("london"))
+        assertEquals("I'm", enPack.canonicalOf("i'm"))
+        assertTrue(enPack.prefixMatches("mond", limit = 5).contains("Monday"))
+        assertTrue(enPack.prefixMatches("lond", limit = 5).contains("London"))
+        assertEquals("table", enPack.canonicalOf("table"))
+    }
 }
