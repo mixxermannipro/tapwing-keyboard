@@ -1,0 +1,249 @@
+{
+  "schemaVersion": 1,
+  "code": "vi",
+  "variant": "qwerty",
+  "bcp47Tag": "vi-VN",
+  "nativeLabel": "Tiếng Việt",
+  "layoutLabel": "QWERTY",
+  "spaceLabel": "Tiếng Việt",
+  "currency": "₫",
+  "datePattern": "dd/MM/yyyy",
+  "usesCommaDecimal": true,
+  "rtl": false,
+  "domainAlternates": [
+    ".vn",
+    ".com.vn",
+    ".com",
+    ".net",
+    ".org"
+  ],
+  "commaKey": ",",
+  "periodAlternates": [
+    "?",
+    "!",
+    ",",
+    ":",
+    ";",
+    "-",
+    "'"
+  ],
+  "rows": [
+    [
+      {
+        "label": "q"
+      },
+      {
+        "label": "w"
+      },
+      {
+        "label": "e",
+        "alternates": [
+          "è",
+          "é",
+          "ẻ",
+          "ẽ",
+          "ẹ",
+          "ê",
+          "ề",
+          "ế",
+          "ể",
+          "ễ",
+          "ệ"
+        ]
+      },
+      {
+        "label": "r"
+      },
+      {
+        "label": "t"
+      },
+      {
+        "label": "y",
+        "alternates": [
+          "ỳ",
+          "ý",
+          "ỷ",
+          "ỹ",
+          "ỵ"
+        ]
+      },
+      {
+        "label": "u",
+        "alternates": [
+          "ù",
+          "ú",
+          "ủ",
+          "ũ",
+          "ụ",
+          "ư",
+          "ừ",
+          "ứ",
+          "ử",
+          "ữ",
+          "ự"
+        ]
+      },
+      {
+        "label": "i",
+        "alternates": [
+          "ì",
+          "í",
+          "ỉ",
+          "ĩ",
+          "ị"
+        ]
+      },
+      {
+        "label": "o",
+        "alternates": [
+          "ò",
+          "ó",
+          "ỏ",
+          "õ",
+          "ọ",
+          "ô",
+          "ồ",
+          "ố",
+          "ổ",
+          "ỗ",
+          "ộ",
+          "ơ",
+          "ờ",
+          "ớ",
+          "ở",
+          "ỡ",
+          "ợ"
+        ]
+      },
+      {
+        "label": "p"
+      }
+    ],
+    [
+      {
+        "label": "a",
+        "alternates": [
+          "à",
+          "á",
+          "ả",
+          "ã",
+          "ạ",
+          "ă",
+          "ằ",
+          "ắ",
+          "ẳ",
+          "ẵ",
+          "ặ",
+          "â",
+          "ầ",
+          "ấ",
+          "ẩ",
+          "ẫ",
+          "ậ"
+        ]
+      },
+      {
+        "label": "s"
+      },
+      {
+        "label": "d",
+        "alternates": [
+          "đ"
+        ]
+      },
+      {
+        "label": "f"
+      },
+      {
+        "label": "g"
+      },
+      {
+        "label": "h"
+      },
+      {
+        "label": "j"
+      },
+      {
+        "label": "k"
+      },
+      {
+        "label": "l"
+      }
+    ],
+    [
+      {
+        "label": "⇧",
+        "weight": 1.45,
+        "type": "SHIFT"
+      },
+      {
+        "label": "z"
+      },
+      {
+        "label": "x"
+      },
+      {
+        "label": "c"
+      },
+      {
+        "label": "v"
+      },
+      {
+        "label": "b"
+      },
+      {
+        "label": "n"
+      },
+      {
+        "label": "m"
+      },
+      {
+        "label": "⌫",
+        "weight": 1.45,
+        "type": "BACKSPACE"
+      }
+    ]
+  ],
+  "bottomRow": [
+    {
+      "label": "?123",
+      "weight": 1.42,
+      "type": "SYMBOLS_TOGGLE"
+    },
+    {
+      "label": ",",
+      "weight": 0.95,
+      "type": "COMMA"
+    },
+    {
+      "label": "☺",
+      "weight": 0.95,
+      "type": "EMOJI_PANEL"
+    },
+    {
+      "label": "Tiếng Việt",
+      "output": " ",
+      "weight": 4.18,
+      "type": "SPACE"
+    },
+    {
+      "label": ".",
+      "weight": 0.95,
+      "type": "PERIOD",
+      "alternates": [
+        "?",
+        "!",
+        ",",
+        ":",
+        ";",
+        "-",
+        "'"
+      ]
+    },
+    {
+      "label": "↵",
+      "weight": 1.55,
+      "type": "ENTER"
+    }
+  ]
+}

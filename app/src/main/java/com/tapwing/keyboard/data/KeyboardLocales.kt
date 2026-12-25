@@ -180,10 +180,10 @@ object KeyboardLocales {
     )
 
     /**
-     * JSON-only layouts added in #308 (assets/layouts/<code>.json). These are
-     * intentionally not part of [allTypingLocales]: that list carries the
-     * bundled dictionaries, phrase predictions and localized undo labels, which
-     * the new locales/layouts do not provide yet. Promotion into
+     * JSON-only layouts added in #308 and #309 (assets/layouts/<code>.json).
+     * These are intentionally not part of [allTypingLocales]: that list carries
+     * the bundled dictionaries, phrase predictions and localized undo labels,
+     * which these locales/layouts do not provide in full yet. Promotion into
      * [allTypingLocales] needs that dictionary/undo support first; until then
      * [findSpec] still resolves these codes (so currency/RTL lookups and the
      * JSON registry work), while settings/enabled-locale handling stays with
@@ -309,6 +309,48 @@ object KeyboardLocales {
             currencySymbol = "$",
             datePattern = "yyyy-MM-dd",
             usesCommaDecimal = false
+        ),
+        KeyboardLocaleSpec(
+            code = "he",
+            baseLanguage = "he",
+            bcp47Tag = "he-IL",
+            nativeLabel = "עברית",
+            layoutLabel = "עברית",
+            currencySymbol = "₪",
+            datePattern = "dd/MM/yyyy",
+            usesCommaDecimal = false,
+            isRtl = true
+        ),
+        KeyboardLocaleSpec(
+            code = "fa",
+            baseLanguage = "fa",
+            bcp47Tag = "fa-IR",
+            nativeLabel = "فارسی",
+            layoutLabel = "فارسی",
+            currencySymbol = "﷼",
+            datePattern = "yyyy/MM/dd",
+            usesCommaDecimal = false,
+            isRtl = true
+        ),
+        KeyboardLocaleSpec(
+            code = "vi",
+            baseLanguage = "vi",
+            bcp47Tag = "vi-VN",
+            nativeLabel = "Tiếng Việt",
+            layoutLabel = "QWERTY",
+            currencySymbol = "₫",
+            datePattern = "dd/MM/yyyy",
+            usesCommaDecimal = true
+        ),
+        KeyboardLocaleSpec(
+            code = "id",
+            baseLanguage = "id",
+            bcp47Tag = "id-ID",
+            nativeLabel = "Bahasa Indonesia",
+            layoutLabel = "QWERTY",
+            currencySymbol = "Rp",
+            datePattern = "dd/MM/yyyy",
+            usesCommaDecimal = true
         )
     )
 
