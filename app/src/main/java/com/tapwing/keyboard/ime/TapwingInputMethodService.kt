@@ -15,6 +15,7 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.text.InputType
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InlineSuggestionsRequest
@@ -111,6 +112,7 @@ class TapwingInputMethodService :
     private val clipboardController = ClipboardSessionController()
     private val writingCoordinator = WritingToolsCoordinator()
     private val autofillCoordinator = InlineAutofillCoordinator()
+    private lateinit var stylusController: StylusHandwritingController
     private lateinit var voiceCoordinator: VoiceSessionCoordinator
 
     private var prefs by mutableStateOf(TapwingPrefs())
@@ -256,6 +258,9 @@ class TapwingInputMethodService :
         secureKeyStorage = SecureKeyStorage.getInstance(this)
         com.tapwing.keyboard.data.CloudTransparencyLog.init(this)
         offlinePackManager = OfflineDictionaryPackManager(this)
+        stylusController = StylusHandwritingController(
+            StylusGestureConfig.fromDensity(resources.displayMetrics.density)
+        )
         modelManager = LocalModelManager.getInstance(this)
         writingToolsEngine = WritingToolsEngine(
             secureKeyStorage = secureKeyStorage,
@@ -637,6 +642,7 @@ class TapwingInputMethodService :
         inputViewActive = false
         uiState = uiState.copy(proactiveUndo = null)
         clipboardController.clearTransientOnViewFinish()
+        if (::stylusController.isInitialized) stylusController.finishSession()
         val dictToFlush = dictionaryStore
         val statsToFlush = statsStore
         serviceScope.launch(Dispatchers.IO) {
@@ -688,6 +694,30 @@ class TapwingInputMethodService :
             editorKey = currentEditorKey(currentInputEditorInfo),
             isEditorActive = currentInputEditorInfo != null
         )
+
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    override fun onStartStylusHandwriting(): Boolean {
+        if (currentInputConnection == null || editorController.snapshot.isPasswordField) return false
+        if (!::stylusController.isInitialized) return false
+        stylusController.startSession()
+        stylusController.attachOverlay(this, stylusHandwritingWindow)
+        return true
+    }
+
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    override fun onStylusHandwritingMotionEvent(motionEvent: MotionEvent) {
+        if (!::stylusController.isInitialized) return
+        val strokeFinished = stylusController.onMotionEvent(motionEvent, currentInputConnection)
+        if (strokeFinished) {
+            finishStylusHandwriting()
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    override fun onFinishStylusHandwriting() {
+        super.onFinishStylusHandwriting()
+        if (::stylusController.isInitialized) stylusController.finishSession()
+    }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         voiceCoordinator.voiceController.markConfigurationPause()
@@ -766,6 +796,7 @@ class TapwingInputMethodService :
 
     override fun onDestroy() {
         syncBackCallback(KeyboardPanelMode.KEYS)
+        if (::stylusController.isInitialized) stylusController.finishSession()
         dictionaryStore?.flush()
         statsStore?.flush()
         clipboardController.flushIfReady()
