@@ -123,7 +123,8 @@ data class VoiceSessionPlan(
     val diagnosticSummary: String,
     val sttPipelineMode: SttPipelineMode = SttPipelineMode.TURBO_FREE_CASCADE,
     val directAudioEnabled: Boolean = false,
-    val allowSystemSpeechFallback: Boolean = false
+    val allowSystemSpeechFallback: Boolean = false,
+    val preferMlKitGenAiSpeech: Boolean = false
 )
 
 data class InstalledVoiceModels(
@@ -156,6 +157,7 @@ data class VoicePolicyInput(
     val installedModels: InstalledVoiceModels = InstalledVoiceModels(),
     val androidOnDeviceAvailable: Boolean = false,
     val androidSystemSpeechAvailable: Boolean = false,
+    val mlKitGenAiSpeechAvailable: Boolean = false,
     val geminiNanoAvailable: Boolean = false,
     val consentedCloudProviders: Set<String> = emptySet(),
     val primaryCloudAudioProvider: AiProviderType = AiProviderType.GEMINI_API,
@@ -230,6 +232,7 @@ object VoicePipelinePolicy {
     const val ENGINE_KEY_CLOUD_STT = "cloud_stt"
     const val ENGINE_KEY_GEMINI_LIVE = "gemini_live"
     const val ENGINE_KEY_ANDROID_ON_DEVICE = "android_on_device"
+    const val ENGINE_KEY_MLKIT_GENAI_SPEECH = "mlkit_genai_speech"
     const val ENGINE_KEY_LOCAL_LLM = "local_llm"
     const val ENGINE_KEY_CLOUD_CLEANUP = "cloud_cleanup"
 
@@ -335,6 +338,9 @@ object VoicePipelinePolicy {
             input.hasFallbackCloudAudioKey
 
         val androidOnDeviceReady = input.androidOnDeviceAvailable && !isCoolingDown(ENGINE_KEY_ANDROID_ON_DEVICE)
+        val mlKitGenAiSpeechReady = input.mlKitGenAiSpeechAvailable &&
+            !isPrivate &&
+            !isCoolingDown(ENGINE_KEY_MLKIT_GENAI_SPEECH)
 
         // 4) Pass 1 Preview Engine selection
         val previewEngine: VoicePreviewEngine = when {
@@ -435,8 +441,17 @@ object VoicePipelinePolicy {
         val finalEngine = fallbackChain.firstOrNull() ?: VoiceFinalEngine.NONE
         reasons += "final:${finalEngine.name.lowercase()}"
 
+        val usesPlatformSpeechOrFallback = previewEngine == VoicePreviewEngine.ANDROID_ON_DEVICE ||
+            finalEngine == VoiceFinalEngine.ANDROID_ON_DEVICE ||
+            (finalEngine == VoiceFinalEngine.NONE && previewEngine == VoicePreviewEngine.NONE)
+        val preferMlKitGenAiSpeech = mlKitGenAiSpeechReady && usesPlatformSpeechOrFallback
+        if (preferMlKitGenAiSpeech) {
+            reasons += "prefer_mlkit_genai_speech"
+        }
+
         val allowSystemSpeechFallback = finalEngine == VoiceFinalEngine.NONE &&
             previewEngine == VoicePreviewEngine.NONE &&
+            !preferMlKitGenAiSpeech &&
             !isOfflineMode &&
             !isPrivate &&
             input.androidSystemSpeechAvailable
@@ -517,7 +532,8 @@ object VoicePipelinePolicy {
             diagnosticSummary = reasons.joinToString(" | "),
             sttPipelineMode = input.sttPipelineMode,
             directAudioEnabled = directAudioEnabled,
-            allowSystemSpeechFallback = allowSystemSpeechFallback
+            allowSystemSpeechFallback = allowSystemSpeechFallback,
+            preferMlKitGenAiSpeech = preferMlKitGenAiSpeech
         )
     }
 
