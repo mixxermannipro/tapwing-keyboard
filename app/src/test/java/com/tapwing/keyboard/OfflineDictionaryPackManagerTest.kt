@@ -9,6 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.File
 
 class OfflineDictionaryPackManagerTest {
 
@@ -167,5 +168,55 @@ class OfflineDictionaryPackManagerTest {
         val emptyPack = BundledDictionaryLoader.loadGzip("en", ByteArrayInputStream(ByteArray(0)))
         assertTrue(emptyPack.isEmpty)
         assertEquals("en", emptyPack.langCode)
+    }
+
+    @Test
+    fun bundledGermanAndEnglishStarterPacksLoadWithinSizeAndWordCountTargets() {
+        val deFile = locateRepoFile("app/src/main/assets/dictionaries/de.tsv.gz")
+        val enFile = locateRepoFile("app/src/main/assets/dictionaries/en.tsv.gz")
+
+        val combinedBytes = deFile.length() + enFile.length()
+        assertTrue(
+            "Combined DE+EN bundled dictionaries must be <= 600 KB (was $combinedBytes bytes)",
+            combinedBytes <= 600L * 1024L
+        )
+
+        val dePack = deFile.inputStream().use { BundledDictionaryLoader.loadGzip("de", it) }
+        val enPack = enFile.inputStream().use { BundledDictionaryLoader.loadGzip("en", it) }
+
+        assertTrue("DE pack size ${dePack.size} must be in 30_000..50_000", dePack.size in 30_000..50_000)
+        assertTrue("EN pack size ${enPack.size} must be in 30_000..50_000", enPack.size in 30_000..50_000)
+
+        // German nouns & proper nouns preserve capitalization; function words stay lowercase
+        assertEquals("Fenster", dePack.canonicalOf("fenster"))
+        assertEquals("Schlüssel", dePack.canonicalOf("schlüssel"))
+        assertEquals("Tisch", dePack.canonicalOf("tisch"))
+        assertEquals("Hund", dePack.canonicalOf("hund"))
+        assertEquals("Katze", dePack.canonicalOf("katze"))
+        assertEquals("Apfel", dePack.canonicalOf("apfel"))
+        assertEquals("Kuchen", dePack.canonicalOf("kuchen"))
+        assertEquals("Tasche", dePack.canonicalOf("tasche"))
+        assertEquals("München", dePack.canonicalOf("münchen"))
+        assertEquals("ich", dePack.canonicalOf("ich"))
+        assertEquals("die", dePack.canonicalOf("die"))
+
+        // English contractions & proper nouns preserve capitalization; common nouns stay lowercase
+        assertEquals("I'm", enPack.canonicalOf("i'm"))
+        assertEquals("don't", enPack.canonicalOf("don't"))
+        assertEquals("Monday", enPack.canonicalOf("monday"))
+        assertEquals("English", enPack.canonicalOf("english"))
+        assertEquals("London", enPack.canonicalOf("london"))
+        assertEquals("table", enPack.canonicalOf("table"))
+        assertNull(enPack.canonicalOf("didn"))
+    }
+
+    private fun locateRepoFile(relativePath: String): File {
+        val candidates = listOf(
+            File(relativePath),
+            File("..", relativePath),
+            File("../..", relativePath)
+        )
+        return candidates.firstOrNull { it.isFile }
+            ?: error("Could not locate $relativePath (tried ${candidates.map { it.path }})")
     }
 }

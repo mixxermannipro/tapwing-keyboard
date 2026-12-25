@@ -226,3 +226,58 @@ commands), TTFW median/p95 `245.0`/`457.0` ms, stop-to-insert median/p95
 thermal status `MODERATE` (NONE x6, LIGHT x3, MODERATE x1). These numbers
 describe the fixture hypotheses only; a real acoustic claim still needs
 recorded WAVs and device telemetry as described in §8.
+
+## 10. Auto-generated acoustic tables (#324)
+
+The block between the `BEGIN/END AUTO-GENERATED` markers is written by
+`scripts/dictation-eval/run_acoustic_eval.py` — do not edit it by hand;
+text outside the markers (like this section) is preserved on regeneration.
+
+```bash
+# (Re)generate from the example fixture (dry-run, no audio opened):
+python3 scripts/dictation-eval/run_acoustic_eval.py --dry-run --update-doc
+# Drift check (exit 1 when the block differs from a fresh manifest run):
+python3 scripts/dictation-eval/run_acoustic_eval.py --dry-run --check
+# Real device run (Manuel: recorded WAVs DE/EN/FR/ES, dialect, noise):
+python3 scripts/dictation-eval/run_acoustic_eval.py \
+    --manifest path/to/manifest.json --update-doc
+```
+
+The block below is the current **fixture-only dry-run** result and is
+therefore marked **nicht gemessen**: it describes the recorded fixture
+hypotheses in `fixtures/manifest.example.json` only, not a measurement on
+real WAVs or a device. Only after Manuel's device check (real WAVs plus
+recorded hypotheses/telemetry, real mode above) may the block be replaced
+by measured values; [`docs/dictation-vs-rambler.md`](dictation-vs-rambler.md)
+carries the corresponding measured/nicht-gemessen summary.
+
+<!-- BEGIN AUTO-GENERATED acoustic-benchmark (run_acoustic_eval.py --update-doc) -->
+
+Source manifest: `manifest.example.json`
+Status: Fixture-only (dry-run, no audio opened) — **nicht gemessen** (kein Gerätelauf mit echten WAVs); die Werte unten beschreiben nur die Fixture-Hypothesen, keine echten Aufnahmen.
+
+# Dictation acoustic benchmark report
+
+- Mode: dry-run (no audio opened)
+- Records: 10
+- Languages: de-AT x1, de-CH x1, de-DE x3, de-DE+en-US x1, en-US x2, es-ES x1, fr-FR x1
+- Raw ASR WER (mean per record): 0.1143
+- Post-cleanup WER (mean per record): 0.0
+- Entity retention: 1.0
+- Self-correction accuracy: 0.5
+- TTFW median / p95 (ms): 245.0 / 457.0
+- Stop-to-insert median / p95 (ms): 300.0 / 542.5
+- Peak PSS RAM max / median (MB): 275.0 / 237.5
+- Thermal impact (worst): MODERATE; counts: NONE x6, LIGHT x3, MODERATE x1
+
+| Bucket | Count | Raw WER | Cleaned WER | TTFW median (ms) | Stop-to-insert median (ms) | Peak RAM max (MB) | Worst thermal |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| background_noise | 1 | 0.1429 | 0.0 | 380.0 | 460.0 | 275.0 | MODERATE |
+| clean | 4 | 0.125 | 0.0 | 145.0 | 195.0 | 260.0 | LIGHT |
+| code_switching | 1 | 0.0 | 0.0 | 280.0 | 340.0 | 250.0 | NONE |
+| dialect_at | 1 | 0.0 | 0.0 | 210.0 | 260.0 | 230.0 | NONE |
+| dialect_ch | 1 | 0.2 | 0.0 | 230.0 | 290.0 | 235.0 | LIGHT |
+| long_pause | 1 | 0.0 | 0.0 | 520.0 | 610.0 | 265.0 | LIGHT |
+| self_correction | 1 | 0.3 | 0.0 | 260.0 | 310.0 | 240.0 | NONE |
+
+<!-- END AUTO-GENERATED acoustic-benchmark -->

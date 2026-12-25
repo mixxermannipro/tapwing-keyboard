@@ -2,6 +2,7 @@
 
 package com.tapwing.keyboard.ui.keyboard
 
+import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.MutableTransitionState
@@ -12,6 +13,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -34,8 +36,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -43,6 +47,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -51,6 +56,8 @@ import androidx.compose.ui.window.PopupProperties
 import com.tapwing.keyboard.data.KeyboardLocales
 import com.tapwing.keyboard.dictionary.SwipePoint
 import com.tapwing.keyboard.ui.theme.TapwingKeyboardColors
+import com.tapwing.keyboard.ui.theme.liquidGlassBlurLayer
+import com.tapwing.keyboard.ui.theme.resolveLiquidGlassBlurState
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -95,6 +102,67 @@ internal data class KeyPreviewBubble(
 )
 
 @Composable
+private fun LiquidGlassPopupSurface(
+    shape: Shape,
+    fallbackColor: Color,
+    shadowElevation: Dp,
+    kbColors: TapwingKeyboardColors,
+    content: @Composable () -> Unit
+) {
+    val blurState = remember(
+        kbColors.appleLiquidGlass,
+        kbColors.hardwareBlurEnabled,
+        kbColors.windowBlurRadiusDp
+    ) {
+        resolveLiquidGlassBlurState(
+            appleLiquidGlass = kbColors.appleLiquidGlass,
+            apiLevel = Build.VERSION.SDK_INT,
+            powerSaveMode = !kbColors.hardwareBlurEnabled,
+            highContrast = false,
+            crossWindowBlurEnabled = kbColors.windowBlurRadiusDp > 0f
+        )
+    }
+    Surface(
+        shape = shape,
+        color = if (blurState.hardwareBlurEnabled) Color.Transparent else fallbackColor,
+        shadowElevation = shadowElevation,
+        border = if (blurState.hardwareBlurEnabled) BorderStroke(0.8.dp, kbColors.keyBorder) else null
+    ) {
+        if (blurState.hardwareBlurEnabled) {
+            Box {
+                // Blur only the translucent glass backdrop layer so glyphs remain sharp.
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .liquidGlassBlurLayer(blurState)
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    fallbackColor.copy(alpha = (fallbackColor.alpha * 0.92f).coerceIn(0f, 1f)),
+                                    fallbackColor
+                                )
+                            )
+                        )
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(
+                                    kbColors.keyGlassHighlight.copy(
+                                        alpha = (kbColors.keyGlassHighlight.alpha * 0.45f).coerceIn(0f, 1f)
+                                    ),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                )
+                content()
+            }
+        } else {
+            content()
+        }
+    }
+}
+
+@Composable
 internal fun AlternatePopupOverlay(
     altPopupProvider: () -> AlternatePopup?,
     gridGeometry: GridGeometry,
@@ -128,10 +196,11 @@ internal fun AlternatePopupOverlay(
                         animationSpec = spring(dampingRatio = 0.9f, stiffness = 900f)
                     )
                 ) {
-                    Surface(
+                    LiquidGlassPopupSurface(
                         shape = RoundedCornerShape(22.dp),
-                        color = kbColors.cardAltSurface,
-                        shadowElevation = 12.dp
+                        fallbackColor = kbColors.cardAltSurface,
+                        shadowElevation = 12.dp,
+                        kbColors = kbColors
                     ) {
                         Column(
                             modifier = Modifier.padding(6.dp),
@@ -228,10 +297,11 @@ internal fun KeyPreviewOverlay(
                         animationSpec = spring(dampingRatio = 0.9f, stiffness = 900f)
                     )
                 ) {
-                    Surface(
+                    LiquidGlassPopupSurface(
                         shape = RoundedCornerShape(18.dp),
-                        color = if (kbColors.isDark && !kbColors.appleLiquidGlass) Color(0xFF3E455C) else kbColors.cardAltSurface,
-                        shadowElevation = 10.dp
+                        fallbackColor = if (kbColors.isDark && !kbColors.appleLiquidGlass) Color(0xFF3E455C) else kbColors.cardAltSurface,
+                        shadowElevation = 10.dp,
+                        kbColors = kbColors
                     ) {
                         Box(
                             modifier = Modifier.width(48.dp).height(56.dp),

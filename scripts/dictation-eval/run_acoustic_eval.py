@@ -26,6 +26,21 @@ Usage:
     python3 scripts/dictation-eval/run_acoustic_eval.py \
         --manifest path/to/manifest.json [--out report.md]
     python3 scripts/dictation-eval/run_acoustic_eval.py --self-test
+
+Report tables in the benchmark doc (Issue #324, part 2 of #248):
+    # (Re)generate the auto-generated block in docs/dictation-benchmark.md
+    python3 scripts/dictation-eval/run_acoustic_eval.py --dry-run --update-doc
+    python3 scripts/dictation-eval/run_acoustic_eval.py \
+        --manifest path/to/manifest.json --update-doc
+    # Drift check: exit 1 when the doc block differs from the manifest run
+    python3 scripts/dictation-eval/run_acoustic_eval.py --dry-run --check
+
+``--update-doc`` maintains only the marker block in
+``docs/dictation-benchmark.md`` (``--doc`` overrides the path);
+``docs/dictation-vs-rambler.md`` summarizes measured vs. *nicht gemessen*
+values by hand, referencing that block. A dry-run block is fixture-only
+and says *nicht gemessen* — it never claims a device measurement; only a
+real-mode run over Manuel's recorded WAVs on a device counts as measured.
 """
 
 from __future__ import annotations
@@ -47,6 +62,11 @@ if str(_SCRIPT_DIR) not in sys.path:
 from eval_acoustic import percentile, wer as _eval_acoustic_wer  # noqa: E402
 
 DEFAULT_MANIFEST = _SCRIPT_DIR / "fixtures" / "manifest.example.json"
+REPO_ROOT = _SCRIPT_DIR.parent.parent
+DEFAULT_BENCHMARK_DOC = REPO_ROOT / "docs" / "dictation-benchmark.md"
+DOC_BEGIN = "<!-- BEGIN AUTO-GENERATED acoustic-benchmark (run_acoustic_eval.py --update-doc) -->"
+DOC_END = "<!-- END AUTO-GENERATED acoustic-benchmark -->"
+DOC_SECTION_HEADING = "## 10. Auto-generated acoustic tables (#324)"
 REQUIRED_FIELDS = ("id", "language", "bucket", "wav_path", "reference")
 LANGUAGE_RE = re.compile(r"^[a-z]{2,3}(-[A-Z]{2})?(\+[a-z]{2,3}(-[A-Z]{2})?)*$")
 BUCKET_RE = re.compile(r"^[a-z][a-z0-9_]*$")
@@ -338,6 +358,85 @@ def render_markdown(report: dict, mode: str) -> str:
     return "\n".join(lines)
 
 
+def render_doc_block(report: dict, mode: str, manifest_name: str) -> str:
+    """Auto-generated doc block (Issue #324): markers + honesty line + tables.
+
+    Deterministic for a given manifest (no date), so ``--check`` can compare
+    byte-for-byte. A dry-run block is fixture-only and must say
+    *nicht gemessen*; it never presents fixture numbers as a device result.
+    """
+    if mode.startswith("dry-run"):
+        status = (
+            "Fixture-only (dry-run, no audio opened) — **nicht gemessen** "
+            "(kein Gerätelauf mit echten WAVs); die Werte unten beschreiben "
+            "nur die Fixture-Hypothesen, keine echten Aufnahmen."
+        )
+    else:
+        status = (
+            "Recorded hypotheses/telemetry; WAV files present "
+            "(audio not transcribed by this runner)."
+        )
+    lines = [
+        DOC_BEGIN,
+        "",
+        f"Source manifest: `{manifest_name}`",
+        f"Status: {status}",
+        "",
+        render_markdown(report, mode).rstrip(),
+        "",
+        DOC_END,
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def extract_doc_block(text: str) -> str | None:
+    """Return the marked block (BEGIN..END inclusive) or None if absent/broken."""
+    begin = text.find(DOC_BEGIN)
+    end = text.find(DOC_END)
+    if begin < 0 or end < begin:
+        return None
+    return text[begin : end + len(DOC_END)]
+
+
+def upsert_doc_block(text: str, block: str) -> str:
+    """Replace the marked block, or append heading+block at the end.
+
+    Everything outside the markers is preserved; re-running with the same
+    manifest is idempotent (byte-identical output).
+    """
+    begin = text.find(DOC_BEGIN)
+    end = text.find(DOC_END)
+    if begin < 0 and end < 0:
+        separator = "" if not text else "\n"
+        return f"{text.rstrip()}{separator}\n{DOC_SECTION_HEADING}\n\n{block}" if text.strip() else (
+            f"{DOC_SECTION_HEADING}\n\n{block}"
+        )
+    if begin < 0 or end < begin:
+        raise ValueError("broken auto-generated markers: BEGIN/END mismatch in doc")
+    after_end = end + len(DOC_END)
+    if text[after_end : after_end + 1] == "\n":
+        after_end += 1
+    return text[:begin] + block.rstrip("\n") + "\n" + text[after_end:]
+
+
+def check_doc_drift(doc_path: Path, block: str) -> list[str]:
+    """Errors when the doc block is missing or differs from a fresh run."""
+    try:
+        text = doc_path.read_text(encoding="utf-8")
+    except OSError as exc:
+        return [f"drift: cannot read doc {doc_path}: {exc}"]
+    current = extract_doc_block(text)
+    if current is None:
+        return [f"drift: no auto-generated block (BEGIN/END markers) in {doc_path}"]
+    if current != block.rstrip("\n"):
+        return [
+            f"drift: auto-generated block in {doc_path} differs from a fresh run "
+            "over the manifest; re-run with --update-doc to regenerate"
+        ]
+    return []
+
+
 def run_self_test() -> int:
     """Audio-free smoke test: WER parity, fixture schema/report, bad manifest."""
     checks = 0
@@ -403,6 +502,43 @@ def run_self_test() -> int:
                 raise AssertionError("invalid JSON manifest was accepted")
             except ValueError:
                 checks += 1
+        # Report tables in the doc (#324): header + >= 1 data row, markers,
+        # honest "nicht gemessen" for dry-run, --update-doc idempotence and
+        # --check drift detection (tampered block and missing markers).
+        block = render_doc_block(report, "dry-run (no audio opened)", DEFAULT_MANIFEST.name)
+        check(DOC_BEGIN in block and DOC_END in block, "doc block missing BEGIN/END markers")
+        check("| Bucket | Count | Raw WER | Cleaned WER |" in block, "doc block missing table header")
+        check(
+            re.search(r"(?m)^\| [a-z][a-z0-9_]* \| \d+ \|", block) is not None,
+            "doc block has no table data row",
+        )
+        check("nicht gemessen" in block, "dry-run doc block must say 'nicht gemessen'")
+        with tempfile.TemporaryDirectory() as tmp:
+            doc = Path(tmp) / "dictation-benchmark.md"
+            doc.write_text("# Benchmark\n\nVorher.\n", encoding="utf-8")
+            doc_args = ["--dry-run", "--manifest", str(DEFAULT_MANIFEST), "--doc", str(doc)]
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                check(main(doc_args + ["--update-doc"]) == 0, "--update-doc on temp doc must exit 0")
+            written = doc.read_text(encoding="utf-8")
+            check(written.startswith("# Benchmark"), "--update-doc must preserve the prefix")
+            check("Vorher." in written and DOC_SECTION_HEADING in written, "temp doc heading/prefix lost")
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                check(main(doc_args + ["--update-doc"]) == 0, "second --update-doc must exit 0")
+            # Idempotence (second write changed nothing) is proven by --check
+            # passing and by the exact block still being present once.
+            check(doc.read_text(encoding="utf-8") == written, "--update-doc must be idempotent")
+            check(written.count(DOC_BEGIN) == 1, "temp doc must contain exactly one block")
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                check(main(doc_args + ["--check"]) == 0, "--check on fresh doc block must exit 0")
+            doc.write_text(written.replace(DOC_END, "drift line\n" + DOC_END), encoding="utf-8")
+            err = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+                drift_code = main(doc_args + ["--check"])
+            check(drift_code == 1, "--check on tampered block must exit 1")
+            check("drift" in err.getvalue(), "--check drift must be reported on stderr")
+            doc.write_text("# no markers\n", encoding="utf-8")
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                check(main(doc_args + ["--check"]) == 1, "--check without markers must exit 1")
         # Real mode without audio files must refuse (no faked acoustic run).
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             check(main(["--manifest", str(DEFAULT_MANIFEST)]) != 0, "real mode without WAV files must exit != 0")
@@ -421,6 +557,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, help="Write the Markdown report here instead of stdout")
     parser.add_argument("--self-test", action="store_true",
                         help="Run the built-in audio-free smoke test and exit")
+    parser.add_argument("--update-doc", action="store_true",
+                        help="Write/refresh the auto-generated tables block in --doc (never with --check/--out)")
+    parser.add_argument("--check", action="store_true",
+                        help="Compare the auto-generated block in --doc with a fresh run; exit 1 on drift")
+    parser.add_argument("--doc", type=Path,
+                        help="Benchmark doc for --update-doc/--check (default: docs/dictation-benchmark.md)")
     args = parser.parse_args(argv)
 
     if args.self_test:
@@ -448,7 +590,34 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         mode = "recorded hypotheses/telemetry; WAV files present (audio not transcribed by this runner)"
 
-    markdown = render_markdown(_summarize(records), mode)
+    if args.check and args.update_doc:
+        parser.error("--check and --update-doc cannot be combined")
+    if (args.check or args.update_doc) and args.out:
+        parser.error("--check/--update-doc cannot be combined with --out")
+
+    report = _summarize(records)
+    markdown = render_markdown(report, mode)
+
+    if args.check or args.update_doc:
+        doc_path = args.doc or DEFAULT_BENCHMARK_DOC
+        block = render_doc_block(report, mode, manifest_path.name)
+        if args.check:
+            errors = check_doc_drift(doc_path, block)
+            if errors:
+                for error in errors:
+                    print(f"error: {error}", file=sys.stderr)
+                return 1
+            print(f"check: OK ({doc_path} matches manifest {manifest_path.name})")
+            return 0
+        try:
+            text = doc_path.read_text(encoding="utf-8") if doc_path.is_file() else ""
+            doc_path.write_text(upsert_doc_block(text, block), encoding="utf-8")
+        except (OSError, ValueError) as exc:
+            print(f"error: cannot update doc {doc_path}: {exc}", file=sys.stderr)
+            return 2
+        print(f"updated: {doc_path} (manifest {manifest_path.name})")
+        return 0
+
     if args.out:
         try:
             args.out.write_text(markdown, encoding="utf-8")

@@ -602,8 +602,8 @@ class TapwingPreferencesRepository private constructor(
                     ?: parseEnum(p[Keys.AI_PROVIDER], AiProviderType.LOCAL_RULES),
                 voiceAiPolish = p[Keys.VOICE_AI_POLISH] ?: true
             ),
-            voiceTwoPassPipelineEnabled = p[Keys.VOICE_TWO_PASS_PIPELINE_ENABLED]
-                ?: com.tapwing.keyboard.voice.VoicePipelineFeatureFlags.DEFAULT_TWO_PASS_PIPELINE_ENABLED,
+            // Retained on TapwingPrefs for backup codec compatibility (#315); Two-Pass is now canonical.
+            voiceTwoPassPipelineEnabled = true,
             voiceEngine = parseEnum(p[Keys.VOICE_ENGINE], VoiceEngineMode.AUTO_LOCAL_FIRST),
             voiceEngineTier = parseEnum(p[Keys.VOICE_ENGINE_TIER], VoiceEngineTierPreference.AUTO),
             selectedWhisperModelId = p[Keys.SELECTED_WHISPER_MODEL_ID] ?: "sherpa-fastconformer-de-pc-int8",

@@ -215,9 +215,17 @@ class KeyboardLayoutsTest {
                 parsedSpecs.add(spec)
             }
 
-            // Compare JSON-loaded rows against built-in Kotlin rows with registry cleared
+            // Compare JSON-loaded rows against built-in Kotlin rows with registry cleared.
+            // Only the original 15 layouts have a built-in Kotlin twin; the
+            // #308 layouts (cs/sk/hu/ro/hr/sr_Latn/sv/nb/da/fi/colemak/dvorak)
+            // are JSON-only assets validated in KeyboardLocalesTest.
+            val legacyBuiltInCodes = setOf(
+                "de", "de_CH", "en", "en_GB", "fr", "es", "it", "pt",
+                "nl", "pl", "tr", "ru", "uk", "ar", "el"
+            )
             LayoutJsonLoader.clearRegistry()
             for (spec in parsedSpecs) {
+                if (spec.code !in legacyBuiltInCodes) continue
                 val jsonCompact = LayoutJsonLoader.toLetterRows(spec, showExtendedRows = false)
                 val jsonExtended = LayoutJsonLoader.toLetterRows(spec, showExtendedRows = true)
                 val builtInCompact = KeyboardLayouts.rowsFor(KeyboardLayoutPage.LETTERS, spec.code, showGermanUmlauts = false, showNumberRow = true).drop(1)
