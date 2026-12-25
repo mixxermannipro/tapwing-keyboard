@@ -210,6 +210,56 @@ class OfflineDictionaryPackManagerTest {
         assertNull(enPack.canonicalOf("didn"))
     }
 
+    @Test
+    fun bundledGlobalStarterPacksLoadCleanlyAcrossScriptsAndKeepMemoryCap() {
+        val locales = listOf("fr", "es", "it", "pt", "nl", "pl", "tr", "ru", "uk", "ar", "el")
+        var totalBytes = 0L
+        val loadedByLang = LinkedHashMap<String, BundledDictionaryPack>()
+
+        for (lang in locales) {
+            val file = locateRepoFile("app/src/main/assets/dictionaries/$lang.tsv.gz")
+            totalBytes += file.length()
+            assertTrue(
+                "$lang.tsv.gz must stay compact (<= 200 KB, was ${file.length()} bytes)",
+                file.length() <= 200L * 1024L
+            )
+            val pack = file.inputStream().use { BundledDictionaryLoader.loadGzip(lang, it) }
+            assertEquals("Expected 20,000 valid entries in $lang.tsv.gz", 20_000, pack.size)
+            loadedByLang[lang] = pack
+        }
+
+        assertTrue(
+            "Combined 11 global starter packs must be <= 1.5 MB (was $totalBytes bytes)",
+            totalBytes <= 1_536L * 1024L
+        )
+
+        // Spot-check diacritics, truecasing, Turkish dotted/dotless I, Cyrillic, Arabic, Greek
+        assertEquals("France", loadedByLang.getValue("fr").canonicalOf("france"))
+        assertEquals("Paris", loadedByLang.getValue("fr").canonicalOf("paris"))
+        assertEquals("España", loadedByLang.getValue("es").canonicalOf("españa"))
+        assertEquals("cómo", loadedByLang.getValue("es").canonicalOf("cómo"))
+        assertEquals("Italia", loadedByLang.getValue("it").canonicalOf("italia"))
+        assertEquals("Brasil", loadedByLang.getValue("pt").canonicalOf("brasil"))
+        assertEquals("Nederland", loadedByLang.getValue("nl").canonicalOf("nederland"))
+        assertEquals("poniedziałek", loadedByLang.getValue("pl").canonicalOf("poniedziałek"))
+        assertEquals("iyi", loadedByLang.getValue("tr").canonicalOf("İyi"))
+        assertEquals("İstanbul", loadedByLang.getValue("tr").canonicalOf("istanbul"))
+        assertEquals("Türkiye", loadedByLang.getValue("tr").canonicalOf("türkiye"))
+        assertEquals("Türkçe", loadedByLang.getValue("tr").canonicalOf("türkçe"))
+        assertEquals("Россия", loadedByLang.getValue("ru").canonicalOf("россия"))
+        assertEquals("Москва", loadedByLang.getValue("ru").canonicalOf("москва"))
+        assertEquals("понеділок", loadedByLang.getValue("uk").canonicalOf("понеділок"))
+        assertEquals("شكرا", loadedByLang.getValue("ar").canonicalOf("شكرا"))
+        assertEquals("مرحبا", loadedByLang.getValue("ar").canonicalOf("مرحبا"))
+        assertEquals("Ελλάδα", loadedByLang.getValue("el").canonicalOf("ελλάδα"))
+        assertEquals("Αθήνα", loadedByLang.getValue("el").canonicalOf("αθήνα"))
+
+        // Verify OfflineDictionaryPackManager memory cap stays bounded at MAX_LOADED_PACKS = 2
+        val maxLoadedField = OfflineDictionaryPackManager::class.java.getDeclaredField("MAX_LOADED_PACKS")
+        maxLoadedField.isAccessible = true
+        assertEquals(2, maxLoadedField.getInt(null))
+    }
+
     private fun locateRepoFile(relativePath: String): File {
         val candidates = listOf(
             File(relativePath),
@@ -218,5 +268,91 @@ class OfflineDictionaryPackManagerTest {
         )
         return candidates.firstOrNull { it.isFile }
             ?: error("Could not locate $relativePath (tried ${candidates.map { it.path }})")
+    }
+
+    @Test
+    fun loadedDictionaryPackStoresOnlyNonLowercaseCanonicalEntriesAndDefaultsToEmpty() {
+        val bundled = BundledDictionaryLoader.parseTsvLines(
+            langCode = "de",
+            lines = sequenceOf(
+                "Fenster\t13233",
+                "Schlüssel\t17425",
+                "hallo\t128561",
+                "ich\t5890279"
+            )
+        )
+        val loaded = OfflineDictionaryPackManager.fromBundledPack(bundled)
+
+        assertEquals(2, loaded.lowerToCanonical.size)
+        assertEquals("Fenster", loaded.lowerToCanonical["fenster"])
+        assertEquals("Schlüssel", loaded.lowerToCanonical["schlüssel"])
+        assertFalse(loaded.lowerToCanonical.containsKey("hallo"))
+        assertFalse(loaded.lowerToCanonical.containsKey("ich"))
+
+        assertEquals("Fenster", loaded.canonicalOf("fenster"))
+        assertEquals("Fenster", loaded.canonicalOf("FENSTER"))
+        assertEquals("Schlüssel", loaded.canonicalOf("schlüssel"))
+        assertEquals("hallo", loaded.canonicalOf("hallo"))
+        assertEquals("unbekannt", loaded.canonicalOf("unbekannt"))
+
+        // Backwards compatibility: default constructor leaves lowerToCanonical empty
+        val compatPack = LoadedDictionaryPack(
+            langCode = "de",
+            wordFreq = mapOf("fenster" to 100),
+            wordsByPrefix2 = mapOf("fe" to listOf("fenster" to 100)),
+            topSwipePool = listOf("fenster")
+        )
+        assertTrue(compatPack.lowerToCanonical.isEmpty())
+        assertEquals("fenster", compatPack.canonicalOf("fenster"))
+        assertEquals(listOf("fenster"), compatPack.prefixMatches("fe", limit = 3))
+    }
+
+    @Test
+    fun loadedDictionaryPackHandlesTsvAndTurkishCanonicalCasing() {
+        val trPack = OfflineDictionaryPackManager.parseFrequencyWordList(
+            langCode = "tr",
+            lines = sequenceOf(
+                "İstanbul\t12000",
+                "Işık\t8000",
+                "merhaba\t15000"
+            )
+        )
+        assertTrue(trPack.contains("istanbul"))
+        assertTrue(trPack.contains("İstanbul"))
+        assertEquals("İstanbul", trPack.canonicalOf("istanbul"))
+        assertEquals("İstanbul", trPack.canonicalOf("İSTANBUL"))
+        assertEquals(listOf("İstanbul"), trPack.prefixMatches("is", limit = 3))
+        assertEquals(listOf("İstanbul"), trPack.prefixMatches("İs", limit = 3))
+        assertTrue(trPack.contains("ışık"))
+        assertEquals("Işık", trPack.canonicalOf("ışık"))
+        assertEquals("Işık", trPack.canonicalOf("IŞIK"))
+        assertEquals("merhaba", trPack.canonicalOf("merhaba"))
+    }
+
+    @Test
+    fun loadedBundledGermanAndEnglishPacksExposeCanonicalCaseInLookups() {
+        val deFile = locateRepoFile("app/src/main/assets/dictionaries/de.tsv.gz")
+        val enFile = locateRepoFile("app/src/main/assets/dictionaries/en.tsv.gz")
+
+        val dePack = OfflineDictionaryPackManager.fromBundledPack(
+            deFile.inputStream().use { BundledDictionaryLoader.loadGzip("de", it) }
+        )
+        val enPack = OfflineDictionaryPackManager.fromBundledPack(
+            enFile.inputStream().use { BundledDictionaryLoader.loadGzip("en", it) }
+        )
+
+        assertTrue(dePack.lowerToCanonical.size < dePack.wordFreq.size)
+        assertTrue(enPack.lowerToCanonical.size < enPack.wordFreq.size)
+        assertEquals("Fenster", dePack.canonicalOf("fenster"))
+        assertTrue(dePack.prefixMatches("fenst", limit = 5).contains("Fenster"))
+        assertTrue(dePack.foldedPrefixMatches("schlue", limit = 5).contains("Schlüssel"))
+        assertTrue(dePack.symSpellCandidates("fensetr", limit = 20).contains("Fenster"))
+
+        assertEquals("Monday", enPack.canonicalOf("monday"))
+        assertEquals("London", enPack.canonicalOf("london"))
+        assertEquals("I'm", enPack.canonicalOf("i'm"))
+        assertTrue(enPack.prefixMatches("mond", limit = 5).contains("Monday"))
+        assertTrue(enPack.prefixMatches("lond", limit = 5).contains("London"))
+        assertEquals("table", enPack.canonicalOf("table"))
     }
 }

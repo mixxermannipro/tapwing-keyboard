@@ -2,10 +2,38 @@
 
 package com.tapwing.keyboard.dictionary
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SwipeGestureDecoderTest {
+
+    private fun qwertzCenters(): List<KeyCenter> {
+        val row1 = "qwertzuiop"
+        val row2 = "asdfghjkl"
+        val row3 = "yxcvbnm"
+        return buildList {
+            row1.forEachIndexed { idx, ch -> add(KeyCenter(ch, 50f + idx * 100f, 50f)) }
+            row2.forEachIndexed { idx, ch -> add(KeyCenter(ch, 100f + idx * 100f, 150f)) }
+            row3.forEachIndexed { idx, ch -> add(KeyCenter(ch, 180f + idx * 100f, 250f)) }
+        }
+    }
+
+    private fun denseGesture(word: String, centers: List<KeyCenter>): List<SwipePoint> {
+        val byChar = centers.associateBy { it.char }
+        val keys = word.map { byChar.getValue(it) }
+        val pts = mutableListOf<SwipePoint>()
+        for (i in 0 until keys.size - 1) {
+            val a = keys[i]
+            val b = keys[i + 1]
+            for (s in 0..4) {
+                val t = s / 4f
+                pts += SwipePoint(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t)
+            }
+        }
+        pts += SwipePoint(keys.last().x, keys.last().y)
+        return pts
+    }
 
     @Test
     fun decodesGermanQwertzSwipePath() {
@@ -240,5 +268,353 @@ class SwipeGestureDecoderTest {
                 candidates.firstOrNull().equals(word, ignoreCase = true)
             )
         }
+    }
+
+    // Issue #305: canonical casing from LoadedDictionaryPack.lowerToCanonical
+    // + sentence/bigram context (with Turkish dotted/dotless i safety).
+
+    @Test
+    fun germanNounSwipeUsesCanonicalPackCaseMidSentenceAndAtSentenceStart() {
+        val centers = qwertzCenters()
+        val dePack = OfflineDictionaryPackManager.parseFrequencyWordList(
+            langCode = "de",
+            lines = sequenceOf(
+                "Fenster\t200000",
+                "Schlüssel\t180000",
+                "Straße\t160000",
+                "gehen\t150000"
+            )
+        )
+
+        val fensterMid = SwipeGestureDecoder.decodeSwipe(
+            points = denseGesture("fenster", centers),
+            keyCenters = centers,
+            locale = "de",
+            previousWord = "das",
+            atSentenceStart = false,
+            offlinePack = dePack
+        )
+        assertTrue("Expected canonical 'Fenster' mid-sentence, got $fensterMid", fensterMid.contains("Fenster"))
+        assertTrue("Must not emit lowercase 'fenster' mid-sentence: $fensterMid", fensterMid.none { it == "fenster" })
+
+        val fensterStart = SwipeGestureDecoder.decodeSwipe(
+            points = denseGesture("fenster", centers),
+            keyCenters = centers,
+            locale = "de",
+            atSentenceStart = true,
+            offlinePack = dePack
+        )
+        assertTrue("Expected 'Fenster' at sentence start, got $fensterStart", fensterStart.contains("Fenster"))
+
+        val schluesselMid = SwipeGestureDecoder.decodeSwipe(
+            points = denseGesture("schlussel", centers),
+            keyCenters = centers,
+            locale = "de",
+            previousWord = "der",
+            atSentenceStart = false,
+            offlinePack = dePack
+        )
+        assertTrue("Expected canonical 'Schlüssel' mid-sentence, got $schluesselMid", schluesselMid.contains("Schlüssel"))
+
+        val gehenMid = SwipeGestureDecoder.decodeSwipe(
+            points = denseGesture("gehen", centers),
+            keyCenters = centers,
+            locale = "de",
+            previousWord = "wir",
+            atSentenceStart = false,
+            offlinePack = dePack
+        )
+        assertTrue("Expected lowercase verb 'gehen' mid-sentence, got $gehenMid", gehenMid.contains("gehen"))
+
+        val gehenStart = SwipeGestureDecoder.decodeSwipe(
+            points = denseGesture("gehen", centers),
+            keyCenters = centers,
+            locale = "de",
+            atSentenceStart = true,
+            offlinePack = dePack
+        )
+        assertTrue("Expected capitalized 'Gehen' at sentence start, got $gehenStart", gehenStart.contains("Gehen"))
+
+        val strasseSwiss = SwipeGestureDecoder.decodeSwipe(
+            points = denseGesture("strase", centers),
+            keyCenters = centers,
+            locale = "de_CH",
+            previousWord = "die",
+            atSentenceStart = false,
+            offlinePack = dePack
+        )
+        assertTrue("Expected Swiss 'Strasse' from canonical 'Straße', got $strasseSwiss", strasseSwiss.contains("Strasse"))
+        assertTrue("de_CH swipe must never contain ß: $strasseSwiss", strasseSwiss.none { it.contains('ß') })
+    }
+
+    @Test
+    fun canonicalCasingFromTopSwipePoolFallbackAndEnglishProperNouns() {
+        val centers = buildList {
+            "qwertyuiop".forEachIndexed { idx, ch -> add(KeyCenter(ch, 50f + idx * 100f, 50f)) }
+            "asdfghjkl".forEachIndexed { idx, ch -> add(KeyCenter(ch, 100f + idx * 100f, 150f)) }
+            "zxcvbnm".forEachIndexed { idx, ch -> add(KeyCenter(ch, 180f + idx * 100f, 250f)) }
+            add(KeyCenter('\'', 900f, 250f))
+        }
+        // Pack without precomputed swipeBuckets exercises the topSwipePool fallback with capitalized entries.
+        val enFallbackPack = LoadedDictionaryPack(
+            langCode = "en",
+            wordFreq = mapOf("london" to 42880, "i'm" to 2228863, "table" to 67702),
+            wordsByPrefix2 = emptyMap(),
+            topSwipePool = listOf("London", "I'm", "table"),
+            lowerToCanonical = mapOf("london" to "London", "i'm" to "I'm")
+        )
+
+        val londonMid = SwipeGestureDecoder.decodeSwipe(
+            points = denseGesture("london", centers),
+            keyCenters = centers,
+            locale = "en",
+            previousWord = "in",
+            atSentenceStart = false,
+            offlinePack = enFallbackPack
+        )
+        assertTrue("Expected 'London' mid-sentence from fallback pool, got $londonMid", londonMid.contains("London"))
+
+        val imMid = SwipeGestureDecoder.decodeSwipe(
+            points = denseGesture("i'm", centers),
+            keyCenters = centers,
+            locale = "en",
+            previousWord = "and",
+            atSentenceStart = false,
+            offlinePack = enFallbackPack
+        )
+        assertTrue("Expected \"I'm\" mid-sentence from fallback pool, got $imMid", imMid.contains("I'm"))
+
+        val tableMid = SwipeGestureDecoder.decodeSwipe(
+            points = denseGesture("table", centers),
+            keyCenters = centers,
+            locale = "en",
+            previousWord = "the",
+            atSentenceStart = false,
+            offlinePack = enFallbackPack
+        )
+        assertTrue("Expected lowercase 'table' mid-sentence, got $tableMid", tableMid.contains("table"))
+
+        val tableStart = SwipeGestureDecoder.decodeSwipe(
+            points = denseGesture("table", centers),
+            keyCenters = centers,
+            locale = "en",
+            atSentenceStart = true,
+            offlinePack = enFallbackPack
+        )
+        assertTrue("Expected capitalized 'Table' at sentence start, got $tableStart", tableStart.contains("Table"))
+    }
+
+    @Test
+    fun canonicalCasingRespectsUserOverrideGermanGreetingAndSecondaryLocale() {
+        val centers = qwertzCenters()
+        val dePack = OfflineDictionaryPackManager.parseFrequencyWordList(
+            langCode = "de",
+            lines = sequenceOf("Fenster\t200000", "Action\t150000", "morgen\t100000")
+        )
+        val store = AdaptiveDictionaryStore(storageFile = null, synchronousPersistence = true)
+        store.addCustomWord("fenster", weight = 50)
+
+        val userLowerMid = SwipeGestureDecoder.decodeSwipe(
+            points = denseGesture("fenster", centers),
+            keyCenters = centers,
+            locale = "de",
+            previousWord = "das",
+            atSentenceStart = false,
+            dictionaryStore = store,
+            offlinePack = dePack
+        )
+        assertTrue("User-added lowercase 'fenster' must win mid-sentence: $userLowerMid", userLowerMid.contains("fenster"))
+
+        val userLowerStart = SwipeGestureDecoder.decodeSwipe(
+            points = denseGesture("fenster", centers),
+            keyCenters = centers,
+            locale = "de",
+            atSentenceStart = true,
+            dictionaryStore = store,
+            offlinePack = dePack
+        )
+        assertTrue("Sentence start must still capitalize 'Fenster': $userLowerStart", userLowerStart.contains("Fenster"))
+
+        val greeting = SwipeGestureDecoder.decodeSwipe(
+            points = denseGesture("morgen", centers),
+            keyCenters = centers,
+            locale = "de",
+            previousWord = "guten",
+            atSentenceStart = false,
+            offlinePack = dePack
+        )
+        assertEquals("Morgen", greeting.firstOrNull())
+
+        val actionMid = SwipeGestureDecoder.decodeSwipe(
+            points = denseGesture("action", centers),
+            keyCenters = centers,
+            locale = "de",
+            secondaryLocales = listOf("en"),
+            atSentenceStart = false,
+            offlinePack = dePack
+        )
+        assertTrue("Secondary EN lowercase 'action' must not become 'Action': $actionMid", actionMid.none { it == "Action" })
+    }
+
+    @Test
+    fun turkishCanonicalAndSentenceStartCasingPreservesDottedAndDotlessI() {
+        val trCenters = buildList {
+            "qwertyuıopğü".forEachIndexed { idx, ch -> add(KeyCenter(ch, 45f + idx * 80f, 50f)) }
+            "asdfghjklşi".forEachIndexed { idx, ch -> add(KeyCenter(ch, 45f + idx * 80f, 150f)) }
+            "zxcvbnmöç".forEachIndexed { idx, ch -> add(KeyCenter(ch, 100f + idx * 80f, 250f)) }
+        }
+        val trPack = OfflineDictionaryPackManager.parseFrequencyWordList(
+            langCode = "tr",
+            lines = sequenceOf(
+                "İstanbul\t120000",
+                "Işık\t90000",
+                "işlem\t80000"
+            )
+        )
+
+        val istanbulMid = SwipeGestureDecoder.decodeSwipe(
+            points = denseGesture("istanbul", trCenters),
+            keyCenters = trCenters,
+            locale = "tr",
+            atSentenceStart = false,
+            offlinePack = trPack
+        )
+        assertTrue("Expected dotted 'İstanbul' mid-sentence, got $istanbulMid", istanbulMid.contains("İstanbul"))
+        assertTrue("Turkish must not emit ASCII 'Istanbul': $istanbulMid", istanbulMid.none { it == "Istanbul" })
+
+        val istanbulStart = SwipeGestureDecoder.decodeSwipe(
+            points = denseGesture("istanbul", trCenters),
+            keyCenters = trCenters,
+            locale = "tr",
+            atSentenceStart = true,
+            offlinePack = trPack
+        )
+        assertTrue("Expected dotted 'İstanbul' at sentence start, got $istanbulStart", istanbulStart.contains("İstanbul"))
+
+        val isikMid = SwipeGestureDecoder.decodeSwipe(
+            points = denseGesture("ışık", trCenters),
+            keyCenters = trCenters,
+            locale = "tr",
+            atSentenceStart = false,
+            offlinePack = trPack
+        )
+        assertTrue("Expected dotless-i canonical 'Işık' mid-sentence, got $isikMid", isikMid.contains("Işık"))
+
+        // Without lowerToCanonical, sentence start still uses Turkish dotted İ casing.
+        val lowercaseOnlyTrPack = LoadedDictionaryPack(
+            langCode = "tr",
+            wordFreq = mapOf("işlem" to 80000),
+            wordsByPrefix2 = emptyMap(),
+            topSwipePool = listOf("işlem")
+        )
+        val islemStart = SwipeGestureDecoder.decodeSwipe(
+            points = denseGesture("işlem", trCenters),
+            keyCenters = trCenters,
+            locale = "tr",
+            atSentenceStart = true,
+            offlinePack = lowercaseOnlyTrPack
+        )
+        assertTrue("Expected Turkish sentence-start 'İşlem', got $islemStart", islemStart.contains("İşlem"))
+        assertTrue("Turkish must not emit ASCII 'Işlem': $islemStart", islemStart.none { it == "Işlem" })
+    }
+
+    // Issue #306: bilingual swipe pool blending across primary/secondary locales.
+
+    @Test
+    fun bilingualContextGivesActiveSecondaryLanguageFullBigramAndPriorParity() {
+        val centers = qwertzCenters()
+        val dePack = OfflineDictionaryPackManager.parseFrequencyWordList(
+            langCode = "de",
+            lines = sequenceOf("mich\t80000", "nicht\t120000", "much\t2", "night\t2")
+        )
+
+        // With EN context ("very"), drifted 'm-u-c-h' path nudged toward 'i' must prefer EN 'much' over DE 'mich'.
+        val m = centers.first { it.char == 'm' }
+        val u = centers.first { it.char == 'u' }
+        val i = centers.first { it.char == 'i' }
+        val c = centers.first { it.char == 'c' }
+        val h = centers.first { it.char == 'h' }
+        val driftedMuch = listOf(
+            SwipePoint(m.x, m.y),
+            SwipePoint(u.x + (i.x - u.x) * 0.45f, u.y),
+            SwipePoint(c.x, c.y),
+            SwipePoint(h.x, h.y)
+        )
+        val afterVery = SwipeGestureDecoder.decodeSwipe(
+            points = driftedMuch,
+            keyCenters = centers,
+            locale = "de",
+            previousWord = "very",
+            secondaryLocales = listOf("en_US", "en_GB"),
+            offlinePack = dePack
+        )
+        assertEquals("Expected 'much' first after EN context 'very', got $afterVery", "much", afterVery.firstOrNull())
+
+        // With DE context ("ich"), the exact same drifted path must stay in German ('mich').
+        val afterIch = SwipeGestureDecoder.decodeSwipe(
+            points = driftedMuch,
+            keyCenters = centers,
+            locale = "de",
+            previousWord = "ich",
+            secondaryLocales = listOf("en"),
+            offlinePack = dePack
+        )
+        assertEquals("Expected 'mich' first after DE context 'ich', got $afterIch", "mich", afterIch.firstOrNull())
+
+        // With EN context ("good"), 'night' must win over DE 'nicht' even with rare DE pack entry.
+        val afterGood = SwipeGestureDecoder.decodeSwipe(
+            points = denseGesture("night", centers),
+            keyCenters = centers,
+            locale = "de",
+            previousWord = "good",
+            secondaryLocales = listOf("en"),
+            offlinePack = dePack
+        )
+        assertEquals("Expected 'night' first after EN context 'good', got $afterGood", "night", afterGood.firstOrNull())
+    }
+
+    @Test
+    fun monolingualModeExcludesSecondaryWordsAndBilingualSwissKeepsNoEszett() {
+        val centers = qwertzCenters()
+        // Without secondaryLocales, EN-only 'thanks' must not appear on DE.
+        val monoDe = SwipeGestureDecoder.decodeSwipe(
+            points = denseGesture("thanks", centers),
+            keyCenters = centers,
+            locale = "de",
+            secondaryLocales = emptyList()
+        )
+        assertTrue("Monolingual DE must not emit EN 'thanks': $monoDe", monoDe.none { it.equals("thanks", ignoreCase = true) })
+
+        // With secondaryLocales = listOf("en"), 'thanks' decodes first on DE QWERTZ.
+        val biDeEn = SwipeGestureDecoder.decodeSwipe(
+            points = denseGesture("thanks", centers),
+            keyCenters = centers,
+            locale = "de",
+            secondaryLocales = listOf("en")
+        )
+        assertEquals("Expected 'thanks' first on DE+EN layout, got $biDeEn", "thanks", biDeEn.firstOrNull())
+
+        // Reverse direction: DE 'danke' and 'wochenende' on EN QWERTY.
+        val qwerty = buildList {
+            "qwertyuiop".forEachIndexed { idx, ch -> add(KeyCenter(ch, 50f + idx * 100f, 50f)) }
+            "asdfghjkl".forEachIndexed { idx, ch -> add(KeyCenter(ch, 100f + idx * 100f, 150f)) }
+            "zxcvbnm".forEachIndexed { idx, ch -> add(KeyCenter(ch, 180f + idx * 100f, 250f)) }
+        }
+        val biEnDe = SwipeGestureDecoder.decodeSwipe(
+            points = denseGesture("danke", qwerty),
+            keyCenters = qwerty,
+            locale = "en",
+            secondaryLocales = listOf("de")
+        )
+        assertEquals("Expected 'danke' first on EN+DE layout, got $biEnDe", "danke", biEnDe.firstOrNull())
+
+        // Swiss German with secondary EN must never emit 'ß'.
+        val swissBi = SwipeGestureDecoder.decodeSwipe(
+            points = denseGesture("strase", centers),
+            keyCenters = centers,
+            locale = "de_CH",
+            secondaryLocales = listOf("en")
+        )
+        assertTrue("de_CH+EN swipe must never emit ß: $swissBi", swissBi.none { it.contains('ß') })
     }
 }

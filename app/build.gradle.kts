@@ -328,16 +328,15 @@ kover {
         verify {
             rule("core-logic") {
                 // Measured LINE coverage in the filtered scope above (PlayDebug):
-                // 70.22% (20,443/29,111 lines) on 2026-12-25 (Issue #372),
-                // up from 62.98% (18,335/29,111 lines) on baseline main 671f5b6
-                // (Issue #371 measured 63.18%, 17,631/27,905 lines).
-                // Splitting LanguageVocabularies static tables into
-                // LanguageTypoMaps + LanguageNextWordsData resolved the Kover
-                // ASM MethodTooLargeException on LanguageVocabularies.<clinit>,
-                // and CoverageRatchet65Test added +555 covered lines across
-                // dictionary/clipboard/undo/emoji with zero new excludes.
-                // This 65% floor is a strict ratchet above 60% with >5pp buffer.
-                minBound(65)
+                // 71.08% (21,505/30,253 lines) on 2026-12-25 (Issue #373),
+                // up from 69.73% (21,096/30,253 lines) on baseline main 6055b6b
+                // (Issue #372 measured 70.22%, 20,443/29,111 lines;
+                // Issue #371 measured 63.18%, 17,631/27,905 lines).
+                // CoverageRatchet70Test added +409 covered lines across
+                // ime (+131), ai (+199), data (+36), and stt (+43) with zero
+                // new excludes. This 70% floor completes the #285 ratchet
+                // (55% -> 60% -> 65% -> 70%) with >1pp buffer.
+                minBound(70)
             }
         }
     }
