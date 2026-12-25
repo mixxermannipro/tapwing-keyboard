@@ -926,3 +926,19 @@ object KeyboardLayouts {
         }
     }
 }
+
+/** Pure RTL helpers (Arabic, Hebrew, Persian, Urdu) shared by cursor-swipe handling. */
+object RtlBehavior {
+    private val rtlBaseLanguages = setOf("ar", "he", "iw", "fa", "ur")
+
+    fun isRtlLocale(locale: String): Boolean =
+        KeyboardLocales.baseLang(locale) in rtlBaseLanguages
+
+    /**
+     * Converts a physical horizontal swipe delta (positive = finger moves right) into a logical
+     * cursor delta (positive = toward end of text). In RTL text the end lies to the left, so the
+     * direction is inverted.
+     */
+    fun cursorDeltaForSwipe(locale: String, physicalDx: Int): Int =
+        if (isRtlLocale(locale)) -physicalDx else physicalDx
+}
