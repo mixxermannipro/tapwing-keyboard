@@ -174,6 +174,10 @@ internal object AutoCorrectAndGrammarRules {
             "de" -> isLikelyValidGermanCompoundOrInflection(lower, primaryIndex, offlinePack, dictionaryStore)
             "nl" -> isLikelyValidDutchCompound(lower, primaryIndex, offlinePack, dictionaryStore)
             "tr" -> isLikelyValidTurkishInflection(lower, primaryIndex, offlinePack, dictionaryStore)
+            "sv", "no", "nb", "nn", "da" -> isLikelyValidScandinavianCompound(
+                lower, KeyboardLocales.baseLang(locale), primaryIndex, offlinePack, dictionaryStore
+            )
+            "fi" -> isLikelyValidFinnishInflection(lower, primaryIndex, offlinePack, dictionaryStore)
             else -> false
         }
     }
@@ -222,6 +226,85 @@ internal object AutoCorrectAndGrammarRules {
                 ) {
                     return true
                 }
+            }
+        }
+        return false
+    }
+
+    /**
+     * Swedish / Norwegian / Danish compounds (Issue #311): two known words,
+     * optionally joined by a linking element (s, e, a/u/o), or a known stem
+     * plus a productive inflection suffix. Locale-specific, no global list.
+     */
+    private fun isLikelyValidScandinavianCompound(
+        lower: String,
+        baseLang: String,
+        primaryIndex: LanguageVocabularies.VocabIndex,
+        offlinePack: LoadedDictionaryPack?,
+        dictionaryStore: AdaptiveDictionaryStore?
+    ): Boolean {
+        if (lower.length < 7) return false
+        val suffixes = when (baseLang) {
+            "sv" -> arrayOf("arna", "erna", "orna", "ande", "ning", "het", "are", "ar", "er", "or", "en", "et", "na", "de", "te")
+            "da" -> arrayOf("erne", "ende", "ning", "hed", "ere", "er", "en", "et", "ne", "de", "te")
+            else -> arrayOf("ene", "ende", "ning", "het", "ere", "er", "en", "et", "ne", "de", "te")
+        }
+        for (suffix in suffixes) {
+            if (lower.endsWith(suffix) && lower.length - suffix.length >= 4 &&
+                isKnownStem(lower.substring(0, lower.length - suffix.length), primaryIndex, offlinePack, dictionaryStore)
+            ) {
+                return true
+            }
+        }
+        val linkers = arrayOf("", "s", "e", "a", "u", "o")
+        for (i in 3..lower.length - 3) {
+            val right = lower.substring(i)
+            if (!isKnownStem(right, primaryIndex, offlinePack, dictionaryStore)) continue
+            val left = lower.substring(0, i)
+            for (linker in linkers) {
+                if (left.endsWith(linker) && left.length - linker.length >= 3 &&
+                    isKnownStem(left.substring(0, left.length - linker.length), primaryIndex, offlinePack, dictionaryStore)
+                ) {
+                    return true
+                }
+            }
+        }
+        return false
+    }
+
+    /**
+     * Finnish case/possessive suffix chains (Issue #311): strip up to two
+     * productive suffixes and require a known remaining stem.
+     */
+    private fun isLikelyValidFinnishInflection(
+        lower: String,
+        primaryIndex: LanguageVocabularies.VocabIndex,
+        offlinePack: LoadedDictionaryPack?,
+        dictionaryStore: AdaptiveDictionaryStore?
+    ): Boolean {
+        if (lower.length < 6) return false
+        val suffixes = arrayOf(
+            "ssa", "ssä", "sta", "stä", "lla", "llä", "lta", "ltä", "lle", "ksi",
+            "nsa", "nsä", "mme", "nne", "ineen", "iden", "itä", "ita", "illa", "illä",
+            "ien", "jen", "den", "ten", "na", "nä", "an", "än", "en", "in", "ia", "iä",
+            "a", "ä", "n", "t", "s"
+        ).sortedByDescending { it.length }
+        var remainder = lower
+        repeat(2) {
+            val stripped = suffixes.firstOrNull { suffix ->
+                remainder.endsWith(suffix) && remainder.length - suffix.length >= 3
+            }
+            if (stripped != null) {
+                remainder = remainder.substring(0, remainder.length - stripped.length)
+                if (isKnownStem(remainder, primaryIndex, offlinePack, dictionaryStore)) return true
+            }
+        }
+        // Finnish compounds are plain concatenations of known words.
+        for (i in 3..lower.length - 3) {
+            if (isKnownStem(lower.substring(0, i), primaryIndex, offlinePack, dictionaryStore) &&
+                isKnownStem(lower.substring(i), primaryIndex, offlinePack, dictionaryStore)
+            ) {
+                return true
             }
         }
         return false
@@ -476,11 +559,11 @@ internal object AutoCorrectAndGrammarRules {
         // FR/IT elision (l'homme, j'ai, d'accord, l'amico): autocorrect only
         // the part after the apostrophe, preserving the clitic prefix.
         if (baseLocale == "fr" || baseLocale == "it") {
-            val apostropheIdx = word.lastIndexOf('\'')
+            val apostropheIdx = maxOf(word.lastIndexOf('\''), word.lastIndexOf('’'))
             if (apostropheIdx > 0 && apostropheIdx < word.lastIndex) {
                 val prefix = word.substring(0, apostropheIdx + 1)
                 val remainder = word.substring(apostropheIdx + 1)
-                if (prefix.lowercase() in ELISION_PREFIXES && remainder.length >= 2) {
+                if (prefix.lowercase().replace('’', '\'') in ELISION_PREFIXES && remainder.length >= 2) {
                     val fixedRemainder = autoCorrectionFor(
                         word = remainder,
                         locale = locale,
