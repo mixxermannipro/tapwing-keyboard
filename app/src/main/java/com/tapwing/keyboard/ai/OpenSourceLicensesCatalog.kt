@@ -22,11 +22,11 @@ object OpenSourceLicensesCatalog {
     private val mlKitNotices: List<OpenSourceNotice> = if (DistributionCapabilities.INCLUDES_GOOGLE_ML_KIT) {
         listOf(
             OpenSourceNotice(
-                name = "Google Play Services ML Kit (Text Recognition & GenAI Prompt)",
+                name = "Google Play Services ML Kit (Text Recognition, Digital Ink & GenAI Prompt)",
                 license = "Android Software Development Kit License / Google APIs Terms",
                 copyrightOrAuthor = "Google LLC",
                 url = "https://developers.google.com/ml-kit/terms",
-                note = "Includes mlkit-genai-prompt, proofreading, and rewriting (covered by GPLv3 Sec. 7 exception)"
+                note = "Includes digital-ink-recognition 19.0.0, mlkit-genai-prompt, proofreading, and rewriting (covered by GPLv3 Sec. 7 exception)"
             )
         )
     } else {
