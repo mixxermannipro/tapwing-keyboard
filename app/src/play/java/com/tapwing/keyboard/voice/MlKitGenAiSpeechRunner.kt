@@ -2,6 +2,7 @@
 
 package com.tapwing.keyboard.voice
 
+import android.os.Build
 import com.google.mlkit.genai.common.FeatureStatus
 import com.google.mlkit.genai.common.GenAiException
 import com.google.mlkit.genai.common.audio.AudioSource
@@ -299,6 +300,16 @@ class MlKitGenAiSpeechRunner(
         }
 
         override fun recognitionEvents(includeWordTiming: Boolean): Flow<MlKitSpeechEvent> = flow {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                emit(
+                    MlKitSpeechEvent.Error(
+                        errorCode = GenAiException.ErrorCode.NOT_AVAILABLE,
+                        message = "ML Kit GenAI Speech Recognition requires Android 12 (API 31+).",
+                        retryable = false
+                    )
+                )
+                return@flow
+            }
             val source = AudioSource.fromMic()
             try {
                 val request = SpeechRecognizerRequest.Builder().apply {
