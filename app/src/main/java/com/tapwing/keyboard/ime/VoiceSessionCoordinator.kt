@@ -1305,6 +1305,58 @@ internal object VoiceCoordinatorCore {
         languageToolsAllowed: Boolean
     ): Boolean = committed.isNotBlank() && learningEnabled && !incognitoMode && !privateEditor && languageToolsAllowed
 
+    /**
+     * Pure-JVM handler linking [VoiceCommitDiffEvent] (Issue #318) through
+     * [com.tapwing.keyboard.stt.AutoDiffLearner] into [AdaptiveDictionaryStore.recordVoiceCorrection]
+     * (Issue #319). Strictly fail-closed when privacy gates forbid learning or when the event
+     * comes from a stale editor generation.
+     */
+    fun learnFromVoiceCommitDiff(
+        event: VoiceCommitDiffEvent,
+        dictionaryStore: AdaptiveDictionaryStore,
+        learningEnabled: Boolean,
+        incognitoMode: Boolean,
+        privateEditor: Boolean,
+        languageToolsAllowed: Boolean,
+        currentEditorGeneration: Long
+    ): Int {
+        if (!shouldLearnFromEditedBlock(
+                committed = event.committedText,
+                learningEnabled = learningEnabled,
+                incognitoMode = incognitoMode,
+                privateEditor = privateEditor,
+                languageToolsAllowed = languageToolsAllowed
+            )
+        ) {
+            return 0
+        }
+        if (event.reason != VoiceCommitDiffReason.EDITOR_CHANGE &&
+            event.editorGeneration != currentEditorGeneration
+        ) {
+            return 0
+        }
+        val corrections = com.tapwing.keyboard.stt.AutoDiffLearner.correctionsFromEditedBlock(
+            committedBlock = event.committedText,
+            currentBeforeCursor = event.editedText
+        )
+        if (corrections.isEmpty()) return 0
+        corrections.forEach { correction ->
+            val previousWord = com.tapwing.keyboard.stt.AutoDiffLearner.precedingTokenForCorrection(
+                committedText = event.committedText,
+                editedText = event.editedText,
+                correction = correction
+            )
+            dictionaryStore.recordVoiceCorrection(
+                heardWord = correction.heardWord,
+                correctedWord = correction.correctedWord,
+                learningEnabled = learningEnabled,
+                incognito = incognitoMode,
+                previousWord = previousWord
+            )
+        }
+        return corrections.size
+    }
+
     fun resolveRawTranscriptToAttach(rawTranscript: String?, committedText: String): String? =
         rawTranscript?.trim()?.takeIf { it.isNotEmpty() && it != committedText }
 
@@ -2715,10 +2767,31 @@ internal class VoiceSessionCoordinator(
     }
 
     /**
-     * Issue #246 / #318: if the user edited the previous dictation block (e.g. ASR
-     * heard "Maier", user fixed it to "Meyer"), emit a [VoiceCommitDiffEvent] and
-     * feed high-confidence near-spelling corrections into the dictionary. Strictly
-     * guarded: learning must be enabled, and privateEditor / incognito / fields that
+     * Issue #246 / #319: consumes an external [VoiceCommitDiffEvent] (e.g. from
+     * [TextInputCoordinator]) and learns high-confidence near-spelling fixes via
+     * [AdaptiveDictionaryStore.recordVoiceCorrection]. Fail-closed in private,
+     * incognito, no-personalized-learning, and learning-disabled modes.
+     */
+    internal fun handleVoiceCommitDiff(event: VoiceCommitDiffEvent): Int {
+        val prefs = prefsProvider()
+        val snapshot = editorSnapshotProvider()
+        return VoiceCoordinatorCore.learnFromVoiceCommitDiff(
+            event = event,
+            dictionaryStore = dictionaryStoreProvider(),
+            learningEnabled = prefs.learningEnabled,
+            incognitoMode = prefs.incognitoMode,
+            privateEditor = snapshot.privateEditor,
+            languageToolsAllowed = snapshot.languageToolsAllowed,
+            currentEditorGeneration = snapshot.generation
+        )
+    }
+
+    /**
+     * Issue #246 / #318 / #319: if the user edited the previous dictation block
+     * (e.g. ASR heard "Maier", user fixed it to "Meyer"), emit a
+     * [VoiceCommitDiffEvent] and feed high-confidence near-spelling corrections
+     * into [AdaptiveDictionaryStore.recordVoiceCorrection]. Strictly guarded:
+     * learning must be enabled, and privateEditor / incognito / fields that
      * disallow language tools never trigger learning and always clear the snapshot.
      */
     private fun maybeLearnFromEditedVoiceBlock(prefs: TapwingPrefs) {
@@ -2749,21 +2822,17 @@ internal class VoiceSessionCoordinator(
             privateEditor = snapshot.privateEditor,
             languageToolsAllowed = snapshot.languageToolsAllowed,
             clearAfterEmit = true
+        ) ?: return
+        VoiceCoordinatorCore.learnFromVoiceCommitDiff(
+            event = diffEvent,
+            dictionaryStore = dictionaryStoreProvider(),
+            learningEnabled = prefs.learningEnabled,
+            incognitoMode = prefs.incognitoMode,
+            privateEditor = snapshot.privateEditor,
+            languageToolsAllowed = snapshot.languageToolsAllowed,
+            currentEditorGeneration = snapshot.generation
         )
-        if (diffEvent != null) {
-            onVoiceCommitDiff(diffEvent)
-        }
-        val corrections = com.tapwing.keyboard.stt.AutoDiffLearner.correctionsFromEditedBlock(committed, before)
-        if (corrections.isEmpty()) return
-        val store = dictionaryStoreProvider()
-        corrections.forEach { correction ->
-            store.recordVoiceCorrection(
-                heardWord = correction.heardWord,
-                correctedWord = correction.correctedWord,
-                learningEnabled = prefs.learningEnabled,
-                incognito = prefs.incognitoMode
-            )
-        }
+        onVoiceCommitDiff(diffEvent)
     }
 
     private fun insertVoiceText(
