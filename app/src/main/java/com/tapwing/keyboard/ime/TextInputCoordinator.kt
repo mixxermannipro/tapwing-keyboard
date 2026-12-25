@@ -31,6 +31,7 @@ import com.tapwing.keyboard.undo.UndoAnchor
 import com.tapwing.keyboard.undo.UndoManager
 import com.tapwing.keyboard.undo.UndoReason
 import com.tapwing.keyboard.undo.UndoSnapshot
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -122,7 +123,8 @@ internal interface TextInputHost {
 class TextInputCoordinator(
     val undoManager: UndoManager = UndoManager(),
     private val doubleSpaceWindowMs: Long = 420L,
-    private val uptimeMsProvider: () -> Long = { SystemClock.uptimeMillis() }
+    private val uptimeMsProvider: () -> Long = { SystemClock.uptimeMillis() },
+    private val swipeDecodeDispatcher: CoroutineDispatcher = Dispatchers.Default
 ) {
     private val wordDeleteRegex = Regex("""[\p{Zs}\t]*[^\s]+[\p{Zs}\t]*$""")
     private val trailingHorizontalWsRegex = Regex("""[\p{Zs}\t]+$""")
@@ -818,7 +820,7 @@ class TextInputCoordinator(
         val offlinePackSnapshot = host.offlinePack(prefs.activeLocale)
         swipeCommitJob = host.scope.launch {
             val candidates = runCatchingCancellable {
-                withContext(Dispatchers.Default) {
+                withContext(swipeDecodeDispatcher) {
                     SwipeGestureDecoder.decodeSwipe(
                         points = points,
                         keyCenters = keyCenters,
