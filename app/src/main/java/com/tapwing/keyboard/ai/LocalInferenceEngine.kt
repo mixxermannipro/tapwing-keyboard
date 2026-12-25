@@ -4,10 +4,30 @@ package com.tapwing.keyboard.ai
 
 import android.util.Log
 import com.llamatik.library.platform.WhisperBridge
+import com.tapwing.keyboard.data.KeyboardLocales
 import com.tapwing.keyboard.util.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+
+/** Capability of a local speech model when routing Speech-to-Text translation (Issue #351). */
+enum class LocalSpeechTranslationCapability {
+    /** Single-pass on-device speech-to-English translation (e.g. Whisper `translate=true`). */
+    WHISPER_TO_ENGLISH,
+    /** On-device ASR transcription paired with a separate text translator (local LLM / Gemini Nano). */
+    ASR_PLUS_TEXT_TRANSLATION,
+    /** Model cannot transcribe speech for translation. */
+    NONE
+}
+
+/** Result of the local ASR stage in the Speech-Translation pipeline (Issue #351). */
+data class LocalSpeechTranslationOutput(
+    val text: String,
+    val sourceLanguage: String?,
+    val targetLanguage: String,
+    val alreadyTranslated: Boolean,
+    val capability: LocalSpeechTranslationCapability
+)
 
 /**
  * Thread-safe on-device speech inference engine orchestrating both:
@@ -18,6 +38,64 @@ object LocalInferenceEngine {
 
     private const val TAG = "TapwingAI"
     private const val IDLE_UNLOAD_MS = 45_000L
+
+    internal fun resolveTranslationCapability(
+        spec: LocalModelSpec,
+        targetLanguage: String
+    ): LocalSpeechTranslationCapability {
+        if (!spec.kind.isSpeechModel) return LocalSpeechTranslationCapability.NONE
+        val targetBase = normalizeTranslationLanguage(targetLanguage)
+        return if (spec.kind == LocalModelKind.WHISPER_STT && targetBase == "en") {
+            LocalSpeechTranslationCapability.WHISPER_TO_ENGLISH
+        } else {
+            LocalSpeechTranslationCapability.ASR_PLUS_TEXT_TRANSLATION
+        }
+    }
+
+    internal fun normalizeTranslationLanguage(language: String?): String {
+        val cleaned = language?.trim()?.lowercase().orEmpty()
+        if (cleaned.isEmpty() || cleaned == "auto") return ""
+        return KeyboardLocales.baseLang(cleaned)
+    }
+
+    /**
+     * Runs the on-device speech stage for Speech-to-Text translation (Issue #351).
+     * Uses single-pass Whisper translation directly when translating into English with a Whisper
+     * model; otherwise returns the local ASR transcript with `alreadyTranslated = false` so the
+     * coordinator routes it to an on-device text translator.
+     */
+    suspend fun transcribeForTranslation(
+        wavPath: String,
+        spec: LocalModelSpec,
+        modelPath: File,
+        sourceLanguage: String? = null,
+        targetLanguage: String,
+        initialPrompt: String? = null,
+        hotwords: Set<String> = emptySet()
+    ): Result<LocalSpeechTranslationOutput> {
+        val capability = resolveTranslationCapability(spec, targetLanguage)
+        if (capability == LocalSpeechTranslationCapability.NONE) {
+            return Result.failure(IllegalArgumentException("Model ${spec.id} is not a speech model"))
+        }
+        val directToEnglish = capability == LocalSpeechTranslationCapability.WHISPER_TO_ENGLISH
+        return transcribeWav(
+            wavPath = wavPath,
+            spec = spec,
+            modelPath = modelPath,
+            languageCode = sourceLanguage,
+            initialPrompt = initialPrompt,
+            translateToEnglish = directToEnglish,
+            hotwords = hotwords
+        ).map { text ->
+            LocalSpeechTranslationOutput(
+                text = text,
+                sourceLanguage = normalizeTranslationLanguage(sourceLanguage).ifEmpty { null },
+                targetLanguage = normalizeTranslationLanguage(targetLanguage).ifEmpty { targetLanguage.trim().lowercase() },
+                alreadyTranslated = directToEnglish,
+                capability = capability
+            )
+        }
+    }
 
     private val whisperController = NativeEngineSlotController(
         slot = NativeModelSlot.WHISPER,
