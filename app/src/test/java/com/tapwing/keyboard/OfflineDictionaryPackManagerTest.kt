@@ -4,8 +4,11 @@ package com.tapwing.keyboard.dictionary
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 
 class OfflineDictionaryPackManagerTest {
 
@@ -91,5 +94,78 @@ class OfflineDictionaryPackManagerTest {
 
         val symSpell = store.symSpellCandidates("tapwingkeyboar", limit = 10)
         assertTrue(symSpell.contains("TapwingKeyboard"))
+    }
+
+    @Test
+    fun bundledDictionaryLoaderRoundTripsCanonicalCaseViaGzipTsv() {
+        val entries = listOf(
+            "Fenster" to 12000,
+            "fenster" to 400, // duplicate lower key with lower freq must not overwrite canonical
+            "München" to 9500,
+            "I'm" to 18000,
+            "Français" to 6200,
+            "Türkçe" to 5400
+        )
+
+        val tsv = BundledDictionaryLoader.encodeTsv(
+            entries = entries,
+            langCode = "de",
+            comments = listOf("lang: de", "license: test")
+        )
+        assertTrue(tsv.contains("Fenster\t12000\n"))
+        assertTrue(tsv.contains("München\t9500\n"))
+        assertTrue(tsv.contains("I'm\t18000\n"))
+        assertTrue(tsv.contains("Français\t6200\n"))
+        assertTrue(tsv.contains("Türkçe\t5400\n"))
+        assertFalse(tsv.contains("fenster\t400"))
+
+        val out = ByteArrayOutputStream()
+        BundledDictionaryLoader.writeGzip(
+            entries = entries,
+            langCode = "de",
+            output = out,
+            comments = listOf("lang: de")
+        )
+
+        val loaded = BundledDictionaryLoader.loadGzip("de", ByteArrayInputStream(out.toByteArray()))
+        assertEquals(5, loaded.size)
+        assertEquals("Fenster", loaded.canonicalOf("fenster"))
+        assertEquals("Fenster", loaded.canonicalOf("FENSTER"))
+        assertEquals(12000, loaded.frequencyOf("fenster"))
+        assertEquals("München", loaded.canonicalOf("münchen"))
+        assertEquals("I'm", loaded.canonicalOf("i'm"))
+        assertEquals("Français", loaded.canonicalOf("français"))
+        assertEquals("Türkçe", loaded.canonicalOf("türkçe"))
+        assertTrue(loaded.contains("Fenster"))
+        assertNull(loaded.canonicalOf("unbekannt"))
+    }
+
+    @Test
+    fun bundledDictionaryLoaderHandlesTurkishCasingAndCorruptGzipFallback() {
+        val trOut = ByteArrayOutputStream()
+        BundledDictionaryLoader.writeGzip(
+            entries = listOf("İstanbul" to 9000, "Türkçe" to 8000),
+            langCode = "tr",
+            output = trOut
+        )
+        val trLoaded = BundledDictionaryLoader.loadGzip("tr", ByteArrayInputStream(trOut.toByteArray()))
+        assertEquals("İstanbul", trLoaded.canonicalOf("istanbul"))
+        assertEquals("Türkçe", trLoaded.canonicalOf("türkçe"))
+
+        val corrupt = "not a gzip stream at all".toByteArray(Charsets.UTF_8)
+        val corruptPack = BundledDictionaryLoader.loadGzip("de", ByteArrayInputStream(corrupt))
+        assertTrue(corruptPack.isEmpty)
+        assertEquals(0, corruptPack.size)
+        assertEquals("de", corruptPack.langCode)
+
+        val validBytes = trOut.toByteArray()
+        val truncated = validBytes.copyOf(validBytes.size / 2)
+        val truncatedPack = BundledDictionaryLoader.loadGzip("tr", ByteArrayInputStream(truncated))
+        assertTrue(truncatedPack.isEmpty)
+        assertEquals(0, truncatedPack.size)
+
+        val emptyPack = BundledDictionaryLoader.loadGzip("en", ByteArrayInputStream(ByteArray(0)))
+        assertTrue(emptyPack.isEmpty)
+        assertEquals("en", emptyPack.langCode)
     }
 }
