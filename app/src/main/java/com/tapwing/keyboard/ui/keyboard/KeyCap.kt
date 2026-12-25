@@ -4,15 +4,12 @@ package com.tapwing.keyboard.ui.keyboard
 
 import android.view.HapticFeedbackConstants
 import android.view.View
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -25,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -42,11 +38,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -56,11 +49,11 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -76,6 +69,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.util.lerp
 import com.tapwing.keyboard.data.KeyboardLocales
 import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.ui.theme.LocalTapwingKeyboardColors
@@ -112,6 +106,64 @@ internal class KeyBounds(
     var widthPx: Float = 0f,
     var heightPx: Float = 0f
 )
+
+/**
+ * Holds lazily allocated press/release animation state for one key identity.
+ * Reads happen strictly in Layout/Draw lambdas (`graphicsLayer {}`, `drawBehind {}`),
+ * so tapping or animating a key never recomposes `ExpressiveKeyCap` (Issue #360).
+ * Resting keys never allocate `Animatable` instances until their first press (Issue #235).
+ */
+private class KeyPressAnimState(
+    private val scope: CoroutineScope
+) {
+    val pressed = androidx.compose.runtime.mutableStateOf(false)
+    private var morphProgressAnim: Animatable<Float, AnimationVector1D>? = null
+    private var bgProgressAnim: Animatable<Float, AnimationVector1D>? = null
+    private var animJob: Job? = null
+
+    fun onPressedChanged(isPressed: Boolean, reduceAnimations: Boolean) {
+        if (pressed.value == isPressed) return
+        // Allocate Animatables BEFORE flipping pressed so Draw/Layer scopes that only
+        // subscribed to `pressed` on resting keys immediately observe the Animatables
+        // on the very first press (Issue #235 + Issue #360).
+        val morphAnim = morphProgressAnim ?: Animatable(0f).also { morphProgressAnim = it }
+        val bgAnim = bgProgressAnim ?: Animatable(0f).also { bgProgressAnim = it }
+        pressed.value = isPressed
+        val target = if (isPressed) 1f else 0f
+        animJob?.cancel()
+        animJob = scope.launch {
+            if (reduceAnimations) {
+                morphAnim.snapTo(target)
+                bgAnim.snapTo(target)
+            } else {
+                val morphSpec = TapwingMotion.keyPress<Float>()
+                val bgSpec = spring<Float>(
+                    dampingRatio = Spring.DampingRatioNoBouncy,
+                    stiffness = Spring.StiffnessHigh
+                )
+                launch { morphAnim.animateTo(target, morphSpec) }
+                launch { bgAnim.animateTo(target, bgSpec) }
+            }
+        }
+    }
+
+    /** Draw/Layer-phase read only. Always reads `pressed` so the first press subscribes. */
+    fun readMorphProgress(): Float {
+        pressed.value
+        return morphProgressAnim?.value ?: 0f
+    }
+
+    /** Draw-phase read only. Always reads `pressed` so the first press subscribes. */
+    fun readBgProgress(): Float {
+        pressed.value
+        return bgProgressAnim?.value ?: 0f
+    }
+
+    fun cancel() {
+        animJob?.cancel()
+        animJob = null
+    }
+}
 
 @Composable
 internal fun OneHandedSideRail(
@@ -262,13 +314,7 @@ internal fun ExpressiveKeyCap(
 ) {
     val kbColors = LocalTapwingKeyboardColors.current
     val view = LocalView.current
-    var pressed by remember(keyIdentity) { mutableStateOf(false) }
-    // Resting keys (never pressed since this identity was composed) skip the
-    // three animate*AsState creations entirely (Issue #235): on cold inflate
-    // ~45 keys exist but at most 1-2 are ever pressed. The flag flips in the
-    // pointer-input callback at press time, so the very first press already
-    // runs the full expressive morph below — no first-press animation loss.
-    var hasPressed by remember(keyIdentity) { mutableStateOf(false) }
+    val animState = remember(keyIdentity, gestureScope) { KeyPressAnimState(gestureScope) }
     val bounds = remember(keyIdentity) { KeyBounds() }
 
     // Keep fresh lambdas & state inside rememberUpdatedState so pointerInput NEVER restarts mid-touch!
@@ -276,6 +322,7 @@ internal fun ExpressiveKeyCap(
     val currentPrefsState = rememberUpdatedState(prefs)
     val currentShiftState = rememberUpdatedState(shiftState)
     val currentCanSwipeState = rememberUpdatedState(canSwipeFromKey)
+    val currentReduceAnimationsState = rememberUpdatedState(reduceAnimations)
     val currentOnCoordinatorActionsState = rememberUpdatedState(onCoordinatorActions)
     val currentOnPressState = rememberUpdatedState(onPress)
     val currentOnLongPressState = rememberUpdatedState(onLongPress)
@@ -299,62 +346,43 @@ internal fun ExpressiveKeyCap(
     val isActionKey = key.type == KeyActionType.ENTER
     val isModifierKey = key.type in MODIFIER_KEY_TYPES
 
-    val pressScaleTarget = if (pressed) (if (kbColors.appleLiquidGlass) 0.945f else 0.972f) else 1f
-    val targetCornerRadiusDp = computeKeyCornerRadiusDp(
-        pressed = pressed,
+    // Resting/pressed targets depend only on non-frame-rate props; pressed and animated
+    // progress are read strictly inside graphicsLayer {} and drawBehind {} below.
+    val pressedScale = if (kbColors.appleLiquidGlass) 0.945f else 0.972f
+    val restingCornerRadiusDp = computeKeyCornerRadiusDp(
+        pressed = false,
         isNumpadKey = isNumpadKey,
         roundedExpressiveKeys = prefs.roundedExpressiveKeys,
         appleLiquidGlass = kbColors.appleLiquidGlass
-    ).dp
-
-    val bgTarget = when {
-        pressed && isActionKey -> kbColors.keyPressed
+    )
+    val pressedCornerRadiusDp = computeKeyCornerRadiusDp(
+        pressed = true,
+        isNumpadKey = isNumpadKey,
+        roundedExpressiveKeys = prefs.roundedExpressiveKeys,
+        appleLiquidGlass = kbColors.appleLiquidGlass
+    )
+    val restingBgColor = when {
         isActionKey -> kbColors.enterKeySurface
         key.type == KeyActionType.SHIFT && shiftState == ShiftState.CAPS_LOCK -> kbColors.actionSurface
         key.type == KeyActionType.SHIFT && shiftState == ShiftState.ONCE -> kbColors.modifierSurface
-        pressed -> kbColors.keyPressed
         key.type == KeyActionType.SPACE -> kbColors.spacebarSurface
         isModifierKey -> kbColors.modifierSurface
         else -> kbColors.keySurface
     }
-
-    // Until this key was pressed once, render the plain targets directly
-    // (identical resting appearance) without creating Animatable state or
-    // subscribing to the animation clock (Issue #235). After the first
-    // press the exact previous springs run for every subsequent toggle.
-    val animatePressFx = hasPressed || pressed
-    val pressScale: Float
-    val animatedCornerRadius: Dp
-    val bgColor: Color
-    if (animatePressFx) {
-        val animatedPressScale by animateFloatAsState(
-            targetValue = pressScaleTarget,
-            animationSpec = if (reduceAnimations) snap() else TapwingMotion.keyPress<Float>(),
-            label = "keyPressScale"
-        )
-        pressScale = animatedPressScale
-        val animatedRadius by animateDpAsState(
-            targetValue = targetCornerRadiusDp,
-            animationSpec = if (reduceAnimations) snap() else TapwingMotion.keyPress<Dp>(),
-            label = "keyMorphRadius"
-        )
-        animatedCornerRadius = animatedRadius
-        val animatedBgColor by animateColorAsState(
-            targetValue = bgTarget,
-            animationSpec = if (reduceAnimations) {
-                snap()
-            } else {
-                spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessHigh)
-            },
-            label = "keyBg"
-        )
-        bgColor = animatedBgColor
-    } else {
-        pressScale = pressScaleTarget
-        animatedCornerRadius = targetCornerRadiusDp
-        bgColor = bgTarget
+    val pressedBgColor = when {
+        isActionKey -> kbColors.keyPressed
+        key.type == KeyActionType.SHIFT && shiftState == ShiftState.CAPS_LOCK -> kbColors.actionSurface
+        key.type == KeyActionType.SHIFT && shiftState == ShiftState.ONCE -> kbColors.modifierSurface
+        else -> kbColors.keyPressed
     }
-    val cornerShape: Shape = RoundedCornerShape(animatedCornerRadius)
+    val onPressedChanged: (Boolean) -> Unit = remember(animState) {
+        { isPressed ->
+            animState.onPressedChanged(
+                isPressed = isPressed,
+                reduceAnimations = currentReduceAnimationsState.value
+            )
+        }
+    }
 
     val fgColor = when {
         isActionKey -> kbColors.enterKeyText
@@ -434,10 +462,7 @@ internal fun ExpressiveKeyCap(
             currentOnCursorMove = currentOnCursorMoveState,
             currentOnTrackpadModeChanged = currentOnTrackpadModeChangedState,
             currentOnPress = currentOnPressState,
-            onPressedChanged = { value ->
-                pressed = value
-                if (value) hasPressed = true
-            }
+            onPressedChanged = onPressedChanged
         )
         KeyActionType.BACKSPACE -> Modifier.backspaceTouchModifier(
             keyIdentity = keyIdentity,
@@ -456,10 +481,7 @@ internal fun ExpressiveKeyCap(
             currentOnSwipeBackspaceCommit = currentOnSwipeBackspaceCommitState,
             currentOnSwipeBackspaceCancel = currentOnSwipeBackspaceCancelState,
             currentOnHoldBackspaceChar = currentOnHoldBackspaceCharState,
-            onPressedChanged = { value ->
-                pressed = value
-                if (value) hasPressed = true
-            }
+            onPressedChanged = onPressedChanged
         )
         else -> Modifier.standardKeyTouchModifier(
             keyIdentity = keyIdentity,
@@ -481,38 +503,19 @@ internal fun ExpressiveKeyCap(
             currentOnSwipeFinish = currentOnSwipeFinishState,
             currentOnSwipeCancel = currentOnSwipeCancelState,
             currentNextCharWeightsProvider = currentNextCharWeightsProviderState,
-            onPressedChanged = { value ->
-                pressed = value
-                if (value) hasPressed = true
-            }
+            onPressedChanged = onPressedChanged
         )
     }
 
-    val shadowMod = if (kbColors.appleLiquidGlass || (!kbColors.isDark && !isModifierKey && !isActionKey)) {
-        val bevelAlpha = when {
-            kbColors.appleLiquidGlass && pressed -> 0.14f
-            kbColors.appleLiquidGlass -> 0.24f
-            else -> 0.14f
-        }
-        val bevelOffsetDp = if (kbColors.appleLiquidGlass && !pressed) 1.5.dp else 1.dp
-        Modifier.drawBehind {
-            val radiusPx = animatedCornerRadius.toPx()
-            val yOffsetPx = bevelOffsetDp.toPx()
-            drawRoundRect(
-                color = Color.Black.copy(alpha = bevelAlpha),
-                topLeft = Offset(0f, yOffsetPx),
-                size = Size(size.width, size.height),
-                cornerRadius = CornerRadius(radiusPx, radiusPx)
-            )
-        }
-    } else Modifier
+    val drawBevel = kbColors.appleLiquidGlass || (!kbColors.isDark && !isModifierKey && !isActionKey)
 
     val largeLabels = prefs.largeKeyLabels
     val iconSize = if (largeLabels) 23.dp else 20.dp
 
     // Gapless hitbox wrapper: pointerInput covers the full cell including spacing so fast taps between keys never miss!
-    androidx.compose.runtime.DisposableEffect(keyIdentity, touchCoordinator) {
+    androidx.compose.runtime.DisposableEffect(keyIdentity, touchCoordinator, animState) {
         onDispose {
+            animState.cancel()
             touchCoordinator.removeHitbox(keyIdentity)
         }
     }
@@ -569,55 +572,101 @@ internal fun ExpressiveKeyCap(
                 bottom = innerPaddingVertical
             )
     ) {
-        Surface(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    scaleX = pressScale
-                    scaleY = pressScale
+                    val scale = lerp(1f, pressedScale, animState.readMorphProgress())
+                    scaleX = scale
+                    scaleY = scale
                 }
-                .then(shadowMod),
-            shape = cornerShape,
-            color = bgColor,
-            border = border
+                .drawBehind {
+                    val morphProgress = animState.readMorphProgress()
+                    val bgProgress = animState.readBgProgress()
+                    val isPressed = animState.pressed.value
+                    val radiusDp = lerp(restingCornerRadiusDp, pressedCornerRadiusDp, morphProgress)
+                        .coerceAtLeast(0f)
+                    val maxRadiusPx = minOf(size.width, size.height) * 0.5f
+                    val radiusPx = radiusDp.dp.toPx().coerceAtMost(maxRadiusPx)
+                    val cornerRadius = CornerRadius(radiusPx, radiusPx)
+                    if (drawBevel) {
+                        val bevelAlpha = when {
+                            kbColors.appleLiquidGlass && isPressed -> 0.14f
+                            kbColors.appleLiquidGlass -> 0.24f
+                            else -> 0.14f
+                        }
+                        val bevelOffsetDp = if (kbColors.appleLiquidGlass && !isPressed) 1.5.dp else 1.dp
+                        drawRoundRect(
+                            color = Color.Black.copy(alpha = bevelAlpha),
+                            topLeft = Offset(0f, bevelOffsetDp.toPx()),
+                            size = size,
+                            cornerRadius = cornerRadius
+                        )
+                    }
+                    val bgColor = if (restingBgColor == pressedBgColor) {
+                        restingBgColor
+                    } else {
+                        lerp(restingBgColor, pressedBgColor, bgProgress.coerceIn(0f, 1f))
+                    }
+                    drawRoundRect(
+                        color = bgColor,
+                        topLeft = Offset.Zero,
+                        size = size,
+                        cornerRadius = cornerRadius
+                    )
+                    if (glassOverlayBrush != null) {
+                        drawRoundRect(
+                            brush = glassOverlayBrush,
+                            topLeft = Offset.Zero,
+                            size = size,
+                            cornerRadius = cornerRadius
+                        )
+                    }
+                    if (border != null) {
+                        val strokeWidthPx = border.width.toPx()
+                        val halfStroke = strokeWidthPx * 0.5f
+                        val innerRadius = (radiusPx - halfStroke).coerceAtLeast(0f)
+                        drawRoundRect(
+                            brush = border.brush,
+                            topLeft = Offset(halfStroke, halfStroke),
+                            size = Size(
+                                (size.width - strokeWidthPx).coerceAtLeast(0f),
+                                (size.height - strokeWidthPx).coerceAtLeast(0f)
+                            ),
+                            cornerRadius = CornerRadius(innerRadius, innerRadius),
+                            style = Stroke(width = strokeWidthPx)
+                        )
+                    }
+                }
+                .padding(horizontal = 2.dp),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                modifier = Modifier
-                    .then(
-                        if (glassOverlayBrush != null) {
-                            Modifier.background(glassOverlayBrush)
-                        } else Modifier
-                    )
-                    .padding(horizontal = 2.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                if (key.hint != null && key.type == KeyActionType.CHAR) {
-                    Text(
-                        text = key.hint,
-                        color = kbColors.keyHintText,
-                        fontSize = if (largeLabels) 10.5.sp else 9.sp,
-                        lineHeight = if (largeLabels) 11.sp else 10.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(top = 2.dp)
-                    )
-                }
-
-                KeyCapContent(
-                    key = key,
-                    displayText = displayText,
-                    shiftState = shiftState,
-                    imeActionLabel = imeActionLabel,
-                    fgColor = fgColor,
-                    hintTextColor = kbColors.keyHintText,
-                    showSpacebarLanguageLabel = prefs.showSpacebarLanguageLabel,
-                    isNumpadKey = isNumpadKey,
-                    isNumberRowKey = isNumberRowKey,
-                    largeLabels = largeLabels,
-                    iconSize = iconSize
+            if (key.hint != null && key.type == KeyActionType.CHAR) {
+                Text(
+                    text = key.hint,
+                    color = kbColors.keyHintText,
+                    fontSize = if (largeLabels) 10.5.sp else 9.sp,
+                    lineHeight = if (largeLabels) 11.sp else 10.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 2.dp)
                 )
             }
+
+            KeyCapContent(
+                key = key,
+                displayText = displayText,
+                shiftState = shiftState,
+                imeActionLabel = imeActionLabel,
+                fgColor = fgColor,
+                hintTextColor = kbColors.keyHintText,
+                showSpacebarLanguageLabel = prefs.showSpacebarLanguageLabel,
+                isNumpadKey = isNumpadKey,
+                isNumberRowKey = isNumberRowKey,
+                largeLabels = largeLabels,
+                iconSize = iconSize
+            )
         }
     }
 }
