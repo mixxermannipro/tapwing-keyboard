@@ -6,9 +6,15 @@ import com.tapwing.keyboard.ai.LocalModelCatalog
 import com.tapwing.keyboard.ai.LocalModelKind
 import com.tapwing.keyboard.ui.keyboard.KeyboardLayoutPage
 import com.tapwing.keyboard.ui.keyboard.KeyboardLayouts
+import com.tapwing.keyboard.ui.keyboard.LayoutJsonLoader
+import com.tapwing.keyboard.ui.keyboard.LayoutLoadResult
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class KeyboardLocalesTest {
 
@@ -49,5 +55,41 @@ class KeyboardLocalesTest {
         assertEquals("sherpa-canary-180m-flash-int8", LocalModelCatalog.recommendedForLocale("fr-FR").id)
         assertEquals("sherpa-parakeet-ultra-0.6b-int8", LocalModelCatalog.recommendedForLocale("pl-PL").id)
         assertEquals("whisper-base-q5_1", LocalModelCatalog.recommendedForLocale("zh-CN").id)
+    }
+
+    @Test
+    fun findSpecAndKnownRtlLanguageHelpersHandleKnownAndFutureLocales() {
+        assertNotNull(KeyboardLocales.findSpec("de"))
+        assertEquals("de_CH", KeyboardLocales.findSpec("de-CH")?.code)
+        assertNull(KeyboardLocales.findSpec("he"))
+        assertNull(KeyboardLocales.findSpec("fa"))
+
+        assertTrue(KeyboardLocales.isKnownRtlLanguage("ar"))
+        assertTrue(KeyboardLocales.isKnownRtlLanguage("he-IL"))
+        assertTrue(KeyboardLocales.isKnownRtlLanguage("fa"))
+        assertTrue(KeyboardLocales.isKnownRtlLanguage("ur"))
+        assertFalse(KeyboardLocales.isKnownRtlLanguage("de"))
+        assertFalse(KeyboardLocales.isKnownRtlLanguage("en"))
+        assertFalse(KeyboardLocales.isKnownRtlLanguage("el"))
+
+        val layoutsDir = listOf(
+            File("src/main/assets/layouts"),
+            File("app/src/main/assets/layouts")
+        ).firstOrNull { it.isDirectory }
+        assertNotNull("Expected assets/layouts directory", layoutsDir)
+
+        for (spec in KeyboardLocales.allTypingLocales) {
+            val asset = File(layoutsDir, "${spec.code}.json")
+            assertTrue("Missing JSON layout asset for ${spec.code}: ${asset.path}", asset.isFile)
+            val parsed = LayoutJsonLoader.parse(asset.readText(Charsets.UTF_8))
+            assertTrue(
+                "Invalid JSON layout asset for ${spec.code}: ${(parsed as? LayoutLoadResult.Failure)?.errors}",
+                parsed is LayoutLoadResult.Success
+            )
+            val jsonSpec = (parsed as LayoutLoadResult.Success).spec
+            assertEquals("RTL mismatch for ${spec.code}", spec.isRtl, jsonSpec.rtl)
+            assertEquals("Currency mismatch for ${spec.code}", spec.currencySymbol, jsonSpec.currency)
+            assertEquals("BCP-47 mismatch for ${spec.code}", spec.bcp47Tag, jsonSpec.bcp47Tag)
+        }
     }
 }
