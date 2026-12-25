@@ -15,6 +15,144 @@ import org.junit.Test
 
 class DictationModeMappingTest {
 
+    // --- Three primary consumer options onto the single Two-Pass pipeline ---
+
+    @Test
+    fun threeVoiceModesMapDeterministicallyOntoSingleTwoPassPipeline() {
+        val base = TapwingPrefs(
+            voiceTwoPassPipelineEnabled = false,
+            selectedWhisperModelId = "sherpa-parakeet-ultra-0.6b-int8",
+            voiceCleanupPrompt = "keep names verbatim",
+            consentedCloudProviders = setOf(AiProviderType.GROQ_API.name)
+        )
+
+        val fastOffline = DictationModeMapping.applyVoiceMode(base, SimpleVoiceMode.FAST_OFFLINE)
+        assertTrue(fastOffline.voiceTwoPassPipelineEnabled)
+        assertEquals(VoiceEngineMode.LOCAL_WHISPER, fastOffline.voiceEngine)
+        assertEquals(SttPipelineMode.LOCAL_ONLY, fastOffline.sttPipelineMode)
+        assertEquals(VoiceProcessingMode.OFFLINE_ONLY, fastOffline.voiceProcessingMode)
+        assertEquals(VoiceEngineTierPreference.LOCAL_BASIC, fastOffline.voiceEngineTier)
+        assertFalse(fastOffline.voiceAiPolish)
+        assertEquals(AiProviderType.LOCAL_RULES, fastOffline.cleanupProvider)
+        assertEquals(SimpleVoiceMode.FAST_OFFLINE, DictationModeMapping.voiceModeFor(fastOffline))
+        assertEquals(SimpleSttMode.LOCAL, DictationModeMapping.sttModeFor(fastOffline))
+        assertEquals(SimpleCleanupMode.OFF, DictationModeMapping.cleanupModeFor(fastOffline))
+        assertFalse(DictationModeMapping.isHybridCloudCleanup(fastOffline))
+        assertEquals("sherpa-parakeet-ultra-0.6b-int8", fastOffline.selectedWhisperModelId)
+        assertEquals("keep names verbatim", fastOffline.voiceCleanupPrompt)
+
+        val smartOffline = DictationModeMapping.applyVoiceMode(
+            fastOffline,
+            SimpleVoiceMode.SMART_OFFLINE_AI,
+            localLlmModelId = "llm-lfm2.5-1.2b-q4km"
+        )
+        assertTrue(smartOffline.voiceTwoPassPipelineEnabled)
+        assertEquals(VoiceEngineMode.LOCAL_WHISPER, smartOffline.voiceEngine)
+        assertEquals(SttPipelineMode.LOCAL_ONLY, smartOffline.sttPipelineMode)
+        assertEquals(VoiceProcessingMode.OFFLINE_ONLY, smartOffline.voiceProcessingMode)
+        assertEquals(VoiceEngineTierPreference.LOCAL_PLUS, smartOffline.voiceEngineTier)
+        assertTrue(smartOffline.voiceAiPolish)
+        assertEquals(AiProviderType.LOCAL_LLM, smartOffline.cleanupProvider)
+        assertEquals("llm-lfm2.5-1.2b-q4km", smartOffline.cleanupModel)
+        assertEquals("llm-lfm2.5-1.2b-q4km", smartOffline.selectedLlmModelId)
+        assertEquals(SimpleVoiceMode.SMART_OFFLINE_AI, DictationModeMapping.voiceModeFor(smartOffline))
+        assertEquals(SimpleSttMode.LOCAL, DictationModeMapping.sttModeFor(smartOffline))
+        assertEquals(SimpleCleanupMode.LOCAL, DictationModeMapping.cleanupModeFor(smartOffline))
+        assertFalse(DictationModeMapping.isHybridCloudCleanup(smartOffline))
+
+        val smartAudioLlm = DictationModeMapping.applyVoiceMode(
+            fastOffline,
+            SimpleVoiceMode.SMART_OFFLINE_AI,
+            localLlmModelId = "llm-lfm2.5-1.2b-q4km",
+            hasInstalledAudioLlm = true
+        )
+        assertEquals(VoiceEngineTierPreference.LOCAL_AUDIO_LLM, smartAudioLlm.voiceEngineTier)
+        assertEquals(SimpleVoiceMode.SMART_OFFLINE_AI, DictationModeMapping.voiceModeFor(smartAudioLlm))
+
+        val cloudKey = DictationModeMapping.applyVoiceMode(
+            smartOffline,
+            SimpleVoiceMode.CUSTOM_CLOUD_KEY,
+            cloudProvider = AiProviderType.GROQ_API,
+            cloudModel = "openai/gpt-oss-20b"
+        )
+        assertTrue(cloudKey.voiceTwoPassPipelineEnabled)
+        assertEquals(VoiceEngineMode.CLOUD, cloudKey.voiceEngine)
+        assertEquals(SttPipelineMode.TURBO_FREE_CASCADE, cloudKey.sttPipelineMode)
+        assertEquals(VoiceProcessingMode.BEST_QUALITY, cloudKey.voiceProcessingMode)
+        assertEquals(VoiceEngineTierPreference.CLOUD, cloudKey.voiceEngineTier)
+        assertTrue(cloudKey.voiceAiPolish)
+        assertEquals(AiProviderType.GROQ_API, cloudKey.cleanupProvider)
+        assertEquals("openai/gpt-oss-20b", cloudKey.cleanupModel)
+        assertEquals(SimpleVoiceMode.CUSTOM_CLOUD_KEY, DictationModeMapping.voiceModeFor(cloudKey))
+        assertEquals(SimpleSttMode.CLOUD, DictationModeMapping.sttModeFor(cloudKey))
+        assertEquals(SimpleCleanupMode.CLOUD, DictationModeMapping.cleanupModeFor(cloudKey))
+        assertFalse(DictationModeMapping.isHybridCloudCleanup(cloudKey))
+        assertEquals("keep names verbatim", cloudKey.voiceCleanupPrompt)
+        // Consent is never granted implicitly by the mapping layer.
+        val noConsent = DictationModeMapping.applyVoiceMode(
+            TapwingPrefs(consentedCloudProviders = emptySet()),
+            SimpleVoiceMode.CUSTOM_CLOUD_KEY,
+            cloudProvider = AiProviderType.GEMINI_API
+        )
+        assertTrue(noConsent.consentedCloudProviders.isEmpty())
+    }
+
+    @Test
+    fun advancedDisclosureAndHybridConfigsStaySyncedWithThreeVoiceModes() {
+        assertEquals(SimpleVoiceMode.FAST_OFFLINE, DictationModeMapping.voiceModeFor(TapwingPrefs()))
+        assertEquals(
+            SimpleVoiceMode.FAST_OFFLINE,
+            DictationModeMapping.voiceModeFor(
+                DictationModeMapping.applyExpertEngine(TapwingPrefs(), VoiceEngineMode.ON_DEVICE_SPEECH)
+            )
+        )
+        assertEquals(
+            SimpleVoiceMode.SMART_OFFLINE_AI,
+            DictationModeMapping.voiceModeFor(
+                TapwingPrefs(
+                    voiceEngine = VoiceEngineMode.LOCAL_WHISPER,
+                    sttPipelineMode = SttPipelineMode.LOCAL_ONLY,
+                    voiceEngineTier = VoiceEngineTierPreference.GEMINI_NANO,
+                    cleanupProvider = AiProviderType.GEMINI_NANO
+                )
+            )
+        )
+        // Hybrid (local STT + cloud cleanup) surfaces honestly as CUSTOM_CLOUD_KEY.
+        val hybrid = TapwingPrefs(
+            voiceEngine = VoiceEngineMode.LOCAL_WHISPER,
+            sttPipelineMode = SttPipelineMode.LOCAL_ONLY,
+            voiceProcessingMode = VoiceProcessingMode.AUTOMATIC,
+            voiceAiPolish = true,
+            cleanupProvider = AiProviderType.GROQ_API,
+            cleanupModel = "openai/gpt-oss-20b"
+        )
+        assertEquals(SimpleVoiceMode.CUSTOM_CLOUD_KEY, DictationModeMapping.voiceModeFor(hybrid))
+        assertTrue(DictationModeMapping.isHybridCloudCleanup(hybrid))
+
+        val directAudio = DictationModeMapping.applyExpertEngine(
+            TapwingPrefs(),
+            VoiceEngineMode.CLOUD,
+            pipelineMode = SttPipelineMode.RAMBLER_DIRECT_AUDIO
+        )
+        assertEquals(SimpleVoiceMode.CUSTOM_CLOUD_KEY, DictationModeMapping.voiceModeFor(directAudio))
+        assertEquals(
+            AiProviderType.GEMINI_API,
+            DictationModeMapping.preferredCloudProviderFor(directAudio)
+        )
+        val byok = DictationModeMapping.applyExpertEngine(
+            TapwingPrefs(),
+            VoiceEngineMode.CLOUD,
+            pipelineMode = SttPipelineMode.CUSTOM_BYOK
+        )
+        assertEquals(SimpleVoiceMode.CUSTOM_CLOUD_KEY, DictationModeMapping.voiceModeFor(byok))
+        assertEquals(
+            AiProviderType.OPENAI_COMPATIBLE,
+            DictationModeMapping.preferredCloudProviderFor(byok)
+        )
+        // Enum stays strictly 3 primary options.
+        assertEquals(3, SimpleVoiceMode.entries.size)
+    }
+
     // --- Simple speech recognition (STT) derivation ---
 
     @Test

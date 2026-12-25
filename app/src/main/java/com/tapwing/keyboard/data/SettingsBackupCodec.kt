@@ -3,6 +3,7 @@
 package com.tapwing.keyboard.data
 
 import com.tapwing.keyboard.BuildConfig
+import com.tapwing.keyboard.ai.AiModelCatalog
 import com.tapwing.keyboard.stt.SttPipelineMode
 import org.json.JSONArray
 import org.json.JSONObject
@@ -162,6 +163,7 @@ object SettingsBackupCodec {
             put("voiceMinimizeButton", prefs.voiceMinimizeButton)
             put("voiceRotationGraceMs", prefs.voiceRotationGraceMs.coerceIn(500L, 4000L))
             put("voiceAiPolish", prefs.voiceAiPolish)
+            put("voiceSilenceAutoStop", prefs.voiceSilenceAutoStop.name)
             put("voiceOnboardingSeen", prefs.voiceOnboardingSeen)
             put("sttPipelineMode", prefs.sttPipelineMode.name)
             put("dialectProfile", prefs.dialectProfile.name)
@@ -249,8 +251,44 @@ object SettingsBackupCodec {
 
         val voiceEngine = parseEnum(obj.optString("voiceEngine"), base.voiceEngine)
         val voiceEngineTier = parseEnum(obj.optString("voiceEngineTier"), base.voiceEngineTier)
-        val cleanupProvider = parseEnum(obj.optString("cleanupProvider"), base.cleanupProvider)
+        val hasExplicitAiProvider = obj.has("aiProvider") && !obj.isNull("aiProvider")
+        val aiProvider = parseEnum(obj.optString("aiProvider"), base.aiProvider)
+        val aiFallbackProvider = parseEnum(obj.optString("aiFallbackProvider"), base.aiFallbackProvider)
+        val dictationProvider = if (obj.has("dictationProvider") && !obj.isNull("dictationProvider")) {
+            TapwingPreferencesRepository.resolveLegacyDictationProvider(
+                obj.optString("dictationProvider"),
+                aiProvider
+            )
+        } else if (hasExplicitAiProvider) {
+            TapwingPreferencesRepository.resolveLegacyDictationProvider(null, aiProvider)
+        } else {
+            base.dictationProvider
+        }
+        val dictationFallbackProvider = parseEnum(obj.optString("dictationFallbackProvider"), base.dictationFallbackProvider)
+        val cleanupProvider = if (obj.has("cleanupProvider") && !obj.isNull("cleanupProvider")) {
+            TapwingPreferencesRepository.resolveLegacyCleanupProvider(
+                obj.optString("cleanupProvider"),
+                aiProvider
+            )
+        } else if (hasExplicitAiProvider) {
+            TapwingPreferencesRepository.resolveLegacyCleanupProvider(null, aiProvider)
+        } else {
+            base.cleanupProvider
+        }
+        val cleanupFallbackProvider = parseEnum(obj.optString("cleanupFallbackProvider"), base.cleanupFallbackProvider)
+        val explicitSttPipelineMode = if (obj.has("sttPipelineMode") && !obj.isNull("sttPipelineMode")) {
+            parseEnumOrNull<SttPipelineMode>(obj.optString("sttPipelineMode"))
+        } else {
+            null
+        }
         val voiceAiPolish = obj.optBoolean("voiceAiPolish", base.voiceAiPolish)
+        val rawAiModel = if (obj.has("aiModel") && !obj.isNull("aiModel")) obj.optString("aiModel", base.aiModel) else base.aiModel
+        val rawAiFallbackModel = if (obj.has("aiFallbackModel") && !obj.isNull("aiFallbackModel")) obj.optString("aiFallbackModel", "") else base.aiFallbackModel
+        val rawDictationModel = if (obj.has("dictationModel") && !obj.isNull("dictationModel")) obj.optString("dictationModel", base.dictationModel) else base.dictationModel
+        val rawDictationFallbackModel = if (obj.has("dictationFallbackModel") && !obj.isNull("dictationFallbackModel")) obj.optString("dictationFallbackModel", "") else base.dictationFallbackModel
+        val explicitCleanupModel = if (obj.has("cleanupModel") && !obj.isNull("cleanupModel")) obj.optString("cleanupModel", "") else null
+        val explicitAiModelForCleanup = if (obj.has("aiModel") && !obj.isNull("aiModel")) obj.optString("aiModel", "") else null
+        val rawCleanupFallbackModel = if (obj.has("cleanupFallbackModel") && !obj.isNull("cleanupFallbackModel")) obj.optString("cleanupFallbackModel", "") else base.cleanupFallbackModel
 
         return base.copy(
             activeLocale = activeLocale,
@@ -310,11 +348,12 @@ object SettingsBackupCodec {
 
             voiceMode = if (obj.has("voiceMode")) TapwingPreferencesRepository.parseVoiceDictationMode(obj.optString("voiceMode")) else base.voiceMode,
             voiceProcessingMode = TapwingPreferencesRepository.migrateVoiceProcessingMode(
-                explicitRaw = if (obj.has("voiceProcessingMode")) obj.optString("voiceProcessingMode") else null,
+                explicitRaw = if (obj.has("voiceProcessingMode") && !obj.isNull("voiceProcessingMode")) obj.optString("voiceProcessingMode") else null,
                 voiceEngine = voiceEngine,
                 voiceEngineTier = voiceEngineTier,
                 cleanupProvider = cleanupProvider,
-                voiceAiPolish = voiceAiPolish
+                voiceAiPolish = voiceAiPolish,
+                sttPipelineMode = explicitSttPipelineMode
             ),
             voiceTwoPassPipelineEnabled = obj.optBoolean("voiceTwoPassPipelineEnabled", base.voiceTwoPassPipelineEnabled),
             voiceEngine = voiceEngine,
@@ -332,26 +371,35 @@ object SettingsBackupCodec {
             voiceMinimizeButton = obj.optBoolean("voiceMinimizeButton", base.voiceMinimizeButton),
             voiceRotationGraceMs = obj.optLong("voiceRotationGraceMs", base.voiceRotationGraceMs).coerceIn(500L, 4000L),
             voiceAiPolish = voiceAiPolish,
+            voiceSilenceAutoStop = parseEnum(obj.optString("voiceSilenceAutoStop"), base.voiceSilenceAutoStop),
             voiceOnboardingSeen = obj.optBoolean("voiceOnboardingSeen", base.voiceOnboardingSeen),
-            sttPipelineMode = parseEnum(obj.optString("sttPipelineMode"), base.sttPipelineMode),
+            sttPipelineMode = explicitSttPipelineMode ?: base.sttPipelineMode,
             dialectProfile = parseEnum(obj.optString("dialectProfile"), base.dialectProfile),
             bavarianTypingEnabled = obj.optBoolean("bavarianTypingEnabled", base.bavarianTypingEnabled),
 
             aiWritingToolsEnabled = obj.optBoolean("aiWritingToolsEnabled", base.aiWritingToolsEnabled),
             selectedLlmModelId = obj.optString("selectedLlmModelId", base.selectedLlmModelId).ifBlank { base.selectedLlmModelId },
-            aiProvider = parseEnum(obj.optString("aiProvider"), base.aiProvider),
-            aiModel = if (obj.has("aiModel")) obj.optString("aiModel", base.aiModel) else base.aiModel,
+            aiProvider = aiProvider,
+            aiModel = AiModelCatalog.migrateDeprecatedModelId(aiProvider, rawAiModel, isAudio = false),
             aiCustomEndpoint = if (obj.has("aiCustomEndpoint")) obj.optString("aiCustomEndpoint", "") else base.aiCustomEndpoint,
-            aiFallbackProvider = parseEnum(obj.optString("aiFallbackProvider"), base.aiFallbackProvider),
-            aiFallbackModel = if (obj.has("aiFallbackModel")) obj.optString("aiFallbackModel", "") else base.aiFallbackModel,
-            dictationProvider = parseEnum(obj.optString("dictationProvider"), base.dictationProvider),
-            dictationModel = if (obj.has("dictationModel")) obj.optString("dictationModel", base.dictationModel) else base.dictationModel,
-            dictationFallbackProvider = parseEnum(obj.optString("dictationFallbackProvider"), base.dictationFallbackProvider),
-            dictationFallbackModel = if (obj.has("dictationFallbackModel")) obj.optString("dictationFallbackModel", "") else base.dictationFallbackModel,
+            aiFallbackProvider = aiFallbackProvider,
+            aiFallbackModel = AiModelCatalog.migrateDeprecatedModelId(aiFallbackProvider, rawAiFallbackModel, isAudio = false),
+            dictationProvider = dictationProvider,
+            dictationModel = AiModelCatalog.migrateDeprecatedModelId(dictationProvider, rawDictationModel, isAudio = true),
+            dictationFallbackProvider = dictationFallbackProvider,
+            dictationFallbackModel = AiModelCatalog.migrateDeprecatedModelId(dictationFallbackProvider, rawDictationFallbackModel, isAudio = true),
             cleanupProvider = cleanupProvider,
-            cleanupModel = if (obj.has("cleanupModel")) obj.optString("cleanupModel", "") else base.cleanupModel,
-            cleanupFallbackProvider = parseEnum(obj.optString("cleanupFallbackProvider"), base.cleanupFallbackProvider),
-            cleanupFallbackModel = if (obj.has("cleanupFallbackModel")) obj.optString("cleanupFallbackModel", "") else base.cleanupFallbackModel,
+            cleanupModel = if (explicitCleanupModel != null || explicitAiModelForCleanup != null) {
+                TapwingPreferencesRepository.resolveLegacyCleanupModel(
+                    explicitModel = explicitCleanupModel,
+                    aiModel = explicitAiModelForCleanup,
+                    cleanupProvider = cleanupProvider
+                )
+            } else {
+                base.cleanupModel
+            },
+            cleanupFallbackProvider = cleanupFallbackProvider,
+            cleanupFallbackModel = AiModelCatalog.migrateDeprecatedModelId(cleanupFallbackProvider, rawCleanupFallbackModel, isAudio = false),
             // Cloud consents stay bound to this specific device and never sync/import automatically
             consentedCloudProviders = base.consentedCloudProviders,
             aiOnboardingSeen = obj.optBoolean("aiOnboardingSeen", base.aiOnboardingSeen),
@@ -400,8 +448,12 @@ object SettingsBackupCodec {
         else -> value.toString()
     }
 
-    private inline fun <reified T : Enum<T>> parseEnum(raw: String?, fallback: T): T {
-        if (raw.isNullOrBlank()) return fallback
-        return runCatching { enumValueOf<T>(raw) }.getOrDefault(fallback)
+    private inline fun <reified T : Enum<T>> parseEnumOrNull(raw: String?): T? {
+        if (raw.isNullOrBlank()) return null
+        val normalized = raw.trim()
+        return enumValues<T>().firstOrNull { it.name == normalized }
     }
+
+    private inline fun <reified T : Enum<T>> parseEnum(raw: String?, fallback: T): T =
+        parseEnumOrNull<T>(raw) ?: fallback
 }

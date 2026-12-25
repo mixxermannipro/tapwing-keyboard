@@ -53,6 +53,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.tapwing.keyboard.R
 import com.tapwing.keyboard.ai.AiModelCatalog
 import com.tapwing.keyboard.ai.CloudProviderPolicy
+import com.tapwing.keyboard.ai.DistributionCapabilities
 import com.tapwing.keyboard.ai.LocalModelCatalog
 import com.tapwing.keyboard.ai.LocalModelManager
 import com.tapwing.keyboard.ai.LocalModelSpec
@@ -205,6 +206,8 @@ internal fun VoiceSettingsScreen(
         (!prefs.voiceEngine.usesCloudAudio && android.speech.SpeechRecognizer.isRecognitionAvailable(context))
     val dictationReady = micGranted && !cloudNeedsKey && (prefs.voiceEngine.usesCloudAudio || offlineReady)
 
+    val simpleVoiceMode = DictationModeMapping.voiceModeFor(prefs)
+    val isHybridCloudCleanup = DictationModeMapping.isHybridCloudCleanup(prefs)
     val simpleSttMode = DictationModeMapping.sttModeFor(prefs)
     val simpleCleanupMode = DictationModeMapping.cleanupModeFor(prefs)
     val installedSpeechModels = remember(modelStates) {
@@ -238,23 +241,45 @@ internal fun VoiceSettingsScreen(
         )
     }
 
-    fun selectSimpleStt(mode: SimpleSttMode) {
-        if (mode == simpleSttMode) return
-        if (mode == SimpleSttMode.CLOUD) {
-            val targetProv = when (prefs.sttPipelineMode) {
-                SttPipelineMode.RAMBLER_DIRECT_AUDIO -> AiProviderType.GEMINI_API
-                SttPipelineMode.CUSTOM_BYOK -> AiProviderType.OPENAI_COMPATIBLE
-                else -> prefs.dictationProvider
+    fun selectSimpleVoiceMode(mode: SimpleVoiceMode) {
+        if (mode == simpleVoiceMode) return
+        when (mode) {
+            SimpleVoiceMode.FAST_OFFLINE -> onUpdatePrefs { current ->
+                DictationModeMapping.applyVoiceMode(current, SimpleVoiceMode.FAST_OFFLINE)
             }
-            if (CloudProviderPolicy.isCloudProvider(targetProv) &&
-                !CloudProviderPolicy.hasConsent(prefs.consentedCloudProviders, targetProv)
-            ) {
-                pendingCloudVoiceConsent = targetProv to VoiceEngineMode.CLOUD
-            } else {
-                onUpdatePrefs { current -> DictationModeMapping.applySttMode(current, mode, localAndroidAvailable) }
+            SimpleVoiceMode.SMART_OFFLINE_AI -> onUpdatePrefs { current ->
+                DictationModeMapping.applyVoiceMode(
+                    prefs = current,
+                    mode = SimpleVoiceMode.SMART_OFFLINE_AI,
+                    localLlmModelId = bestLocalLlmInstalled?.first?.id ?: current.selectedLlmModelId,
+                    hasInstalledAudioLlm = bestAudioLlmInstalled != null
+                )
             }
-        } else {
-            onUpdatePrefs { current -> DictationModeMapping.applySttMode(current, mode, localAndroidAvailable) }
+            SimpleVoiceMode.CUSTOM_CLOUD_KEY -> {
+                val targetProv = DictationModeMapping.preferredCloudProviderFor(
+                    prefs = prefs,
+                    fallbackProvider = setupRecommendation.recommendedCloudProvider
+                )
+                val targetModel = if (targetProv == prefs.cleanupProvider && prefs.cleanupModel.isNotBlank()) {
+                    prefs.cleanupModel
+                } else {
+                    AiModelCatalog.defaultTextModelFor(targetProv)
+                }
+                if (CloudProviderPolicy.isCloudProvider(targetProv) &&
+                    !CloudProviderPolicy.hasConsent(prefs.consentedCloudProviders, targetProv)
+                ) {
+                    pendingCloudVoiceConsent = targetProv to VoiceEngineMode.CLOUD
+                } else {
+                    onUpdatePrefs { current ->
+                        DictationModeMapping.applyVoiceMode(
+                            prefs = current,
+                            mode = SimpleVoiceMode.CUSTOM_CLOUD_KEY,
+                            cloudProvider = targetProv,
+                            cloudModel = targetModel
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -365,45 +390,55 @@ internal fun VoiceSettingsScreen(
 
         item {
             Column {
-                AppleSectionHeader(stringResource(R.string.voice_stt_simple_header))
+                AppleSectionHeader(stringResource(R.string.voice_profiles_header))
                 AppleGroupedSurface {
-                    SimpleModeRow(
-                        title = stringResource(R.string.voice_eng_local_title),
-                        subtitle = if (bestInstalled != null) {
+                    val fastOfflineSubtitle = when {
+                        simpleSttMode == SimpleSttMode.ANDROID -> stringResource(R.string.voice_eng_system_title)
+                        bestInstalled != null -> {
                             val name = bestInstalled.first.displayName.substringBefore(" (")
                             val speed = bestInstalled.first.localizedSpeedBadge()
                             if (speed.isNotEmpty()) "$name · $speed" else name
-                        } else {
-                            "${recommendedForLocale.displayName.substringBefore(" (")} · ${recommendedForLocale.approxSizeMb} MB"
-                        },
-                        selected = simpleSttMode == SimpleSttMode.LOCAL,
-                        onClick = { selectSimpleStt(SimpleSttMode.LOCAL) }
+                        }
+                        else -> stringResource(R.string.voice_profile_no_ai_desc)
+                    }
+                    SimpleModeRow(
+                        title = stringResource(R.string.voice_profile_no_ai_title),
+                        subtitle = fastOfflineSubtitle,
+                        selected = simpleVoiceMode == SimpleVoiceMode.FAST_OFFLINE,
+                        onClick = { selectSimpleVoiceMode(SimpleVoiceMode.FAST_OFFLINE) }
                     )
                     AppleHairlineDivider(startIndent = 16.dp)
-                    SimpleModeRow(
-                        title = stringResource(R.string.voice_stt_cloud_title),
-                        subtitle = if (useLiveCloud) "Gemini Live" else prefs.dictationProvider.localizedLabel(),
-                        selected = simpleSttMode == SimpleSttMode.CLOUD,
-                        onClick = { selectSimpleStt(SimpleSttMode.CLOUD) }
-                    )
-                    if (simpleSttMode == SimpleSttMode.ANDROID) {
-                        AppleHairlineDivider(startIndent = 16.dp)
-                        SimpleModeRow(
-                            title = stringResource(R.string.voice_eng_system_title),
-                            subtitle = stringResource(R.string.voice_eng_system_desc),
-                            selected = true,
-                            onClick = {}
-                        )
+                    val smartOfflineSubtitle = when {
+                        bestAudioLlmInstalled != null && prefs.voiceEngineTier == com.tapwing.keyboard.data.VoiceEngineTierPreference.LOCAL_AUDIO_LLM ->
+                            bestAudioLlmInstalled.first.shortEngineLabel
+                        bestLocalLlmInstalled != null -> bestLocalLlmInstalled.first.shortEngineLabel
+                        else -> stringResource(R.string.voice_profile_local_ai_desc)
                     }
+                    SimpleModeRow(
+                        title = stringResource(R.string.voice_profile_local_ai_title),
+                        subtitle = smartOfflineSubtitle,
+                        selected = simpleVoiceMode == SimpleVoiceMode.SMART_OFFLINE_AI,
+                        onClick = { selectSimpleVoiceMode(SimpleVoiceMode.SMART_OFFLINE_AI) }
+                    )
+                    AppleHairlineDivider(startIndent = 16.dp)
+                    val cloudSubtitle = when {
+                        isHybridCloudCleanup -> "${prefs.cleanupProvider.localizedLabel()} · ${stringResource(R.string.voice_cleanup_cloud_desc)}"
+                        useLiveCloud -> "Gemini Live"
+                        simpleSttMode == SimpleSttMode.CLOUD -> prefs.dictationProvider.localizedLabel()
+                        else -> stringResource(R.string.voice_tier_cloud_desc)
+                    }
+                    SimpleModeRow(
+                        title = stringResource(R.string.voice_tier_cloud_title),
+                        subtitle = cloudSubtitle,
+                        selected = simpleVoiceMode == SimpleVoiceMode.CUSTOM_CLOUD_KEY,
+                        onClick = { selectSimpleVoiceMode(SimpleVoiceMode.CUSTOM_CLOUD_KEY) }
+                    )
                 }
+                AppleSectionFooter(stringResource(R.string.voice_stt_local_footer))
             }
         }
 
-        if (simpleSttMode == SimpleSttMode.ANDROID) {
-            item { AppleSectionFooter(stringResource(R.string.voice_stt_local_footer)) }
-        }
-
-        if (simpleSttMode == SimpleSttMode.LOCAL) {
+        if (simpleSttMode != SimpleSttMode.CLOUD) {
             item {
                 DictationLocalModelsSection(
                     activeLocale = prefs.activeLocale,
@@ -431,7 +466,40 @@ internal fun VoiceSettingsScreen(
                     onOpenUrl = { url -> context.openSettingsLink(url) }
                 )
             }
-            item { AppleSectionFooter(stringResource(R.string.voice_stt_local_footer)) }
+        }
+
+        if (simpleVoiceMode == SimpleVoiceMode.SMART_OFFLINE_AI &&
+            bestLocalLlmInstalled == null &&
+            bestAudioLlmInstalled == null
+        ) {
+            item {
+                val recLlm = setupRecommendation.recommendedLocalLlm
+                AppleGroupedSurface {
+                    MinimalActionRow(
+                        title = stringResource(
+                            R.string.voice_profile_download_llm_fmt,
+                            recLlm.shortEngineLabel,
+                            recLlm.approxSizeMb
+                        ),
+                        textColor = MaterialTheme.colorScheme.primary
+                    ) {
+                        onUpdatePrefs { current ->
+                            DictationModeMapping.applyVoiceMode(
+                                prefs = current,
+                                mode = SimpleVoiceMode.SMART_OFFLINE_AI,
+                                localLlmModelId = recLlm.id
+                            )
+                        }
+                        modelManager.startDownload(recLlm)
+                    }
+                    AppleHairlineDivider(startIndent = 16.dp)
+                    MinimalActionRow(
+                        stringResource(R.string.voice_choose_models),
+                        MaterialTheme.colorScheme.primary,
+                        onClick = onOpenWritingTools
+                    )
+                }
+            }
         }
 
         if (simpleSttMode == SimpleSttMode.CLOUD) {
@@ -447,31 +515,21 @@ internal fun VoiceSettingsScreen(
                     onOpenWritingTools = onOpenWritingTools
                 )
             }
-        }
-
-        item {
-            Column {
-                AppleSectionHeader(stringResource(R.string.voice_cleanup_simple_header))
+        } else if (isHybridCloudCleanup) {
+            item {
                 AppleGroupedSurface {
-                    SimpleModeRow(
-                        title = stringResource(R.string.voice_cleanup_off_title),
-                        subtitle = stringResource(R.string.voice_cleanup_off_desc),
-                        selected = simpleCleanupMode == SimpleCleanupMode.OFF,
-                        onClick = { selectSimpleCleanup(SimpleCleanupMode.OFF) }
-                    )
-                    AppleHairlineDivider(startIndent = 16.dp)
-                    SimpleModeRow(
-                        title = stringResource(R.string.voice_cleanup_local_title),
-                        subtitle = stringResource(R.string.voice_cleanup_local_desc),
-                        selected = simpleCleanupMode == SimpleCleanupMode.LOCAL,
-                        onClick = { selectSimpleCleanup(SimpleCleanupMode.LOCAL) }
-                    )
-                    AppleHairlineDivider(startIndent = 16.dp)
-                    SimpleModeRow(
-                        title = stringResource(R.string.voice_stt_cloud_title),
-                        subtitle = stringResource(R.string.voice_cleanup_cloud_desc),
-                        selected = simpleCleanupMode == SimpleCleanupMode.CLOUD,
-                        onClick = { selectSimpleCleanup(SimpleCleanupMode.CLOUD) }
+                    if (DistributionCapabilities.CLOUD_ENABLED) {
+                        MinimalActionRow(
+                            stringResource(R.string.voice_open_vault),
+                            MaterialTheme.colorScheme.primary,
+                            onClick = onOpenApiKeys
+                        )
+                        AppleHairlineDivider(startIndent = 16.dp)
+                    }
+                    MinimalActionRow(
+                        stringResource(R.string.voice_choose_models),
+                        MaterialTheme.colorScheme.primary,
+                        onClick = onOpenWritingTools
                     )
                 }
             }
