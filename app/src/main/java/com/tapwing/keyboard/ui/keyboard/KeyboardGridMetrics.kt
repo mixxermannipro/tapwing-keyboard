@@ -159,3 +159,100 @@ internal fun applyShiftCase(raw: String, shiftState: ShiftState, locale: String 
 
 internal fun shouldShowKeyPreview(showKeyPopupPreviewPref: Boolean, isPasswordField: Boolean): Boolean =
     showKeyPopupPreviewPref && !isPasswordField
+
+internal const val FLOATING_WIDTH_MIN_PERCENT: Int = 55
+internal const val FLOATING_WIDTH_MAX_PERCENT: Int = 100
+internal const val FLOATING_WIDTH_DEFAULT_PERCENT: Int = 80
+internal const val FLOATING_WIDTH_STEP_PERCENT: Int = 5
+internal const val FLOATING_MIN_WIDTH_DP: Float = 240f
+internal const val FLOATING_EDGE_MARGIN_DP: Float = 8f
+internal const val FLOATING_OFFSET_X_ABS_MAX_DP: Int = 600
+internal const val FLOATING_OFFSET_Y_MAX_DP: Int = 480
+internal const val FLOATING_HANDLE_HEIGHT_DP: Float = 28f
+
+internal data class FloatingKeyboardBounds(
+    val widthDp: Float,
+    val widthPercent: Int,
+    val offsetXDp: Float,
+    val offsetYDp: Float,
+    val maxOffsetXDp: Float,
+    val maxOffsetYDp: Float
+)
+
+internal fun clampFloatingWidthPercent(percent: Int): Int =
+    percent.coerceIn(FLOATING_WIDTH_MIN_PERCENT, FLOATING_WIDTH_MAX_PERCENT)
+
+internal fun clampFloatingOffsetXDp(offsetXDp: Int): Int =
+    offsetXDp.coerceIn(-FLOATING_OFFSET_X_ABS_MAX_DP, FLOATING_OFFSET_X_ABS_MAX_DP)
+
+internal fun clampFloatingOffsetYDp(offsetYDp: Int): Int =
+    offsetYDp.coerceIn(0, FLOATING_OFFSET_Y_MAX_DP)
+
+internal fun computeFloatingKeyboardBounds(
+    screenWidthDp: Float,
+    screenHeightDp: Float,
+    keyboardHeightDp: Float,
+    widthPercent: Int,
+    offsetXDp: Float,
+    offsetYDp: Float,
+    edgeMarginDp: Float = FLOATING_EDGE_MARGIN_DP
+): FloatingKeyboardBounds {
+    val safeScreenW = screenWidthDp.coerceAtLeast(1f)
+    val safeScreenH = screenHeightDp.coerceAtLeast(1f)
+    val safeMargin = edgeMarginDp.coerceAtLeast(0f)
+    val availableWidth = (safeScreenW - 2f * safeMargin).coerceAtLeast(1f)
+    val clampedPercent = clampFloatingWidthPercent(widthPercent)
+    val minAllowedWidth = minOf(FLOATING_MIN_WIDTH_DP, availableWidth)
+    val rawWidth = safeScreenW * (clampedPercent / 100f)
+    val clampedWidth = rawWidth.coerceIn(minAllowedWidth, availableWidth)
+
+    // Horizontal offset is relative to screen center (0f = centered).
+    val maxOffsetX = ((availableWidth - clampedWidth) / 2f).coerceAtLeast(0f)
+    val clampedX = offsetXDp.coerceIn(-maxOffsetX, maxOffsetX)
+
+    // Vertical offset lifts the floating keyboard upward from the bottom anchor.
+    val safeKbHeight = keyboardHeightDp.coerceAtLeast(0f)
+    val maxOffsetY = (safeScreenH - safeKbHeight - safeMargin)
+        .coerceIn(0f, FLOATING_OFFSET_Y_MAX_DP.toFloat())
+    val clampedY = offsetYDp.coerceIn(0f, maxOffsetY)
+
+    return FloatingKeyboardBounds(
+        widthDp = clampedWidth,
+        widthPercent = clampedPercent,
+        offsetXDp = clampedX,
+        offsetYDp = clampedY,
+        maxOffsetXDp = maxOffsetX,
+        maxOffsetYDp = maxOffsetY
+    )
+}
+
+internal fun applyFloatingDragDelta(
+    currentOffsetXDp: Float,
+    currentOffsetYDp: Float,
+    dragDeltaXDp: Float,
+    dragDeltaYDp: Float,
+    screenWidthDp: Float,
+    screenHeightDp: Float,
+    keyboardHeightDp: Float,
+    widthPercent: Int,
+    edgeMarginDp: Float = FLOATING_EDGE_MARGIN_DP
+): FloatingKeyboardBounds = computeFloatingKeyboardBounds(
+    screenWidthDp = screenWidthDp,
+    screenHeightDp = screenHeightDp,
+    keyboardHeightDp = keyboardHeightDp,
+    widthPercent = widthPercent,
+    offsetXDp = currentOffsetXDp + dragDeltaXDp,
+    // Screen Y grows downward while offsetYDp measures upward lift from the bottom.
+    offsetYDp = currentOffsetYDp - dragDeltaYDp,
+    edgeMarginDp = edgeMarginDp
+)
+
+internal fun adjustFloatingWidthPercent(
+    currentPercent: Int,
+    deltaDp: Float,
+    screenWidthDp: Float
+): Int {
+    val safeScreenW = screenWidthDp.coerceAtLeast(1f)
+    val deltaPercent = (deltaDp / safeScreenW) * 100f
+    return clampFloatingWidthPercent(kotlin.math.round(currentPercent + deltaPercent).toInt())
+}
