@@ -192,18 +192,25 @@ object KeyboardLocales {
         AppUiLanguageSpec("tr", "Türkçe")
     )
 
+    val knownRtlBaseLanguages: Set<String> = setOf("ar", "he", "fa", "ur")
+
     private val byCode = allTypingLocales.associateBy { it.code }
     private val byNormalizedCode = allTypingLocales.associateBy { it.code.lowercase() }
 
     fun normalizeLocaleCode(raw: String): String = specFor(raw).code
 
-    fun specFor(code: String): KeyboardLocaleSpec {
+    fun isKnownRtlLanguage(code: String): Boolean = baseLang(code) in knownRtlBaseLanguages
+
+    fun findSpec(code: String): KeyboardLocaleSpec? {
         byCode[code]?.let { return it }
         val normalized = code.trim().replace('-', '_').lowercase()
         byNormalizedCode[normalized]?.let { return it }
         val base = baseLang(normalized)
-        return allTypingLocales.firstOrNull { it.baseLanguage == base } ?: allTypingLocales.first()
+        return allTypingLocales.firstOrNull { it.baseLanguage == base }
     }
+
+    fun specFor(code: String): KeyboardLocaleSpec =
+        findSpec(code) ?: allTypingLocales.first()
 
     fun baseLang(code: String): String {
         val clean = code.trim().lowercase().replace('-', '_')

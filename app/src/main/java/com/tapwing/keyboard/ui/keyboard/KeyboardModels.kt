@@ -531,27 +531,39 @@ object KeyboardLayouts {
         bottomRow("Ελληνικά", locale = "el")
     )
 
+    private fun domainAlternatesFor(baseLang: String): List<String> = when (baseLang) {
+        "de" -> listOf(".de", ".com", ".net", ".org", ".at", ".ch", ".eu")
+        "fr" -> listOf(".fr", ".com", ".net", ".org", ".eu")
+        "es" -> listOf(".es", ".com", ".net", ".org", ".eu")
+        "it" -> listOf(".it", ".com", ".net", ".org", ".eu")
+        "nl" -> listOf(".nl", ".com", ".net", ".org", ".eu")
+        "pl" -> listOf(".pl", ".com", ".net", ".org", ".eu")
+        "pt" -> listOf(".pt", ".com", ".br", ".net", ".org")
+        "tr" -> listOf(".com.tr", ".tr", ".com", ".net", ".org")
+        "ru" -> listOf(".ru", ".com", ".net", ".org")
+        "uk" -> listOf(".ua", ".com", ".net", ".org")
+        "ar" -> listOf(".com", ".net", ".org")
+        "el" -> listOf(".gr", ".eu", ".com", ".org")
+        else -> listOf(".com", ".de", ".net", ".org", ".co.uk", ".io", ".eu")
+    }
+
+    private fun periodAlternatesFor(baseLang: String): List<String> = if (baseLang == "ar") {
+        listOf("؟", "!", "،", ":", ";", "-", "'")
+    } else {
+        listOf("?", "!", ",", ":", ";", "-", "'")
+    }
+
     private fun bottomRow(
         spaceLabel: String,
         locale: String = "en",
-        fieldContext: KeyboardFieldContext = KeyboardFieldContext.DEFAULT
+        fieldContext: KeyboardFieldContext = KeyboardFieldContext.DEFAULT,
+        domainAlternatesOverride: List<String>? = null,
+        commaKeyOverride: String? = null,
+        periodAlternatesOverride: List<String>? = null
     ): List<KeySpec> {
         val baseLang = KeyboardLocales.baseLang(locale)
-        val domainAlts = when (baseLang) {
-            "de" -> listOf(".de", ".com", ".net", ".org", ".at", ".ch", ".eu")
-            "fr" -> listOf(".fr", ".com", ".net", ".org", ".eu")
-            "es" -> listOf(".es", ".com", ".net", ".org", ".eu")
-            "it" -> listOf(".it", ".com", ".net", ".org", ".eu")
-            "nl" -> listOf(".nl", ".com", ".net", ".org", ".eu")
-            "pl" -> listOf(".pl", ".com", ".net", ".org", ".eu")
-            "pt" -> listOf(".pt", ".com", ".br", ".net", ".org")
-            "tr" -> listOf(".com.tr", ".tr", ".com", ".net", ".org")
-            "ru" -> listOf(".ru", ".com", ".net", ".org")
-            "uk" -> listOf(".ua", ".com", ".net", ".org")
-            "ar" -> listOf(".com", ".net", ".org")
-            "el" -> listOf(".gr", ".eu", ".com", ".org")
-            else -> listOf(".com", ".de", ".net", ".org", ".co.uk", ".io", ".eu")
-        }
+        val domainAlts = domainAlternatesOverride?.takeIf { it.isNotEmpty() }
+            ?: domainAlternatesFor(baseLang)
         val secondKey = when (fieldContext) {
             KeyboardFieldContext.EMAIL -> KeySpec(
                 "@",
@@ -569,10 +581,9 @@ object KeyboardLayouts {
                 type = KeyActionType.CHAR,
                 alternates = listOf("https://", "www.") + domainAlts
             )
-            KeyboardFieldContext.DEFAULT -> if (baseLang == "ar") {
-                KeySpec("،", output = "،", weight = 0.95f, type = KeyActionType.COMMA)
-            } else {
-                KeySpec(",", weight = 0.95f, type = KeyActionType.COMMA)
+            KeyboardFieldContext.DEFAULT -> {
+                val comma = commaKeyOverride ?: if (baseLang == "ar") "،" else ","
+                KeySpec(comma, output = comma, weight = 0.95f, type = KeyActionType.COMMA)
             }
         }
         val periodKey = when (fieldContext) {
@@ -592,11 +603,8 @@ object KeyboardLayouts {
                 ".",
                 weight = 0.95f,
                 type = KeyActionType.PERIOD,
-                alternates = if (baseLang == "ar") {
-                    listOf("؟", "!", "،", ":", ";", "-", "'")
-                } else {
-                    listOf("?", "!", ",", ":", ";", "-", "'")
-                }
+                alternates = periodAlternatesOverride?.takeIf { it.isNotEmpty() }
+                    ?: periodAlternatesFor(baseLang)
             )
         }
         return listOf(
@@ -748,6 +756,55 @@ object KeyboardLayouts {
         )
     )
 
+    /**
+     * Built-in DE/EN fallback layout specs used when a JSON layout asset is
+     * missing or fails schema validation.
+     */
+    fun builtInFallbackSpec(locale: String): JsonLayoutSpec {
+        val baseLang = KeyboardLocales.baseLang(locale)
+        return if (baseLang == "de") {
+            JsonLayoutSpec(
+                schemaVersion = LayoutJsonLoader.SUPPORTED_SCHEMA_VERSION,
+                code = "de",
+                variant = "qwertz",
+                spaceLabel = "Deutsch",
+                currency = "€",
+                rtl = false,
+                bcp47Tag = "de-DE",
+                nativeLabel = "Deutsch (DE/AT)",
+                layoutLabel = "QWERTZ",
+                datePattern = "dd.MM.yyyy",
+                usesCommaDecimal = true,
+                domainAlternates = domainAlternatesFor("de"),
+                commaKey = ",",
+                periodAlternates = periodAlternatesFor("de"),
+                rows = germanPixelRows.dropLast(1),
+                extendedRows = germanRowsWithDirectUmlauts.dropLast(1),
+                bottomRow = germanPixelRows.last()
+            )
+        } else {
+            val englishRows = qwertyRows(spaceLabel = "English", currencyHint = "$")
+            JsonLayoutSpec(
+                schemaVersion = LayoutJsonLoader.SUPPORTED_SCHEMA_VERSION,
+                code = "en",
+                variant = "qwerty",
+                spaceLabel = "English",
+                currency = "$",
+                rtl = false,
+                bcp47Tag = "en-US",
+                nativeLabel = "English (US)",
+                layoutLabel = "QWERTY",
+                datePattern = "yyyy-MM-dd",
+                usesCommaDecimal = false,
+                domainAlternates = domainAlternatesFor("en"),
+                commaKey = ",",
+                periodAlternates = periodAlternatesFor("en"),
+                rows = englishRows.dropLast(1),
+                bottomRow = englishRows.last()
+            )
+        }
+    }
+
     fun rowsFor(
         page: KeyboardLayoutPage,
         locale: String,
@@ -758,64 +815,80 @@ object KeyboardLayouts {
         val normalizedLocale = KeyboardLocales.normalizeLocaleCode(locale)
         return when (page) {
             KeyboardLayoutPage.LETTERS -> {
-                val baseRaw = when (normalizedLocale) {
-                    "de_CH" -> if (showGermanUmlauts) swissGermanRowsWithDirectUmlauts else swissGermanRows
-                    "en_GB" -> qwertyRows(spaceLabel = "English (UK)", currencyHint = "£")
-                    "fr" -> frenchAzertyRows
-                    "es" -> spanishRows
-                    "it" -> qwertyRows(
-                        spaceLabel = "Italiano",
-                        currencyHint = "€",
-                        aAlts = listOf("@", "à", "á"),
-                        eAlts = listOf("|", "è", "é", "€", "3"),
-                        iAlts = listOf(">", "ì", "í", "8"),
-                        oAlts = listOf("{", "ò", "ó", "9"),
-                        uAlts = listOf("<", "ù", "ú", "7")
-                    )
-                    "pt" -> qwertyRows(
-                        spaceLabel = "Português",
-                        currencyHint = "€",
-                        aAlts = listOf("@", "á", "à", "â", "ã"),
-                        eAlts = listOf("|", "é", "ê", "€", "3"),
-                        iAlts = listOf(">", "í", "8"),
-                        oAlts = listOf("{", "ó", "ô", "õ", "9"),
-                        uAlts = listOf("<", "ú", "ü", "ù", "û", "7"),
-                        cAlts = listOf("'", "ç")
-                    )
-                    "nl" -> qwertyRows(
-                        spaceLabel = "Nederlands",
-                        currencyHint = "€",
-                        aAlts = listOf("@", "á", "à", "ä", "â"),
-                        eAlts = listOf("|", "é", "ë", "è", "ê", "€", "3"),
-                        iAlts = listOf(">", "ĳ", "ï", "í", "8"),
-                        oAlts = listOf("{", "ö", "ó", "9"),
-                        uAlts = listOf("<", "ü", "ú", "7")
-                    )
-                    "pl" -> qwertyRows(
-                        spaceLabel = "Polski",
-                        currencyHint = "zł",
-                        aAlts = listOf("@", "ą", "á"),
-                        eAlts = listOf("|", "ę", "é", "€", "3"),
-                        oAlts = listOf("{", "ó", "9"),
-                        sAlts = listOf("#", "ś"),
-                        cAlts = listOf("'", "ć"),
-                        nAlts = listOf("!", "ń"),
-                        zAlts = listOf("*", "ż", "ź"),
-                        lAlts = listOf(")", "ł")
-                    )
-                    "tr" -> turkishRows
-                    "ru" -> russianRows
-                    "uk" -> ukrainianRows
-                    "ar" -> arabicRows
-                    "el" -> greekRows
-                    "de" -> if (showGermanUmlauts) germanRowsWithDirectUmlauts else germanPixelRows
-                    else -> qwertyRows(spaceLabel = "English", currencyHint = "$")
+                val registeredSpec = LayoutJsonLoader.getRegistered(locale)
+                    ?: LayoutJsonLoader.getRegistered(normalizedLocale)
+                val baseRaw = if (registeredSpec != null) {
+                    LayoutJsonLoader.toLetterRows(registeredSpec, showExtendedRows = showGermanUmlauts)
+                } else {
+                    when (normalizedLocale) {
+                        "de_CH" -> if (showGermanUmlauts) swissGermanRowsWithDirectUmlauts else swissGermanRows
+                        "en_GB" -> qwertyRows(spaceLabel = "English (UK)", currencyHint = "£")
+                        "fr" -> frenchAzertyRows
+                        "es" -> spanishRows
+                        "it" -> qwertyRows(
+                            spaceLabel = "Italiano",
+                            currencyHint = "€",
+                            aAlts = listOf("@", "à", "á"),
+                            eAlts = listOf("|", "è", "é", "€", "3"),
+                            iAlts = listOf(">", "ì", "í", "8"),
+                            oAlts = listOf("{", "ò", "ó", "9"),
+                            uAlts = listOf("<", "ù", "ú", "7")
+                        )
+                        "pt" -> qwertyRows(
+                            spaceLabel = "Português",
+                            currencyHint = "€",
+                            aAlts = listOf("@", "á", "à", "â", "ã"),
+                            eAlts = listOf("|", "é", "ê", "€", "3"),
+                            iAlts = listOf(">", "í", "8"),
+                            oAlts = listOf("{", "ó", "ô", "õ", "9"),
+                            uAlts = listOf("<", "ú", "ü", "ù", "û", "7"),
+                            cAlts = listOf("'", "ç")
+                        )
+                        "nl" -> qwertyRows(
+                            spaceLabel = "Nederlands",
+                            currencyHint = "€",
+                            aAlts = listOf("@", "á", "à", "ä", "â"),
+                            eAlts = listOf("|", "é", "ë", "è", "ê", "€", "3"),
+                            iAlts = listOf(">", "ĳ", "ï", "í", "8"),
+                            oAlts = listOf("{", "ö", "ó", "9"),
+                            uAlts = listOf("<", "ü", "ú", "7")
+                        )
+                        "pl" -> qwertyRows(
+                            spaceLabel = "Polski",
+                            currencyHint = "zł",
+                            aAlts = listOf("@", "ą", "á"),
+                            eAlts = listOf("|", "ę", "é", "€", "3"),
+                            oAlts = listOf("{", "ó", "9"),
+                            sAlts = listOf("#", "ś"),
+                            cAlts = listOf("'", "ć"),
+                            nAlts = listOf("!", "ń"),
+                            zAlts = listOf("*", "ż", "ź"),
+                            lAlts = listOf(")", "ł")
+                        )
+                        "tr" -> turkishRows
+                        "ru" -> russianRows
+                        "uk" -> ukrainianRows
+                        "ar" -> arabicRows
+                        "el" -> greekRows
+                        "de" -> if (showGermanUmlauts) germanRowsWithDirectUmlauts else germanPixelRows
+                        else -> qwertyRows(spaceLabel = "English", currencyHint = "$")
+                    }
                 }
                 val base = if (fieldContext == KeyboardFieldContext.DEFAULT || baseRaw.isEmpty()) {
                     baseRaw
                 } else {
                     val spaceLabel = baseRaw.last().firstOrNull { it.type == KeyActionType.SPACE }?.label ?: " "
-                    baseRaw.dropLast(1) + listOf(bottomRow(spaceLabel, normalizedLocale, fieldContext))
+                    val contextLocale = registeredSpec?.code ?: normalizedLocale
+                    baseRaw.dropLast(1) + listOf(
+                        bottomRow(
+                            spaceLabel = spaceLabel,
+                            locale = contextLocale,
+                            fieldContext = fieldContext,
+                            domainAlternatesOverride = registeredSpec?.domainAlternates,
+                            commaKeyOverride = registeredSpec?.commaKey,
+                            periodAlternatesOverride = registeredSpec?.periodAlternates
+                        )
+                    )
                 }
                 val rowsWithTopHints = if (showNumberRow) {
                     base
