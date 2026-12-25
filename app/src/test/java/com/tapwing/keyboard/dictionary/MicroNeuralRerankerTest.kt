@@ -2,8 +2,24 @@
 
 package com.tapwing.keyboard.dictionary
 
+import android.text.InputType
+import android.view.inputmethod.EditorInfo
 import com.tapwing.keyboard.data.SmartFieldType
+import com.tapwing.keyboard.data.TapwingPrefs
+import com.tapwing.keyboard.data.TypingStatsStore
+import com.tapwing.keyboard.ime.EditorSessionSnapshot
+import com.tapwing.keyboard.ime.FakeTextTarget
+import com.tapwing.keyboard.ime.ImeUiState
+import com.tapwing.keyboard.ime.ResolvedImeAction
+import com.tapwing.keyboard.ime.TextInputCoordinator
+import com.tapwing.keyboard.ime.TextInputHost
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -755,4 +771,137 @@ class MicroNeuralRerankerTest {
         val noPersonalizedLearning: Boolean = false,
         val isPowerSaveMode: Boolean = false
     )
+
+    @Test
+    fun textInputCoordinatorForwardsPrivacyPowerSaveAndStaticBigramsToSuggestionEngine() = runBlocking {
+        val longText = "ich gehe heute abend mit meinen freunden in die st"
+        val backend = FakeBackend(modelInfo = validModelInfo()) { candidates, _ ->
+            DoubleArray(candidates.size) { idx -> idx.toDouble() }
+        }
+        val reranker = MicroNeuralReranker(backend = backend)
+        val deNgramTable = StaticNgramStore.parseLines(
+            "de",
+            sequenceOf("ihr\tseid\t220", "ihr\tseit\t15")
+        )
+
+        class CoordinatorTestHost(
+            override var currentPrefs: TapwingPrefs,
+            override var editorSnapshot: EditorSessionSnapshot,
+            override var uiState: ImeUiState = ImeUiState()
+        ) : TextInputHost {
+            override val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            override val resolvedImeAction: ResolvedImeAction = ResolvedImeAction(editorSnapshot.imeActionLabel, true)
+            override fun updateUiState(transform: (ImeUiState) -> ImeUiState) {
+                uiState = transform(uiState)
+            }
+            override fun dictionaryStoreOrNull(): AdaptiveDictionaryStore? = null
+            override fun offlinePack(locale: String): LoadedDictionaryPack? = null
+            override fun statsStoreOrNull(): TypingStatsStore? = null
+            override fun latestClipboardText(): String = ""
+            override fun lastVoiceInsertedWords(): Set<String> = emptySet()
+            override fun isUserUnlocked(): Boolean = false
+            override fun onClearVoiceError() {}
+            override fun onDismissRegularPasteChip() {}
+            override fun onToggleLocale() {}
+            override fun onResetWritingRequest() {}
+            override fun defaultUndoLabel(): String = "Undo"
+            fun close() = scope.cancel()
+        }
+
+        suspend fun awaitSuggestions(host: CoordinatorTestHost): List<SuggestionChip> {
+            repeat(100) {
+                if (host.uiState.suggestions.isNotEmpty()) return host.uiState.suggestions
+                delay(10L)
+            }
+            return host.uiState.suggestions
+        }
+
+        val coord = TextInputCoordinator(
+            staticNgramTableProvider = { lang -> if (lang.startsWith("de")) deNgramTable else null },
+            microRerankerProvider = { reranker }
+        )
+
+        val baseEditor = EditorSessionSnapshot(
+            generation = 1L,
+            packageName = "com.example.notes",
+            inputType = InputType.TYPE_CLASS_TEXT,
+            privateEditor = false,
+            languageToolsAllowed = true,
+            interactiveTypingAllowed = true
+        )
+
+        // Positive control: normal editor with power save off triggers reranker.
+        val openHost = CoordinatorTestHost(
+            currentPrefs = TapwingPrefs(activeLocale = "de-DE", autoCorrect = false),
+            editorSnapshot = baseEditor
+        )
+        try {
+            coord.refreshContextAndSuggestions(openHost, FakeTextTarget(longText), force = true)
+            assertTrue("Expected positive control suggestions", awaitSuggestions(openHost).isNotEmpty())
+            assertTrue("Expected reranker call in open editor", backend.callCount >= 1)
+        } finally {
+            openHost.close()
+        }
+
+        // Blocked cases must all produce 0 new backend calls.
+        val blockedCases = listOf(
+            "incognitoMode" to Pair(
+                TapwingPrefs(activeLocale = "de-DE", incognitoMode = true),
+                baseEditor.copy(generation = 2L)
+            ),
+            "isPasswordField" to Pair(
+                TapwingPrefs(activeLocale = "de-DE"),
+                baseEditor.copy(generation = 3L, isPasswordField = true)
+            ),
+            "noPersonalizedLearning" to Pair(
+                TapwingPrefs(activeLocale = "de-DE"),
+                baseEditor.copy(
+                    generation = 4L,
+                    isUrlField = true,
+                    languageToolsAllowed = false,
+                    imeOptions = EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+                )
+            ),
+            "isPowerSaveMode" to Pair(
+                TapwingPrefs(activeLocale = "de-DE"),
+                baseEditor.copy(generation = 5L)
+            ),
+            "privateEditor" to Pair(
+                TapwingPrefs(activeLocale = "de-DE"),
+                baseEditor.copy(generation = 6L, privateEditor = true, languageToolsAllowed = false)
+            )
+        )
+
+        for ((label, pair) in blockedCases) {
+            val (prefs, editor) = pair
+            val host = CoordinatorTestHost(
+                currentPrefs = prefs,
+                editorSnapshot = editor,
+                uiState = ImeUiState(isPowerSaveMode = label == "isPowerSaveMode")
+            )
+            val callsBefore = backend.callCount
+            try {
+                coord.refreshContextAndSuggestions(host, FakeTextTarget(longText), force = true)
+                if (!editor.privateEditor) {
+                    awaitSuggestions(host)
+                }
+                assertEquals("Guard $label must block microReranker", callsBefore, backend.callCount)
+            } finally {
+                host.close()
+            }
+        }
+
+        // Static bigram table provider is also forwarded into live suggestions.
+        val bigramHost = CoordinatorTestHost(
+            currentPrefs = TapwingPrefs(activeLocale = "de-DE", spellGrammarChips = true),
+            editorSnapshot = baseEditor.copy(generation = 7L)
+        )
+        try {
+            coord.refreshContextAndSuggestions(bigramHost, FakeTextTarget("Ihr seit"), force = true)
+            val chips = awaitSuggestions(bigramHost)
+            assertTrue("Expected bigram grammar fix 'seid' in $chips", chips.any { it.isGrammarFix && it.text == "seid" })
+        } finally {
+            bigramHost.close()
+        }
+    }
 }
