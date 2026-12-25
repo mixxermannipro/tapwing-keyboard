@@ -23,8 +23,10 @@ import com.tapwing.keyboard.ui.keyboard.KeySpec
 import com.tapwing.keyboard.undo.UndoReason
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.StandardTestDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -228,19 +230,22 @@ class SwipePreviewBigramAndUndoTest {
         host.close()
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun rapidConsecutiveSwipesNeverCommitOutOfOrder() {
         val centers = buildKeyCenters(qwertz = true)
         val host = FakeHost()
         val target = FakeTextTarget("guten ")
-        val coord = TextInputCoordinator()
+        val decodeDispatcher = StandardTestDispatcher()
+        val coord = TextInputCoordinator(swipeDecodeDispatcher = decodeDispatcher)
 
-        // Two finger-ups back to back: the second must win, the first decode
-        // result must be dropped by the generation guard (Issue #235).
+        // Two finger-ups back to back while the first decode has not yet
+        // completed: the second must win and the first must be cancelled /
+        // dropped by the generation guard (Issue #235).
         coord.handleSwipeWord(host, target, glidePathFor("gut", centers), centers)
         coord.handleSwipeWord(host, target, glidePathFor("morgen", centers), centers)
 
-        awaitText(target, "guten Morgen ")
+        decodeDispatcher.scheduler.advanceUntilIdle()
         assertEquals("guten Morgen ", target.text)
 
         host.close()
