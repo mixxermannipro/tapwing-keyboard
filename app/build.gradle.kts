@@ -311,6 +311,15 @@ dependencies {
     implementation(libs.litertlm.android)
     "playImplementation"(libs.kotlinx.coroutines.guava)
 
+    // In `foss`, litertlm-android transitively pulls play-services-basement:18.4.0
+    // -> androidx.fragment:fragment:1.1.0 (in `play`, ML Kit upgrades it to 1.3.6).
+    // Pin the minimum needed for Activity Result API lint (InvalidFragmentVersionForActivityResult).
+    constraints {
+        implementation("androidx.fragment:fragment:1.3.6") {
+            because("androidx.activity requires Fragment >= 1.3.0; play resolves 1.3.6 transitively")
+        }
+    }
+
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.json)
