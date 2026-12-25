@@ -3,6 +3,7 @@
 package com.tapwing.keyboard.dictionary
 
 import com.tapwing.keyboard.data.KeyboardLocales
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -27,6 +28,19 @@ object SwipeGestureDecoder {
 
     private const val RESAMPLE_COUNT = 20
     private const val DTW_BAND = 4
+    private val TURKISH_LOCALE: Locale = Locale.forLanguageTag("tr")
+
+    private fun lowercaseForLang(text: String, baseLang: String): String =
+        if (baseLang == "tr") {
+            BundledDictionaryLoader.normalizeKey(text, baseLang)
+        } else {
+            text.lowercase(Locale.ROOT)
+        }
+
+    private fun capitalizeFirstForLang(text: String, baseLang: String): String =
+        text.replaceFirstChar { ch ->
+            if (baseLang == "tr") ch.titlecase(TURKISH_LOCALE) else ch.titlecase(Locale.ROOT)
+        }
 
     private val dtwScratch = object : ThreadLocal<Pair<DoubleArray, DoubleArray>>() {
         override fun initialValue(): Pair<DoubleArray, DoubleArray> =
@@ -106,7 +120,7 @@ object SwipeGestureDecoder {
         val candidatesPool = ArrayList<String>(192)
         fun addIfMatches(word: String) {
             if (word.length < 2) return
-            val lower = word.lowercase()
+            val lower = lowercaseForLang(word, baseLang)
             if (dictionaryStore?.isBlockedWord(lower) == true) return
             if (blockOffensiveWords && LanguageVocabularies.isOffensiveWord(lower)) return
             if (seenLower.add(lower)) candidatesPool += word
@@ -126,8 +140,9 @@ object SwipeGestureDecoder {
         if (offlinePack != null && offlinePack.swipeBuckets.isEmpty() && offlinePack.topSwipePool.isNotEmpty()) {
             for (word in offlinePack.topSwipePool) {
                 if (word.length >= 2) {
-                    val f = baseSwipeChar(word[0], centerByChar)
-                    val l = baseSwipeChar(word[word.length - 1], centerByChar)
+                    val lowerWord = lowercaseForLang(word, baseLang)
+                    val f = baseSwipeChar(lowerWord[0], centerByChar)
+                    val l = baseSwipeChar(lowerWord[lowerWord.length - 1], centerByChar)
                     if (candidateRank(startCandidates, f) >= 0 && candidateRank(endCandidates, l) >= 0) {
                         addIfMatches(word)
                     }
@@ -137,7 +152,7 @@ object SwipeGestureDecoder {
 
         val contextNextRank = HashMap<String, Int>(16)
         fun recordContextNext(word: String, rank: Int) {
-            val key = word.lowercase()
+            val key = lowercaseForLang(word, baseLang)
             val prev = contextNextRank[key]
             if (prev == null || rank < prev) {
                 contextNextRank[key] = rank
@@ -163,7 +178,7 @@ object SwipeGestureDecoder {
         for (word in candidatesPool) {
             val clean = word.trim()
             if (clean.length < 2) continue
-            val lower = clean.lowercase()
+            val lower = lowercaseForLang(clean, baseLang)
 
             val firstChar = baseSwipeChar(lower[0], centerByChar)
             val startRank = candidateRank(startCandidates, firstChar)
@@ -218,7 +233,8 @@ object SwipeGestureDecoder {
                 previousWord = previousWord,
                 primaryIndex = primaryIndex,
                 secondaryIndices = secondaryIndices,
-                dictionaryStore = dictionaryStore
+                dictionaryStore = dictionaryStore,
+                offlinePack = offlinePack
             )
             val finalWord = LanguageVocabularies.applySwissGermanOrthography(casedWord, locale)
             scored += finalWord to totalCost
@@ -240,40 +256,66 @@ object SwipeGestureDecoder {
         previousWord: String?,
         primaryIndex: LanguageVocabularies.VocabIndex,
         secondaryIndices: List<Pair<String, LanguageVocabularies.VocabIndex>>,
-        dictionaryStore: AdaptiveDictionaryStore?
+        dictionaryStore: AdaptiveDictionaryStore?,
+        offlinePack: LoadedDictionaryPack? = null
     ): String {
+        val packCanonical = offlinePack
+            ?.takeIf { it.lowerToCanonical.isNotEmpty() }
+            ?.let { pack ->
+                val packKey = if (pack.langCode == baseLang) {
+                    lower
+                } else {
+                    BundledDictionaryLoader.normalizeKey(clean, pack.langCode)
+                }
+                pack.lowerToCanonical[packKey]
+            }
+        val stockCanonical = primaryIndex.lowerToCanonical[lower]
+        val userCanonical = dictionaryStore?.canonicalMidSentenceCasingFor(clean, locale)
+
         if (atSentenceStart) {
-            return clean.replaceFirstChar { it.uppercaseChar() }
+            val base = userCanonical ?: packCanonical ?: stockCanonical ?: clean
+            return capitalizeFirstForLang(base, baseLang)
         }
-        val prevLower = previousWord?.trim()?.lowercase().orEmpty()
+        val prevLower = previousWord?.trim()?.let { lowercaseForLang(it, baseLang) }.orEmpty()
         if (baseLang == "de" &&
             prevLower in LanguageVocabularies.germanGreetingPrecursors &&
             lower in LanguageVocabularies.germanGreetingTimeNouns
         ) {
-            return clean.replaceFirstChar { it.uppercaseChar() }
+            return capitalizeFirstForLang(clean, baseLang)
         }
         if (LanguageVocabularies.isNeverAutoCapitalizeMidSentence(clean, locale)) {
-            return clean.lowercase()
+            return lowercaseForLang(clean, baseLang)
         }
-        val userCanonical = dictionaryStore?.canonicalMidSentenceCasingFor(clean, locale)
         if (userCanonical != null) {
             return userCanonical
         }
-        val knownInSecondary = secondaryIndices.any { (_, secIdx) ->
-            secIdx.lowerToCanonical.containsKey(lower)
+        val knownInSecondaryLower = secondaryIndices.any { (_, secIdx) ->
+            val secCanon = secIdx.lowerToCanonical[lower]
+            secCanon != null && secCanon.firstOrNull()?.isLowerCase() == true
+        }
+        if (packCanonical != null) {
+            return if (baseLang == "de" && knownInSecondaryLower && packCanonical.firstOrNull()?.isUpperCase() == true) {
+                lower
+            } else {
+                packCanonical
+            }
         }
         if (baseLang == "de") {
-            val stockCanonical = primaryIndex.lowerToCanonical[lower]
             if (stockCanonical != null && stockCanonical.firstOrNull()?.isUpperCase() == true) {
                 return stockCanonical
+            }
+            val knownInSecondary = secondaryIndices.any { (_, secIdx) ->
+                secIdx.lowerToCanonical.containsKey(lower)
             }
             if (!knownInSecondary && (
                 lower in LanguageVocabularies.germanCapitalNouns ||
                     LanguageVocabularies.isLikelyGermanNounBySuffix(lower)
                 )
             ) {
-                return clean.replaceFirstChar { it.uppercaseChar() }
+                return capitalizeFirstForLang(clean, baseLang)
             }
+        } else if (stockCanonical != null && stockCanonical != lower) {
+            return stockCanonical
         }
         return clean
     }
