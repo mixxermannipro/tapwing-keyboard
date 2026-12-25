@@ -1,0 +1,192 @@
+{
+  "schemaVersion": 1,
+  "code": "ro",
+  "variant": "qwerty",
+  "bcp47Tag": "ro-RO",
+  "nativeLabel": "Română",
+  "layoutLabel": "QWERTY",
+  "spaceLabel": "Română",
+  "currency": "lei",
+  "datePattern": "dd.MM.yyyy",
+  "usesCommaDecimal": true,
+  "rtl": false,
+  "domainAlternates": [
+    ".ro",
+    ".com",
+    ".net",
+    ".org",
+    ".eu"
+  ],
+  "commaKey": ",",
+  "periodAlternates": [
+    "?",
+    "!",
+    ",",
+    ":",
+    ";",
+    "-",
+    "'"
+  ],
+  "rows": [
+    [
+      {
+        "label": "q"
+      },
+      {
+        "label": "w"
+      },
+      {
+        "label": "e",
+        "alternates": [
+          "é"
+        ]
+      },
+      {
+        "label": "r"
+      },
+      {
+        "label": "t",
+        "alternates": [
+          "ț"
+        ]
+      },
+      {
+        "label": "y"
+      },
+      {
+        "label": "u",
+        "alternates": [
+          "ú"
+        ]
+      },
+      {
+        "label": "i",
+        "alternates": [
+          "î",
+          "í"
+        ]
+      },
+      {
+        "label": "o",
+        "alternates": [
+          "ó"
+        ]
+      },
+      {
+        "label": "p"
+      }
+    ],
+    [
+      {
+        "label": "a",
+        "alternates": [
+          "ă",
+          "â",
+          "á"
+        ]
+      },
+      {
+        "label": "s",
+        "alternates": [
+          "ș"
+        ]
+      },
+      {
+        "label": "d"
+      },
+      {
+        "label": "f"
+      },
+      {
+        "label": "g"
+      },
+      {
+        "label": "h"
+      },
+      {
+        "label": "j"
+      },
+      {
+        "label": "k"
+      },
+      {
+        "label": "l"
+      }
+    ],
+    [
+      {
+        "label": "⇧",
+        "weight": 1.45,
+        "type": "SHIFT"
+      },
+      {
+        "label": "z"
+      },
+      {
+        "label": "x"
+      },
+      {
+        "label": "c"
+      },
+      {
+        "label": "v"
+      },
+      {
+        "label": "b"
+      },
+      {
+        "label": "n"
+      },
+      {
+        "label": "m"
+      },
+      {
+        "label": "⌫",
+        "weight": 1.45,
+        "type": "BACKSPACE"
+      }
+    ]
+  ],
+  "bottomRow": [
+    {
+      "label": "?123",
+      "weight": 1.42,
+      "type": "SYMBOLS_TOGGLE"
+    },
+    {
+      "label": ",",
+      "weight": 0.95,
+      "type": "COMMA"
+    },
+    {
+      "label": "☺",
+      "weight": 0.95,
+      "type": "EMOJI_PANEL"
+    },
+    {
+      "label": "Română",
+      "output": " ",
+      "weight": 4.18,
+      "type": "SPACE"
+    },
+    {
+      "label": ".",
+      "weight": 0.95,
+      "type": "PERIOD",
+      "alternates": [
+        "?",
+        "!",
+        ",",
+        ":",
+        ";",
+        "-",
+        "'"
+      ]
+    },
+    {
+      "label": "↵",
+      "weight": 1.55,
+      "type": "ENTER"
+    }
+  ]
+}

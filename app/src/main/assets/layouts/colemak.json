@@ -1,0 +1,222 @@
+{
+  "schemaVersion": 1,
+  "code": "colemak",
+  "variant": "colemak",
+  "bcp47Tag": "en-US",
+  "nativeLabel": "Colemak",
+  "layoutLabel": "Colemak",
+  "spaceLabel": "Colemak",
+  "currency": "$",
+  "datePattern": "yyyy-MM-dd",
+  "usesCommaDecimal": false,
+  "rtl": false,
+  "domainAlternates": [
+    ".com",
+    ".de",
+    ".net",
+    ".org",
+    ".co.uk",
+    ".io",
+    ".eu"
+  ],
+  "commaKey": ",",
+  "periodAlternates": [
+    "?",
+    "!",
+    ",",
+    ":",
+    ";",
+    "-",
+    "'"
+  ],
+  "rows": [
+    [
+      {
+        "label": "q"
+      },
+      {
+        "label": "w"
+      },
+      {
+        "label": "f"
+      },
+      {
+        "label": "p"
+      },
+      {
+        "label": "g"
+      },
+      {
+        "label": "j"
+      },
+      {
+        "label": "l"
+      },
+      {
+        "label": "u",
+        "alternates": [
+          "ü",
+          "ú"
+        ]
+      },
+      {
+        "label": "y"
+      },
+      {
+        "label": ";"
+      }
+    ],
+    [
+      {
+        "label": "a",
+        "alternates": [
+          "ä",
+          "á"
+        ]
+      },
+      {
+        "label": "r"
+      },
+      {
+        "label": "s",
+        "alternates": [
+          "š",
+          "ß"
+        ]
+      },
+      {
+        "label": "t"
+      },
+      {
+        "label": "d",
+        "alternates": [
+          "€",
+          "$",
+          "£"
+        ]
+      },
+      {
+        "label": "h"
+      },
+      {
+        "label": "n",
+        "alternates": [
+          "ñ"
+        ]
+      },
+      {
+        "label": "e",
+        "alternates": [
+          "é"
+        ]
+      },
+      {
+        "label": "i",
+        "alternates": [
+          "í"
+        ]
+      },
+      {
+        "label": "o",
+        "alternates": [
+          "ö",
+          "ó"
+        ]
+      },
+      {
+        "label": "'"
+      }
+    ],
+    [
+      {
+        "label": "⇧",
+        "weight": 1.45,
+        "type": "SHIFT"
+      },
+      {
+        "label": "z",
+        "alternates": [
+          "ž"
+        ]
+      },
+      {
+        "label": "x"
+      },
+      {
+        "label": "c",
+        "alternates": [
+          "ç",
+          "č"
+        ]
+      },
+      {
+        "label": "v"
+      },
+      {
+        "label": "b"
+      },
+      {
+        "label": "k"
+      },
+      {
+        "label": "m"
+      },
+      {
+        "label": ","
+      },
+      {
+        "label": "."
+      },
+      {
+        "label": "/"
+      },
+      {
+        "label": "⌫",
+        "weight": 1.45,
+        "type": "BACKSPACE"
+      }
+    ]
+  ],
+  "bottomRow": [
+    {
+      "label": "?123",
+      "weight": 1.42,
+      "type": "SYMBOLS_TOGGLE"
+    },
+    {
+      "label": ",",
+      "weight": 0.95,
+      "type": "COMMA"
+    },
+    {
+      "label": "☺",
+      "weight": 0.95,
+      "type": "EMOJI_PANEL"
+    },
+    {
+      "label": "Colemak",
+      "output": " ",
+      "weight": 4.18,
+      "type": "SPACE"
+    },
+    {
+      "label": ".",
+      "weight": 0.95,
+      "type": "PERIOD",
+      "alternates": [
+        "?",
+        "!",
+        ",",
+        ":",
+        ";",
+        "-",
+        "'"
+      ]
+    },
+    {
+      "label": "↵",
+      "weight": 1.55,
+      "type": "ENTER"
+    }
+  ]
+}
