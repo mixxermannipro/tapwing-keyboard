@@ -91,8 +91,12 @@ import com.tapwing.keyboard.clipboard.ClipboardCategory
 import com.tapwing.keyboard.clipboard.ClipboardClip
 import com.tapwing.keyboard.clipboard.RecentScreenshot
 import com.tapwing.keyboard.data.KeyboardLocales
+import com.tapwing.keyboard.data.SplitKeyboardMode
 import com.tapwing.keyboard.data.TapwingPreferencesRepository
 import com.tapwing.keyboard.data.TapwingPrefs
+import androidx.window.layout.FoldingFeature
+import androidx.window.layout.WindowInfoTracker
+import androidx.window.layout.WindowLayoutInfo
 import com.tapwing.keyboard.dictionary.SuggestionChip
 import com.tapwing.keyboard.dictionary.TextSnippet
 import com.tapwing.keyboard.ime.InlineAutofillStripState
@@ -189,6 +193,39 @@ fun TapwingKeyboardRoot(
             val density = LocalDensity.current
             val configuration = androidx.compose.ui.platform.LocalConfiguration.current
             val orientation = configuration.orientation
+            val foldPosture by produceState(
+                initialValue = FoldPosture.NONE,
+                key1 = baseCtx,
+                key2 = prefs.splitKeyboardMode
+            ) {
+                if (prefs.splitKeyboardMode != SplitKeyboardMode.AUTO) {
+                    value = FoldPosture.NONE
+                    return@produceState
+                }
+                val tracker = runCatchingCancellable {
+                    WindowInfoTracker.getOrCreate(baseCtx)
+                }.getOrNull() ?: return@produceState
+                runCatchingCancellable {
+                    tracker.windowLayoutInfo(baseCtx)
+                        .map(::extractFoldPosture)
+                        .distinctUntilChanged()
+                        .collect { posture ->
+                            value = posture
+                        }
+                }
+            }
+            val effectiveSplitMode = resolveEffectiveSplitKeyboardMode(
+                mode = prefs.splitKeyboardMode,
+                smallestScreenWidthDp = configuration.smallestScreenWidthDp,
+                foldPosture = foldPosture
+            )
+            val effectiveKeyboardPrefs = remember(prefs, effectiveSplitMode) {
+                if (prefs.splitKeyboardMode == effectiveSplitMode) {
+                    prefs
+                } else {
+                    prefs.copy(splitKeyboardMode = effectiveSplitMode)
+                }
+            }
             var keysHeightPx by remember(orientation) { mutableIntStateOf(0) }
             val panelHeight = if (keysHeightPx > 0) with(density) { keysHeightPx.toDp() } else 270.dp
             val isFloating = prefs.floatingKeyboardEnabled
@@ -678,7 +715,7 @@ fun TapwingKeyboardRoot(
 
                                     if (!((voiceState.isListening || voiceState.isProcessing) && voiceState.isMinimized)) {
                                         KeyboardGrid(
-                                            prefs = prefs,
+                                            prefs = effectiveKeyboardPrefs,
                                             layoutPage = layoutPage,
                                             shiftState = shiftState,
                                             imeActionLabel = imeActionLabel,
@@ -1077,4 +1114,23 @@ internal fun computeKeyboardFooterTotalHeightDp(
     footerRowDp: Float = KEYBOARD_FOOTER_HEIGHT_DP,
     showBottomNavBar: Boolean = true
 ): Float = navBarBottomDp.coerceAtLeast(0f) + if (showBottomNavBar) footerRowDp else 0f
+
+private fun extractFoldPosture(layoutInfo: WindowLayoutInfo): FoldPosture {
+    val snapshots = layoutInfo.displayFeatures
+        .filterIsInstance<FoldingFeature>()
+        .map { feature ->
+            FoldFeatureSnapshot(
+                orientation = when (feature.orientation) {
+                    FoldingFeature.Orientation.VERTICAL -> FoldHingeOrientation.VERTICAL
+                    else -> FoldHingeOrientation.HORIZONTAL
+                },
+                state = when (feature.state) {
+                    FoldingFeature.State.HALF_OPENED -> FoldHingeState.HALF_OPENED
+                    else -> FoldHingeState.FLAT
+                },
+                isSeparating = feature.isSeparating
+            )
+        }
+    return classifyFoldPosture(snapshots)
+}
 
