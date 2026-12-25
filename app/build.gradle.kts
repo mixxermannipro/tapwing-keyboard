@@ -32,6 +32,47 @@ val playServiceAccountPath = System.getenv("PLAY_SERVICE_ACCOUNT_JSON_PATH")
 val hasPlayServiceAccount = !playServiceAccountPath.isNullOrBlank() &&
     file(playServiceAccountPath).isFile
 
+// Issue #339: optional Play for On-Device AI (PODAI) packaging hook (`play` flavor only).
+// AGP declares `assetPacks` and `bundle.deviceTargetingConfig` at extension level, not per
+// productFlavor, so PODAI stays off by default and is only attached when explicitly enabled
+// with `-Ptapwing.enablePodai=true` for a `play`-only Gradle invocation (never for `foss`,
+// unflavored, or mixed `play`+`foss` invocations).
+val podaiEnabled = providers.gradleProperty("tapwing.enablePodai").orNull.toBoolean()
+val requestedTaskLeafNames = gradle.startParameter.taskNames.map {
+    it.substringAfterLast(':').lowercase()
+}
+val requestsPlayTask = requestedTaskLeafNames.any { it.contains("play") }
+val requestsFossTask = requestedTaskLeafNames.any { it.contains("foss") }
+val podaiActive = podaiEnabled && requestsPlayTask && !requestsFossTask
+val podaiPackPathPattern = Regex("^:[A-Za-z0-9_]+(:[A-Za-z0-9_]+)*$")
+val podaiAssetPacks = if (podaiActive) {
+    providers.gradleProperty("tapwing.podaiPacks")
+        .orNull
+        .orEmpty()
+        .split(",")
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .ifEmpty { listOf(":ai_pack_npu") }
+        .map { if (it.startsWith(":")) it else ":$it" }
+        .filter { podaiPackPathPattern.matches(it) && rootProject.findProject(it) != null }
+} else {
+    emptyList()
+}
+val podaiDeviceTargetingConfig = if (podaiActive) {
+    val explicitConfigPath = providers.gradleProperty("tapwing.podaiDeviceTargetingConfig")
+        .orNull
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+    val candidate = if (explicitConfigPath != null) {
+        rootProject.file(explicitConfigPath)
+    } else {
+        file("device_targeting_config.xml")
+    }
+    candidate.takeIf { it.isFile }
+} else {
+    null
+}
+
 android {
     namespace = "com.tapwing.keyboard"
     compileSdk = 37
@@ -163,9 +204,20 @@ android {
         }
     }
 
+    if (podaiAssetPacks.isNotEmpty()) {
+        assetPacks += podaiAssetPacks
+    }
+
     bundle {
         language {
             enableSplit = false
+        }
+        if (podaiActive && podaiDeviceTargetingConfig != null) {
+            deviceTargetingConfig.set(podaiDeviceTargetingConfig)
+            deviceGroup {
+                enableSplit = true
+                defaultGroup = "other"
+            }
         }
     }
 
