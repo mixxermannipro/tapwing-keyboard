@@ -9,12 +9,17 @@ import com.tapwing.keyboard.data.AiProviderType
 import com.tapwing.keyboard.data.VoiceDictationMode
 import com.tapwing.keyboard.data.VoiceEngineMode
 import com.tapwing.keyboard.data.VoiceProcessingMode
+import com.tapwing.keyboard.stt.SttGesture
+import com.tapwing.keyboard.stt.SttPipelineMode
+import com.tapwing.keyboard.stt.SttSessionState
+import com.tapwing.keyboard.stt.VoiceSessionStateMachine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 class VoicePipelinePolicyTest {
 
@@ -90,9 +95,221 @@ class VoicePipelinePolicyTest {
         summaryEn = "Local Audio LLM Test"
     )
 
+    @Suppress("DEPRECATION")
     @Test
-    fun rolloutFlagDefaultsToFalseForSafeRollback() {
-        assertFalse(VoicePipelineFeatureFlags.DEFAULT_TWO_PASS_PIPELINE_ENABLED)
+    fun twoPassIsCanonicalDefaultAndIgnoresLegacyFalseFlag() {
+        assertTrue(VoicePipelineFeatureFlags.DEFAULT_TWO_PASS_PIPELINE_ENABLED)
+        val plan = VoicePipelinePolicy.createPlan(
+            VoicePolicyInput(
+                twoPassFlagEnabled = false,
+                processingMode = VoiceProcessingMode.AUTOMATIC,
+                writingMode = VoiceDictationMode.NATURAL_CLEANUP,
+                installedModels = InstalledVoiceModels(offlineSpeechModel = offlineMultiModel)
+            )
+        )
+        assertTrue(plan.twoPassEnabled)
+    }
+
+    @Test
+    fun allFiveModesRunThroughCanonicalTwoPassPlanWithoutLegacyFlickerPath() {
+        // 1) Direct-Audio: 1-hop Gemini, preview NONE (no live-preview flicker), local fallback retained
+        val directPlan = VoicePipelinePolicy.createPlan(
+            VoicePolicyInput(
+                processingMode = VoiceProcessingMode.AUTOMATIC,
+                writingMode = VoiceDictationMode.NATURAL_CLEANUP,
+                sttPipelineMode = SttPipelineMode.RAMBLER_DIRECT_AUDIO,
+                hasValidatedNetwork = true,
+                installedModels = InstalledVoiceModels(
+                    streamingModel = streamingDeModel,
+                    offlineSpeechModel = offlineMultiModel
+                ),
+                consentedCloudProviders = setOf(AiProviderType.GEMINI_API.name),
+                primaryCloudAudioProvider = AiProviderType.GEMINI_API,
+                primaryCloudAudioModel = CloudDictation.GEMINI_MODEL,
+                hasPrimaryCloudAudioKey = true,
+                hasGeminiApiKey = true
+            )
+        )
+        assertTrue(directPlan.twoPassEnabled)
+        assertTrue(directPlan.directAudioEnabled)
+        assertEquals(VoicePreviewEngine.NONE, directPlan.previewEngine)
+        assertEquals(VoiceFinalEngine.CLOUD_GEMINI_TRANSCRIBE, directPlan.finalEngine)
+        assertTrue(directPlan.fallbackChain.contains(VoiceFinalEngine.LOCAL_OFFLINE_STT))
+        assertTrue(directPlan.diagnosticSummary.contains("direct_audio"))
+
+        // 2) Sherpa streaming: stabilized streaming preview + offline final pass
+        val streamingPlan = VoicePipelinePolicy.createPlan(
+            VoicePolicyInput(
+                processingMode = VoiceProcessingMode.OFFLINE_ONLY,
+                writingMode = VoiceDictationMode.NATURAL_CLEANUP,
+                installedModels = InstalledVoiceModels(
+                    streamingModel = streamingDeModel,
+                    offlineSpeechModel = offlineMultiModel
+                )
+            )
+        )
+        assertTrue(streamingPlan.twoPassEnabled)
+        assertFalse(streamingPlan.directAudioEnabled)
+        assertEquals(VoicePreviewEngine.SHERPA_STREAMING, streamingPlan.previewEngine)
+        assertEquals(VoiceFinalEngine.LOCAL_OFFLINE_STT, streamingPlan.finalEngine)
+
+        // 3) Offline batch: incremental preview when resources allow + offline final pass, zero cloud
+        val batchPlan = VoicePipelinePolicy.createPlan(
+            VoicePolicyInput(
+                processingMode = VoiceProcessingMode.AUTOMATIC,
+                writingMode = VoiceDictationMode.NATURAL_CLEANUP,
+                sttPipelineMode = SttPipelineMode.LOCAL_ONLY,
+                hasValidatedNetwork = true,
+                totalRamGb = 8,
+                installedModels = InstalledVoiceModels(offlineSpeechModel = offlineMultiModel),
+                consentedCloudProviders = setOf(AiProviderType.GEMINI_API.name),
+                hasPrimaryCloudAudioKey = true,
+                hasGeminiApiKey = true
+            )
+        )
+        assertTrue(batchPlan.twoPassEnabled)
+        assertFalse(batchPlan.privacyPolicy.cloudAudioAllowed)
+        assertFalse(batchPlan.privacyPolicy.cloudCleanupAllowed)
+        assertEquals(VoicePreviewEngine.INCREMENTAL_LOCAL_STT, batchPlan.previewEngine)
+        assertEquals(VoiceFinalEngine.LOCAL_OFFLINE_STT, batchPlan.finalEngine)
+
+        // 4) Audio-LLM: unified under same plan with local STT fallback
+        val audioLlmPlan = VoicePipelinePolicy.createPlan(
+            VoicePolicyInput(
+                processingMode = VoiceProcessingMode.OFFLINE_ONLY,
+                writingMode = VoiceDictationMode.NATURAL_CLEANUP,
+                totalRamGb = 8,
+                installedModels = InstalledVoiceModels(
+                    offlineSpeechModel = offlineMultiModel,
+                    audioLlmModel = localAudioLlmModel
+                )
+            )
+        )
+        assertTrue(audioLlmPlan.twoPassEnabled)
+        assertEquals(VoiceFinalEngine.LOCAL_AUDIO_LLM, audioLlmPlan.finalEngine)
+        assertTrue(audioLlmPlan.fallbackChain.contains(VoiceFinalEngine.LOCAL_OFFLINE_STT))
+        assertEquals(localAudioLlmModel.id, audioLlmPlan.preferredAudioLlmModelId)
+
+        // 5) BYO-Cloud: OpenAI-compatible HTTP first, local fallback retained
+        val byokPlan = VoicePipelinePolicy.createPlan(
+            VoicePolicyInput(
+                processingMode = VoiceProcessingMode.AUTOMATIC,
+                writingMode = VoiceDictationMode.NATURAL_CLEANUP,
+                sttPipelineMode = SttPipelineMode.CUSTOM_BYOK,
+                hasValidatedNetwork = true,
+                installedModels = InstalledVoiceModels(offlineSpeechModel = offlineMultiModel),
+                consentedCloudProviders = setOf(AiProviderType.OPENAI_COMPATIBLE.name),
+                primaryCloudAudioProvider = AiProviderType.OPENAI_COMPATIBLE,
+                primaryCloudAudioModel = "whisper-large-v3",
+                hasPrimaryCloudAudioKey = true
+            )
+        )
+        assertTrue(byokPlan.twoPassEnabled)
+        assertFalse(byokPlan.directAudioEnabled)
+        assertEquals(VoiceFinalEngine.CLOUD_STT_HTTP, byokPlan.finalEngine)
+        assertEquals(AiProviderType.OPENAI_COMPATIBLE, byokPlan.preferredCloudAudioProvider)
+        assertTrue(byokPlan.fallbackChain.contains(VoiceFinalEngine.LOCAL_OFFLINE_STT))
+        assertTrue(byokPlan.diagnosticSummary.contains("custom_byok"))
+    }
+
+    @Test
+    fun directAudioAndByokRespectPrivacyOfflineAndConsentBoundaries() {
+        val privateDirect = VoicePipelinePolicy.createPlan(
+            VoicePolicyInput(
+                processingMode = VoiceProcessingMode.BEST_QUALITY,
+                writingMode = VoiceDictationMode.NATURAL_CLEANUP,
+                sttPipelineMode = SttPipelineMode.RAMBLER_DIRECT_AUDIO,
+                isPrivateEditor = true,
+                hasValidatedNetwork = true,
+                installedModels = InstalledVoiceModels(offlineSpeechModel = offlineMultiModel),
+                consentedCloudProviders = setOf(AiProviderType.GEMINI_API.name),
+                primaryCloudAudioProvider = AiProviderType.GEMINI_API,
+                hasPrimaryCloudAudioKey = true,
+                hasGeminiApiKey = true
+            )
+        )
+        assertFalse(privateDirect.directAudioEnabled)
+        assertFalse(privateDirect.privacyPolicy.cloudAudioAllowed)
+        assertEquals(VoiceFinalEngine.LOCAL_OFFLINE_STT, privateDirect.finalEngine)
+
+        val unconsentedByok = VoicePipelinePolicy.createPlan(
+            VoicePolicyInput(
+                processingMode = VoiceProcessingMode.BEST_QUALITY,
+                writingMode = VoiceDictationMode.NATURAL_CLEANUP,
+                sttPipelineMode = SttPipelineMode.CUSTOM_BYOK,
+                hasValidatedNetwork = true,
+                installedModels = InstalledVoiceModels(offlineSpeechModel = offlineMultiModel),
+                consentedCloudProviders = emptySet(),
+                primaryCloudAudioProvider = AiProviderType.OPENAI_COMPATIBLE,
+                hasPrimaryCloudAudioKey = true
+            )
+        )
+        assertFalse(unconsentedByok.privacyPolicy.cloudAudioAllowed)
+        assertEquals(VoiceFinalEngine.LOCAL_OFFLINE_STT, unconsentedByok.finalEngine)
+    }
+
+    @Test
+    fun systemSpeechFallbackOnlyEnabledWhenNoOtherEngineExistsAndNotPrivateOrOffline() {
+        val allowed = VoicePipelinePolicy.createPlan(
+            VoicePolicyInput(
+                processingMode = VoiceProcessingMode.AUTOMATIC,
+                writingMode = VoiceDictationMode.NATURAL_CLEANUP,
+                androidOnDeviceAvailable = false,
+                androidSystemSpeechAvailable = true
+            )
+        )
+        assertEquals(VoiceFinalEngine.NONE, allowed.finalEngine)
+        assertTrue(allowed.allowSystemSpeechFallback)
+
+        val blockedOffline = VoicePipelinePolicy.createPlan(
+            VoicePolicyInput(
+                processingMode = VoiceProcessingMode.OFFLINE_ONLY,
+                writingMode = VoiceDictationMode.NATURAL_CLEANUP,
+                androidOnDeviceAvailable = false,
+                androidSystemSpeechAvailable = true
+            )
+        )
+        assertFalse(blockedOffline.allowSystemSpeechFallback)
+
+        val blockedPrivate = VoicePipelinePolicy.createPlan(
+            VoicePolicyInput(
+                processingMode = VoiceProcessingMode.AUTOMATIC,
+                writingMode = VoiceDictationMode.NATURAL_CLEANUP,
+                isPrivateEditor = true,
+                androidOnDeviceAvailable = false,
+                androidSystemSpeechAvailable = true
+            )
+        )
+        assertFalse(blockedPrivate.allowSystemSpeechFallback)
+    }
+
+    @Test
+    fun legacySinglePassPathIsRemovedAndSessionStateMachineIsCanonical() {
+        val controllerSrc = File("src/main/java/com/tapwing/keyboard/voice/TapwingVoiceController.kt").readText()
+        assertFalse(
+            "Legacy startAudioCapture path must be removed from TapwingVoiceController",
+            controllerSrc.contains("private fun startAudioCapture(")
+        )
+        assertFalse(
+            "Legacy transcribeCapture path must be removed from TapwingVoiceController",
+            controllerSrc.contains("private fun transcribeCapture(")
+        )
+        assertFalse(
+            "TapwingVoiceController must not call transcribeSinglePass",
+            controllerSrc.contains("transcribeSinglePass(")
+        )
+
+        val sm = VoiceSessionStateMachine()
+        assertEquals(SttSessionState.IDLE, sm.state)
+        sm.onStart(SttGesture.TAP)
+        assertEquals(SttSessionState.RECORDING, sm.state)
+        sm.markBufferRetained()
+        sm.onStop()
+        assertEquals(SttSessionState.PROCESSING, sm.state)
+        sm.onCommitted()
+        assertEquals(SttSessionState.COMMITTED_ACTION_BAR, sm.state)
+        sm.onActionBarDismissed()
+        assertEquals(SttSessionState.IDLE, sm.state)
     }
 
     @Test

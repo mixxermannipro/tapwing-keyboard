@@ -2,6 +2,7 @@
 
 package com.tapwing.keyboard.settings
 
+import com.tapwing.keyboard.ai.DistributionCapabilities
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -312,8 +313,10 @@ private fun CleanupConfigurationBlock(
                     onSelect = { id -> onUpdatePrefs { it.copy(cleanupModel = id) } }
                 )
             }
-            AppleHairlineDivider(startIndent = 16.dp)
-            MinimalActionRow(stringResource(R.string.voice_open_vault), MaterialTheme.colorScheme.primary, onClick = onOpenApiKeys)
+            if (DistributionCapabilities.CLOUD_ENABLED) {
+                AppleHairlineDivider(startIndent = 16.dp)
+                MinimalActionRow(stringResource(R.string.voice_open_vault), MaterialTheme.colorScheme.primary, onClick = onOpenApiKeys)
+            }
         }
 
         if (simpleCleanupMode != SimpleCleanupMode.OFF) {

@@ -1,0 +1,340 @@
+{
+  "schemaVersion": 1,
+  "code": "en_GB",
+  "variant": "qwerty-uk",
+  "bcp47Tag": "en-GB",
+  "nativeLabel": "English (UK)",
+  "layoutLabel": "QWERTY UK",
+  "spaceLabel": "English (UK)",
+  "currency": "£",
+  "datePattern": "dd/MM/yyyy",
+  "usesCommaDecimal": false,
+  "rtl": false,
+  "domainAlternates": [
+    ".com",
+    ".de",
+    ".net",
+    ".org",
+    ".co.uk",
+    ".io",
+    ".eu"
+  ],
+  "commaKey": ",",
+  "periodAlternates": [
+    "?",
+    "!",
+    ",",
+    ":",
+    ";",
+    "-",
+    "'"
+  ],
+  "rows": [
+    [
+      {
+        "label": "q",
+        "hint": "%",
+        "alternates": [
+          "%",
+          "1"
+        ]
+      },
+      {
+        "label": "w",
+        "hint": "\\",
+        "alternates": [
+          "\\",
+          "2"
+        ]
+      },
+      {
+        "label": "e",
+        "hint": "|",
+        "alternates": [
+          "|",
+          "é",
+          "è",
+          "ê",
+          "ë",
+          "ě",
+          "€",
+          "3"
+        ]
+      },
+      {
+        "label": "r",
+        "hint": "=",
+        "alternates": [
+          "=",
+          "ř",
+          "4"
+        ]
+      },
+      {
+        "label": "t",
+        "hint": "[",
+        "alternates": [
+          "[",
+          "ṭ",
+          "ť",
+          "5"
+        ]
+      },
+      {
+        "label": "y",
+        "hint": "]",
+        "alternates": [
+          "]",
+          "6"
+        ]
+      },
+      {
+        "label": "u",
+        "hint": "<",
+        "alternates": [
+          "<",
+          "ü",
+          "ú",
+          "ù",
+          "û",
+          "ū",
+          "ů",
+          "7"
+        ]
+      },
+      {
+        "label": "i",
+        "hint": ">",
+        "alternates": [
+          ">",
+          "í",
+          "ì",
+          "î",
+          "ï",
+          "ı",
+          "İ",
+          "ī",
+          "8"
+        ]
+      },
+      {
+        "label": "o",
+        "hint": "{",
+        "alternates": [
+          "{",
+          "ö",
+          "ó",
+          "ò",
+          "ô",
+          "õ",
+          "9"
+        ]
+      },
+      {
+        "label": "p",
+        "hint": "}",
+        "alternates": [
+          "}",
+          "0"
+        ]
+      }
+    ],
+    [
+      {
+        "label": "a",
+        "hint": "@",
+        "alternates": [
+          "@",
+          "ä",
+          "á",
+          "à",
+          "â",
+          "ã",
+          "ā"
+        ]
+      },
+      {
+        "label": "s",
+        "hint": "#",
+        "alternates": [
+          "#",
+          "ß",
+          "ś",
+          "ş",
+          "š",
+          "ṣ"
+        ]
+      },
+      {
+        "label": "d",
+        "hint": "£",
+        "alternates": [
+          "£",
+          "$",
+          "€",
+          "đ",
+          "ď",
+          "ḍ"
+        ]
+      },
+      {
+        "label": "f",
+        "hint": "_",
+        "alternates": [
+          "_"
+        ]
+      },
+      {
+        "label": "g",
+        "hint": "&",
+        "alternates": [
+          "&",
+          "ğ"
+        ]
+      },
+      {
+        "label": "h",
+        "hint": "-",
+        "alternates": [
+          "-",
+          "ḥ"
+        ]
+      },
+      {
+        "label": "j",
+        "hint": "+",
+        "alternates": [
+          "+"
+        ]
+      },
+      {
+        "label": "k",
+        "hint": "(",
+        "alternates": [
+          "("
+        ]
+      },
+      {
+        "label": "l",
+        "hint": ")",
+        "alternates": [
+          ")",
+          "ł"
+        ]
+      }
+    ],
+    [
+      {
+        "label": "⇧",
+        "weight": 1.45,
+        "type": "SHIFT"
+      },
+      {
+        "label": "z",
+        "hint": "*",
+        "alternates": [
+          "*",
+          "ž",
+          "ż",
+          "ź",
+          "ẓ"
+        ]
+      },
+      {
+        "label": "x",
+        "hint": "\"",
+        "alternates": [
+          "\""
+        ]
+      },
+      {
+        "label": "c",
+        "hint": "'",
+        "alternates": [
+          "'",
+          "ç",
+          "ć",
+          "č"
+        ]
+      },
+      {
+        "label": "v",
+        "hint": ":",
+        "alternates": [
+          ":"
+        ]
+      },
+      {
+        "label": "b",
+        "hint": ";",
+        "alternates": [
+          ";"
+        ]
+      },
+      {
+        "label": "n",
+        "hint": "!",
+        "alternates": [
+          "!",
+          "ñ",
+          "ń",
+          "ň"
+        ]
+      },
+      {
+        "label": "m",
+        "hint": "?",
+        "alternates": [
+          "?"
+        ]
+      },
+      {
+        "label": "⌫",
+        "weight": 1.45,
+        "type": "BACKSPACE"
+      }
+    ]
+  ],
+  "bottomRow": [
+    {
+      "label": "?123",
+      "weight": 1.42,
+      "type": "SYMBOLS_TOGGLE"
+    },
+    {
+      "label": ",",
+      "weight": 0.95,
+      "type": "COMMA"
+    },
+    {
+      "label": "☺",
+      "weight": 0.95,
+      "type": "EMOJI_PANEL"
+    },
+    {
+      "label": "English (UK)",
+      "output": " ",
+      "weight": 4.18,
+      "type": "SPACE"
+    },
+    {
+      "label": ".",
+      "weight": 0.95,
+      "type": "PERIOD",
+      "alternates": [
+        "?",
+        "!",
+        ",",
+        ":",
+        ";",
+        "-",
+        "'"
+      ]
+    },
+    {
+      "label": "↵",
+      "weight": 1.55,
+      "type": "ENTER"
+    }
+  ]
+}

@@ -4,8 +4,12 @@ package com.tapwing.keyboard.dictionary
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
 
 class OfflineDictionaryPackManagerTest {
 
@@ -91,5 +95,128 @@ class OfflineDictionaryPackManagerTest {
 
         val symSpell = store.symSpellCandidates("tapwingkeyboar", limit = 10)
         assertTrue(symSpell.contains("TapwingKeyboard"))
+    }
+
+    @Test
+    fun bundledDictionaryLoaderRoundTripsCanonicalCaseViaGzipTsv() {
+        val entries = listOf(
+            "Fenster" to 12000,
+            "fenster" to 400, // duplicate lower key with lower freq must not overwrite canonical
+            "München" to 9500,
+            "I'm" to 18000,
+            "Français" to 6200,
+            "Türkçe" to 5400
+        )
+
+        val tsv = BundledDictionaryLoader.encodeTsv(
+            entries = entries,
+            langCode = "de",
+            comments = listOf("lang: de", "license: test")
+        )
+        assertTrue(tsv.contains("Fenster\t12000\n"))
+        assertTrue(tsv.contains("München\t9500\n"))
+        assertTrue(tsv.contains("I'm\t18000\n"))
+        assertTrue(tsv.contains("Français\t6200\n"))
+        assertTrue(tsv.contains("Türkçe\t5400\n"))
+        assertFalse(tsv.contains("fenster\t400"))
+
+        val out = ByteArrayOutputStream()
+        BundledDictionaryLoader.writeGzip(
+            entries = entries,
+            langCode = "de",
+            output = out,
+            comments = listOf("lang: de")
+        )
+
+        val loaded = BundledDictionaryLoader.loadGzip("de", ByteArrayInputStream(out.toByteArray()))
+        assertEquals(5, loaded.size)
+        assertEquals("Fenster", loaded.canonicalOf("fenster"))
+        assertEquals("Fenster", loaded.canonicalOf("FENSTER"))
+        assertEquals(12000, loaded.frequencyOf("fenster"))
+        assertEquals("München", loaded.canonicalOf("münchen"))
+        assertEquals("I'm", loaded.canonicalOf("i'm"))
+        assertEquals("Français", loaded.canonicalOf("français"))
+        assertEquals("Türkçe", loaded.canonicalOf("türkçe"))
+        assertTrue(loaded.contains("Fenster"))
+        assertNull(loaded.canonicalOf("unbekannt"))
+    }
+
+    @Test
+    fun bundledDictionaryLoaderHandlesTurkishCasingAndCorruptGzipFallback() {
+        val trOut = ByteArrayOutputStream()
+        BundledDictionaryLoader.writeGzip(
+            entries = listOf("İstanbul" to 9000, "Türkçe" to 8000),
+            langCode = "tr",
+            output = trOut
+        )
+        val trLoaded = BundledDictionaryLoader.loadGzip("tr", ByteArrayInputStream(trOut.toByteArray()))
+        assertEquals("İstanbul", trLoaded.canonicalOf("istanbul"))
+        assertEquals("Türkçe", trLoaded.canonicalOf("türkçe"))
+
+        val corrupt = "not a gzip stream at all".toByteArray(Charsets.UTF_8)
+        val corruptPack = BundledDictionaryLoader.loadGzip("de", ByteArrayInputStream(corrupt))
+        assertTrue(corruptPack.isEmpty)
+        assertEquals(0, corruptPack.size)
+        assertEquals("de", corruptPack.langCode)
+
+        val validBytes = trOut.toByteArray()
+        val truncated = validBytes.copyOf(validBytes.size / 2)
+        val truncatedPack = BundledDictionaryLoader.loadGzip("tr", ByteArrayInputStream(truncated))
+        assertTrue(truncatedPack.isEmpty)
+        assertEquals(0, truncatedPack.size)
+
+        val emptyPack = BundledDictionaryLoader.loadGzip("en", ByteArrayInputStream(ByteArray(0)))
+        assertTrue(emptyPack.isEmpty)
+        assertEquals("en", emptyPack.langCode)
+    }
+
+    @Test
+    fun bundledGermanAndEnglishStarterPacksLoadWithinSizeAndWordCountTargets() {
+        val deFile = locateRepoFile("app/src/main/assets/dictionaries/de.tsv.gz")
+        val enFile = locateRepoFile("app/src/main/assets/dictionaries/en.tsv.gz")
+
+        val combinedBytes = deFile.length() + enFile.length()
+        assertTrue(
+            "Combined DE+EN bundled dictionaries must be <= 600 KB (was $combinedBytes bytes)",
+            combinedBytes <= 600L * 1024L
+        )
+
+        val dePack = deFile.inputStream().use { BundledDictionaryLoader.loadGzip("de", it) }
+        val enPack = enFile.inputStream().use { BundledDictionaryLoader.loadGzip("en", it) }
+
+        assertTrue("DE pack size ${dePack.size} must be in 30_000..50_000", dePack.size in 30_000..50_000)
+        assertTrue("EN pack size ${enPack.size} must be in 30_000..50_000", enPack.size in 30_000..50_000)
+
+        // German nouns & proper nouns preserve capitalization; function words stay lowercase
+        assertEquals("Fenster", dePack.canonicalOf("fenster"))
+        assertEquals("Schlüssel", dePack.canonicalOf("schlüssel"))
+        assertEquals("Tisch", dePack.canonicalOf("tisch"))
+        assertEquals("Hund", dePack.canonicalOf("hund"))
+        assertEquals("Katze", dePack.canonicalOf("katze"))
+        assertEquals("Apfel", dePack.canonicalOf("apfel"))
+        assertEquals("Kuchen", dePack.canonicalOf("kuchen"))
+        assertEquals("Tasche", dePack.canonicalOf("tasche"))
+        assertEquals("München", dePack.canonicalOf("münchen"))
+        assertEquals("ich", dePack.canonicalOf("ich"))
+        assertEquals("die", dePack.canonicalOf("die"))
+
+        // English contractions & proper nouns preserve capitalization; common nouns stay lowercase
+        assertEquals("I'm", enPack.canonicalOf("i'm"))
+        assertEquals("don't", enPack.canonicalOf("don't"))
+        assertEquals("Monday", enPack.canonicalOf("monday"))
+        assertEquals("English", enPack.canonicalOf("english"))
+        assertEquals("London", enPack.canonicalOf("london"))
+        assertEquals("table", enPack.canonicalOf("table"))
+        assertNull(enPack.canonicalOf("didn"))
+    }
+
+    private fun locateRepoFile(relativePath: String): File {
+        val candidates = listOf(
+            File(relativePath),
+            File("..", relativePath),
+            File("../..", relativePath)
+        )
+        return candidates.firstOrNull { it.isFile }
+            ?: error("Could not locate $relativePath (tried ${candidates.map { it.path }})")
     }
 }

@@ -18,7 +18,22 @@ data class OpenSourceNotice(
  */
 object OpenSourceLicensesCatalog {
 
-    val libraries: List<OpenSourceNotice> = listOf(
+    /** Google ML Kit is linked in the play flavor only (Issue #326). */
+    private val mlKitNotices: List<OpenSourceNotice> = if (DistributionCapabilities.INCLUDES_GOOGLE_ML_KIT) {
+        listOf(
+            OpenSourceNotice(
+                name = "Google Play Services ML Kit (Text Recognition & GenAI Prompt)",
+                license = "Android Software Development Kit License / Google APIs Terms",
+                copyrightOrAuthor = "Google LLC",
+                url = "https://developers.google.com/ml-kit/terms",
+                note = "Includes mlkit-genai-prompt, proofreading, and rewriting (covered by GPLv3 Sec. 7 exception)"
+            )
+        )
+    } else {
+        emptyList()
+    }
+
+    val libraries: List<OpenSourceNotice> = mlKitNotices + listOf(
         OpenSourceNotice(
             name = "AndroidX & Jetpack Compose",
             license = "Apache-2.0",
@@ -59,13 +74,6 @@ object OpenSourceLicensesCatalog {
             url = "https://commons.apache.org/proper/commons-compress/"
         ),
         OpenSourceNotice(
-            name = "Google Play Services ML Kit (Text Recognition & GenAI Prompt)",
-            license = "Android Software Development Kit License / Google APIs Terms",
-            copyrightOrAuthor = "Google LLC",
-            url = "https://developers.google.com/ml-kit/terms",
-            note = "Includes mlkit-genai-prompt, proofreading, and rewriting (covered by GPLv3 Sec. 7 exception)"
-        ),
-        OpenSourceNotice(
             name = "Unicode CLDR Emoji Annotations",
             license = "Unicode-3.0",
             copyrightOrAuthor = "Unicode, Inc.",
@@ -77,7 +85,7 @@ object OpenSourceLicensesCatalog {
             license = "Apache-2.0",
             copyrightOrAuthor = "Google LLC / LiteRT Contributors",
             url = "https://github.com/google-ai-edge/LiteRT-LM",
-            note = "On-device multimodal Audio-LLM inference runtime (Gemma 4 E2B / E4B .litertlm); transitive Gson and Guava (Apache-2.0)"
+            note = "On-device multimodal Audio-LLM inference runtime (Gemma 4 E2B / E4B .litertlm); transitive Gson and Guava (Apache-2.0); NPU -> GPU -> CPU backend order, no proprietary vendor NPU binaries in the foss flavor"
         )
     )
 
@@ -94,7 +102,15 @@ object OpenSourceLicensesCatalog {
     }
 
     val dictionaryPacks: List<OpenSourceNotice> by lazy {
-        OfflineDictionaryPackManager.availablePacks.map { pack ->
+        listOf(
+            OpenSourceNotice(
+                name = "Bundled Starter Dictionaries — Deutsch & English (de.tsv.gz, en.tsv.gz)",
+                license = "CC-BY-SA-4.0 / CC-BY-2.0-FR",
+                copyrightOrAuthor = "Hermit Dave / OpenSubtitles2018 FrequencyWords, Tatoeba contributors, gambolputty/german-nouns (German Wiktionary contributors)",
+                url = "https://github.com/hermitdave/FrequencyWords",
+                note = "Top 40,000 entries each for Day-1 typing & casing. Frequencies from FrequencyWords (commit 525f9b56, CC-BY-SA-4.0); mid-sentence truecasing & English contractions from Tatoeba (2026-12-19 exports, CC-BY-2.0-FR); German noun casing fallback for words unseen in Tatoeba from gambolputty/german-nouns (commit da71a2bc, CC-BY-SA-4.0). Built reproducibly with scripts/build-dictionaries/generate_bundled_dictionaries.py."
+            )
+        ) + OfflineDictionaryPackManager.availablePacks.map { pack ->
             OpenSourceNotice(
                 name = "FrequencyWords — ${pack.displayName}",
                 license = pack.licenseName,

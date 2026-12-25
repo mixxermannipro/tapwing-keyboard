@@ -2,7 +2,15 @@
 
 package com.tapwing.keyboard.ui.theme
 
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.graphics.RenderEffect
+import android.graphics.Shader
 import android.os.Build
+import android.os.PowerManager
+import android.view.WindowManager
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.spring
@@ -18,17 +26,165 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import com.tapwing.keyboard.data.DarkModePreference
 import com.tapwing.keyboard.data.ThemeMode
+import com.tapwing.keyboard.ui.keyboard.RichHapticsEngine
+import java.util.function.Consumer
+
+internal const val LIQUID_GLASS_SURFACE_BLUR_DP = 18f
+internal const val LIQUID_GLASS_WINDOW_BLUR_DP = 24f
+
+@Immutable
+internal data class LiquidGlassBlurState(
+    val hardwareBlurEnabled: Boolean,
+    val surfaceBlurRadiusDp: Float,
+    val windowBlurRadiusDp: Float
+)
+
+/**
+ * Pure blur decision for Liquid Glass surfaces (Issue #291).
+ * Delegates strictly to [RichHapticsEngine.shouldUseHardwareBlur] so API < 31,
+ * power-save mode, and high-contrast mode always fall back to the static glass look.
+ */
+internal fun resolveLiquidGlassBlurState(
+    appleLiquidGlass: Boolean,
+    apiLevel: Int,
+    powerSaveMode: Boolean,
+    highContrast: Boolean,
+    crossWindowBlurEnabled: Boolean = false
+): LiquidGlassBlurState {
+    val enabled = appleLiquidGlass && RichHapticsEngine.shouldUseHardwareBlur(
+        apiLevel = apiLevel,
+        powerSaveMode = powerSaveMode,
+        highContrast = highContrast
+    )
+    return LiquidGlassBlurState(
+        hardwareBlurEnabled = enabled,
+        surfaceBlurRadiusDp = if (enabled) LIQUID_GLASS_SURFACE_BLUR_DP else 0f,
+        windowBlurRadiusDp = if (enabled && crossWindowBlurEnabled) LIQUID_GLASS_WINDOW_BLUR_DP else 0f
+    )
+}
+
+internal fun Modifier.liquidGlassBlurLayer(
+    blurState: LiquidGlassBlurState
+): Modifier {
+    if (!blurState.hardwareBlurEnabled ||
+        blurState.surfaceBlurRadiusDp <= 0f ||
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.S
+    ) {
+        return this
+    }
+    return this.graphicsLayer {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val radiusPx = blurState.surfaceBlurRadiusDp.dp.toPx()
+            if (radiusPx > 0f) {
+                renderEffect = RenderEffect
+                    .createBlurEffect(radiusPx, radiusPx, Shader.TileMode.CLAMP)
+                    .asComposeRenderEffect()
+            }
+        }
+    }
+}
+
+@Composable
+private fun rememberPowerSaveMode(context: Context): Boolean {
+    val isEditMode = LocalView.current.isInEditMode
+    val appContext = remember(context) { context.applicationContext ?: context }
+    var powerSave by remember(appContext, isEditMode) {
+        mutableStateOf(
+            if (isEditMode) false
+            else runCatching {
+                appContext.getSystemService(PowerManager::class.java)?.isPowerSaveMode == true
+            }.getOrDefault(false)
+        )
+    }
+    if (!isEditMode) {
+        DisposableEffect(appContext) {
+            val powerManager = runCatching {
+                appContext.getSystemService(PowerManager::class.java)
+            }.getOrNull()
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(ctx: Context?, intent: Intent?) {
+                    powerSave = powerManager?.isPowerSaveMode == true
+                }
+            }
+            val filter = IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+            val registered = runCatching {
+                ContextCompat.registerReceiver(
+                    appContext,
+                    receiver,
+                    filter,
+                    ContextCompat.RECEIVER_NOT_EXPORTED
+                )
+                true
+            }.getOrDefault(false)
+            powerSave = powerManager?.isPowerSaveMode == true
+            onDispose {
+                if (registered) {
+                    try {
+                        appContext.unregisterReceiver(receiver)
+                    } catch (_: IllegalArgumentException) {
+                        // Already unregistered.
+                    }
+                }
+            }
+        }
+    }
+    return powerSave
+}
+
+@Composable
+private fun rememberCrossWindowBlurEnabled(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false
+    val isEditMode = LocalView.current.isInEditMode
+    if (isEditMode) return false
+    val appContext = remember(context) { context.applicationContext ?: context }
+    val windowManager = remember(appContext) {
+        runCatching { appContext.getSystemService(WindowManager::class.java) }.getOrNull()
+    }
+    var enabled by remember(windowManager) {
+        mutableStateOf(
+            runCatching { windowManager?.isCrossWindowBlurEnabled == true }.getOrDefault(false)
+        )
+    }
+    DisposableEffect(windowManager) {
+        val wm = windowManager ?: return@DisposableEffect onDispose {}
+        val listener = Consumer<Boolean> { blurEnabled -> enabled = blurEnabled }
+        val registered = runCatching {
+            wm.addCrossWindowBlurEnabledListener(ContextCompat.getMainExecutor(appContext), listener)
+            true
+        }.getOrDefault(false)
+        enabled = runCatching { wm.isCrossWindowBlurEnabled }.getOrDefault(false)
+        onDispose {
+            if (registered) {
+                try {
+                    wm.removeCrossWindowBlurEnabledListener(listener)
+                } catch (_: RuntimeException) {
+                    // WindowManager listener no longer registered or service tearing down.
+                }
+            }
+        }
+    }
+    return enabled
+}
 
 @Immutable
 data class TapwingKeyboardColors(
@@ -55,7 +211,10 @@ data class TapwingKeyboardColors(
     val enterKeySurface: Color = modifierSurface,
     val enterKeyText: Color = modifierText,
     val emojiPanelBackground: Color = boardBackground,
-    val toolsTileSurface: Color = cardSurface
+    val toolsTileSurface: Color = cardSurface,
+    val hardwareBlurEnabled: Boolean = false,
+    val hardwareBlurRadiusDp: Float = 0f,
+    val windowBlurRadiusDp: Float = 0f
 )
 
 val LocalTapwingKeyboardColors = staticCompositionLocalOf {
@@ -561,9 +720,31 @@ fun TapwingTheme(
         targetColorScheme
     }
 
-    val keyboardColors = remember(themeMode, useDark, appleModeEnabled, effectiveScheme, highContrast) {
+    val powerSaveMode = rememberPowerSaveMode(context)
+    val crossWindowBlurEnabled = rememberCrossWindowBlurEnabled(context)
+    val blurState = remember(
+        appleModeEnabled,
+        powerSaveMode,
+        highContrast,
+        crossWindowBlurEnabled
+    ) {
+        resolveLiquidGlassBlurState(
+            appleLiquidGlass = appleModeEnabled,
+            apiLevel = Build.VERSION.SDK_INT,
+            powerSaveMode = powerSaveMode,
+            highContrast = highContrast,
+            crossWindowBlurEnabled = crossWindowBlurEnabled
+        )
+    }
+
+    val keyboardColors = remember(themeMode, useDark, appleModeEnabled, effectiveScheme, highContrast, blurState) {
         val base = buildKeyboardColors(themeMode, useDark, appleModeEnabled, effectiveScheme)
-        if (highContrast) applyHighContrast(base) else base
+        val themed = if (highContrast) applyHighContrast(base) else base
+        themed.copy(
+            hardwareBlurEnabled = themed.appleLiquidGlass && blurState.hardwareBlurEnabled,
+            hardwareBlurRadiusDp = if (themed.appleLiquidGlass) blurState.surfaceBlurRadiusDp else 0f,
+            windowBlurRadiusDp = if (themed.appleLiquidGlass) blurState.windowBlurRadiusDp else 0f
+        )
     }
 
     CompositionLocalProvider(

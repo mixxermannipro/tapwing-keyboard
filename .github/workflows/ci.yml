@@ -52,7 +52,7 @@ jobs:
     needs: scope
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - name: Require a valid change classification
         shell: bash
@@ -102,9 +102,13 @@ jobs:
         if: needs.scope.outputs.android == 'true'
         run: ./scripts/check-spdx-headers.sh
 
-      - name: Build Debug, Unit Tests, Lint (Debug & Release), AndroidTest APK & Kover Verification
+      - name: Build Debug, Unit Tests, AndroidTest APK & Kover Verification
         if: needs.scope.outputs.android == 'true'
-        run: ./gradlew :app:assemblePlayDebug :app:assembleFossDebug :app:testPlayDebugUnitTest :app:testFossDebugUnitTest :app:lintPlayDebug :app:lintFossDebug :app:lintPlayRelease :app:lintFossRelease :app:assemblePlayDebugAndroidTest :app:koverXmlReport :app:koverVerify --no-daemon
+        run: ./gradlew :app:assemblePlayDebug :app:assembleFossDebug :app:testPlayDebugUnitTest :app:testFossDebugUnitTest :app:assemblePlayDebugAndroidTest :app:koverXmlReport :app:koverVerify
+
+      - name: Lint (Debug & Release, play + foss)
+        if: needs.scope.outputs.android == 'true'
+        run: ./gradlew :app:lintPlayDebug :app:lintFossDebug :app:lintPlayRelease :app:lintFossRelease --max-workers=2
 
       - name: Upload Kover Coverage Report
         if: ${{ !cancelled() && needs.scope.outputs.android == 'true' }}
@@ -199,6 +203,50 @@ jobs:
       # (PT_LOAD >= 16 KB plus no executable PT_GNU_STACK on every .so).
       - name: Verify 16 KB ELF Alignment of play + foss Bundles (script)
         run: ./scripts/check-16kb-alignment.sh app/build/outputs/bundle/playRelease/app-play-release.aab app/build/outputs/bundle/fossRelease/app-foss-release.aab
+
+      # Issue #327: ensure fossRelease requests neither INTERNET nor any
+      # unexpected permission in its merged AndroidManifest.xml.
+      - name: Verify FOSS Merged Manifest Permissions
+        run: |
+          python3 - app/build/intermediates/merged_manifest/fossRelease/processFossReleaseMainManifest/AndroidManifest.xml <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+
+          manifest_path = sys.argv[1]
+          android_ns = "{http://schemas.android.com/apk/res/android}"
+          allowed = {
+              "android.permission.RECORD_AUDIO",
+              "android.permission.VIBRATE",
+              "android.permission.FOREGROUND_SERVICE",
+              "android.permission.FOREGROUND_SERVICE_DATA_SYNC",
+              "android.permission.WAKE_LOCK",
+              "android.permission.RECEIVE_BOOT_COMPLETED",
+              "com.tapwing.keyboard.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+          }
+          forbidden = {
+              "android.permission.INTERNET",
+              "android.permission.ACCESS_NETWORK_STATE",
+          }
+
+          root = ET.parse(manifest_path).getroot()
+          found = set()
+          for tag in ("uses-permission", "uses-permission-sdk-23"):
+              for elem in root.findall(tag):
+                  name = elem.attrib.get(f"{android_ns}name", "")
+                  if name:
+                      found.add(name)
+
+          bad_forbidden = sorted(found & forbidden)
+          unexpected = sorted(found - allowed)
+          print(f"FOSS merged manifest permissions ({len(found)}): {sorted(found)}")
+          if bad_forbidden:
+              print(f"ERROR: Forbidden network permission(s) in fossRelease: {bad_forbidden}", file=sys.stderr)
+              sys.exit(1)
+          if unexpected:
+              print(f"ERROR: Unexpected permission(s) in fossRelease: {unexpected}", file=sys.stderr)
+              sys.exit(1)
+          print("OK: fossRelease merged manifest permissions match allowlist (no INTERNET).")
+          PY
 
       - name: Upload Unsigned Release AAB Size Artifact
         uses: actions/upload-artifact@v7

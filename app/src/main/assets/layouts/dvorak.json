@@ -1,0 +1,219 @@
+{
+  "schemaVersion": 1,
+  "code": "dvorak",
+  "variant": "dvorak",
+  "bcp47Tag": "en-US",
+  "nativeLabel": "Dvorak",
+  "layoutLabel": "Dvorak",
+  "spaceLabel": "Dvorak",
+  "currency": "$",
+  "datePattern": "yyyy-MM-dd",
+  "usesCommaDecimal": false,
+  "rtl": false,
+  "domainAlternates": [
+    ".com",
+    ".de",
+    ".net",
+    ".org",
+    ".co.uk",
+    ".io",
+    ".eu"
+  ],
+  "commaKey": ",",
+  "periodAlternates": [
+    "?",
+    "!",
+    ",",
+    ":",
+    ";",
+    "-",
+    "'"
+  ],
+  "rows": [
+    [
+      {
+        "label": "'"
+      },
+      {
+        "label": ","
+      },
+      {
+        "label": "."
+      },
+      {
+        "label": "p"
+      },
+      {
+        "label": "y"
+      },
+      {
+        "label": "f"
+      },
+      {
+        "label": "g"
+      },
+      {
+        "label": "c",
+        "alternates": [
+          "ç",
+          "č"
+        ]
+      },
+      {
+        "label": "r"
+      },
+      {
+        "label": "l"
+      }
+    ],
+    [
+      {
+        "label": "a",
+        "alternates": [
+          "ä",
+          "á"
+        ]
+      },
+      {
+        "label": "o",
+        "alternates": [
+          "ö",
+          "ó"
+        ]
+      },
+      {
+        "label": "e",
+        "alternates": [
+          "é"
+        ]
+      },
+      {
+        "label": "u",
+        "alternates": [
+          "ü",
+          "ú"
+        ]
+      },
+      {
+        "label": "i",
+        "alternates": [
+          "í"
+        ]
+      },
+      {
+        "label": "d",
+        "alternates": [
+          "€",
+          "$",
+          "£"
+        ]
+      },
+      {
+        "label": "h"
+      },
+      {
+        "label": "t"
+      },
+      {
+        "label": "n",
+        "alternates": [
+          "ñ"
+        ]
+      },
+      {
+        "label": "s",
+        "alternates": [
+          "š",
+          "ß"
+        ]
+      }
+    ],
+    [
+      {
+        "label": "⇧",
+        "weight": 1.45,
+        "type": "SHIFT"
+      },
+      {
+        "label": ";"
+      },
+      {
+        "label": "q"
+      },
+      {
+        "label": "j"
+      },
+      {
+        "label": "k"
+      },
+      {
+        "label": "x"
+      },
+      {
+        "label": "b"
+      },
+      {
+        "label": "m"
+      },
+      {
+        "label": "w"
+      },
+      {
+        "label": "v"
+      },
+      {
+        "label": "z",
+        "alternates": [
+          "ž"
+        ]
+      },
+      {
+        "label": "⌫",
+        "weight": 1.45,
+        "type": "BACKSPACE"
+      }
+    ]
+  ],
+  "bottomRow": [
+    {
+      "label": "?123",
+      "weight": 1.42,
+      "type": "SYMBOLS_TOGGLE"
+    },
+    {
+      "label": ",",
+      "weight": 0.95,
+      "type": "COMMA"
+    },
+    {
+      "label": "☺",
+      "weight": 0.95,
+      "type": "EMOJI_PANEL"
+    },
+    {
+      "label": "Dvorak",
+      "output": " ",
+      "weight": 4.18,
+      "type": "SPACE"
+    },
+    {
+      "label": ".",
+      "weight": 0.95,
+      "type": "PERIOD",
+      "alternates": [
+        "?",
+        "!",
+        ",",
+        ":",
+        ";",
+        "-",
+        "'"
+      ]
+    },
+    {
+      "label": "↵",
+      "weight": 1.55,
+      "type": "ENTER"
+    }
+  ]
+}

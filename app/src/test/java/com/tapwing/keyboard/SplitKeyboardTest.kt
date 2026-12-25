@@ -64,4 +64,110 @@ class SplitKeyboardTest {
         // Tablet / unfolded foldable: smallestScreenWidthDp = 680 (>= 600) -> auto-splits
         assertTrue(shouldUseSplitKeyboard(com.tapwing.keyboard.data.SplitKeyboardMode.AUTO, smallestScreenWidthDp = 680, isOneHanded = false, isNumpad = false))
     }
+
+    @Test
+    fun classifyFoldPostureHandlesUnfoldedBookTabletopAndFlat() {
+        assertEquals(FoldPosture.NONE, classifyFoldPosture(emptyList()))
+        assertEquals(
+            FoldPosture.FLAT_HORIZONTAL,
+            classifyFoldPosture(
+                listOf(
+                    FoldFeatureSnapshot(
+                        orientation = FoldHingeOrientation.HORIZONTAL,
+                        state = FoldHingeState.FLAT,
+                        isSeparating = false
+                    )
+                )
+            )
+        )
+        assertEquals(
+            FoldPosture.UNFOLDED_VERTICAL,
+            classifyFoldPosture(
+                listOf(
+                    FoldFeatureSnapshot(
+                        orientation = FoldHingeOrientation.VERTICAL,
+                        state = FoldHingeState.FLAT,
+                        isSeparating = false
+                    )
+                )
+            )
+        )
+        assertEquals(
+            FoldPosture.BOOK,
+            classifyFoldPosture(
+                listOf(
+                    FoldFeatureSnapshot(
+                        orientation = FoldHingeOrientation.VERTICAL,
+                        state = FoldHingeState.HALF_OPENED,
+                        isSeparating = true
+                    )
+                )
+            )
+        )
+        assertEquals(
+            FoldPosture.TABLETOP,
+            classifyFoldPosture(
+                listOf(
+                    FoldFeatureSnapshot(
+                        orientation = FoldHingeOrientation.HORIZONTAL,
+                        state = FoldHingeState.HALF_OPENED,
+                        isSeparating = true
+                    )
+                )
+            )
+        )
+        // Half-opened posture takes precedence over flat features if multiple are reported.
+        assertEquals(
+            FoldPosture.TABLETOP,
+            classifyFoldPosture(
+                listOf(
+                    FoldFeatureSnapshot(FoldHingeOrientation.VERTICAL, FoldHingeState.FLAT, isSeparating = false),
+                    FoldFeatureSnapshot(FoldHingeOrientation.HORIZONTAL, FoldHingeState.HALF_OPENED, isSeparating = true)
+                )
+            )
+        )
+        assertEquals(
+            FoldPosture.BOOK,
+            classifyFoldPosture(
+                listOf(
+                    FoldFeatureSnapshot(FoldHingeOrientation.HORIZONTAL, FoldHingeState.FLAT, isSeparating = false),
+                    FoldFeatureSnapshot(FoldHingeOrientation.VERTICAL, FoldHingeState.HALF_OPENED, isSeparating = true)
+                )
+            )
+        )
+    }
+
+    @Test
+    fun autoSplitDetectsFoldablePosturesEvenBelow600dpAndStaysOffOnFlatPhones() {
+        val auto = com.tapwing.keyboard.data.SplitKeyboardMode.AUTO
+        val off = com.tapwing.keyboard.data.SplitKeyboardMode.OFF
+        val always = com.tapwing.keyboard.data.SplitKeyboardMode.ALWAYS
+
+        // Unfolded vertical, book, and tabletop trigger split even when smallestScreenWidthDp < 600.
+        for (posture in listOf(FoldPosture.UNFOLDED_VERTICAL, FoldPosture.BOOK, FoldPosture.TABLETOP)) {
+            assertTrue(
+                "Expected split for $posture below 600dp",
+                shouldUseSplitKeyboard(auto, smallestScreenWidthDp = 500, isOneHanded = false, isNumpad = false, foldPosture = posture)
+            )
+            assertEquals(always, resolveEffectiveSplitKeyboardMode(auto, smallestScreenWidthDp = 500, foldPosture = posture))
+            // One-handed, numpad, and explicit OFF still suppress split.
+            assertTrue(!shouldUseSplitKeyboard(auto, smallestScreenWidthDp = 500, isOneHanded = true, isNumpad = false, foldPosture = posture))
+            assertTrue(!shouldUseSplitKeyboard(auto, smallestScreenWidthDp = 500, isOneHanded = false, isNumpad = true, foldPosture = posture))
+            assertTrue(!shouldUseSplitKeyboard(off, smallestScreenWidthDp = 500, isOneHanded = false, isNumpad = false, foldPosture = posture))
+            assertEquals(off, resolveEffectiveSplitKeyboardMode(off, smallestScreenWidthDp = 500, foldPosture = posture))
+        }
+
+        // Flat horizontal flip phone stays unsplit below 600dp, splits on wide tablet >= 600dp.
+        assertTrue(!shouldUseSplitKeyboard(auto, smallestScreenWidthDp = 390, isOneHanded = false, isNumpad = false, foldPosture = FoldPosture.FLAT_HORIZONTAL))
+        assertEquals(off, resolveEffectiveSplitKeyboardMode(auto, smallestScreenWidthDp = 390, foldPosture = FoldPosture.FLAT_HORIZONTAL))
+        assertTrue(shouldUseSplitKeyboard(auto, smallestScreenWidthDp = 680, isOneHanded = false, isNumpad = false, foldPosture = FoldPosture.FLAT_HORIZONTAL))
+        assertEquals(always, resolveEffectiveSplitKeyboardMode(auto, smallestScreenWidthDp = 680, foldPosture = FoldPosture.FLAT_HORIZONTAL))
+
+        // Standard flat phone / tablet (NONE) keeps smallestScreenWidthDp >= 600 fallback.
+        assertEquals(off, resolveEffectiveSplitKeyboardMode(auto, smallestScreenWidthDp = 390, foldPosture = FoldPosture.NONE))
+        assertEquals(always, resolveEffectiveSplitKeyboardMode(auto, smallestScreenWidthDp = 600, foldPosture = FoldPosture.NONE))
+
+        // Explicit ALWAYS stays ALWAYS regardless of posture or width.
+        assertEquals(always, resolveEffectiveSplitKeyboardMode(always, smallestScreenWidthDp = 360, foldPosture = FoldPosture.NONE))
+    }
 }

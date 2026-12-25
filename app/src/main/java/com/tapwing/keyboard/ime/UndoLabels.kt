@@ -41,6 +41,8 @@ internal object UndoLabels {
                 "ru" -> "Вернуть выделение"
                 "uk" -> "Повернути виділення"
                 "ar" -> "استعادة التحديد"
+                "he" -> "שחזור בחירה"
+                "fa" -> "بازیابی انتخاب"
                 "el" -> "Επαναφορά επιλογής"
                 else -> "Restore selection"
             }
@@ -56,6 +58,8 @@ internal object UndoLabels {
                 "ru" -> "Вернуть слово"
                 "uk" -> "Повернути слово"
                 "ar" -> "استعادة الكلمة الممسوحة"
+                "he" -> "שחזור מילה שהוחלקה"
+                "fa" -> "بازیابی کلمه کشیده‌شده"
                 "el" -> "Επαναφορά λέξης"
                 else -> "Restore swiped word"
             }
@@ -71,6 +75,8 @@ internal object UndoLabels {
                 "ru" -> "Отменить ввод жестом"
                 "uk" -> "Скасувати жест"
                 "ar" -> "تراجع عن السحب"
+                "he" -> "ביטול החלקה"
+                "fa" -> "واگرد کشیدن"
                 "el" -> "Αναίρεση ολίσθησης"
                 else -> "Undo swipe"
             }
@@ -86,6 +92,8 @@ internal object UndoLabels {
                 "ru" -> "Отменить подсказку"
                 "uk" -> "Скасувати підказку"
                 "ar" -> "تراجع عن الاقتراح"
+                "he" -> "ביטול הצעה"
+                "fa" -> "واگرد پیشنهاد"
                 "el" -> "Αναίρεση πρότασης"
                 else -> "Undo suggestion"
             }
@@ -101,6 +109,8 @@ internal object UndoLabels {
                 "ru" -> "Отменить: $detail"
                 "uk" -> "Скасувати: $detail"
                 "ar" -> "تراجع: $detail"
+                "he" -> "ביטול: $detail"
+                "fa" -> "واگرد: $detail"
                 "el" -> "Αναίρεση: $detail"
                 else -> "Undo: $detail"
             }
@@ -116,6 +126,8 @@ internal object UndoLabels {
                 "ru" -> if (n == 1) "Вернуть символ" else "Вернуть символы ($n)"
                 "uk" -> if (n == 1) "Повернути символ" else "Повернути символи ($n)"
                 "ar" -> if (n == 1) "استعادة حرف" else "استعادة $n أحرف"
+                "he" -> if (n == 1) "שחזור תו" else "שחזור $n תווים"
+                "fa" -> if (n == 1) "بازیابی نویسه" else "بازیابی $n نویسه"
                 "el" -> if (n == 1) "Επαναφορά χαρακτήρα" else "Επαναφορά $n χαρακτήρων"
                 else -> if (n == 1) "Restore character" else "Restore $n characters"
             }
@@ -131,6 +143,8 @@ internal object UndoLabels {
                 "ru" -> if (n == 1) "Вернуть слово" else "Вернуть слова ($n)"
                 "uk" -> if (n == 1) "Повернути слово" else "Повернути слова ($n)"
                 "ar" -> if (n == 1) "استعادة كلمة" else "استعادة $n كلمات"
+                "he" -> if (n == 1) "שחזור מילה" else "שחזור $n מילים"
+                "fa" -> if (n == 1) "بازیابی کلمه" else "بازیابی $n کلمه"
                 "el" -> if (n == 1) "Επαναφορά λέξης" else "Επαναφορά $n λέξεων"
                 else -> if (n == 1) "Restore word" else "Restore $n words"
             }

@@ -218,9 +218,20 @@ class LicenseConsistencyTest {
 
     @Test
     fun manifestPermissionsMatchDataSafetyDoc() {
-        val manifest = repoText("app/src/main/AndroidManifest.xml")
-        val permissions = Regex("""android:name="android\.permission\.([A-Z_]+)\"""")
-            .findAll(manifest).map { it.groupValues[1] }.toSet()
+        val permissionRegex = Regex("""android:name="android\.permission\.([A-Z_]+)\"""")
+        val mainManifest = repoText("app/src/main/AndroidManifest.xml")
+        // Issue #326: INTERNET lives in the play flavor manifest only.
+        val permissions = (mainManifest + repoText("app/src/play/AndroidManifest.xml"))
+            .let { permissionRegex.findAll(it).map { m -> m.groupValues[1] }.toSet() }
+        val fossManifest = repoText("app/src/foss/AndroidManifest.xml")
+        assertFalse(
+            "foss must not request INTERNET",
+            Regex("""<uses-permission\s+android:name="android\.permission\.INTERNET"\s*/>""").containsMatchIn(fossManifest)
+        )
+        assertFalse(
+            "foss must not request INTERNET",
+            Regex("""<uses-permission\s+android:name="android\.permission\.INTERNET"\s*/>""").containsMatchIn(mainManifest)
+        )
         assertEquals(
             "Manifest permissions must stay exactly the declared set",
             setOf("INTERNET", "RECORD_AUDIO", "VIBRATE"),

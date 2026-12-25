@@ -1,0 +1,232 @@
+{
+  "schemaVersion": 1,
+  "code": "uk",
+  "variant": "jcuken-ua",
+  "bcp47Tag": "uk-UA",
+  "nativeLabel": "Українська",
+  "layoutLabel": "ЙЦУКЕН UA",
+  "spaceLabel": "Українська",
+  "currency": "₴",
+  "datePattern": "dd.MM.yyyy",
+  "usesCommaDecimal": true,
+  "rtl": false,
+  "domainAlternates": [
+    ".ua",
+    ".com",
+    ".net",
+    ".org"
+  ],
+  "commaKey": ",",
+  "periodAlternates": [
+    "?",
+    "!",
+    ",",
+    ":",
+    ";",
+    "-",
+    "'"
+  ],
+  "rows": [
+    [
+      {
+        "label": "й",
+        "hint": "1",
+        "alternates": [
+          "1"
+        ]
+      },
+      {
+        "label": "ц",
+        "hint": "2",
+        "alternates": [
+          "2"
+        ]
+      },
+      {
+        "label": "у",
+        "hint": "3",
+        "alternates": [
+          "3"
+        ]
+      },
+      {
+        "label": "к",
+        "hint": "4",
+        "alternates": [
+          "4"
+        ]
+      },
+      {
+        "label": "е",
+        "hint": "5",
+        "alternates": [
+          "5"
+        ]
+      },
+      {
+        "label": "н",
+        "hint": "6",
+        "alternates": [
+          "6"
+        ]
+      },
+      {
+        "label": "г",
+        "hint": "7",
+        "alternates": [
+          "ґ",
+          "7"
+        ]
+      },
+      {
+        "label": "ш",
+        "hint": "8",
+        "alternates": [
+          "8"
+        ]
+      },
+      {
+        "label": "щ",
+        "hint": "9",
+        "alternates": [
+          "9"
+        ]
+      },
+      {
+        "label": "з",
+        "hint": "0",
+        "alternates": [
+          "0"
+        ]
+      },
+      {
+        "label": "х",
+        "alternates": [
+          "ґ"
+        ]
+      }
+    ],
+    [
+      {
+        "label": "ф"
+      },
+      {
+        "label": "і",
+        "alternates": [
+          "ї"
+        ]
+      },
+      {
+        "label": "в"
+      },
+      {
+        "label": "а"
+      },
+      {
+        "label": "п"
+      },
+      {
+        "label": "р"
+      },
+      {
+        "label": "о"
+      },
+      {
+        "label": "л"
+      },
+      {
+        "label": "д"
+      },
+      {
+        "label": "ж"
+      },
+      {
+        "label": "є"
+      }
+    ],
+    [
+      {
+        "label": "⇧",
+        "weight": 1.4,
+        "type": "SHIFT"
+      },
+      {
+        "label": "я"
+      },
+      {
+        "label": "ч"
+      },
+      {
+        "label": "с"
+      },
+      {
+        "label": "м"
+      },
+      {
+        "label": "и"
+      },
+      {
+        "label": "т"
+      },
+      {
+        "label": "ь",
+        "alternates": [
+          "'"
+        ]
+      },
+      {
+        "label": "б"
+      },
+      {
+        "label": "ю"
+      },
+      {
+        "label": "⌫",
+        "weight": 1.4,
+        "type": "BACKSPACE"
+      }
+    ]
+  ],
+  "bottomRow": [
+    {
+      "label": "?123",
+      "weight": 1.42,
+      "type": "SYMBOLS_TOGGLE"
+    },
+    {
+      "label": ",",
+      "weight": 0.95,
+      "type": "COMMA"
+    },
+    {
+      "label": "☺",
+      "weight": 0.95,
+      "type": "EMOJI_PANEL"
+    },
+    {
+      "label": "Українська",
+      "output": " ",
+      "weight": 4.18,
+      "type": "SPACE"
+    },
+    {
+      "label": ".",
+      "weight": 0.95,
+      "type": "PERIOD",
+      "alternates": [
+        "?",
+        "!",
+        ",",
+        ":",
+        ";",
+        "-",
+        "'"
+      ]
+    },
+    {
+      "label": "↵",
+      "weight": 1.55,
+      "type": "ENTER"
+    }
+  ]
+}
