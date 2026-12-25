@@ -12,6 +12,7 @@ import com.tapwing.keyboard.ai.CleanupPromptBuilder
 import com.tapwing.keyboard.ai.CloudAiClient
 import com.tapwing.keyboard.ai.CloudAiResult
 import com.tapwing.keyboard.ai.CloudPromptParts
+import com.tapwing.keyboard.ai.DistributionCapabilities
 import com.tapwing.keyboard.stt.CloudRateLimitTracker
 import com.tapwing.keyboard.ai.ConnectionPreWarmer
 import com.tapwing.keyboard.ai.LocalModelCatalog
@@ -619,8 +620,12 @@ class CoverageRatchet70Test {
             assertTrue(invRes is CloudAiResult.Failure)
 
             val models = CloudAiClient.fetchGroqModelIds("test", "http://127.0.0.1:$port")
-            assertTrue(models.isSuccess)
-            assertTrue(models.getOrThrow().contains("whisper-large-v3-turbo"))
+            if (DistributionCapabilities.CLOUD_ENABLED) {
+                assertTrue(models.isSuccess)
+                assertTrue(models.getOrThrow().contains("whisper-large-v3-turbo"))
+            } else {
+                assertTrue(models.isFailure)
+            }
         } finally {
             server.stop(0)
             CloudRateLimitTracker.shared.recordSuccess("GEMINI_API")
@@ -1494,7 +1499,12 @@ class CoverageRatchet70Test {
                 consent = CloudConsent.issue(AiProviderType.GROQ_API)
             )
             assertTrue(rateLimited is CloudAiResult.Failure)
-            assertTrue((rateLimited as CloudAiResult.Failure).message.contains("rate-limited"))
+            val expectedFragment = if (DistributionCapabilities.CLOUD_ENABLED) {
+                "rate-limited"
+            } else {
+                "not part of this build"
+            }
+            assertTrue((rateLimited as CloudAiResult.Failure).message.contains(expectedFragment))
         } finally {
             CloudRateLimitTracker.shared.recordSuccess(AiProviderType.GROQ_API.name)
         }
