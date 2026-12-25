@@ -4,7 +4,12 @@ package com.tapwing.keyboard.dictionary
 
 import com.tapwing.keyboard.data.KeyboardLocales
 import com.tapwing.keyboard.util.runCatchingCancellable
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Locale
+import kotlin.math.ceil
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.pow
@@ -53,6 +58,12 @@ interface SwipeDecoderBackend {
     }
 
     fun decode(request: SwipeDecodeRequest): List<String>
+
+    /**
+     * Asynchronous decode entry point. Defaults to calling [decode] so existing synchronous
+     * backends remain source- and binary-compatible.
+     */
+    suspend fun decodeAsync(request: SwipeDecodeRequest): List<String> = decode(request)
 }
 
 /**
@@ -233,6 +244,24 @@ class NeuralSwipeDecoder(
 
     override fun decode(request: SwipeDecodeRequest): List<String> =
         decodeWithScores(request).map { it.word }
+
+    /**
+     * Runs [decodeWithScores] asynchronously on [dispatcher] (defaulting to [Dispatchers.Default])
+     * with a strict [budgetMs] timeout. Returns an empty list on timeout so callers can fall back
+     * immediately to DTW while external cancellation propagates normally.
+     */
+    suspend fun decodeWithScoresAsync(
+        request: SwipeDecodeRequest,
+        dispatcher: CoroutineDispatcher = Dispatchers.Default,
+        budgetMs: Long = SwipeLatencyTracker.DEFAULT_BUDGET_MS
+    ): List<SwipeDecodeCandidate> {
+        val effectiveBudgetMs = budgetMs.coerceAtLeast(1L)
+        return withTimeoutOrNull(effectiveBudgetMs) {
+            withContext(dispatcher) {
+                decodeWithScores(request)
+            }
+        } ?: emptyList()
+    }
 
     fun decodeWithScores(request: SwipeDecodeRequest): List<SwipeDecodeCandidate> {
         if (!isAvailable || !supportsLocale(request.locale)) return emptyList()
@@ -445,7 +474,9 @@ enum class SwipeFallbackReason {
     BACKEND_UNAVAILABLE,
     LOCALE_UNSUPPORTED,
     EMPTY_RESULT,
-    BACKEND_ERROR
+    BACKEND_ERROR,
+    TIMEOUT,
+    LATENCY_BUDGET_EXCEEDED
 }
 
 /**
@@ -455,13 +486,75 @@ data class SwipeDecodeOutcome(
     val candidates: List<String>,
     val source: SwipeDecodeSource,
     val fallbackReason: SwipeFallbackReason? = null,
-    val backendName: String? = null
+    val backendName: String? = null,
+    val latencyMs: Double? = null
 )
+
+/**
+ * Thread-safe rolling ring-buffer tracker for neural swipe decode latencies.
+ * Stores only monotonic durations in nanoseconds — never gesture paths, words, or user data.
+ */
+class SwipeLatencyTracker(
+    windowSize: Int = DEFAULT_WINDOW_SIZE,
+    private val minSamplesForGate: Int = DEFAULT_MIN_SAMPLES_FOR_GATE,
+    private val budgetNanos: Long = DEFAULT_BUDGET_NANOS
+) {
+    private val effectiveWindowSize: Int = windowSize.coerceAtLeast(1)
+    private val samples = LongArray(effectiveWindowSize)
+    private val lock = Any()
+    private var writeIndex = 0
+    private var count = 0
+
+    fun record(durationNanos: Long) {
+        val clamped = durationNanos.coerceAtLeast(0L)
+        synchronized(lock) {
+            samples[writeIndex] = clamped
+            writeIndex = (writeIndex + 1) % effectiveWindowSize
+            if (count < effectiveWindowSize) count++
+        }
+    }
+
+    fun sampleCount(): Int = synchronized(lock) { count }
+
+    fun p95Nanos(): Long? = synchronized(lock) {
+        if (count == 0) null else percentile95Locked()
+    }
+
+    fun p95Millis(): Double? = p95Nanos()?.let { it / NANOS_PER_MILLI }
+
+    fun isOverBudget(): Boolean = synchronized(lock) {
+        if (count < minSamplesForGate) false else percentile95Locked() > budgetNanos
+    }
+
+    fun reset() {
+        synchronized(lock) {
+            samples.fill(0L)
+            writeIndex = 0
+            count = 0
+        }
+    }
+
+    private fun percentile95Locked(): Long {
+        val snapshot = samples.copyOf(count)
+        snapshot.sort()
+        val idx = (ceil(0.95 * count).toInt() - 1).coerceIn(0, count - 1)
+        return snapshot[idx]
+    }
+
+    companion object {
+        const val DEFAULT_WINDOW_SIZE = 64
+        const val DEFAULT_MIN_SAMPLES_FOR_GATE = 20
+        const val DEFAULT_BUDGET_MS = 15L
+        const val NANOS_PER_MILLI = 1_000_000.0
+        const val DEFAULT_BUDGET_NANOS = DEFAULT_BUDGET_MS * 1_000_000L
+    }
+}
 
 /**
  * Composite swipe decoder that prefers [neuralBackend] when available and supported for the
  * requested locale, falling back immediately and silently to geometric DTW ([dtwFallback]) on
- * unavailability, unsupported locale, empty output, or non-cancellation errors.
+ * unavailability, unsupported locale, empty output, latency budget overrun, timeout, or
+ * non-cancellation errors.
  *
  * Guarantees:
  * - Zero network calls, zero telemetry, zero persistent logging of swipe paths or context.
@@ -479,7 +572,8 @@ class CompositeSwipeDecoder(
             atSentenceStart = request.atSentenceStart,
             blockOffensiveWords = request.blockOffensiveWords
         )
-    }
+    },
+    private val latencyTracker: SwipeLatencyTracker? = null
 ) : SwipeDecoderBackend {
     override val backendName: String
         get() = neuralBackend?.backendName ?: DTW_BACKEND_NAME
@@ -547,6 +641,103 @@ class CompositeSwipeDecoder(
         }
 
         return fallbackOutcome(request, fallbackReason, maxResults)
+    }
+
+    /**
+     * Runs neural swipe decoding asynchronously on [dispatcher] (defaulting to
+     * [Dispatchers.Default]) under a strict [budgetMs] timeout (defaulting to 15 ms).
+     *
+     * Short-circuits immediately to DTW when [latencyTracker] reports rolling p95 latency above
+     * budget, and falls back to DTW on timeout or non-cancellation errors while always
+     * propagating [kotlinx.coroutines.CancellationException].
+     */
+    suspend fun decodeWithFallbackAsync(
+        request: SwipeDecodeRequest,
+        dispatcher: CoroutineDispatcher = Dispatchers.Default,
+        budgetMs: Long = SwipeLatencyTracker.DEFAULT_BUDGET_MS
+    ): SwipeDecodeOutcome {
+        val maxResults = request.maxResults.coerceAtLeast(0)
+        if (maxResults == 0 || request.points.size < 2 || request.keyCenters.isEmpty()) {
+            return SwipeDecodeOutcome(
+                candidates = emptyList(),
+                source = SwipeDecodeSource.DTW_FALLBACK,
+                fallbackReason = null,
+                backendName = DTW_BACKEND_NAME
+            )
+        }
+
+        val backend = neuralBackend
+        if (backend == null) {
+            return withContext(dispatcher) {
+                fallbackOutcome(request, SwipeFallbackReason.NO_NEURAL_BACKEND, maxResults)
+            }
+        }
+        if (latencyTracker?.isOverBudget() == true) {
+            return withContext(dispatcher) {
+                fallbackOutcome(request, SwipeFallbackReason.LATENCY_BUDGET_EXCEEDED, maxResults)
+            }
+        }
+
+        val effectiveBudgetMs = budgetMs.coerceAtLeast(1L)
+        val startNanos = System.nanoTime()
+        val timedResult: Result<Pair<List<String>?, SwipeFallbackReason?>>? =
+            withTimeoutOrNull(effectiveBudgetMs) {
+                withContext(dispatcher) {
+                    runCatchingCancellable {
+                        if (!backend.isAvailable) {
+                            return@runCatchingCancellable null to SwipeFallbackReason.BACKEND_UNAVAILABLE
+                        }
+                        if (!backend.supportsLocale(request.locale)) {
+                            return@runCatchingCancellable null to SwipeFallbackReason.LOCALE_UNSUPPORTED
+                        }
+                        val cleaned = backend.decodeAsync(request)
+                            .asSequence()
+                            .map { it.trim() }
+                            .filter { it.isNotEmpty() }
+                            .distinct()
+                            .take(maxResults)
+                            .toList()
+                        if (cleaned.isNotEmpty()) {
+                            cleaned to null
+                        } else {
+                            null to SwipeFallbackReason.EMPTY_RESULT
+                        }
+                    }
+                }
+            }
+        val elapsedNanos = (System.nanoTime() - startNanos).coerceAtLeast(0L)
+        val elapsedMs = elapsedNanos / SwipeLatencyTracker.NANOS_PER_MILLI
+
+        if (timedResult == null) {
+            latencyTracker?.record(maxOf(elapsedNanos, effectiveBudgetMs * 1_000_000L))
+            return withContext(dispatcher) {
+                fallbackOutcome(request, SwipeFallbackReason.TIMEOUT, maxResults)
+                    .copy(latencyMs = elapsedMs)
+            }
+        }
+
+        val (cleaned, fallbackReason) = timedResult.getOrElse {
+            return withContext(dispatcher) {
+                fallbackOutcome(request, SwipeFallbackReason.BACKEND_ERROR, maxResults)
+                    .copy(latencyMs = elapsedMs)
+            }
+        }
+
+        if (cleaned != null) {
+            latencyTracker?.record(elapsedNanos)
+            return SwipeDecodeOutcome(
+                candidates = cleaned,
+                source = SwipeDecodeSource.NEURAL,
+                fallbackReason = null,
+                backendName = backend.backendName,
+                latencyMs = elapsedMs
+            )
+        }
+
+        return withContext(dispatcher) {
+            fallbackOutcome(request, fallbackReason ?: SwipeFallbackReason.EMPTY_RESULT, maxResults)
+                .copy(latencyMs = elapsedMs)
+        }
     }
 
     private fun fallbackOutcome(
