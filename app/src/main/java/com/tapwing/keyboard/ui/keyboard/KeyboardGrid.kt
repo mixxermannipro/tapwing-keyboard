@@ -57,6 +57,19 @@ import com.tapwing.keyboard.ui.theme.TapwingKeyboardColors
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.hypot
 
+/**
+ * Renders the interactive key grid and isolated touch/preview overlays.
+ *
+ * Stability contract (audited under Kotlin 2.5 Strong Skipping Mode, Issue #363):
+ * - No `@Immutable`/`@Stable` types are declared in this file.
+ * - `rows` is cached via `remember` on scalar/enum keys so each `KeySpec` (`@Immutable`,
+ *   small bounded `alternates: List<String>`) keeps instance identity across recompositions
+ *   and short-circuits `data class.equals()` at `this === other`.
+ * - `nextCharWeightsProvider` is read only on pointer down, and `swipeTrail` /
+ *   `activePreviews` are snapshot collections read inside isolated overlay scopes.
+ * - `TapwingPrefs` is `@Immutable` externally (bounded collections); do not pass larger
+ *   unbounded collections via `@Immutable` wrappers here.
+ */
 @Composable
 fun KeyboardGrid(
     prefs: TapwingPrefs,
@@ -280,11 +293,11 @@ fun KeyboardGrid(
             modifier = Modifier
                 .weight(1f)
                 .onGloballyPositioned {
-                    gridGeometry.coords = it
                     val pos = it.positionInRoot()
-                    gridGeometry.leftRoot = pos.x
-                    gridGeometry.topRoot = pos.y
-                    gridGeometry.widthPx = it.size.width.toFloat()
+                    val width = it.size.width.toFloat()
+                    if (gridGeometry.leftRoot != pos.x) gridGeometry.leftRoot = pos.x
+                    if (gridGeometry.topRoot != pos.y) gridGeometry.topRoot = pos.y
+                    if (gridGeometry.widthPx != width) gridGeometry.widthPx = width
                 }
         ) {
             Column(
@@ -364,11 +377,16 @@ fun KeyboardGrid(
                                             reduceAnimations = reduceAnimations,
                                             onCenterMeasured = { cx, cy ->
                                                 if (isLetterCharKey) {
-                                                    keyCenterMap[keySpec.label] = KeyCenter(
-                                                        char = keySpec.label[0],
-                                                        x = cx - gridGeometry.leftRoot,
-                                                        y = cy - gridGeometry.topRoot
-                                                    )
+                                                    val localX = cx - gridGeometry.leftRoot
+                                                    val localY = cy - gridGeometry.topRoot
+                                                    val prev = keyCenterMap[keySpec.label]
+                                                    if (prev == null || prev.x != localX || prev.y != localY) {
+                                                        keyCenterMap[keySpec.label] = KeyCenter(
+                                                            char = keySpec.label[0],
+                                                            x = localX,
+                                                            y = localY
+                                                        )
+                                                    }
                                                 }
                                             },
                                             onKeySound = {

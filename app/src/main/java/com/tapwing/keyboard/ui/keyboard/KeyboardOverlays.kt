@@ -14,12 +14,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -29,12 +29,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -62,6 +63,11 @@ import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
+/**
+ * Non-snapshot geometry holder updated from `onGloballyPositioned` so layout
+ * callbacks never trigger backward snapshot writes or cascading recompositions.
+ * [coords] is retained for signature compatibility and intentionally left unset.
+ */
 internal class GridGeometry(
     var coords: LayoutCoordinates? = null,
     var leftRoot: Float = 0f,
@@ -162,6 +168,8 @@ private fun LiquidGlassPopupSurface(
     }
 }
 
+private class LastValueRef<T>(var value: T? = null)
+
 @Composable
 internal fun AlternatePopupOverlay(
     altPopupProvider: () -> AlternatePopup?,
@@ -171,13 +179,13 @@ internal fun AlternatePopupOverlay(
     kbColors: TapwingKeyboardColors
 ) {
     val altPopup = altPopupProvider()
-    var lastAltPopup by remember { mutableStateOf<AlternatePopup?>(null) }
-    if (altPopup != null) lastAltPopup = altPopup
+    val lastAltPopupRef = remember { LastValueRef<AlternatePopup>() }
+    if (altPopup != null) lastAltPopupRef.value = altPopup
 
     val altTransitionState = remember { MutableTransitionState(false) }
     altTransitionState.targetState = altPopup != null
     if (altTransitionState.currentState || altTransitionState.targetState) {
-        lastAltPopup?.let { pop ->
+        lastAltPopupRef.value?.let { pop ->
             val offsetX = (pop.leftRootPx - gridGeometry.leftRoot).roundToInt()
             val offsetY = (pop.topYRootPx - gridGeometry.topRoot).roundToInt()
             Popup(
@@ -210,12 +218,12 @@ internal fun AlternatePopupOverlay(
                                 Row(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
                                     rowItems.forEachIndexed { cIdx, alt ->
                                         val sel = rIdx == pop.selectedRow && cIdx == pop.selectedCol
-                                        val bg by animateColorAsState(
+                                        val bgState = animateColorAsState(
                                             if (sel) kbColors.actionSurface else Color.Transparent,
                                             animationSpec = spring(dampingRatio = 1f, stiffness = 2400f),
                                             label = "altItemBg"
                                         )
-                                        val cellScale by animateFloatAsState(
+                                        val cellScaleState = animateFloatAsState(
                                             targetValue = if (sel) 1.04f else 1f,
                                             animationSpec = spring(dampingRatio = 0.82f, stiffness = 900f),
                                             label = "altItemScale"
@@ -225,11 +233,14 @@ internal fun AlternatePopupOverlay(
                                                 .width(46.dp)
                                                 .height(44.dp)
                                                 .graphicsLayer {
-                                                    scaleX = cellScale
-                                                    scaleY = cellScale
+                                                    val s = cellScaleState.value
+                                                    scaleX = s
+                                                    scaleY = s
                                                 }
                                                 .clip(CircleShape)
-                                                .background(bg),
+                                                .drawBehind {
+                                                    drawRect(bgState.value)
+                                                },
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Text(
@@ -262,8 +273,8 @@ internal fun KeyPreviewOverlay(
     kbColors: TapwingKeyboardColors
 ) {
     val activePreview = previewProvider()
-    var lastPreview by remember { mutableStateOf<KeyPreviewBubble?>(null) }
-    if (activePreview != null) lastPreview = activePreview
+    val lastPreviewRef = remember { LastValueRef<KeyPreviewBubble>() }
+    if (activePreview != null) lastPreviewRef.value = activePreview
 
     val showPreview = activePreview != null &&
         altPopupProvider() == null &&
@@ -274,7 +285,7 @@ internal fun KeyPreviewOverlay(
     previewTransitionState.targetState = showPreview
     if (previewTransitionState.currentState || previewTransitionState.targetState) {
         val density = LocalDensity.current
-        lastPreview?.let { preview ->
+        lastPreviewRef.value?.let { preview ->
             val bubbleHalfPx = with(density) { 23.dp.toPx() }
             val bubbleRaisePx = with(density) { 52.dp.toPx() }
             val offsetX = (preview.centerXRoot - gridGeometry.leftRoot - bubbleHalfPx)
@@ -327,46 +338,57 @@ internal fun SwipeTrailOverlay(
     trailColor: Color,
     modifier: Modifier = Modifier
 ) {
-    val reusablePath = remember { Path() }
-    Canvas(modifier = modifier) {
-        val count = swipeTrail.size
-        if (count < 2) return@Canvas
-        // Draw tapered comet ribbon using quadratic Bezier midpoints for buttery Gboard-grade glide feel
-        val tailStart = (count - 22).coerceAtLeast(0)
-        val visibleCount = count - tailStart
-        if (visibleCount < 2) return@Canvas
-
-        // Soft glow under-stroke
-        reusablePath.reset()
-        reusablePath.moveTo(swipeTrail[tailStart].x, swipeTrail[tailStart].y)
-        for (i in tailStart + 1 until count - 1) {
-            val midX = (swipeTrail[i].x + swipeTrail[i + 1].x) * 0.5f
-            val midY = (swipeTrail[i].y + swipeTrail[i + 1].y) * 0.5f
-            reusablePath.quadraticTo(swipeTrail[i].x, swipeTrail[i].y, midX, midY)
-        }
-        reusablePath.lineTo(swipeTrail[count - 1].x, swipeTrail[count - 1].y)
-        drawPath(
-            path = reusablePath,
-            color = trailColor.copy(alpha = 0.25f),
-            style = Stroke(width = 11.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-        )
-
-        // Tapered segments from thin tail to bold tip
-        val minW = 2.5.dp.toPx()
-        val maxW = 7.5.dp.toPx()
-        for (i in tailStart until count - 1) {
-            val t = (i - tailStart + 1).toFloat() / visibleCount.toFloat()
-            val strokeW = minW + (maxW - minW) * t
-            val alpha = (0.25f + 0.65f * t).coerceIn(0.25f, 0.9f)
-            drawLine(
-                color = trailColor.copy(alpha = alpha),
-                start = Offset(swipeTrail[i].x, swipeTrail[i].y),
-                end = Offset(swipeTrail[i + 1].x, swipeTrail[i + 1].y),
-                strokeWidth = strokeW,
-                cap = StrokeCap.Round
+    val currentTrailColor by rememberUpdatedState(trailColor)
+    Spacer(
+        modifier = modifier.drawWithCache {
+            val glowStroke = Stroke(
+                width = 11.dp.toPx(),
+                cap = StrokeCap.Round,
+                join = StrokeJoin.Round
             )
+            val minW = 2.5.dp.toPx()
+            val maxW = 7.5.dp.toPx()
+            val reusablePath = Path()
+            onDrawBehind {
+                val count = swipeTrail.size
+                if (count < 2) return@onDrawBehind
+                // Draw tapered comet ribbon using quadratic Bezier midpoints for buttery Gboard-grade glide feel
+                val tailStart = (count - 22).coerceAtLeast(0)
+                val visibleCount = count - tailStart
+                if (visibleCount < 2) return@onDrawBehind
+
+                val color = currentTrailColor
+                // Soft glow under-stroke
+                reusablePath.reset()
+                reusablePath.moveTo(swipeTrail[tailStart].x, swipeTrail[tailStart].y)
+                for (i in tailStart + 1 until count - 1) {
+                    val midX = (swipeTrail[i].x + swipeTrail[i + 1].x) * 0.5f
+                    val midY = (swipeTrail[i].y + swipeTrail[i + 1].y) * 0.5f
+                    reusablePath.quadraticTo(swipeTrail[i].x, swipeTrail[i].y, midX, midY)
+                }
+                reusablePath.lineTo(swipeTrail[count - 1].x, swipeTrail[count - 1].y)
+                drawPath(
+                    path = reusablePath,
+                    color = color.copy(alpha = 0.25f),
+                    style = glowStroke
+                )
+
+                // Tapered segments from thin tail to bold tip
+                for (i in tailStart until count - 1) {
+                    val t = (i - tailStart + 1).toFloat() / visibleCount.toFloat()
+                    val strokeW = minW + (maxW - minW) * t
+                    val alpha = (0.25f + 0.65f * t).coerceIn(0.25f, 0.9f)
+                    drawLine(
+                        color = color.copy(alpha = alpha),
+                        start = Offset(swipeTrail[i].x, swipeTrail[i].y),
+                        end = Offset(swipeTrail[i + 1].x, swipeTrail[i + 1].y),
+                        strokeWidth = strokeW,
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
         }
-    }
+    )
 }
 
 /**

@@ -1,0 +1,97 @@
+# Tapwing curated Startup Profile for IME cold start (Issue #364).
+#
+# Places the classes executed during IME service startup and first keyboard
+# popup into the primary classes.dex via D8/R8 startup-profile DEX layout
+# optimization (see MergeStartupProfileTask). Keep this list lean — only
+# cold-start classes belong here, never lazy voice/LLM/OCR engines or
+# secondary panels. Replace/extend with a device-generated profile once
+# :baselineprofile runs on hardware (see docs/BASELINE_PROFILE.md).
+#
+# Note: Jetpack Compose, Lifecycle, and ProfileInstaller AARs contribute
+# their own Baseline Profile rules during merging; app-level rules below
+# cover Tapwing's IME cold-start critical path.
+#
+# Format: class rules are `L<internal-name>;`, startup method rules are
+# `HSPL<internal-name>;-><name>(<args>)<return>`.
+
+# --- IME service creation & first input view inflation ---
+HSPLcom/tapwing/keyboard/ime/TapwingInputMethodService;-><init>()V
+HSPLcom/tapwing/keyboard/ime/TapwingInputMethodService;->onCreate()V
+HSPLcom/tapwing/keyboard/ime/TapwingInputMethodService;->onCreateInputView()Landroid/view/View;
+HSPLcom/tapwing/keyboard/ime/TapwingInputMethodService;->onStartInput(Landroid/view/inputmethod/EditorInfo;Z)V
+HSPLcom/tapwing/keyboard/ime/TapwingInputMethodService;->onStartInputView(Landroid/view/inputmethod/EditorInfo;Z)V
+Lcom/tapwing/keyboard/ime/TapwingInputMethodService;
+Lcom/tapwing/keyboard/ime/KeyboardViewHostKt;
+Lcom/tapwing/keyboard/ime/KeyboardServiceBridge;
+Lcom/tapwing/keyboard/ime/PanelBackSyncState;
+Lcom/tapwing/keyboard/ime/ImeUiState;
+Lcom/tapwing/keyboard/ime/EditorSessionController;
+Lcom/tapwing/keyboard/ime/EditorSessionSnapshot;
+Lcom/tapwing/keyboard/ime/ImeActionResolver;
+Lcom/tapwing/keyboard/ime/PowerEfficiencyPolicy;
+Lcom/tapwing/keyboard/ime/SmartLayoutBehavior;
+Lcom/tapwing/keyboard/ime/SensitiveEditorGuard;
+
+# --- Coordinators instantiated synchronously in TapwingInputMethodService.onCreate() ---
+Lcom/tapwing/keyboard/ime/TextInputCoordinator;
+Lcom/tapwing/keyboard/ime/ClipboardSessionController;
+Lcom/tapwing/keyboard/ime/WritingToolsCoordinator;
+Lcom/tapwing/keyboard/ime/InlineAutofillCoordinator;
+Lcom/tapwing/keyboard/ime/StylusHandwritingController;
+Lcom/tapwing/keyboard/ime/VoiceSessionCoordinator;
+
+# --- Preferences, locales & lightweight state read on startup ---
+Lcom/tapwing/keyboard/data/TapwingPreferencesRepository;
+Lcom/tapwing/keyboard/data/TapwingPrefs;
+Lcom/tapwing/keyboard/data/KeyboardLocales;
+Lcom/tapwing/keyboard/data/KeyboardLocaleSpec;
+Lcom/tapwing/keyboard/data/QuickBarAction;
+Lcom/tapwing/keyboard/data/SecureKeyStorage;
+Lcom/tapwing/keyboard/data/CloudTransparencyLog;
+
+# --- Theme & first Compose keyboard frame ---
+Lcom/tapwing/keyboard/ui/theme/TapwingThemeKt;
+Lcom/tapwing/keyboard/ui/theme/TapwingKeyboardColors;
+Lcom/tapwing/keyboard/ui/theme/TapwingMotion;
+Lcom/tapwing/keyboard/ui/keyboard/TapwingKeyboardRootKt;
+Lcom/tapwing/keyboard/ui/keyboard/KeyboardGridKt;
+Lcom/tapwing/keyboard/ui/keyboard/KeyboardGridMetricsKt;
+Lcom/tapwing/keyboard/ui/keyboard/KeyCapKt;
+Lcom/tapwing/keyboard/ui/keyboard/SuggestionStripKt;
+Lcom/tapwing/keyboard/ui/keyboard/SuggestionStripVoiceKt;
+Lcom/tapwing/keyboard/ui/keyboard/QuickBarUiMetaKt;
+Lcom/tapwing/keyboard/ui/keyboard/KeyboardOverlaysKt;
+Lcom/tapwing/keyboard/ui/keyboard/BoardTouchCoordinator;
+Lcom/tapwing/keyboard/ui/keyboard/KeyHitbox;
+Lcom/tapwing/keyboard/ui/keyboard/SpacebarTrackpadTracker;
+Lcom/tapwing/keyboard/ui/keyboard/DynamicHitboxBiasKt;
+Lcom/tapwing/keyboard/ui/keyboard/RichHapticsEngine;
+Lcom/tapwing/keyboard/ui/keyboard/RichHapticsPlayer;
+
+# --- Keyboard layout models, JSON loader & callbacks ---
+Lcom/tapwing/keyboard/ui/keyboard/KeyboardLayouts;
+Lcom/tapwing/keyboard/ui/keyboard/KeySpec;
+Lcom/tapwing/keyboard/ui/keyboard/KeyboardLayoutPage;
+Lcom/tapwing/keyboard/ui/keyboard/ShiftState;
+Lcom/tapwing/keyboard/ui/keyboard/KeyboardPanelMode;
+Lcom/tapwing/keyboard/ui/keyboard/KeyActionType;
+Lcom/tapwing/keyboard/ui/keyboard/KeyboardFieldContext;
+Lcom/tapwing/keyboard/ui/keyboard/RtlBehavior;
+Lcom/tapwing/keyboard/ui/keyboard/LayoutJsonLoader;
+Lcom/tapwing/keyboard/ui/keyboard/JsonLayoutSpec;
+Lcom/tapwing/keyboard/ui/keyboard/LayoutLoadResult;
+Lcom/tapwing/keyboard/ui/keyboard/LayoutResolution;
+Lcom/tapwing/keyboard/ui/keyboard/KeyboardInputCallbacks;
+Lcom/tapwing/keyboard/ui/keyboard/ClipboardCallbacks;
+Lcom/tapwing/keyboard/ui/keyboard/VoiceCallbacks;
+Lcom/tapwing/keyboard/ui/keyboard/PanelNavigationCallbacks;
+
+# --- Startup dictionary & suggestion path (no lazy panels or AI engines) ---
+Lcom/tapwing/keyboard/dictionary/SuggestionEngine;
+Lcom/tapwing/keyboard/dictionary/SuggestionChip;
+Lcom/tapwing/keyboard/dictionary/AdaptiveDictionaryStore;
+Lcom/tapwing/keyboard/dictionary/BundledDictionaryLoader;
+Lcom/tapwing/keyboard/dictionary/DictionaryIndex;
+Lcom/tapwing/keyboard/dictionary/OfflineDictionaryPackManager;
+Lcom/tapwing/keyboard/clipboard/ClipboardStore;
+Lcom/tapwing/keyboard/data/TypingStatsStore;

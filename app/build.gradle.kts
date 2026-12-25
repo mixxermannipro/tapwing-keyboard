@@ -246,6 +246,43 @@ android {
     }
 }
 
+// Issue #364: AGP 9 reads startup-prof.txt from baselineProfiles source
+// directories (default: app/src/main/baselineProfiles/), and MergeArtProfileTask
+// sweeps every file in those directories. Stage only app/src/main/startup-prof.txt
+// into a dedicated generated directory so non-profile files under src/main/ are
+// never merged into baseline-prof.txt.
+@CacheableTask
+abstract class StageStartupProfileTask : DefaultTask() {
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val sourceFile: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun stage() {
+        val dir = outputDir.get().asFile
+        dir.deleteRecursively()
+        dir.mkdirs()
+        sourceFile.get().asFile.copyTo(dir.resolve("startup-prof.txt"), overwrite = true)
+    }
+}
+
+val stageStartupProfile = tasks.register<StageStartupProfileTask>("stageStartupProfile") {
+    sourceFile.set(layout.projectDirectory.file("src/main/startup-prof.txt"))
+    outputDir.set(layout.buildDirectory.dir("generated/startupProfile/main"))
+}
+
+androidComponents {
+    onVariants { variant ->
+        variant.sources.baselineProfiles?.addGeneratedSourceDirectory(
+            stageStartupProfile,
+            StageStartupProfileTask::outputDir
+        )
+    }
+}
+
 // Issue #368: deterministic archive packaging for reproducible builds.
 // Every archive task (bundle/zip/jar outputs) writes its entries in a
 // stable order with a fixed timestamp instead of file modification times,
