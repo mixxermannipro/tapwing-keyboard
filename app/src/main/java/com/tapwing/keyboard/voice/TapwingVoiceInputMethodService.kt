@@ -9,24 +9,54 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
-import android.content.res.Configuration
-import android.graphics.drawable.GradientDrawable
 import android.inputmethodservice.InputMethodService
-import android.view.Gravity
 import android.view.View
-import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
-import android.widget.Button
-import android.widget.LinearLayout
-import android.widget.ProgressBar
-import android.widget.TextView
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
 import com.tapwing.keyboard.R
+import com.tapwing.keyboard.data.DarkModePreference
 import com.tapwing.keyboard.data.TapwingPreferencesRepository
 import com.tapwing.keyboard.ime.SensitiveEditorGuard
+import com.tapwing.keyboard.ime.attachViewTreeOwners
 import com.tapwing.keyboard.settings.SettingsActivity
 import com.tapwing.keyboard.settings.SettingsRoute
+import com.tapwing.keyboard.ui.theme.TapwingTheme
 import com.tapwing.keyboard.util.runCatchingCancellable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -34,29 +64,60 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
+internal data class VoiceImeUiState(
+    val isListening: Boolean = false,
+    val status: String = "",
+    val level: Int = 10
+) {
+    val levelFraction: Float = level.coerceIn(0, 100) / 100f
+}
+
+internal fun voiceImeMicLabelRes(isListening: Boolean): Int =
+    if (isListening) R.string.voice_ime_stop_btn else R.string.voice_ime_start_btn
+
+internal fun scaledVoiceLevel(db: Float): Int =
+    (((db + 2f) / 14f) * 100f).toInt().coerceIn(8, 100)
+
+internal fun voiceCommitText(text: String?): String? =
+    if (text.isNullOrBlank()) null else "$text "
 
 /**
  * Standalone auxiliary Voice Input Method ("Tapwing Voice Typing" / "Tapwing Spracheingabe")
  * selectable independently in Android's system keyboard list — even while another main keyboard
  * is active, matching the system "Voice typing" slot UX cleanly without eager model warming.
  */
-class TapwingVoiceInputMethodService : InputMethodService() {
+class TapwingVoiceInputMethodService :
+    InputMethodService(),
+    LifecycleOwner,
+    ViewModelStoreOwner,
+    SavedStateRegistryOwner {
+
+    private val lifecycleRegistry = LifecycleRegistry(this)
+    private val store = ViewModelStore()
+    private val savedStateController = SavedStateRegistryController.create(this)
+
+    override val lifecycle: Lifecycle get() = lifecycleRegistry
+    override val viewModelStore: ViewModelStore get() = store
+    override val savedStateRegistry: SavedStateRegistry get() = savedStateController.savedStateRegistry
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val voiceUiState = MutableStateFlow(VoiceImeUiState())
     private lateinit var runner: ExternalVoiceSessionRunner
     private lateinit var prefsRepo: TapwingPreferencesRepository
     private var screenOffReceiver: BroadcastReceiver? = null
 
     private var activeJob: Job? = null
     private var isListening = false
-    private var statusView: TextView? = null
-    private var levelBar: ProgressBar? = null
-    private var micButton: Button? = null
 
     override fun onCreate() {
         super.onCreate()
+        savedStateController.performRestore(null)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
         runner = ExternalVoiceSessionRunner(applicationContext)
         prefsRepo = TapwingPreferencesRepository.getInstance(applicationContext)
         registerScreenOffReceiver()
@@ -91,116 +152,41 @@ class TapwingVoiceInputMethodService : InputMethodService() {
     }
 
     override fun onCreateInputView(): View {
-        val density = resources.displayMetrics.density
-        fun dp(v: Int): Int = (v * density).toInt()
-
-        val nightMode = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
-        val palette = VoiceServicePaletteResolver.resolve(nightMode)
-        val bgColor = palette.background
-        val cardColor = palette.card
-        val textColor = palette.text
-        val accentColor = palette.accent
-
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(bgColor)
-            setPadding(dp(16), dp(14), dp(16), dp(20))
-            layoutParams = ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT
-            )
+        attachViewTreeOwners(window?.window?.decorView, this, this, this)
+        if (voiceUiState.value.status.isEmpty()) {
+            voiceUiState.value = VoiceImeUiState(status = getString(R.string.voice_ime_tap_to_speak))
         }
-
-        val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(14), dp(16), dp(14))
-            background = GradientDrawable().apply {
-                setColor(cardColor)
-                cornerRadius = dp(20).toFloat()
+        return ComposeView(this).apply {
+            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+            attachViewTreeOwners(this, this@TapwingVoiceInputMethodService, this@TapwingVoiceInputMethodService, this@TapwingVoiceInputMethodService)
+            setContent {
+                val state by voiceUiState.collectAsState()
+                VoiceImeContent(
+                    state = state,
+                    onToggleCapture = { toggleCapture() },
+                    onSwitchKeyboard = { switchBackToKeyboard() },
+                    onBackspace = { currentInputConnection?.deleteSurroundingText(1, 0) },
+                    onOpenSettings = { openVoiceSettings() }
+                )
             }
         }
-
-        val topRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-
-        val status = TextView(this).apply {
-            text = getString(R.string.voice_ime_tap_to_speak)
-            textSize = 15f
-            setTextColor(textColor)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        statusView = status
-
-        val switchImeBtn = Button(this).apply {
-            text = getString(R.string.voice_ime_switch_keyboard)
-            isAllCaps = false
-            setOnClickListener { switchBackToKeyboard() }
-        }
-
-        topRow.addView(status)
-        topRow.addView(switchImeBtn)
-
-        val rms = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
-            max = 100
-            progress = 10
-            val params = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(8))
-            params.topMargin = dp(10)
-            params.bottomMargin = dp(12)
-            layoutParams = params
-        }
-        levelBar = rms
-
-        val actionRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-
-        val mic = Button(this).apply {
-            text = getString(R.string.voice_ime_start_btn)
-            isAllCaps = false
-            setTextColor(palette.accentContent)
-            background = GradientDrawable().apply {
-                setColor(accentColor)
-                cornerRadius = dp(999).toFloat()
-            }
-            layoutParams = LinearLayout.LayoutParams(0, dp(48), 1f)
-            setOnClickListener { toggleCapture() }
-        }
-        micButton = mic
-
-        val backspaceBtn = Button(this).apply {
-            text = "⌫"
-            setOnClickListener {
-                currentInputConnection?.deleteSurroundingText(1, 0)
-            }
-        }
-
-        val settingsBtn = Button(this).apply {
-            text = "⚙"
-            setOnClickListener { openVoiceSettings() }
-        }
-
-        actionRow.addView(mic)
-        actionRow.addView(backspaceBtn)
-        actionRow.addView(settingsBtn)
-
-        card.addView(topRow)
-        card.addView(rms)
-        card.addView(actionRow)
-        root.addView(card)
-        return root
     }
 
     override fun onStartInputView(info: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(info, restarting)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         updateUi(listening = false, label = getString(R.string.voice_ime_tap_to_speak), level = 10)
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {
         stopAndCancelCapture()
+        if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+        }
+        if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        }
         super.onFinishInputView(finishingInput)
     }
 
@@ -225,6 +211,13 @@ class TapwingVoiceInputMethodService : InputMethodService() {
             runner.releaseNativeEngines()
         }
         serviceScope.cancel()
+        if (lifecycleRegistry.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        }
+        if (lifecycleRegistry.currentState != Lifecycle.State.DESTROYED) {
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        }
+        store.clear()
         super.onDestroy()
     }
 
@@ -263,8 +256,7 @@ class TapwingVoiceInputMethodService : InputMethodService() {
                         updateUi(listening = true, label = getString(R.string.voice_service_listening), level = 24)
                     },
                     onRmsDb = { db ->
-                        val scaled = (((db + 2f) / 14f) * 100f).toInt().coerceIn(8, 100)
-                        levelBar?.post { levelBar?.progress = scaled }
+                        voiceUiState.update { it.copy(level = scaledVoiceLevel(db)) }
                     },
                     onError = { msg ->
                         isListening = false
@@ -297,8 +289,9 @@ class TapwingVoiceInputMethodService : InputMethodService() {
         activeJob = serviceScope.launch {
             val result = runner.stopAndTranscribe()
             result.onSuccess { text ->
-                if (text.isNotBlank()) {
-                    currentInputConnection?.commitText("$text ", 1)
+                val committed = voiceCommitText(text)
+                if (committed != null) {
+                    currentInputConnection?.commitText(committed, 1)
                     updateUi(listening = false, label = getString(R.string.voice_ime_tap_to_speak), level = 10)
                 } else {
                     updateUi(listening = false, label = getString(R.string.voice_ime_nothing_heard), level = 10)
@@ -332,9 +325,7 @@ class TapwingVoiceInputMethodService : InputMethodService() {
     }
 
     private fun updateUi(listening: Boolean, label: String, level: Int) {
-        statusView?.text = label
-        levelBar?.progress = level
-        micButton?.text = getString(if (listening) R.string.voice_ime_stop_btn else R.string.voice_ime_start_btn)
+        voiceUiState.value = VoiceImeUiState(isListening = listening, status = label, level = level)
     }
 
     private fun switchBackToKeyboard() {
@@ -354,6 +345,83 @@ class TapwingVoiceInputMethodService : InputMethodService() {
                 .putExtra(SettingsActivity.EXTRA_INITIAL_ROUTE, SettingsRoute.VOICE.name)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             startActivity(intent)
+        }
+    }
+}
+
+@Composable
+private fun VoiceImeContent(
+    state: VoiceImeUiState,
+    onToggleCapture: () -> Unit,
+    onSwitchKeyboard: () -> Unit,
+    onBackspace: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    TapwingTheme(darkModePreference = DarkModePreference.SYSTEM) {
+        val animatedLevel by animateFloatAsState(
+            targetValue = state.levelFraction,
+            animationSpec = tween(durationMillis = 120),
+            label = "voiceLevel"
+        )
+        Surface(color = MaterialTheme.colorScheme.background) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 20.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 14.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = state.status,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = onSwitchKeyboard) {
+                                Text(stringResource(R.string.voice_ime_switch_keyboard))
+                            }
+                        }
+                        LinearProgressIndicator(
+                            progress = { animatedLevel },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 10.dp, bottom = 12.dp)
+                                .height(8.dp)
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Button(
+                                onClick = onToggleCapture,
+                                shape = RoundedCornerShape(999.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                            ) {
+                                Text(stringResource(voiceImeMicLabelRes(state.isListening)))
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            IconButton(onClick = onBackspace) {
+                                Text(text = "⌫", style = MaterialTheme.typography.titleMedium)
+                            }
+                            IconButton(onClick = onOpenSettings) {
+                                Text(text = "⚙", style = MaterialTheme.typography.titleMedium)
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }
