@@ -101,6 +101,23 @@ object OpenSourceLicensesCatalog {
         }
     }
 
+    /**
+     * Pinned neural swipe encoder models kept separate from [downloadableModels] so
+     * [LocalModelCatalog.allModels] parity in existing license tests stays intact until the
+     * runtime runner and downloader UI are integrated in follow-up issues (#336, #337).
+     */
+    val neuralSwipeModels: List<OpenSourceNotice> by lazy {
+        LocalModelCatalog.neuralSwipeModels.map { spec ->
+            OpenSourceNotice(
+                name = spec.displayName,
+                license = spec.licenseName,
+                copyrightOrAuthor = spec.attributionNotice,
+                url = spec.licenseUrl.ifBlank { spec.repoUrl },
+                note = "${spec.commercialUseNote} Format: ${spec.format}. SHA-256: ${spec.sha256} (${spec.exactSizeBytes} bytes)."
+            )
+        }
+    }
+
     val dictionaryPacks: List<OpenSourceNotice> by lazy {
         listOf(
             OpenSourceNotice(
