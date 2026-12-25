@@ -52,12 +52,14 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import com.tapwing.keyboard.R
+import com.tapwing.keyboard.ai.IsolatedAiClient
 import com.tapwing.keyboard.ai.LocalAudioLlmEngine
 import com.tapwing.keyboard.ai.LocalInferenceEngine
 import com.tapwing.keyboard.ai.LocalLlmEngine
 import com.tapwing.keyboard.ai.LocalModelManager
 import com.tapwing.keyboard.ai.SherpaOnnxEngine
 import com.tapwing.keyboard.ai.WritingToolsEngine
+import com.tapwing.keyboard.voice.VoiceCaptureTranscriber
 import com.tapwing.keyboard.clipboard.ClipboardStore
 import com.tapwing.keyboard.data.AppLocaleMemory
 import com.tapwing.keyboard.data.DarkModePreference
@@ -114,6 +116,7 @@ class TapwingInputMethodService :
     @Volatile
     private var statsStore: TypingStatsStore? = null
     private lateinit var modelManager: LocalModelManager
+    private lateinit var isolatedAiClient: IsolatedAiClient
     private lateinit var writingToolsEngine: WritingToolsEngine
 
     private fun getOrCreateDictionaryStore(): AdaptiveDictionaryStore =
@@ -286,11 +289,14 @@ class TapwingInputMethodService :
             StylusGestureConfig.fromDensity(resources.displayMetrics.density)
         )
         modelManager = LocalModelManager.getInstance(this)
+        isolatedAiClient = IsolatedAiClient.create(this, serviceScope)
+        VoiceCaptureTranscriber.attachIsolatedAiClient(isolatedAiClient)
         writingToolsEngine = WritingToolsEngine(
             secureKeyStorage = secureKeyStorage,
             dictionaryStoreProvider = { dictionaryStore },
             modelManager = modelManager,
-            appContext = applicationContext
+            appContext = applicationContext,
+            isolatedAiClient = isolatedAiClient
         )
 
         val initialUnlockEpoch = unlockEpoch.get()
@@ -423,18 +429,27 @@ class TapwingInputMethodService :
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 if (intent?.action != Intent.ACTION_SCREEN_OFF) return
-                if (::voiceCoordinator.isInitialized) {
-                    voiceCoordinator.cancel(keepRotationResume = false)
-                    voiceCoordinator.clearPendingRetryAudio()
-                }
-                clipboardController.clearSensitiveVolatile()
-                if (::secureKeyStorage.isInitialized) {
-                    secureKeyStorage.clearMemoryCache()
-                }
-                LocalInferenceEngine.unloadAll()
-                LocalLlmEngine.unloadAll()
-                LocalAudioLlmEngine.unloadAll()
-                SherpaOnnxEngine.unloadAll()
+                teardownEnginesForScreenOff(
+                    isolatedAiClient = if (::isolatedAiClient.isInitialized) isolatedAiClient else null,
+                    cancelVoice = {
+                        if (::voiceCoordinator.isInitialized) {
+                            voiceCoordinator.cancel(keepRotationResume = false)
+                            voiceCoordinator.clearPendingRetryAudio()
+                        }
+                    },
+                    clearSensitiveClipboard = { clipboardController.clearSensitiveVolatile() },
+                    clearKeyCache = {
+                        if (::secureKeyStorage.isInitialized) {
+                            secureKeyStorage.clearMemoryCache()
+                        }
+                    },
+                    unloadLocalEngines = {
+                        LocalInferenceEngine.unloadAll()
+                        LocalLlmEngine.unloadAll()
+                        LocalAudioLlmEngine.unloadAll()
+                        SherpaOnnxEngine.unloadAll()
+                    }
+                )
             }
         }
         screenOffReceiver = receiver
@@ -817,6 +832,7 @@ class TapwingInputMethodService :
         super.onTrimMemory(level)
         if (level >= TRIM_MEMORY_BACKGROUND) {
             if (::voiceCoordinator.isInitialized) voiceCoordinator.clearPendingRetryAudio()
+            if (::isolatedAiClient.isInitialized) isolatedAiClient.disconnect()
             LocalInferenceEngine.unloadAll()
             LocalLlmEngine.unloadAll()
             LocalAudioLlmEngine.unloadAll()
@@ -824,6 +840,7 @@ class TapwingInputMethodService :
             if (::offlinePackManager.isInitialized) offlinePackManager.clearMemoryCache()
         } else if (level >= TRIM_MEMORY_UI_HIDDEN || level >= TRIM_MEMORY_RUNNING_LOW) {
             if (::voiceCoordinator.isInitialized) voiceCoordinator.clearPendingRetryAudio()
+            if (::isolatedAiClient.isInitialized) isolatedAiClient.unloadAll()
             LocalInferenceEngine.unloadWhisper()
             LocalLlmEngine.unloadAll()
             LocalAudioLlmEngine.unloadAll()
@@ -868,6 +885,10 @@ class TapwingInputMethodService :
         screenOffReceiver?.let { receiver ->
             runCatching { unregisterReceiver(receiver) }
             screenOffReceiver = null
+        }
+        if (::isolatedAiClient.isInitialized) {
+            VoiceCaptureTranscriber.detachIsolatedAiClient(isolatedAiClient)
+            isolatedAiClient.close()
         }
         LocalInferenceEngine.unloadAll()
         LocalLlmEngine.unloadAll()
@@ -1105,3 +1126,17 @@ internal fun isDarkThemeForNavBar(prefs: TapwingPrefs, systemNightMode: Boolean)
         DarkModePreference.LIGHT -> false
         DarkModePreference.DARK -> true
     }
+
+internal fun teardownEnginesForScreenOff(
+    isolatedAiClient: IsolatedAiClient?,
+    cancelVoice: () -> Unit = {},
+    clearSensitiveClipboard: () -> Unit = {},
+    clearKeyCache: () -> Unit = {},
+    unloadLocalEngines: () -> Unit
+) {
+    cancelVoice()
+    clearSensitiveClipboard()
+    clearKeyCache()
+    isolatedAiClient?.disconnect()
+    unloadLocalEngines()
+}

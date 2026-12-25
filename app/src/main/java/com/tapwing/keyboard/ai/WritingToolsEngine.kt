@@ -29,7 +29,8 @@ class WritingToolsEngine(
     private val secureKeyStorage: SecureKeyStorage,
     private val dictionaryStoreProvider: () -> AdaptiveDictionaryStore? = { null },
     private val modelManager: LocalModelManager? = null,
-    appContext: Context? = null
+    appContext: Context? = null,
+    private val isolatedAiClient: IsolatedAiClient? = null
 ) {
     private val appContext: Context? = appContext?.applicationContext
 
@@ -37,12 +38,14 @@ class WritingToolsEngine(
         secureKeyStorage: SecureKeyStorage,
         dictionaryStore: AdaptiveDictionaryStore?,
         modelManager: LocalModelManager? = null,
-        appContext: Context? = null
+        appContext: Context? = null,
+        isolatedAiClient: IsolatedAiClient? = null
     ) : this(
         secureKeyStorage = secureKeyStorage,
         dictionaryStoreProvider = { dictionaryStore },
         modelManager = modelManager,
-        appContext = appContext
+        appContext = appContext,
+        isolatedAiClient = isolatedAiClient
     )
 
     private val currentDictionaryStore: AdaptiveDictionaryStore?
@@ -177,7 +180,7 @@ class WritingToolsEngine(
             )
         }
 
-        val personalVocabulary = currentDictionaryStore?.topVocabularyForVoice(appPackage = appPackage, limit = 25).orEmpty()
+        val personalVocabulary = readPersonalVocabulary(prefs, appPackage)
 
         if (primaryProvider != AiProviderType.LOCAL_RULES) {
             // Hard timeout for cloud attempts (3.5 s): on expiry we fall through
@@ -293,7 +296,7 @@ class WritingToolsEngine(
             )
         }
 
-        val personalVocabulary = currentDictionaryStore?.topVocabularyForVoice(appPackage = appPackage, limit = 25).orEmpty()
+        val personalVocabulary = readPersonalVocabulary(prefs, appPackage)
 
         if (provider == AiProviderType.LOCAL_LLM) {
             val preferredLlmId = model.trim().takeIf { LocalModelCatalog.findById(it)?.kind?.isLlm == true }
@@ -308,18 +311,14 @@ class WritingToolsEngine(
                 return ProviderAttempt.Failure(msg)
             }
             val (spec, modelFile) = installed
-            val res = LocalLlmEngine.processText(
-                text = sourceText,
+            val res: Result<String> = runLocalLlm(
+                sourceText = sourceText,
                 action = action,
                 locale = locale,
                 spec = spec,
                 modelFile = modelFile,
-                customCleanupPrompt = prefs.voiceCleanupPrompt,
-                useSystemLanguageForCleanup = prefs.voiceCleanupUseSystemLanguage,
-                customVocabulary = personalVocabulary,
-                autoBulletLists = prefs.voiceAutoBulletLists,
-                dialectProfile = prefs.dialectProfile,
-                voiceMode = prefs.voiceMode,
+                prefs = prefs,
+                personalVocabulary = personalVocabulary,
                 fieldCategory = fieldCategory
             )
             return if (res.isSuccess) {
@@ -442,6 +441,79 @@ class WritingToolsEngine(
         }
 
         return ProviderAttempt.Failure("Unsupported provider")
+    }
+
+    private fun readPersonalVocabulary(prefs: TapwingPrefs, appPackage: String?): Set<String> =
+        if (prefs.incognitoMode) {
+            emptySet()
+        } else {
+            currentDictionaryStore?.topVocabularyForVoice(appPackage = appPackage, limit = 25).orEmpty()
+        }
+
+    private suspend fun runLocalLlm(
+        sourceText: String,
+        action: WritingAction,
+        locale: String,
+        spec: LocalModelSpec,
+        modelFile: java.io.File,
+        prefs: TapwingPrefs,
+        personalVocabulary: Set<String>,
+        fieldCategory: DictationFieldCategory
+    ): Result<String> {
+        val client = isolatedAiClient
+        if (client != null) {
+            // Never fall back in-process when :ai dies or is unavailable so a 2+ GB GGUF
+            // model cannot be loaded into TapwingInputMethodService and OOM-kill the IME.
+            return when (
+                val outcome = client.processText(
+                    text = sourceText,
+                    actionName = action.name,
+                    locale = locale,
+                    modelId = spec.id,
+                    modelPath = modelFile.absolutePath,
+                    customCleanupPrompt = prefs.voiceCleanupPrompt,
+                    useSystemLanguageForCleanup = prefs.voiceCleanupUseSystemLanguage,
+                    customVocabulary = personalVocabulary,
+                    autoBulletLists = prefs.voiceAutoBulletLists,
+                    dialectProfileName = prefs.dialectProfile.name,
+                    voiceModeName = prefs.voiceMode.name,
+                    fieldCategoryName = fieldCategory.name
+                )
+            ) {
+                is IsolatedAiOutcome.Success -> Result.success(outcome.value)
+                is IsolatedAiOutcome.Fallback -> {
+                    val de = KeyboardLocales.baseLang(locale) == "de"
+                    val msg = when (outcome.reason) {
+                        IsolatedAiFallbackReason.PROCESS_DIED ->
+                            if (de) "Lokaler KI-Prozess beendet – Fallback aktiv"
+                            else "Isolated AI process stopped – using fallback"
+                        IsolatedAiFallbackReason.SERVICE_UNAVAILABLE ->
+                            if (de) "Lokaler KI-Prozess nicht verfügbar – Fallback aktiv"
+                            else "Isolated AI process unavailable – using fallback"
+                        IsolatedAiFallbackReason.REMOTE_ERROR,
+                        IsolatedAiFallbackReason.INFERENCE_ERROR ->
+                            outcome.detail.ifBlank {
+                                if (de) "Lokales LLM fehlgeschlagen" else "Local LLM failed"
+                            }
+                    }
+                    Result.failure(IllegalStateException(msg))
+                }
+            }
+        }
+        return LocalLlmEngine.processText(
+            text = sourceText,
+            action = action,
+            locale = locale,
+            spec = spec,
+            modelFile = modelFile,
+            customCleanupPrompt = prefs.voiceCleanupPrompt,
+            useSystemLanguageForCleanup = prefs.voiceCleanupUseSystemLanguage,
+            customVocabulary = personalVocabulary,
+            autoBulletLists = prefs.voiceAutoBulletLists,
+            dialectProfile = prefs.dialectProfile,
+            voiceMode = prefs.voiceMode,
+            fieldCategory = fieldCategory
+        )
     }
 
     private fun buildNanoPrompt(
