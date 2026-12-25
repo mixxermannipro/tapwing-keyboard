@@ -570,13 +570,17 @@ class AdaptiveDictionaryStore(
         heardWord: String,
         correctedWord: String,
         learningEnabled: Boolean,
-        incognito: Boolean
+        incognito: Boolean,
+        previousWord: String? = null
     ) = rwLock.write {
         if (!learningEnabled || incognito) return@write
-        val heardLower = heardWord.trim().lowercase()
+        val heardTrimmed = heardWord.trim()
+        val heardLower = heardTrimmed.lowercase()
         val target = correctedWord.trim()
         if (heardLower.length < 2 || target.length < 2) return@write
-        if (heardLower == target.lowercase() && heardWord.trim() == target) return@write
+        if (heardLower == target.lowercase() && heardTrimmed == target) return@write
+        if (heardTrimmed.any { it.isWhitespace() } || target.any { it.isWhitespace() }) return@write
+        if (heardLower.none { it.isLetter() } || target.none { it.isLetter() }) return@write
         voiceCorrections.remove(heardLower)
         voiceCorrections[heardLower] = target
         if (voiceCorrections.size > MAX_VOICE_CORRECTIONS) {
@@ -584,11 +588,28 @@ class AdaptiveDictionaryStore(
             if (oldest != null) voiceCorrections.remove(oldest)
         }
         // Also reinforce the corrected spelling as a learned word so STT/LLM prompts prioritize it.
-        learnedUnigrams[target] = maxOf((learnedUnigrams[target] ?: 0) + 2, 3)
-        learnedUnigramsLower[target.lowercase()] = target
+        val targetLower = target.lowercase()
+        val existingKey = learnedUnigramsLower[targetLower]
+        val existingCount = if (existingKey != null && existingKey != target) {
+            val old = learnedUnigrams.remove(existingKey) ?: 0
+            if (!customWords.containsKey(existingKey)) unindexWord(existingKey)
+            old
+        } else {
+            learnedUnigrams[target] ?: 0
+        }
+        learnedUnigrams[target] = maxOf(existingCount + 2, 3).coerceAtMost(20_000)
+        learnedUnigramsLower[targetLower] = target
         indexWord(target)
         recencyClock++
-        wordRecency[target.lowercase()] = recencyClock
+        wordRecency[targetLower] = recencyClock
+
+        val prevLower = previousWord?.trim()?.lowercase().orEmpty()
+        if (prevLower.isNotEmpty() && prevLower.any { it.isLetter() }) {
+            val nextMap = touchOrPutLru(learnedBigrams, prevLower) { linkedMapOf() }
+            nextMap[target] = ((nextMap[target] ?: 0) + 2).coerceAtMost(10_000)
+            trimSubMap(nextMap, MAX_FOLLOWERS_PER_HEAD)
+            trimOuterMap(learnedBigrams, MAX_BIGRAM_HEADS)
+        }
         saveToDisk()
     }
 

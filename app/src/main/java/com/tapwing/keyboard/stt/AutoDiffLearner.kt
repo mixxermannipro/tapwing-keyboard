@@ -18,6 +18,8 @@ data class WordCorrection(
  */
 object AutoDiffLearner {
 
+    private const val MAX_CHANGED_SPELLING_TOKENS = 2
+
     private val EDGE_PUNCTUATION = charArrayOf(
         '.', ',', ';', ':', '!', '?', '(', ')', '[', ']', '{', '}', '"', '\'', '«', '»', '„', '“'
     )
@@ -44,6 +46,15 @@ object AutoDiffLearner {
         val changedCurrent = current.subList(start, endCurrent + 1)
         if (changedCommitted.size != changedCurrent.size) return emptyList()
 
+        // Ignore huge unrelated rewrites and contiguous multi-word phrase rewrites.
+        val spellingChangedIndices = changedCommitted.indices.filter { i ->
+            !changedCommitted[i].equals(changedCurrent[i], ignoreCase = true)
+        }
+        if (spellingChangedIndices.size > MAX_CHANGED_SPELLING_TOKENS) return emptyList()
+        if (spellingChangedIndices.size > 1 && committed.size < 4) return emptyList()
+        if (spellingChangedIndices.zipWithNext().any { (a, b) -> b == a + 1 }) return emptyList()
+        if (committed.size >= 4 && spellingChangedIndices.size * 2 > committed.size) return emptyList()
+
         return changedCommitted.zip(changedCurrent)
             .filter { (heard, corrected) -> heard != corrected && isNearSpelling(heard, corrected) }
             .map { (heard, corrected) -> WordCorrection(heard, corrected) }
@@ -66,15 +77,38 @@ object AutoDiffLearner {
             .filter { it.heardWord.lowercase() != it.correctedWord.lowercase() }
     }
 
+    /**
+     * Returns the immediately preceding word token in the edited block tail when [correction]
+     * maps unambiguously to a single position, or null otherwise.
+     */
+    fun precedingTokenForCorrection(
+        committedText: String,
+        editedText: String,
+        correction: WordCorrection
+    ): String? {
+        val committedTokens = tokenize(committedText)
+        val currentTokens = tokenize(editedText)
+        if (committedTokens.size < 2 || currentTokens.size < committedTokens.size) return null
+        val editedTail = currentTokens.takeLast(committedTokens.size)
+        val matches = committedTokens.indices.filter { idx ->
+            committedTokens[idx] == correction.heardWord &&
+                editedTail[idx] == correction.correctedWord
+        }
+        val matchIdx = matches.singleOrNull() ?: return null
+        return editedTail.getOrNull(matchIdx - 1)
+            ?.takeIf { it.length >= 2 && it.any(Char::isLetter) }
+    }
+
     private fun tokenize(text: String): List<String> =
         text.split(Regex("""\s+"""))
             .map { it.trim(*EDGE_PUNCTUATION) }
             .filter { it.isNotEmpty() }
 
-    /** Bounded near-spelling test: length ≥ 3, length diff ≤ 2, edit distance ≤ 2. */
+    /** Bounded near-spelling test: length ≥ 3, contains letters, length diff ≤ 2, edit distance ≤ 2. */
     fun isNearSpelling(a: String, b: String): Boolean {
         if (a.equals(b, ignoreCase = true)) return true
         if (a.length < 3 || b.length < 3) return false
+        if (a.none { it.isLetter() } || b.none { it.isLetter() }) return false
         if (!a.all { it.isLetterOrDigit() } || !b.all { it.isLetterOrDigit() }) return false
         if (kotlin.math.abs(a.length - b.length) > 2) return false
         return levenshtein(a.lowercase(), b.lowercase()) <= 2
