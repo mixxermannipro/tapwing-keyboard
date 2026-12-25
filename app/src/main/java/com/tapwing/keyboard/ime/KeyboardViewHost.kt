@@ -27,6 +27,7 @@ import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.SavedStateRegistryOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.tapwing.keyboard.R
+import com.tapwing.keyboard.ai.CloudProviderPolicy
 import com.tapwing.keyboard.ai.LocalModelCatalog
 import com.tapwing.keyboard.ai.LocalModelManager
 import com.tapwing.keyboard.ai.WritingAction
@@ -802,6 +803,9 @@ internal fun createKeyboardComposeView(
                 onUpdateQuickBar = { list -> bridge.updatePref { it.copy(quickBarActions = list) } },
                 onResetQuickBar = { bridge.updatePref { it.copy(quickBarActions = QuickBarAction.DEFAULT_ACTIONS) } },
                 onCloseSubPanel = {
+                    if (bridge.uiState.panelMode == KeyboardPanelMode.TRANSLATE) {
+                        bridge.voiceCoordinator.cancelPendingSpeechTranslation()
+                    }
                     bridge.updateUiState { it.copy(textEditSelectionActive = false, panelMode = KeyboardPanelMode.KEYS) }
                 },
                 onOpenWritingTools = ::openWritingTools,
@@ -968,6 +972,90 @@ internal fun createKeyboardComposeView(
             )
         }
 
+        val onTranslateSpeech: suspend (String, String, String) -> WritingToolsOutput = remember(bridge) {
+            { sourceText, sourceLocale, targetLocale ->
+                val snapshot = bridge.editorController.snapshot
+                if (snapshot.privateEditor || bridge.prefs.incognitoMode || !snapshot.languageToolsAllowed) {
+                    bridge.voiceCoordinator.cancelPendingSpeechTranslation()
+                    WritingToolsOutput(
+                        rewrittenText = "",
+                        badge = "On-Device",
+                        fallbackNote = bridge.context.getString(R.string.ai_fallback_offline)
+                    )
+                } else {
+                    bridge.voiceCoordinator.previewSpeechTranslation(
+                        transcript = sourceText,
+                        sourceLanguage = sourceLocale,
+                        targetLanguage = targetLocale
+                    ).fold(
+                        onSuccess = { state ->
+                            val badge = when {
+                                state.isLocal -> "On-Device"
+                                state.usedCloudProvider != null -> CloudProviderPolicy.badgeLabelFor(state.usedCloudProvider)
+                                else -> "On-Device"
+                            }
+                            WritingToolsOutput(
+                                rewrittenText = state.translatedText,
+                                badge = badge,
+                                fallbackNote = state.errorMessage
+                            )
+                        },
+                        onFailure = { error ->
+                            WritingToolsOutput(
+                                rewrittenText = "",
+                                badge = "On-Device",
+                                fallbackNote = error.message ?: bridge.context.getString(R.string.ai_fallback_offline)
+                            )
+                        }
+                    )
+                }
+            }
+        }
+        val onCancelVoiceDictation: () -> Unit = remember(bridge) {
+            { bridge.voiceCoordinator.cancelPendingSpeechTranslation() }
+        }
+        val onCommitTranslatedWithUndo: (String, String) -> Unit = remember(bridge) {
+            { translatedText, _ ->
+                val snapshot = bridge.editorController.snapshot
+                if (!snapshot.privateEditor && snapshot.interactiveTypingAllowed) {
+                    val pending = bridge.voiceCoordinator.currentSpeechTranslationState()
+                    val committed = if (pending.hasPendingPreview &&
+                        pending.translatedText.trim() == translatedText.trim()
+                    ) {
+                        bridge.voiceCoordinator.commitPendingSpeechTranslation()
+                    } else if (translatedText.isNotBlank()) {
+                        val de = KeyboardLocales.baseLang(bridge.prefs.activeLocale) == "de"
+                        bridge.textCoordinator.commitTextWithUndo(
+                            bridge.textInputHost,
+                            bridge.currentTarget(),
+                            translatedText,
+                            UndoReason.VOICE_INSERT,
+                            if (de) "Übersetzung rückgängig" else "Undo translation"
+                        )
+                    } else {
+                        false
+                    }
+                    if (!committed) {
+                        bridge.voiceCoordinator.cancelPendingSpeechTranslation()
+                    }
+                } else {
+                    bridge.voiceCoordinator.cancelPendingSpeechTranslation()
+                }
+            }
+        }
+        val onUndoCommittedTranslation: () -> Boolean = remember(bridge) {
+            {
+                if (bridge.voiceCoordinator.currentSpeechTranslationState().canUndo) {
+                    bridge.voiceCoordinator.undoLastSpeechTranslation()
+                } else {
+                    bridge.textCoordinator.performUndoWithSideEffects(
+                        bridge.textInputHost,
+                        bridge.currentTarget()
+                    )
+                }
+            }
+        }
+
         TapwingKeyboardRoot(
             prefs = prefs,
             panelMode = ui.panelMode,
@@ -1023,6 +1111,15 @@ internal fun createKeyboardComposeView(
             inlineTranslatePreview = ui.inlineTranslatePreview,
             inlineTranslateLoading = ui.inlineTranslateLoading,
             editorGeneration = ui.editorGeneration,
+            onTranslateSpeech = onTranslateSpeech,
+            // VoiceSessionCoordinator currently has no non-composing dictation capture API
+            // separate from host-editor handleTranscript/setComposingText; leave mic capture
+            // unwired here rather than leaking partial text into the host editor.
+            onStartVoiceDictation = null,
+            onStopVoiceDictation = {},
+            onCancelVoiceDictation = onCancelVoiceDictation,
+            onCommitTranslatedWithUndo = onCommitTranslatedWithUndo,
+            onUndoCommittedTranslation = onUndoCommittedTranslation,
             inputCallbacks = inputCallbacks,
             clipboardCallbacks = clipboardCallbacks,
             voiceCallbacks = voiceCallbacks,

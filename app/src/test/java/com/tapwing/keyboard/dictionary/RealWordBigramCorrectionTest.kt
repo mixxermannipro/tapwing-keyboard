@@ -509,4 +509,139 @@ class RealWordBigramCorrectionTest {
         assertEquals(pairsBefore, enTable.pairCount)
         assertEquals(scoreBefore, enTable.bigramScore("think", "it's"))
     }
+
+    @Test
+    fun suggestionEngineForwardsStaticNgramTableToAutoCorrectAndGrammarHints() {
+        // Direct SuggestionEngine.autoCorrectionFor forwarding
+        assertEquals(
+            "seid",
+            SuggestionEngine.autoCorrectionFor("seit", "de", previousWord = "ihr", staticNgramTable = deTable)
+        )
+        assertEquals(
+            "dass",
+            SuggestionEngine.autoCorrectionFor("das", "de", previousWord = "glaube", nextWord = "er", staticNgramTable = deTable)
+        )
+        assertEquals(
+            "there",
+            SuggestionEngine.autoCorrectionFor("their", "en", previousWord = "over", staticNgramTable = enTable)
+        )
+        assertEquals(
+            "it's",
+            SuggestionEngine.autoCorrectionFor("its", "en", previousWord = "think", nextWord = "a", staticNgramTable = enTable)
+        )
+        assertNull(
+            SuggestionEngine.autoCorrectionFor("seit", "de", previousWord = "ihr", staticNgramTable = null)
+        )
+
+        // Direct SuggestionEngine.detectGrammarHint forwarding
+        val deHint = SuggestionEngine.detectGrammarHint("Wo seit ihr", "de-DE", staticNgramTable = deTable)
+        requireNotNull(deHint)
+        assertEquals("Wo seid ihr", applyHint("Wo seit ihr", deHint))
+
+        val enHint = SuggestionEngine.detectGrammarHint("I think its a", "en-US", staticNgramTable = enTable)
+        requireNotNull(enHint)
+        assertEquals("I think it's a", applyHint("I think its a", enHint))
+
+        assertNull(SuggestionEngine.detectGrammarHint("Wo seit ihr", "de-DE", staticNgramTable = null))
+
+        // SuggestionEngine.suggestionsFor with staticNgramTable (grammar chips ON)
+        val deChips = SuggestionEngine.suggestionsFor(
+            textBeforeCursor = "Wo seit ihr",
+            locale = "de-DE",
+            includeGrammarChips = true,
+            staticNgramTable = deTable
+        )
+        assertTrue("Expected grammar fix chip 'seid ihr' in $deChips", deChips.any { it.isGrammarFix && it.text == "seid ihr" })
+
+        val enItsChips = SuggestionEngine.suggestionsFor(
+            textBeforeCursor = "I think its a",
+            locale = "en-US",
+            includeGrammarChips = true,
+            staticNgramTable = enTable
+        )
+        assertTrue("Expected grammar fix chip \"it's a\" in $enItsChips", enItsChips.any { it.isGrammarFix && it.text == "it's a" })
+
+        // SuggestionEngine.suggestionsFor with staticNgramProvider (grammar chips ON, no direct table)
+        val providerChips = SuggestionEngine.suggestionsFor(
+            textBeforeCursor = "Ich glaube das er",
+            locale = "de-DE",
+            includeGrammarChips = true,
+            staticNgramProvider = { lang -> if (lang.startsWith("de")) deTable else enTable }
+        )
+        assertTrue("Expected grammar fix chip 'dass er' in $providerChips", providerChips.any { it.isGrammarFix && it.text == "dass er" })
+
+        // SuggestionEngine.suggestionsFor with grammar chips OFF still surfaces real-word correction chip
+        // (use an offline pack containing the typed word so fuzzy fallback is suppressed)
+        val enPackWithTheir = OfflineDictionaryPackManager.parseFrequencyWordList(
+            "en",
+            sequenceOf("their 1000", "there 1000", "over 1000")
+        )
+        val noGrammarEnWithoutTable = SuggestionEngine.suggestionsFor(
+            textBeforeCursor = "Over their",
+            locale = "en-US",
+            includeGrammarChips = false,
+            includeEmoji = false,
+            offlinePack = enPackWithTheir,
+            staticNgramTable = null
+        )
+        assertTrue(
+            "Without table, 'there' must not be injected for known word 'their': $noGrammarEnWithoutTable",
+            noGrammarEnWithoutTable.none { it.isCorrection && it.text == "there" }
+        )
+        val noGrammarEn = SuggestionEngine.suggestionsFor(
+            textBeforeCursor = "Over their",
+            locale = "en-US",
+            includeGrammarChips = false,
+            includeEmoji = false,
+            offlinePack = enPackWithTheir,
+            staticNgramTable = enTable
+        )
+        assertTrue("Expected real-word correction chip 'there' in $noGrammarEn", noGrammarEn.any { it.isCorrection && it.text == "there" })
+
+        val dePackWithSeit = OfflineDictionaryPackManager.parseFrequencyWordList(
+            "de",
+            sequenceOf("seid 1000", "seit 1000", "ihr 1000")
+        )
+        val noGrammarDeWithoutTable = SuggestionEngine.suggestionsFor(
+            textBeforeCursor = "ihr seit",
+            locale = "de-DE",
+            includeGrammarChips = false,
+            includeEmoji = false,
+            offlinePack = dePackWithSeit,
+            staticNgramTable = null
+        )
+        assertTrue(
+            "Without table, 'seid' must not be injected for known word 'seit': $noGrammarDeWithoutTable",
+            noGrammarDeWithoutTable.none { it.isCorrection && it.text == "seid" }
+        )
+        val noGrammarDe = SuggestionEngine.suggestionsFor(
+            textBeforeCursor = "ihr seit",
+            locale = "de-DE",
+            includeGrammarChips = false,
+            includeEmoji = false,
+            offlinePack = dePackWithSeit,
+            staticNgramTable = deTable
+        )
+        assertTrue("Expected real-word correction chip 'seid' in $noGrammarDe", noGrammarDe.any { it.isCorrection && it.text == "seid" })
+
+        // Null-safe fallback when no table is provided (grammar chips ON)
+        val noTableChips = SuggestionEngine.suggestionsFor(
+            textBeforeCursor = "Over their",
+            locale = "en-US",
+            includeGrammarChips = true,
+            offlinePack = enPackWithTheir,
+            staticNgramTable = null
+        )
+        assertTrue("Without table, 'there' grammar fix must not be forced: $noTableChips", noTableChips.none { it.isGrammarFix || it.text == "there" })
+
+        // Mismatched table language via provider is ignored safely
+        val mismatchedChips = SuggestionEngine.suggestionsFor(
+            textBeforeCursor = "Over their",
+            locale = "en-US",
+            includeGrammarChips = true,
+            offlinePack = enPackWithTheir,
+            staticNgramProvider = { deTable }
+        )
+        assertTrue("Mismatched DE table must not fix EN text: $mismatchedChips", mismatchedChips.none { it.isGrammarFix || it.text == "there" })
+    }
 }
