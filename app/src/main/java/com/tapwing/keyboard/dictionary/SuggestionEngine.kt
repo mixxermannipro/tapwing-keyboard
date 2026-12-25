@@ -61,7 +61,9 @@ object SuggestionEngine {
         blockOffensiveWords: Boolean = true,
         bavarianEnabled: Boolean = false,
         includeNaturalShortcuts: Boolean = true,
-        secondaryOfflinePacks: Map<String, LoadedDictionaryPack> = emptyMap()
+        secondaryOfflinePacks: Map<String, LoadedDictionaryPack> = emptyMap(),
+        staticNgramTable: StaticNgramTable? = null,
+        staticNgramProvider: ((String) -> StaticNgramTable?)? = null
     ): List<SuggestionChip> {
         val results = ArrayList<SuggestionChip>(4)
         val baseLocale = KeyboardLocales.baseLang(locale)
@@ -333,7 +335,28 @@ object SuggestionEngine {
                     } else {
                         (bavarianNext + contextual).distinctBy { it.lowercase() }
                     }
-                    CandidateRanker.blendNextWordCandidates(learnedScored, combinedContextual)
+                    val staticBigrams = resolveStaticBigramScores(
+                        langOrder = activeLangOrder,
+                        prevWord = prevWord,
+                        staticNgramTable = staticNgramTable,
+                        staticNgramProvider = staticNgramProvider
+                    )
+                    // AdaptiveDictionaryStore does not expose per-pair bigram counts directly;
+                    // use isKnownWord (custom word or learnedUnigrams >= 2) as the confirmation gate
+                    // when blending with static bigrams so 1-time observations stay below Day-1 static context.
+                    val confirmedPersonalKeys = if (dictionaryStore != null && staticBigrams.isNotEmpty() && learnedScored.isNotEmpty()) {
+                        learnedScored.mapNotNullTo(HashSet(learnedScored.size)) { (word, _) ->
+                            word.lowercase().takeIf { dictionaryStore.isKnownWord(word) }
+                        }
+                    } else {
+                        null
+                    }
+                    CandidateRanker.blendNextWordCandidates(
+                        learnedScored = learnedScored,
+                        contextual = combinedContextual,
+                        staticBigrams = staticBigrams,
+                        confirmedPersonalKeys = confirmedPersonalKeys
+                    )
                 }
                 atSentenceStart -> {
                     val learnedStarts = if (textBeforeCursor.isNotBlank()) {
@@ -351,8 +374,11 @@ object SuggestionEngine {
             for (word in candidates) {
                 if (results.size >= 3) break
                 val cased = CandidateRanker.enforceMidSentenceCasingRule(word, primaryLang, atSentenceStart, dictionaryStore)
-                if (results.none { it.text.equals(cased, ignoreCase = true) }) {
-                    results += SuggestionChip(text = cased, isNextWord = nextWord)
+                if (dictionaryStore?.isBlockedWord(cased) == true) continue
+                if (blockOffensiveWords && LanguageVocabularies.isOffensiveWord(cased)) continue
+                val localized = LanguageVocabularies.applySwissGermanOrthography(cased, locale)
+                if (results.none { it.text.equals(localized, ignoreCase = true) }) {
+                    results += SuggestionChip(text = localized, isNextWord = nextWord)
                 }
             }
             return results
@@ -466,8 +492,16 @@ object SuggestionEngine {
 
         // O(1) indexed prefix completions + diacritic-insensitive matches across active vocab & 50k offline pack
         val contextualBoostWords = if (prevWord.isNotEmpty()) {
+            val boosts = HashSet<String>(16)
             LanguageVocabularies.commonNextWords(primaryLang, prevWord, prevTwoWord)
-                .mapTo(HashSet(8)) { it.lowercase() }
+                .forEach { boosts += it.lowercase() }
+            resolveStaticBigramScores(
+                langOrder = activeLangOrder,
+                prevWord = prevWord,
+                staticNgramTable = staticNgramTable,
+                staticNgramProvider = staticNgramProvider
+            ).forEach { boosts += it.nextWord.lowercase() }
+            boosts
         } else emptySet()
 
         val vocabPrefixMatches = primaryIndex.prefixMatches(lower, limit = 6)
@@ -675,6 +709,25 @@ object SuggestionEngine {
             .distinctBy { it.text }
             .take(3)
             .toList()
+    }
+
+    private fun resolveStaticBigramScores(
+        langOrder: List<String>,
+        prevWord: String,
+        staticNgramTable: StaticNgramTable?,
+        staticNgramProvider: ((String) -> StaticNgramTable?)?
+    ): List<BigramScore> {
+        if (prevWord.isEmpty() || (staticNgramTable == null && staticNgramProvider == null)) {
+            return emptyList()
+        }
+        return langOrder.firstNotNullOfOrNull { language ->
+            val targetBase = KeyboardLocales.baseLang(language)
+            val table = staticNgramTable?.takeIf {
+                !it.isEmpty && KeyboardLocales.baseLang(it.langCode) == targetBase
+            } ?: staticNgramProvider?.invoke(language)?.takeIf { !it.isEmpty }
+            table?.nextWordScores(prevWord, limit = StaticNgramStore.DEFAULT_NEXT_WORD_LIMIT)
+                ?.takeIf { it.isNotEmpty() }
+        }.orEmpty()
     }
 
     private fun resolveSmartProfileSuggestions(

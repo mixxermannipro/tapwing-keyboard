@@ -362,4 +362,190 @@ class SuggestionEngineTest {
         )
         assertTrue("Expected canonical Fenster in swipe candidates: $swiped", swiped.contains("Fenster"))
     }
+
+    @Test
+    fun staticBigramsProvideDayOneNextWordsAndWinWhenPersonalCountBelowTwo() {
+        val staticTable = StaticNgramStore.parseLines(
+            langCode = "de",
+            lines = sequenceOf(
+                "guten\ttag\t80",
+                "guten\tmorgen\t68",
+                "guten\tabend\t34"
+            )
+        )
+
+        // Day-1 / private mode (dictionaryStore = null): read-only static bigrams drive next-word ranking
+        val dayOne = SuggestionEngine.suggestionsFor(
+            textBeforeCursor = "guten ",
+            locale = "de",
+            dictionaryStore = null,
+            staticNgramTable = staticTable
+        )
+        assertEquals(listOf("tag", "morgen", "abend"), dayOne.map { it.text })
+        assertTrue(dayOne.all { it.isNextWord })
+
+        // Personal count = 1 (even for a word already in static table with lower score, or a standard word):
+        // static bigram ranking MUST still win.
+        val store = AdaptiveDictionaryStore(storageFile = null, synchronousPersistence = true)
+        store.recordTypedWord(
+            word = "abend",
+            previousWord = "guten",
+            learningEnabled = true,
+            incognito = false,
+            locale = "de"
+        )
+        val afterOne = SuggestionEngine.suggestionsFor(
+            textBeforeCursor = "guten ",
+            locale = "de",
+            dictionaryStore = store,
+            staticNgramTable = staticTable
+        )
+        assertEquals(
+            "With personal count < 2, highest static bigram must still win: $afterOne",
+            listOf("tag", "morgen", "abend"),
+            afterOne.map { it.text }
+        )
+
+        // Personal count = 2: personal history deterministically takes priority over static bigrams
+        store.recordTypedWord(
+            word = "abend",
+            previousWord = "guten",
+            learningEnabled = true,
+            incognito = false,
+            locale = "de"
+        )
+        val afterTwo = SuggestionEngine.suggestionsFor(
+            textBeforeCursor = "guten ",
+            locale = "de",
+            dictionaryStore = store,
+            staticNgramTable = staticTable
+        )
+        assertEquals(
+            "With personal count >= 2, personal history must win deterministically: $afterTwo",
+            listOf("abend", "tag", "morgen"),
+            afterTwo.map { it.text }
+        )
+    }
+
+    @Test
+    fun staticBigramProviderSupportsBilingualFallbackPrivacyAndSwissOrthography() {
+        val deTable = StaticNgramStore.parseLines(
+            langCode = "de",
+            lines = sequenceOf(
+                "große\tstraße\t255",
+                "guten\tmorgen\t180"
+            )
+        )
+        val enTable = StaticNgramStore.parseLines(
+            langCode = "en",
+            lines = sequenceOf(
+                "thank\tyou\t240",
+                "thank\tgod\t90"
+            )
+        )
+        val provider: (String) -> StaticNgramTable? = { lang ->
+            when (lang.substringBefore('_').lowercase()) {
+                "de" -> deTable
+                "en" -> enTable
+                else -> null
+            }
+        }
+
+        // Bilingual EN sentence on DE primary keyboard resolves EN static table via provider
+        val enNext = SuggestionEngine.suggestionsFor(
+            textBeforeCursor = "thank ",
+            locale = "de",
+            secondaryLocales = listOf("en"),
+            dictionaryStore = null,
+            staticNgramProvider = provider
+        )
+        assertEquals("you", enNext.first().text)
+
+        // Swiss German orthography normalizes eszett from static bigram tables
+        val chNext = SuggestionEngine.suggestionsFor(
+            textBeforeCursor = "große ",
+            locale = "de_CH",
+            dictionaryStore = null,
+            staticNgramProvider = provider
+        )
+        assertEquals("strasse", chNext.first().text)
+
+        // Blocked user words are suppressed from static next-word suggestions
+        val store = AdaptiveDictionaryStore(storageFile = null, synchronousPersistence = true)
+        store.removeLearnedWord("you")
+        val filteredEn = SuggestionEngine.suggestionsFor(
+            textBeforeCursor = "thank ",
+            locale = "en",
+            dictionaryStore = store,
+            staticNgramProvider = provider
+        )
+        assertTrue("Blocked word must not appear in next-word chips: $filteredEn", filteredEn.none { it.text.equals("you", ignoreCase = true) })
+        assertEquals("god", filteredEn.first().text)
+
+        // Incognito recording does not override static Day-1 ranking
+        val incognitoStore = AdaptiveDictionaryStore(storageFile = null, synchronousPersistence = true)
+        repeat(3) {
+            incognitoStore.recordTypedWord(
+                word = "god",
+                previousWord = "thank",
+                learningEnabled = true,
+                incognito = true,
+                locale = "en"
+            )
+        }
+        val afterIncognito = SuggestionEngine.suggestionsFor(
+            textBeforeCursor = "thank ",
+            locale = "en",
+            dictionaryStore = incognitoStore,
+            staticNgramProvider = provider
+        )
+        assertEquals("you", afterIncognito.first().text)
+    }
+
+    @Test
+    fun candidateRankerBlendsPersonalCountsDeterministicallyWithStaticBigrams() {
+        val staticBigrams = listOf(
+            BigramScore("alpha", score = 200),
+            BigramScore("beta", score = 199),
+            BigramScore("gamma", score = 1)
+        )
+
+        // Count = 1 (even with huge learned score and minimum static score 1) stays behind static bigrams
+        val tentative = CandidateRanker.blendNextWordCandidates(
+            learnedScored = listOf("custom" to 0.99, "beta" to 0.99),
+            contextual = listOf("fallback"),
+            staticBigrams = staticBigrams,
+            personalCounts = mapOf("custom" to 1, "beta" to 1)
+        )
+        assertEquals(
+            "Static bigrams (including score=1) must beat count < 2 and distinct scores must never invert",
+            listOf("alpha", "beta", "gamma", "fallback", "custom"),
+            tentative
+        )
+
+        // Count = 2 deterministically wins over static bigram with score 255
+        val confirmed = CandidateRanker.blendNextWordCandidates(
+            learnedScored = listOf("custom" to 0.10),
+            contextual = listOf("fallback"),
+            staticBigrams = listOf(BigramScore("staticmax", score = 255)),
+            personalCounts = mapOf("custom" to 2)
+        )
+        assertEquals(listOf("custom", "staticmax", "fallback"), confirmed)
+
+        // Equal static scores use tentative personal observation as tie-breaker
+        val tieBroken = CandidateRanker.blendNextWordCandidates(
+            learnedScored = listOf("second" to 0.5),
+            contextual = emptyList(),
+            staticBigrams = listOf(BigramScore("first", score = 150), BigramScore("second", score = 150)),
+            personalCounts = mapOf("second" to 1)
+        )
+        assertEquals(listOf("second", "first"), tieBroken)
+
+        // Legacy 2-argument call remains backwards-compatible
+        val legacy = CandidateRanker.blendNextWordCandidates(
+            learnedScored = listOf("personal" to 0.2),
+            contextual = listOf("ctx1", "ctx2")
+        )
+        assertEquals(listOf("personal", "ctx1", "ctx2"), legacy)
+    }
 }

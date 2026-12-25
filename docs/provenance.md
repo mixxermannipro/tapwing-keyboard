@@ -95,3 +95,22 @@ Tapwing bundles **no** custom fonts, **no** bundled audio files (key press audio
 `// SPDX-License-Identifier: GPL-3.0-or-later`,
 <!-- REUSE-IgnoreEnd -->
 verified automatically in CI by [`scripts/check-spdx-headers.sh`](../scripts/check-spdx-headers.sh) alongside [`REUSE.toml`](../REUSE.toml) and `reuse lint`.
+
+---
+
+## 6. Static Bigram N-gram Tables (#301)
+
+Starting with Issue #301 (part 1/3 of #240), Tapwing bundles two compact, deterministic, read-only, log-quantized bigram tables (`prev\tnext\tscore`, scores `1..255`, UTF-8 LF, gzip level 9, `mtime=0`, `filename=""`) in `app/src/main/assets/ngrams/` for Day-1 contextual next-word prediction via `StaticNgramStore.kt`.
+
+- **License:** `CC-BY-2.0-FR` (Tatoeba sentence exports — same verified source already cited in Section 4 above).
+- **Download Date:** `2026-12-25` (raw `.tsv.bz2` exports fetched temporarily outside the repo and never committed).
+- **Combined Size:** `280,955` bytes (`274.4 KB`).
+- **Build Method:** Clause-split tokenization (breaking on `[.!?…;:,\(\)\[\]{}"„“‚‘«»—–/\n\r\t]+`, NFC normalization, curly-apostrophe normalization `’`/`‘` → `'`, lowercasing, single-letter tokens allowed only for English `i` and `a`, excluding Tatoeba's notorious `tom`/`mary`/`toms`/`marys` placeholder-name pairs), retaining the top 30,000 bigrams per language, log-quantized linearly from `log1p(count)` onto integer range `1..255`, sorted deterministically by `(prev, -score, next)`.
+- **Privacy:** Static, read-only assets; zero network calls, zero telemetry, never learns or mutates user text (safe for `privateEditor`, `incognitoMode`, and `IME_FLAG_NO_PERSONALIZED_LEARNING`).
+
+| Asset | Source URL | Input SHA-256 | Entries (Unique `prev`) | Raw Count Range | Gzip Bytes | Output SHA-256 |
+|---|---|---|---|---|---|---|
+| `app/src/main/assets/ngrams/de.tsv.gz` | `https://downloads.tatoeba.org/exports/per_language/deu/deu_sentences.tsv.bz2` | `1c1941fab08cf7f26d737f25b96fe8ac08c9a6b1a036c08cd2235294807da5ea` | 30,000 (2,833) | `18..25,282` | 140,613 (137.3 KB) | `5218f4fab841fbe34e3d6b400f0e02a1d2cf37db1049d164bff29e66256cd31f` |
+| `app/src/main/assets/ngrams/en.tsv.gz` | `https://downloads.tatoeba.org/exports/per_language/eng/eng_sentences.tsv.bz2` | `3de4dfae557e97f78f579501f465af0623981aa51bcc56254277196c7258c347` | 30,000 (3,034) | `45..75,571` | 140,342 (137.1 KB) | `4cc789486bc29e98a42b4f3708c442d58dbff013244408ce901234d8141b2744` |
+
+Note: Minor contributor-specific proper nouns remain in the Tatoeba sentence exports (e.g., occasional `rima`/`layla`/`skura` co-occurrences in English `and`). No external non-CC wordlists were used.
