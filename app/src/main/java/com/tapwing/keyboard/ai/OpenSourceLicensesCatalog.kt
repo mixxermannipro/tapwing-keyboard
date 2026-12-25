@@ -26,7 +26,7 @@ object OpenSourceLicensesCatalog {
                 license = "Android Software Development Kit License / Google APIs Terms",
                 copyrightOrAuthor = "Google LLC",
                 url = "https://developers.google.com/ml-kit/terms",
-                note = "Includes mlkit-genai-prompt, proofreading, and rewriting (covered by GPLv3 Sec. 7 exception)"
+                note = "Includes mlkit-genai-prompt, proofreading, rewriting, and speech-recognition (covered by GPLv3 Sec. 7 exception)"
             )
         )
     } else {
