@@ -27,6 +27,31 @@ class SilenceAutoStopTest {
     }
 
     @Test
+    fun manualStopAlwaysWinsOverSilenceAutoStop() {
+        // Even long past every configured threshold, a requested manual
+        // stop must never be reported as a silence auto-stop.
+        for (timeoutMs in listOf(3_000L, 6_000L, 10_000L)) {
+            assertFalse(
+                WavRecordingResult.shouldAutoStopForSilence(
+                    timeoutMs = timeoutMs,
+                    silenceMs = 60_000L,
+                    hasVoicedSpeech = true,
+                    manualStopRequested = true
+                )
+            )
+        }
+        // Control: without a manual stop the same silence does auto-stop.
+        assertTrue(
+            WavRecordingResult.shouldAutoStopForSilence(
+                timeoutMs = 3_000L,
+                silenceMs = 60_000L,
+                hasVoicedSpeech = true,
+                manualStopRequested = false
+            )
+        )
+    }
+
+    @Test
     fun initialSilenceBeforeFirstSpeechNeverStops() {
         assertFalse(WavRecordingResult.shouldAutoStopForSilence(3_000L, silenceMs = 30_000L, hasVoicedSpeech = false))
     }
