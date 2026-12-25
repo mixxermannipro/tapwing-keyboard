@@ -1050,6 +1050,70 @@ object LocalModelCatalog {
         return moonshineModels.filter { it.languageCode == base }
     }
 
+    private const val SILERO_VAD_COMMIT = "63d4a2a7bfce8cd9bb39ed8fa0afcb5236d73e01"
+    private const val SILERO_VAD_VERSION = "v6.3"
+    private const val SILERO_VAD_REPO_URL = "https://github.com/snakers4/silero-vad"
+    private const val SILERO_VAD_LICENSE_URL =
+        "https://raw.githubusercontent.com/snakers4/silero-vad/$SILERO_VAD_COMMIT/LICENSE"
+
+    /**
+     * Pinned optional neural VAD model (kept separate from [allModels] until downloader UI and
+     * native Sherpa-ONNX VAD session wiring are enabled, so existing speech/LLM pickers and
+     * [LocalModelManager] validators remain unaffected).
+     */
+    data class SileroVadModelSpec(
+        val id: String,
+        val displayName: String,
+        val version: String,
+        val fileName: String,
+        val format: String,
+        val commitSha: String,
+        val downloadUrl: String,
+        val repoUrl: String,
+        val supportedSampleRatesHz: Set<Int>,
+        val windowSamplesAt16kHz: Int,
+        val contextSamplesAt16kHz: Int,
+        val defaultThreshold: Float,
+        val exactSizeBytes: Long,
+        val sha256: String,
+        val licenseName: String,
+        val licenseUrl: String,
+        val attributionNotice: String,
+        val commercialUseNote: String,
+        val formatNote: String
+    ) {
+        fun supportsSampleRate(sampleRateHz: Int): Boolean =
+            sampleRateHz in supportedSampleRatesHz
+    }
+
+    val vadModels: List<SileroVadModelSpec> = listOf(
+        SileroVadModelSpec(
+            id = "silero-vad-v6.3-onnx",
+            displayName = "Silero VAD v6.3 (ONNX)",
+            version = SILERO_VAD_VERSION,
+            fileName = "silero_vad.onnx",
+            format = "ONNX (IR v8, stateful v5+ signature: input/state/sr -> output/stateN)",
+            commitSha = SILERO_VAD_COMMIT,
+            downloadUrl = "https://raw.githubusercontent.com/snakers4/silero-vad/$SILERO_VAD_COMMIT/src/silero_vad/data/silero_vad.onnx",
+            repoUrl = SILERO_VAD_REPO_URL,
+            supportedSampleRatesHz = setOf(8_000, 16_000),
+            windowSamplesAt16kHz = 512,
+            contextSamplesAt16kHz = 64,
+            defaultThreshold = 0.5f,
+            exactSizeBytes = 2_204_103L,
+            sha256 = "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
+            licenseName = "MIT",
+            licenseUrl = SILERO_VAD_LICENSE_URL,
+            attributionNotice = "Silero Team — snakers4/silero-vad ($SILERO_VAD_VERSION)",
+            commercialUseNote = "Permitted (MIT). Preserve Copyright (c) 2020-present Silero Team notice when redistributing.",
+            formatNote = "Upstream stateful ONNX model (~2.10 MiB; 512-sample window + 64-sample context at 16 kHz, 256 + 32 at 8 kHz, state shape [2, 1, 128]). Matches sherpa-onnx silero-vad-model.cc v5+ signature (no duplicate ONNX Runtime .so needed). Verify exact byte size and SHA-256 via DownloadIntegrityVerifier and confirm runtime ONNX opset compatibility with sherpa-onnx 2.0.3 before enabling live loading."
+        )
+    )
+
+    fun findVadById(id: String): SileroVadModelSpec? = vadModels.firstOrNull { it.id == id }
+
+    fun recommendedVad(): SileroVadModelSpec = vadModels.first()
+
     fun findById(id: String): LocalModelSpec? = allModels.firstOrNull { it.id == id }
 
     fun recommendedWhisper(): LocalModelSpec = whisperModels.first { it.isRecommended }

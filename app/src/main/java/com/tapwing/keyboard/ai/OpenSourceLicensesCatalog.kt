@@ -135,6 +135,23 @@ object OpenSourceLicensesCatalog {
         }
     }
 
+    /**
+     * Pinned MIT-licensed neural VAD models kept separate from [downloadableModels] so
+     * [LocalModelCatalog.allModels] parity in existing license tests stays intact until the
+     * downloader UI and native Sherpa-ONNX VAD session wiring are enabled (#320).
+     */
+    val vadModels: List<OpenSourceNotice> by lazy {
+        LocalModelCatalog.vadModels.map { spec ->
+            OpenSourceNotice(
+                name = spec.displayName,
+                license = spec.licenseName,
+                copyrightOrAuthor = spec.attributionNotice,
+                url = spec.licenseUrl.ifBlank { spec.repoUrl },
+                note = "${spec.commercialUseNote} Commit: ${spec.commitSha} (${spec.fileName}, ${spec.exactSizeBytes} bytes, SHA-256: ${spec.sha256})."
+            )
+        }
+    }
+
     val dictionaryPacks: List<OpenSourceNotice> by lazy {
         listOf(
             OpenSourceNotice(
