@@ -174,18 +174,20 @@ class SwipePreviewBigramAndUndoTest {
         privateHost.close()
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun oneTapBackspaceImmediatelyAfterSwipeDeletesWholeWordAndOffersUndoRestore() {
         val centers = buildKeyCenters(qwertz = true)
         val morgenPath = glidePathFor("morgen", centers)
         val host = FakeHost()
         val target = FakeTextTarget("guten ")
-        val coord = TextInputCoordinator()
+        val decodeDispatcher = StandardTestDispatcher()
+        val coord = TextInputCoordinator(swipeDecodeDispatcher = decodeDispatcher)
 
         coord.handleSwipeWord(host, target, morgenPath, centers)
-        // Finger-up decode runs async on Dispatchers.Default (Issue #235);
-        // wait for the commit to land instead of asserting the old sync timing.
-        awaitText(target, "guten Morgen ")
+        // Wait for the whole commitSwipeWord coroutine (including pendingSwipeWordUndo)
+        // deterministically instead of polling target.text mid-commit.
+        decodeDispatcher.scheduler.advanceUntilIdle()
         assertEquals("guten Morgen ", target.text)
 
         // 1-tap Backspace deletes the entire swiped word ("Morgen ") and records BULK_DELETE undo.
@@ -200,7 +202,7 @@ class SwipePreviewBigramAndUndoTest {
 
         // Typing a regular char afterwards clears pending swipe delete so Backspace deletes only 1 char.
         coord.handleSwipeWord(host, target, glidePathFor("gut", centers), centers)
-        awaitText(target, "guten Morgen gut ")
+        decodeDispatcher.scheduler.advanceUntilIdle()
         assertTrue(target.text.endsWith("gut "))
         val afterSecondSwipe = target.text
         coord.handleKeyPress(host, target, KeySpec(label = "a"), "a")
