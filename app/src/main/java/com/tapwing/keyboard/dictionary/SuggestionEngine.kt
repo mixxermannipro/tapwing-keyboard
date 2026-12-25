@@ -280,7 +280,12 @@ object SuggestionEngine {
         }
 
         if (includeGrammarChips && results.size < 3) {
-            val grammar = detectGrammarHint(textBeforeCursor, locale)
+            val activeGrammarTable = resolveStaticNgramTable(
+                language = locale,
+                staticNgramTable = staticNgramTable,
+                staticNgramProvider = staticNgramProvider
+            )
+            val grammar = detectGrammarHint(textBeforeCursor, locale, activeGrammarTable)
             if (grammar != null) {
                 results += SuggestionChip(
                     text = grammar.replacement,
@@ -445,6 +450,47 @@ object SuggestionEngine {
                 replaceCharCount = currentWord.length
             )
             recordOrigin(cased, RerankCandidateOrigin.AUTOCORRECT)
+        }
+
+        // Real-word bigram context correction (e.g. das/dass, seid/seit, their/there, its/it's)
+        if (!knownByUser &&
+            prevWord.isNotEmpty() &&
+            results.size < candidateLimit &&
+            results.none { it.isGrammarFix } &&
+            CandidateRanker.realWordConfusionPartner(currentWord, primaryBase) != null
+        ) {
+            val activeStaticTable = resolveStaticNgramTable(
+                language = primaryLang,
+                staticNgramTable = staticNgramTable,
+                staticNgramProvider = staticNgramProvider
+            )
+            if (activeStaticTable != null) {
+                val contextFix = autoCorrectionFor(
+                    word = currentWord,
+                    locale = primaryLang,
+                    dictionaryStore = dictionaryStore,
+                    atSentenceStart = atSentenceStart,
+                    secondaryLocales = secondaryLocales,
+                    offlinePack = activeOfflinePack,
+                    previousWord = prevWord,
+                    previousTwoWord = prevTwoWord.takeIf { it.isNotEmpty() },
+                    appPackage = appPackage,
+                    secondaryOfflinePacks = secondaryOfflinePacks,
+                    blockOffensiveWords = blockOffensiveWords,
+                    bavarianEnabled = bavarianEnabled,
+                    staticNgramTable = activeStaticTable
+                )
+                if (contextFix != null && contextFix != currentWord &&
+                    results.none { it.text.equals(contextFix, ignoreCase = false) }
+                ) {
+                    results += SuggestionChip(
+                        text = contextFix,
+                        isCorrection = true,
+                        replaceCharCount = currentWord.length
+                    )
+                    recordOrigin(contextFix, RerankCandidateOrigin.AUTOCORRECT)
+                }
+            }
         }
 
         // German noun capitalization (stock nouns + morphological suffix nouns like -ung, -heit, -keit, -schaft, -tion)
@@ -833,6 +879,20 @@ object SuggestionEngine {
         return merged
     }
 
+    private fun resolveStaticNgramTable(
+        language: String,
+        staticNgramTable: StaticNgramTable?,
+        staticNgramProvider: ((String) -> StaticNgramTable?)?
+    ): StaticNgramTable? {
+        if (staticNgramTable == null && staticNgramProvider == null) return null
+        val targetBase = KeyboardLocales.baseLang(language)
+        return staticNgramTable?.takeIf {
+            !it.isEmpty && KeyboardLocales.baseLang(it.langCode) == targetBase
+        } ?: staticNgramProvider?.invoke(language)?.takeIf {
+            !it.isEmpty && KeyboardLocales.baseLang(it.langCode) == targetBase
+        }
+    }
+
     private fun resolveStaticBigramScores(
         langOrder: List<String>,
         prevWord: String,
@@ -843,11 +903,11 @@ object SuggestionEngine {
             return emptyList()
         }
         return langOrder.firstNotNullOfOrNull { language ->
-            val targetBase = KeyboardLocales.baseLang(language)
-            val table = staticNgramTable?.takeIf {
-                !it.isEmpty && KeyboardLocales.baseLang(it.langCode) == targetBase
-            } ?: staticNgramProvider?.invoke(language)?.takeIf { !it.isEmpty }
-            table?.nextWordScores(prevWord, limit = StaticNgramStore.DEFAULT_NEXT_WORD_LIMIT)
+            resolveStaticNgramTable(
+                language = language,
+                staticNgramTable = staticNgramTable,
+                staticNgramProvider = staticNgramProvider
+            )?.nextWordScores(prevWord, limit = StaticNgramStore.DEFAULT_NEXT_WORD_LIMIT)
                 ?.takeIf { it.isNotEmpty() }
         }.orEmpty()
     }
@@ -968,7 +1028,9 @@ object SuggestionEngine {
         secondaryOfflinePacks: Map<String, LoadedDictionaryPack> = emptyMap(),
         blockOffensiveWords: Boolean = true,
         liveKeyCenters: List<KeyCenter> = emptyList(),
-        bavarianEnabled: Boolean = false
+        bavarianEnabled: Boolean = false,
+        staticNgramTable: StaticNgramTable? = null,
+        nextWord: String? = null
     ): String? {
         val baseResult = AutoCorrectAndGrammarRules.autoCorrectionFor(
             word = word,
@@ -983,7 +1045,9 @@ object SuggestionEngine {
             secondaryOfflinePacks = secondaryOfflinePacks,
             blockOffensiveWords = blockOffensiveWords,
             liveKeyCenters = liveKeyCenters,
-            bavarianEnabled = bavarianEnabled
+            bavarianEnabled = bavarianEnabled,
+            staticNgramTable = staticNgramTable,
+            nextWord = nextWord
         )
         if (baseResult != null) return baseResult
         return canonicalPackAutoCorrection(
@@ -1036,8 +1100,12 @@ object SuggestionEngine {
         return if (localized == word) null else localized
     }
 
-    fun detectGrammarHint(textBeforeCursor: String, locale: String): GrammarHint? =
-        AutoCorrectAndGrammarRules.detectGrammarHint(textBeforeCursor, locale)
+    fun detectGrammarHint(
+        textBeforeCursor: String,
+        locale: String,
+        staticNgramTable: StaticNgramTable? = null
+    ): GrammarHint? =
+        AutoCorrectAndGrammarRules.detectGrammarHint(textBeforeCursor, locale, staticNgramTable)
 
     fun extractOtpFromClipboard(clipText: String): String? =
         AutoCorrectAndGrammarRules.extractOtpFromClipboard(clipText)

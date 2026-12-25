@@ -2,14 +2,18 @@
 
 package com.tapwing.keyboard.dictionary
 
+import android.content.Context
+import android.content.ContextWrapper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.file.Files
 
 class OfflineDictionaryPackManagerTest {
 
@@ -354,5 +358,45 @@ class OfflineDictionaryPackManagerTest {
         assertTrue(enPack.prefixMatches("mond", limit = 5).contains("Monday"))
         assertTrue(enPack.prefixMatches("lond", limit = 5).contains("London"))
         assertEquals("table", enPack.canonicalOf("table"))
+    }
+
+    @Test
+    fun getLoadedPackFallsBackToAllThirteenBundledStarterDictionaries() {
+        val expectedLocales = listOf(
+            "de", "en", "fr", "es", "it", "pt", "nl", "pl", "tr", "ru", "uk", "ar", "el"
+        )
+        assertEquals(expectedLocales.toSet(), OfflineDictionaryPackManager.bundledStarterLocales)
+        assertTrue(OfflineDictionaryPackManager.hasBundledStarterPack("de-DE"))
+        assertTrue(OfflineDictionaryPackManager.hasBundledStarterPack("pt_BR"))
+        assertTrue(OfflineDictionaryPackManager.hasBundledStarterPack("ar-SA"))
+        assertFalse(OfflineDictionaryPackManager.hasBundledStarterPack("ja"))
+
+        val tempDir = Files.createTempDirectory("tapwing-bundled-fallback").toFile()
+        val stubContext = object : ContextWrapper(null) {
+            override fun getApplicationContext(): Context = this
+            override fun getNoBackupFilesDir(): File = tempDir
+            override fun getFilesDir(): File = tempDir
+        }
+        val manager = OfflineDictionaryPackManager(
+            context = stubContext,
+            isUserUnlocked = { true },
+            bundledPackLoader = { lang ->
+                locateRepoFile("app/src/main/assets/dictionaries/$lang.tsv.gz")
+                    .inputStream()
+                    .use { BundledDictionaryLoader.loadGzip(lang, it) }
+            }
+        )
+        try {
+            for (lang in expectedLocales) {
+                val loaded = manager.getLoadedPack(lang)
+                assertNotNull("Expected bundled fallback pack for $lang", loaded)
+                assertEquals(lang, loaded?.langCode)
+                assertTrue("Expected non-empty bundled fallback pack for $lang", (loaded?.wordFreq?.size ?: 0) >= 20_000)
+            }
+            assertNull("Unsupported locale must return null", manager.getLoadedPack("ja"))
+        } finally {
+            manager.close()
+            tempDir.deleteRecursively()
+        }
     }
 }

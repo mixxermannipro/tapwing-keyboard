@@ -142,7 +142,8 @@ class OfflineDictionaryPackManager(
     context: Context,
     private val isUserUnlocked: () -> Boolean = {
         TapwingPreferencesRepository.isUserUnlocked(context.applicationContext)
-    }
+    },
+    private val bundledPackLoader: ((String) -> BundledDictionaryPack)? = null
 ) {
 
     private val appContext = context.applicationContext
@@ -241,7 +242,7 @@ class OfflineDictionaryPackManager(
             refreshStatesAsync()
             return null
         }
-        if (installedLocales.contains(base)) {
+        if (installedLocales.contains(base) || hasBundledStarterPack(base)) {
             preloadLocaleAsync(base)
         }
         return null
@@ -254,20 +255,30 @@ class OfflineDictionaryPackManager(
             loadedCache[base]?.let { return it }
         }
         val file = packFileFor(base)
-        if (!file.isFile || file.length() <= 10_000L) {
+        val loaded = if (file.isFile && file.length() > 10_000L) {
+            installedLocales.add(base)
+            runCatching {
+                file.bufferedReader(Charsets.UTF_8).useLines { lines ->
+                    parseFrequencyWordList(base, lines)
+                }
+            }.getOrNull()
+        } else {
             installedLocales.remove(base)
-            return null
-        }
-        installedLocales.add(base)
-        val loaded = runCatching {
-            file.bufferedReader(Charsets.UTF_8).useLines { lines ->
-                parseFrequencyWordList(base, lines)
-            }
-        }.getOrNull() ?: return null
+            null
+        } ?: loadBundledStarterPack(base) ?: return null
         synchronized(cacheLock) {
             loadedCache[base] = loaded
         }
         return loaded
+    }
+
+    private fun loadBundledStarterPack(base: String): LoadedDictionaryPack? {
+        if (!hasBundledStarterPack(base)) return null
+        val bundled = runCatching {
+            bundledPackLoader?.invoke(base) ?: BundledDictionaryLoader.loadFromAsset(appContext, base)
+        }.getOrNull() ?: return null
+        if (bundled.isEmpty) return null
+        return runCatching { fromBundledPack(bundled) }.getOrNull()
     }
 
     fun preloadLocaleAsync(locale: String) {
@@ -276,7 +287,7 @@ class OfflineDictionaryPackManager(
         synchronized(cacheLock) {
             if (loadedCache.containsKey(base)) return
         }
-        if (statesInitialized.get() && !installedLocales.contains(base)) return
+        if (statesInitialized.get() && !installedLocales.contains(base) && !hasBundledStarterPack(base)) return
         if (!inFlightPreloads.add(base)) return
         scope.launch {
             try {
@@ -447,6 +458,13 @@ class OfflineDictionaryPackManager(
         private const val PREFIX2_BUCKET_CAP = 200
         private const val PREFIX3_BUCKET_CAP = 80
         private const val FREQUENCY_WORDS_COMMIT = "525f9b560de45753a5ea01069454e72e9aa541c6"
+        val bundledStarterLocales: Set<String> = linkedSetOf(
+            "de", "en", "fr", "es", "it", "pt", "nl", "pl", "tr", "ru", "uk", "ar", "el"
+        )
+
+        fun hasBundledStarterPack(locale: String): Boolean =
+            KeyboardLocales.baseLang(locale) in bundledStarterLocales
+
         val availablePacks: List<OfflinePackSpec> = listOf(
             OfflinePackSpec(
                 langCode = "de",

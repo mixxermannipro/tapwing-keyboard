@@ -15,6 +15,8 @@ import com.tapwing.keyboard.dictionary.CandidateRanker
 import com.tapwing.keyboard.dictionary.KeyCenter
 import com.tapwing.keyboard.dictionary.LanguageVocabularies
 import com.tapwing.keyboard.dictionary.LoadedDictionaryPack
+import com.tapwing.keyboard.dictionary.MicroNeuralReranker
+import com.tapwing.keyboard.dictionary.StaticNgramTable
 import com.tapwing.keyboard.dictionary.SuggestionChip
 import com.tapwing.keyboard.dictionary.SuggestionEngine
 import com.tapwing.keyboard.dictionary.SwipeGestureDecoder
@@ -126,7 +128,9 @@ class TextInputCoordinator(
     private val doubleSpaceWindowMs: Long = 420L,
     private val uptimeMsProvider: () -> Long = { SystemClock.uptimeMillis() },
     private val swipeDecodeDispatcher: CoroutineDispatcher = Dispatchers.Default,
-    private val onVoiceCommitDiff: ((VoiceCommitDiffEvent) -> Unit)? = null
+    private val onVoiceCommitDiff: ((VoiceCommitDiffEvent) -> Unit)? = null,
+    private val staticNgramTableProvider: ((String) -> StaticNgramTable?)? = null,
+    private val microRerankerProvider: (() -> MicroNeuralReranker?)? = null
 ) {
     private val wordDeleteRegex = Regex("""[\p{Zs}\t]*[^\s]+[\p{Zs}\t]*$""")
     private val trailingHorizontalWsRegex = Regex("""[\p{Zs}\t]+$""")
@@ -1317,6 +1321,7 @@ class TextInputCoordinator(
                 }
             }
         }
+        val staticNgramTableSnapshot = staticNgramTableProvider?.invoke(prefs.activeLocale)
         val correction = SuggestionEngine.autoCorrectionFor(
             word = trailing,
             locale = prefs.activeLocale,
@@ -1329,7 +1334,8 @@ class TextInputCoordinator(
             appPackage = if (prefs.perAppLearningEnabled) editor.packageName else null,
             secondaryOfflinePacks = secondaryPacks,
             blockOffensiveWords = prefs.blockOffensiveWords,
-            bavarianEnabled = prefs.bavarianTypingEnabled
+            bavarianEnabled = prefs.bavarianTypingEnabled,
+            staticNgramTable = staticNgramTableSnapshot
         )
         if (correction != null && correction != trailing &&
             (trailing.lowercase() to correction.lowercase()) !in sessionRejectedCorrections &&
@@ -2240,6 +2246,9 @@ class TextInputCoordinator(
         val before = snapshot.before
         val afterWordSuffix = snapshot.after.takeWhile(::isWordChar)
         refreshPendingProfileSnapshot(host, before, snapshot.after)
+        val noPersonalizedLearning =
+            (editor.imeOptions and EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING) != 0
+        val isPowerSaveMode = host.uiState.isPowerSaveMode
         val contextKey = buildString {
             append(prefs.activeLocale).append('|')
             append(prefs.incognitoMode).append('|')
@@ -2253,6 +2262,10 @@ class TextInputCoordinator(
             append(prefs.blockOffensiveWords).append('|')
             append(prefs.bavarianTypingEnabled).append('|')
             append(prefs.naturalShortcutsEnabled).append('|')
+            append(editor.privateEditor).append('|')
+            append(editor.isPasswordField).append('|')
+            append(noPersonalizedLearning).append('|')
+            append(isPowerSaveMode).append('|')
             append(editor.languageToolsAllowed).append('|')
             append(editor.isEmailField).append('|')
             append(editor.isUrlField).append('|')
@@ -2310,6 +2323,8 @@ class TextInputCoordinator(
         }
         val appPkgSnapshot = if (prefs.perAppLearningEnabled) editor.packageName else null
         val latestClipText = host.latestClipboardText()
+        val staticNgramTableSnapshot = staticNgramTableProvider?.invoke(prefs.activeLocale)
+        val microRerankerSnapshot = microRerankerProvider?.invoke()
 
         host.scope.launch {
             val nextSuggestions = withContext(Dispatchers.Default) {
@@ -2334,7 +2349,15 @@ class TextInputCoordinator(
                     blockOffensiveWords = prefs.blockOffensiveWords,
                     bavarianEnabled = prefs.bavarianTypingEnabled,
                     includeNaturalShortcuts = prefs.naturalShortcutsEnabled && !editor.privateEditor && !prefs.incognitoMode,
-                    secondaryOfflinePacks = secondaryOfflinePacksSnapshot
+                    secondaryOfflinePacks = secondaryOfflinePacksSnapshot,
+                    staticNgramTable = staticNgramTableSnapshot,
+                    staticNgramProvider = staticNgramTableProvider,
+                    microReranker = microRerankerSnapshot,
+                    privateEditor = editor.privateEditor,
+                    incognitoMode = prefs.incognitoMode,
+                    isPasswordField = editor.isPasswordField,
+                    noPersonalizedLearning = noPersonalizedLearning,
+                    isPowerSaveMode = isPowerSaveMode
                 )
             }
             if (suggestionGeneration.get() == gen && host.editorSnapshot.generation == editorGen) {

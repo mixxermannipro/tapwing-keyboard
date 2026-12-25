@@ -22,11 +22,11 @@ object OpenSourceLicensesCatalog {
     private val mlKitNotices: List<OpenSourceNotice> = if (DistributionCapabilities.INCLUDES_GOOGLE_ML_KIT) {
         listOf(
             OpenSourceNotice(
-                name = "Google Play Services ML Kit (Text Recognition, Digital Ink & GenAI Prompt)",
+                name = "Google Play Services ML Kit (Text Recognition, Digital Ink & GenAI)",
                 license = "Android Software Development Kit License / Google APIs Terms",
                 copyrightOrAuthor = "Google LLC",
                 url = "https://developers.google.com/ml-kit/terms",
-                note = "Includes digital-ink-recognition 19.0.0, mlkit-genai-prompt, proofreading, and rewriting (covered by GPLv3 Sec. 7 exception)"
+                note = "Includes play-services-mlkit-text-recognition 19.0.2, digital-ink-recognition 19.0.0, genai-prompt 1.0.0, genai-proofreading 1.0.0-beta1, genai-rewriting 1.0.0-beta1, and genai-speech-recognition 1.0.0-beta1 (covered by GPLv3 Sec. 7 exception)"
             )
         )
     } else {
@@ -39,7 +39,7 @@ object OpenSourceLicensesCatalog {
             license = "Apache-2.0",
             copyrightOrAuthor = "The Android Open Source Project",
             url = "https://developer.android.com/jetpack",
-            note = "Core-KTX, Lifecycle, Activity-Compose, DataStore, Autofill, Material 3, ProfileInstaller (Baseline Profiles; Macrobenchmark is test-only and not bundled)"
+            note = "Core-KTX, Lifecycle, Activity-Compose, SavedState-KTX, DataStore, Autofill, Window 1.5.0, Material 3, ProfileInstaller (Baseline Profiles; Macrobenchmark is test-only and not bundled)"
         ),
         OpenSourceNotice(
             name = "Kotlin Standard Library & Coroutines",
