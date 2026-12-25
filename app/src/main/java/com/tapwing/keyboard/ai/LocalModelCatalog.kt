@@ -593,6 +593,51 @@ object LocalModelCatalog {
 
     val allModels: List<LocalModelSpec> = speechModels + llmModels + audioLlmModels
 
+    /**
+     * Pinned optional neural swipe/glide encoder models (kept separate from [allModels] until
+     * a dedicated runtime runner and downloader are wired up, so speech/LLM pickers and
+     * [LocalModelManager] header validators remain unaffected).
+     */
+    data class NeuralSwipeModelSpec(
+        val id: String,
+        val displayName: String,
+        val fileName: String,
+        val format: String,
+        val commitSha: String,
+        val downloadUrl: String,
+        val repoUrl: String,
+        val supportedLanguages: Set<String>,
+        val exactSizeBytes: Long,
+        val sha256: String,
+        val licenseName: String,
+        val licenseUrl: String,
+        val attributionNotice: String,
+        val commercialUseNote: String,
+        val formatNote: String
+    )
+
+    val neuralSwipeModels: List<NeuralSwipeModelSpec> = listOf(
+        NeuralSwipeModelSpec(
+            id = "youcoded-swipe-typing-sknn-v1",
+            displayName = "youcoded swipe-typing CTC+GRU (EN/ES/FR/DE)",
+            fileName = "swipe-model.bin",
+            format = "SKNN v1 (custom Conv1D + 2-layer BiGRU + pointer/blank scorer, float32)",
+            commitSha = "c12f9e049ff9fba47c8f489ee807b92c2563a75d",
+            downloadUrl = "https://huggingface.co/youcoded/swipe-typing/resolve/c12f9e049ff9fba47c8f489ee807b92c2563a75d/swipe-model.bin",
+            repoUrl = "https://huggingface.co/youcoded/swipe-typing",
+            supportedLanguages = setOf("en", "es", "fr", "de"),
+            exactSizeBytes = 2_115_260L,
+            sha256 = "941272a7017229a73e07d1c0bd766757e739174db3a42fb622c26256b8c46110",
+            licenseName = "MIT",
+            licenseUrl = "https://huggingface.co/youcoded/swipe-typing/blob/c12f9e049ff9fba47c8f489ee807b92c2563a75d/NOTICE.md",
+            attributionNotice = "Models trained and released by Destin Moss via youcoded.ai, 2026. Training data includes FUTO swipe.futo.org (MIT, Copyright (c) 2025 FUTO; see FUTO-SWIPE-DATA-LICENSE.txt).",
+            commercialUseNote = "Permitted (MIT). Preserve NOTICE.md, credit line, and FUTO-SWIPE-DATA-LICENSE.txt when redistributing.",
+            formatNote = "Custom little-endian SKNN v1 binary (not ONNX/LiteRT); ~529k float32 weights. Verify exact byte size and SHA-256 via DownloadIntegrityVerifier before loading."
+        )
+    )
+
+    fun findNeuralSwipeById(id: String): NeuralSwipeModelSpec? = neuralSwipeModels.firstOrNull { it.id == id }
+
     fun findById(id: String): LocalModelSpec? = allModels.firstOrNull { it.id == id }
 
     fun recommendedWhisper(): LocalModelSpec = whisperModels.first { it.isRecommended }
