@@ -179,6 +179,142 @@ object KeyboardLocales {
         )
     )
 
+    /**
+     * JSON-only layouts added in #308 (assets/layouts/<code>.json). These are
+     * intentionally not part of [allTypingLocales]: that list carries the
+     * bundled dictionaries, phrase predictions and localized undo labels, which
+     * the new locales/layouts do not provide yet. Promotion into
+     * [allTypingLocales] needs that dictionary/undo support first; until then
+     * [findSpec] still resolves these codes (so currency/RTL lookups and the
+     * JSON registry work), while settings/enabled-locale handling stays with
+     * the 15 established typing locales.
+     */
+    val additionalLayoutLocales: List<KeyboardLocaleSpec> = listOf(
+        KeyboardLocaleSpec(
+            code = "cs",
+            baseLanguage = "cs",
+            bcp47Tag = "cs-CZ",
+            nativeLabel = "Čeština",
+            layoutLabel = "QWERTZ",
+            currencySymbol = "Kč",
+            datePattern = "dd.MM.yyyy",
+            usesCommaDecimal = true
+        ),
+        KeyboardLocaleSpec(
+            code = "sk",
+            baseLanguage = "sk",
+            bcp47Tag = "sk-SK",
+            nativeLabel = "Slovenčina",
+            layoutLabel = "QWERTZ",
+            currencySymbol = "€",
+            datePattern = "dd.MM.yyyy",
+            usesCommaDecimal = true
+        ),
+        KeyboardLocaleSpec(
+            code = "hu",
+            baseLanguage = "hu",
+            bcp47Tag = "hu-HU",
+            nativeLabel = "Magyar",
+            layoutLabel = "QWERTZ",
+            currencySymbol = "Ft",
+            datePattern = "yyyy.MM.dd",
+            usesCommaDecimal = true
+        ),
+        KeyboardLocaleSpec(
+            code = "ro",
+            baseLanguage = "ro",
+            bcp47Tag = "ro-RO",
+            nativeLabel = "Română",
+            layoutLabel = "QWERTY",
+            currencySymbol = "lei",
+            datePattern = "dd.MM.yyyy",
+            usesCommaDecimal = true
+        ),
+        KeyboardLocaleSpec(
+            code = "hr",
+            baseLanguage = "hr",
+            bcp47Tag = "hr-HR",
+            nativeLabel = "Hrvatski",
+            layoutLabel = "QWERTY",
+            currencySymbol = "€",
+            datePattern = "dd.MM.yyyy",
+            usesCommaDecimal = true
+        ),
+        KeyboardLocaleSpec(
+            code = "sr_Latn",
+            baseLanguage = "sr",
+            bcp47Tag = "sr-Latn-RS",
+            nativeLabel = "Srpski (latinica)",
+            layoutLabel = "QWERTY",
+            currencySymbol = "din.",
+            datePattern = "dd.MM.yyyy",
+            usesCommaDecimal = true
+        ),
+        KeyboardLocaleSpec(
+            code = "sv",
+            baseLanguage = "sv",
+            bcp47Tag = "sv-SE",
+            nativeLabel = "Svenska",
+            layoutLabel = "QWERTY",
+            currencySymbol = "kr",
+            datePattern = "yyyy-MM-dd",
+            usesCommaDecimal = true
+        ),
+        KeyboardLocaleSpec(
+            code = "nb",
+            baseLanguage = "nb",
+            bcp47Tag = "nb-NO",
+            nativeLabel = "Norsk (bokmål)",
+            layoutLabel = "QWERTY",
+            currencySymbol = "kr",
+            datePattern = "dd.MM.yyyy",
+            usesCommaDecimal = true
+        ),
+        KeyboardLocaleSpec(
+            code = "da",
+            baseLanguage = "da",
+            bcp47Tag = "da-DK",
+            nativeLabel = "Dansk",
+            layoutLabel = "QWERTY",
+            currencySymbol = "kr",
+            datePattern = "dd.MM.yyyy",
+            usesCommaDecimal = true
+        ),
+        KeyboardLocaleSpec(
+            code = "fi",
+            baseLanguage = "fi",
+            bcp47Tag = "fi-FI",
+            nativeLabel = "Suomi",
+            layoutLabel = "QWERTY",
+            currencySymbol = "€",
+            datePattern = "dd.MM.yyyy",
+            usesCommaDecimal = true
+        ),
+        KeyboardLocaleSpec(
+            code = "colemak",
+            baseLanguage = "en",
+            bcp47Tag = "en-US",
+            nativeLabel = "Colemak",
+            layoutLabel = "Colemak",
+            currencySymbol = "$",
+            datePattern = "yyyy-MM-dd",
+            usesCommaDecimal = false
+        ),
+        KeyboardLocaleSpec(
+            code = "dvorak",
+            baseLanguage = "en",
+            bcp47Tag = "en-US",
+            nativeLabel = "Dvorak",
+            layoutLabel = "Dvorak",
+            currencySymbol = "$",
+            datePattern = "yyyy-MM-dd",
+            usesCommaDecimal = false
+        )
+    )
+
+    private val additionalByCode = additionalLayoutLocales.associateBy { it.code }
+    private val additionalByNormalizedCode = additionalLayoutLocales.associateBy { it.code.lowercase() }
+
     val appUiLanguages: List<AppUiLanguageSpec> = listOf(
         AppUiLanguageSpec("system", "System"),
         AppUiLanguageSpec("de", "Deutsch"),
@@ -203,10 +339,13 @@ object KeyboardLocales {
 
     fun findSpec(code: String): KeyboardLocaleSpec? {
         byCode[code]?.let { return it }
+        additionalByCode[code]?.let { return it }
         val normalized = code.trim().replace('-', '_').lowercase()
         byNormalizedCode[normalized]?.let { return it }
+        additionalByNormalizedCode[normalized]?.let { return it }
         val base = baseLang(normalized)
         return allTypingLocales.firstOrNull { it.baseLanguage == base }
+            ?: additionalLayoutLocales.firstOrNull { it.baseLanguage == base }
     }
 
     fun specFor(code: String): KeyboardLocaleSpec =

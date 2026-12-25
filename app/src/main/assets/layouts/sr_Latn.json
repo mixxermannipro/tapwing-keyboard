@@ -1,0 +1,196 @@
+{
+  "schemaVersion": 1,
+  "code": "sr_Latn",
+  "variant": "qwerty",
+  "bcp47Tag": "sr-Latn-RS",
+  "nativeLabel": "Srpski (latinica)",
+  "layoutLabel": "QWERTY",
+  "spaceLabel": "Srpski",
+  "currency": "din.",
+  "datePattern": "dd.MM.yyyy",
+  "usesCommaDecimal": true,
+  "rtl": false,
+  "domainAlternates": [
+    ".rs",
+    ".com",
+    ".net",
+    ".org",
+    ".eu"
+  ],
+  "commaKey": ",",
+  "periodAlternates": [
+    "?",
+    "!",
+    ",",
+    ":",
+    ";",
+    "-",
+    "'"
+  ],
+  "rows": [
+    [
+      {
+        "label": "q"
+      },
+      {
+        "label": "w"
+      },
+      {
+        "label": "e",
+        "alternates": [
+          "é"
+        ]
+      },
+      {
+        "label": "r"
+      },
+      {
+        "label": "t"
+      },
+      {
+        "label": "y"
+      },
+      {
+        "label": "u",
+        "alternates": [
+          "ú"
+        ]
+      },
+      {
+        "label": "i",
+        "alternates": [
+          "í"
+        ]
+      },
+      {
+        "label": "o",
+        "alternates": [
+          "ó"
+        ]
+      },
+      {
+        "label": "p"
+      }
+    ],
+    [
+      {
+        "label": "a",
+        "alternates": [
+          "á"
+        ]
+      },
+      {
+        "label": "s",
+        "alternates": [
+          "š"
+        ]
+      },
+      {
+        "label": "d",
+        "alternates": [
+          "đ"
+        ]
+      },
+      {
+        "label": "f"
+      },
+      {
+        "label": "g"
+      },
+      {
+        "label": "h"
+      },
+      {
+        "label": "j"
+      },
+      {
+        "label": "k"
+      },
+      {
+        "label": "l"
+      }
+    ],
+    [
+      {
+        "label": "⇧",
+        "weight": 1.45,
+        "type": "SHIFT"
+      },
+      {
+        "label": "z",
+        "alternates": [
+          "ž"
+        ]
+      },
+      {
+        "label": "x"
+      },
+      {
+        "label": "c",
+        "alternates": [
+          "č",
+          "ć"
+        ]
+      },
+      {
+        "label": "v"
+      },
+      {
+        "label": "b"
+      },
+      {
+        "label": "n"
+      },
+      {
+        "label": "m"
+      },
+      {
+        "label": "⌫",
+        "weight": 1.45,
+        "type": "BACKSPACE"
+      }
+    ]
+  ],
+  "bottomRow": [
+    {
+      "label": "?123",
+      "weight": 1.42,
+      "type": "SYMBOLS_TOGGLE"
+    },
+    {
+      "label": ",",
+      "weight": 0.95,
+      "type": "COMMA"
+    },
+    {
+      "label": "☺",
+      "weight": 0.95,
+      "type": "EMOJI_PANEL"
+    },
+    {
+      "label": "Srpski",
+      "output": " ",
+      "weight": 4.18,
+      "type": "SPACE"
+    },
+    {
+      "label": ".",
+      "weight": 0.95,
+      "type": "PERIOD",
+      "alternates": [
+        "?",
+        "!",
+        ",",
+        ":",
+        ";",
+        "-",
+        "'"
+      ]
+    },
+    {
+      "label": "↵",
+      "weight": 1.55,
+      "type": "ENTER"
+    }
+  ]
+}
