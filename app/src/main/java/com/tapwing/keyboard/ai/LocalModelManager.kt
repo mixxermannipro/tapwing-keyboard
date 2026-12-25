@@ -269,6 +269,11 @@ class LocalModelManager(
     }
 
     fun startDownload(spec: LocalModelSpec) {
+        if (!DistributionCapabilities.IN_APP_DOWNLOADS_ENABLED) {
+            // foss: no network permission; models arrive via importModelFromUri (Issue #326).
+            updateState(spec.id, ModelInstallState.Error("In-app downloads are not part of this build; import the model file instead"))
+            return
+        }
         if (activeJobs[spec.id]?.isActive == true) return
         val totalRam = NativeModelMemoryGuard.deviceTotalRamBytes()
         if (totalRam != null && !NativeModelMemoryGuard.hasEnoughRam(totalRam, spec.minRamGb)) {

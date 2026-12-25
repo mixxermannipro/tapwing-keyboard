@@ -37,6 +37,8 @@ class CloudConsentEnforcementTest {
 
     @Test
     fun cloudAiClientRewriteBlocksWithoutConsentAndAllowsWithMatchingConsent() = runTest {
+        // Cloud providers are compiled out of the foss flavor (Issue #326).
+        org.junit.Assume.assumeTrue(com.tapwing.keyboard.ai.DistributionCapabilities.CLOUD_ENABLED)
         val requests = AtomicInteger(0)
         val server = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
         val acceptThread = thread(isDaemon = true) {

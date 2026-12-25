@@ -165,6 +165,13 @@ object CloudAiClient {
         fieldCategory: DictationFieldCategory = DictationFieldCategory.GENERAL,
         logRequestKind: String
     ): CloudAiResult = withContext(Dispatchers.IO) {
+        if (!DistributionCapabilities.CLOUD_ENABLED &&
+            provider != AiProviderType.LOCAL_RULES &&
+            provider != AiProviderType.GEMINI_NANO &&
+            provider != AiProviderType.LOCAL_LLM
+        ) {
+            return@withContext CloudAiResult.Failure("Cloud providers are not part of this build")
+        }
         if (provider == AiProviderType.LOCAL_RULES ||
             provider == AiProviderType.GEMINI_NANO ||
             provider == AiProviderType.LOCAL_LLM
@@ -730,6 +737,7 @@ object CloudAiClient {
         baseUrl: String = CloudModelDirectory.DEFAULT_GROQ_BASE_URL
     ): Result<List<String>> = withContext(Dispatchers.IO) {
         runCatchingCancellable {
+            check(DistributionCapabilities.CLOUD_ENABLED) { "Cloud providers are not part of this build" }
             val request = Request.Builder()
                 .url(CloudModelDirectory.groqModelsUrl(baseUrl))
                 .header("Authorization", "Bearer $apiKey")
@@ -746,6 +754,7 @@ object CloudAiClient {
     suspend fun fetchGeminiModelIds(apiKey: String): Result<List<String>> =
         withContext(Dispatchers.IO) {
             runCatchingCancellable {
+                check(DistributionCapabilities.CLOUD_ENABLED) { "Cloud providers are not part of this build" }
                 val request = Request.Builder()
                     .url(CloudModelDirectory.geminiModelsUrl())
                     .header("x-goog-api-key", apiKey)
@@ -814,6 +823,7 @@ object ConnectionPreWarmer {
         }
 
     fun warm(url: String): Boolean {
+        if (!DistributionCapabilities.CLOUD_ENABLED) return false
         val trimmed = url.trim()
         if (!trimmed.startsWith("https://", ignoreCase = true)) return false
         runCatching {
