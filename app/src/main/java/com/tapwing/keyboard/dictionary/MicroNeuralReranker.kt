@@ -122,6 +122,36 @@ sealed interface ModelValidationResult {
 }
 
 /**
+ * Pure JVM privacy and power-efficiency flags checked strictly before reading sentence context
+ * or invoking any [MicroRerankerBackend].
+ */
+data class RerankerGuardContext(
+    val privateEditor: Boolean = false,
+    val incognitoMode: Boolean = false,
+    val isPasswordField: Boolean = false,
+    val isUrlField: Boolean = false,
+    val isEmailField: Boolean = false,
+    val noPersonalizedLearning: Boolean = false,
+    val isPowerSaveMode: Boolean = false
+) {
+    /**
+     * Returns `true` only when every privacy and power-save gate permits neural reranking.
+     */
+    val allowsReranking: Boolean
+        get() = !privateEditor &&
+            !incognitoMode &&
+            !isPasswordField &&
+            !isUrlField &&
+            !isEmailField &&
+            !noPersonalizedLearning &&
+            !isPowerSaveMode
+
+    companion object {
+        val DEFAULT: RerankerGuardContext = RerankerGuardContext()
+    }
+}
+
+/**
  * Pure JVM snapshot of numeric reranker metrics. Contains zero user text or context.
  */
 data class RerankerMetricsSnapshot(
@@ -208,12 +238,44 @@ class MicroNeuralReranker(
 
     /**
      * Optionally reorders up to the first `spec.maxCandidates` entries of [candidates]
-     * based on [context]. Never mutates the candidate set or returns a different tail.
+     * based on [context]. Evaluates [guardContext] strictly before trimming context or
+     * invoking the backend. Never mutates the candidate set or returns a different tail.
      */
     fun rerank(
         candidates: List<RerankCandidate>,
-        context: RerankContext
+        context: RerankContext,
+        guardContext: RerankerGuardContext = RerankerGuardContext.DEFAULT
+    ): List<RerankCandidate> = rerankInternal(
+        candidates = candidates,
+        guardContext = guardContext,
+        contextProvider = { context }
+    )
+
+    /**
+     * Lazily invokes [contextProvider] only after all privacy, power-save, model, and
+     * candidate-count guards pass. In blocked fields or power-save mode, [contextProvider]
+     * and the backend are never called.
+     */
+    fun rerank(
+        candidates: List<RerankCandidate>,
+        guardContext: RerankerGuardContext,
+        contextProvider: () -> RerankContext
+    ): List<RerankCandidate> = rerankInternal(
+        candidates = candidates,
+        guardContext = guardContext,
+        contextProvider = contextProvider
+    )
+
+    private fun rerankInternal(
+        candidates: List<RerankCandidate>,
+        guardContext: RerankerGuardContext,
+        contextProvider: () -> RerankContext
     ): List<RerankCandidate> {
+        if (!guardContext.allowsReranking) {
+            recordNoOp()
+            return candidates
+        }
+
         val activeBackend = backend
         if (activeBackend == null || !isModelAccepted || !activeBackend.isAvailable || candidates.size <= 1) {
             recordNoOp()
@@ -226,7 +288,7 @@ class MicroNeuralReranker(
         } else {
             candidates
         }
-        val trimmedContext = context.trimmed(spec.maxContextWords)
+        val trimmedContext = contextProvider().trimmed(spec.maxContextWords)
 
         val startNanos = clockNanos()
         val scoreResult = runCatchingCancellable {

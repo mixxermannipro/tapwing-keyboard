@@ -64,7 +64,12 @@ object SuggestionEngine {
         secondaryOfflinePacks: Map<String, LoadedDictionaryPack> = emptyMap(),
         staticNgramTable: StaticNgramTable? = null,
         staticNgramProvider: ((String) -> StaticNgramTable?)? = null,
-        microReranker: MicroNeuralReranker? = null
+        microReranker: MicroNeuralReranker? = null,
+        privateEditor: Boolean = false,
+        incognitoMode: Boolean = false,
+        isPasswordField: Boolean = false,
+        noPersonalizedLearning: Boolean = false,
+        isPowerSaveMode: Boolean = false
     ): List<SuggestionChip> {
         val results = ArrayList<SuggestionChip>(4)
         val baseLocale = KeyboardLocales.baseLang(locale)
@@ -293,12 +298,27 @@ object SuggestionEngine {
         val atSentenceStart = isAtSentenceStart(textBeforeCursor, currentWord)
         val prefixEndIdx = textBeforeCursor.length - currentWord.length
         val (prevWord, prevTwoWord) = CandidateRanker.extractPreviousTwoWordsRange(textBeforeCursor, prefixEndIdx)
-        val rerankContextWords = if (microReranker != null && microReranker.isActive) {
+        val rerankerGuard = RerankerGuardContext(
+            privateEditor = privateEditor,
+            incognitoMode = incognitoMode,
+            isPasswordField = isPasswordField,
+            isUrlField = isUrlField || effectiveField == SmartFieldType.WEBSITE,
+            isEmailField = isEmailField || effectiveField == SmartFieldType.EMAIL,
+            noPersonalizedLearning = noPersonalizedLearning,
+            isPowerSaveMode = isPowerSaveMode
+        )
+        val effectiveReranker = if (rerankerGuard.allowsReranking && microReranker != null && microReranker.isActive) {
+            microReranker
+        } else {
+            null
+        }
+        val rerankContextWords = if (effectiveReranker != null) {
             CandidateRanker.extractPrecedingContextWords(textBeforeCursor, prefixEndIdx)
         } else {
             emptyList()
         }
-        val rerankActive = rerankContextWords.size >= CandidateRanker.MIN_RERANK_CONTEXT_WORDS
+        val rerankActive = effectiveReranker != null &&
+            rerankContextWords.size >= CandidateRanker.MIN_RERANK_CONTEXT_WORDS
         val candidateLimit = if (rerankActive) CandidateRanker.MAX_RERANK_CANDIDATES else 3
 
         // Dynamic bilingual language detection for the current sentence (including current prefix & learned word language)
@@ -364,7 +384,7 @@ object SuggestionEngine {
                         contextual = combinedContextual,
                         staticBigrams = staticBigrams,
                         confirmedPersonalKeys = confirmedPersonalKeys,
-                        microReranker = microReranker,
+                        microReranker = effectiveReranker,
                         precedingWords = rerankContextWords,
                         locale = primaryLang,
                         atSentenceStart = atSentenceStart
@@ -757,7 +777,7 @@ object SuggestionEngine {
             locale = primaryLang,
             currentPrefix = currentWord,
             atSentenceStart = atSentenceStart,
-            microReranker = microReranker
+            microReranker = effectiveReranker
         )
         return reranked.take(3)
     }

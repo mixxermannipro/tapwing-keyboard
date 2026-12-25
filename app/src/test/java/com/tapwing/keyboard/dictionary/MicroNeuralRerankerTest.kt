@@ -2,6 +2,7 @@
 
 package com.tapwing.keyboard.dictionary
 
+import com.tapwing.keyboard.data.SmartFieldType
 import kotlinx.coroutines.CancellationException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -542,4 +543,216 @@ class MicroNeuralRerankerTest {
             assertEquals(9, backend.lastContext?.precedingWords?.size)
         }
     }
+
+    @Test
+    fun directRerankerBypassesEveryPrivacyAndPowerSaveGuardWithZeroBackendAndContextReads() {
+        val blockedGuards = listOf(
+            "privateEditor" to RerankerGuardContext(privateEditor = true),
+            "incognitoMode" to RerankerGuardContext(incognitoMode = true),
+            "isPasswordField" to RerankerGuardContext(isPasswordField = true),
+            "isUrlField" to RerankerGuardContext(isUrlField = true),
+            "isEmailField" to RerankerGuardContext(isEmailField = true),
+            "noPersonalizedLearning" to RerankerGuardContext(noPersonalizedLearning = true),
+            "isPowerSaveMode" to RerankerGuardContext(isPowerSaveMode = true),
+            "combined" to RerankerGuardContext(privateEditor = true, isPowerSaveMode = true)
+        )
+        val input = sampleCandidates(10)
+        val context = RerankContext(
+            precedingWords = (1..10).map { "word$it" },
+            locale = "de-DE"
+        )
+        val backend = FakeBackend(modelInfo = validModelInfo()) { candidates, _ ->
+            DoubleArray(candidates.size) { idx -> idx.toDouble() }
+        }
+        val reranker = MicroNeuralReranker(backend = backend)
+
+        var expectedNoOps = 0L
+        for ((label, guard) in blockedGuards) {
+            assertFalse("Guard $label must block reranking", guard.allowsReranking)
+            val directOut = reranker.rerank(input, context, guardContext = guard)
+            expectedNoOps++
+            assertSame("Guard $label must preserve exact input list", input, directOut)
+            assertEquals("Guard $label must not invoke backend", 0, backend.callCount)
+
+            var contextReads = 0
+            val lazyOut = reranker.rerank(input, guard) {
+                contextReads++
+                context
+            }
+            expectedNoOps++
+            assertSame("Lazy guard $label must preserve exact input list", input, lazyOut)
+            assertEquals("Lazy guard $label must never read context", 0, contextReads)
+            assertEquals("Lazy guard $label must not invoke backend", 0, backend.callCount)
+        }
+
+        val blockedMetrics = reranker.metricsSnapshot()
+        assertEquals(expectedNoOps, blockedMetrics.totalCalls)
+        assertEquals(expectedNoOps, blockedMetrics.noOpCalls)
+        assertEquals(0L, blockedMetrics.rerankedCalls)
+
+        // Positive control: default guard permits reranking and reads context exactly once.
+        var allowedContextReads = 0
+        val allowedOut = reranker.rerank(input, RerankerGuardContext.DEFAULT) {
+            allowedContextReads++
+            context
+        }
+        assertEquals(1, allowedContextReads)
+        assertEquals(1, backend.callCount)
+        assertEquals(input.subList(0, 8).reversed().map { it.text }, allowedOut.subList(0, 8).map { it.text })
+        assertEquals(1L, reranker.metricsSnapshot().rerankedCalls)
+    }
+
+    @Test
+    fun suggestionEngineTypedWordBypassesRerankerInEveryBlockedFieldAndPowerSaveMode() {
+        val text = "ich gehe heute abend mit meinen freunden in die st"
+        val cases = listOf(
+            BlockedSuggestionCase("privateEditor", privateEditor = true),
+            BlockedSuggestionCase("incognitoMode", incognitoMode = true),
+            BlockedSuggestionCase("isPasswordField", isPasswordField = true),
+            BlockedSuggestionCase("isUrlField", isUrlField = true),
+            BlockedSuggestionCase("isEmailField", isEmailField = true),
+            BlockedSuggestionCase("smartFieldEmail", smartFieldType = SmartFieldType.EMAIL),
+            BlockedSuggestionCase("smartFieldWebsite", smartFieldType = SmartFieldType.WEBSITE),
+            BlockedSuggestionCase("noPersonalizedLearning", noPersonalizedLearning = true),
+            BlockedSuggestionCase("isPowerSaveMode", isPowerSaveMode = true)
+        )
+
+        val backend = FakeBackend(modelInfo = validModelInfo()) { candidates, _ ->
+            DoubleArray(candidates.size) { idx -> idx.toDouble() }
+        }
+        val reranker = MicroNeuralReranker(backend = backend)
+
+        // Positive control proves the test prompt actually triggers reranking when unguarded.
+        val unguardedBaseline = SuggestionEngine.suggestionsFor(textBeforeCursor = text, locale = "de-DE")
+        val unguardedReranked = SuggestionEngine.suggestionsFor(
+            textBeforeCursor = text,
+            locale = "de-DE",
+            microReranker = reranker
+        )
+        assertTrue("Expected positive control to call backend", backend.callCount >= 1)
+        if (backend.lastCandidateCount > 3 && unguardedBaseline.size == 3) {
+            assertTrue(
+                "Expected unguarded reranking to change order",
+                unguardedReranked.map { it.text } != unguardedBaseline.map { it.text }
+            )
+        }
+
+        for (case in cases) {
+            val callsBefore = backend.callCount
+            val metricsBefore = reranker.metricsSnapshot()
+            val baseline = SuggestionEngine.suggestionsFor(
+                textBeforeCursor = text,
+                locale = "de-DE",
+                isEmailField = case.isEmailField,
+                isUrlField = case.isUrlField,
+                smartFieldType = case.smartFieldType,
+                privateEditor = case.privateEditor,
+                incognitoMode = case.incognitoMode,
+                isPasswordField = case.isPasswordField,
+                noPersonalizedLearning = case.noPersonalizedLearning,
+                isPowerSaveMode = case.isPowerSaveMode
+            )
+            val withReranker = SuggestionEngine.suggestionsFor(
+                textBeforeCursor = text,
+                locale = "de-DE",
+                isEmailField = case.isEmailField,
+                isUrlField = case.isUrlField,
+                smartFieldType = case.smartFieldType,
+                microReranker = reranker,
+                privateEditor = case.privateEditor,
+                incognitoMode = case.incognitoMode,
+                isPasswordField = case.isPasswordField,
+                noPersonalizedLearning = case.noPersonalizedLearning,
+                isPowerSaveMode = case.isPowerSaveMode
+            )
+            assertEquals("Case ${case.label} must preserve exact pre-rerank order", baseline, withReranker)
+            assertEquals("Case ${case.label} must make 0 backend calls", callsBefore, backend.callCount)
+            assertEquals(
+                "Case ${case.label} must not record reranker invocation",
+                metricsBefore.totalCalls,
+                reranker.metricsSnapshot().totalCalls
+            )
+        }
+    }
+
+    @Test
+    fun suggestionEngineNextWordBypassesRerankerInEveryBlockedFieldAndPowerSaveMode() {
+        val text = "ich weiß dass wir heute abend noch mal nach "
+        val cases = listOf(
+            BlockedSuggestionCase("privateEditor", privateEditor = true),
+            BlockedSuggestionCase("incognitoMode", incognitoMode = true),
+            BlockedSuggestionCase("isPasswordField", isPasswordField = true),
+            BlockedSuggestionCase("isUrlField", isUrlField = true),
+            BlockedSuggestionCase("isEmailField", isEmailField = true),
+            BlockedSuggestionCase("smartFieldEmail", smartFieldType = SmartFieldType.EMAIL),
+            BlockedSuggestionCase("smartFieldWebsite", smartFieldType = SmartFieldType.WEBSITE),
+            BlockedSuggestionCase("noPersonalizedLearning", noPersonalizedLearning = true),
+            BlockedSuggestionCase("isPowerSaveMode", isPowerSaveMode = true)
+        )
+
+        val backend = FakeBackend(modelInfo = validModelInfo()) { candidates, _ ->
+            DoubleArray(candidates.size) { idx -> idx.toDouble() }
+        }
+        val reranker = MicroNeuralReranker(backend = backend)
+
+        // Positive control for next-word path.
+        val baselineOpen = SuggestionEngine.suggestionsFor(textBeforeCursor = text, locale = "de-DE")
+        SuggestionEngine.suggestionsFor(
+            textBeforeCursor = text,
+            locale = "de-DE",
+            microReranker = reranker
+        )
+        if (baselineOpen.size >= 2) {
+            assertEquals("Expected positive control to call backend", 1, backend.callCount)
+        }
+
+        for (case in cases) {
+            val callsBefore = backend.callCount
+            val metricsBefore = reranker.metricsSnapshot()
+            val baseline = SuggestionEngine.suggestionsFor(
+                textBeforeCursor = text,
+                locale = "de-DE",
+                isEmailField = case.isEmailField,
+                isUrlField = case.isUrlField,
+                smartFieldType = case.smartFieldType,
+                privateEditor = case.privateEditor,
+                incognitoMode = case.incognitoMode,
+                isPasswordField = case.isPasswordField,
+                noPersonalizedLearning = case.noPersonalizedLearning,
+                isPowerSaveMode = case.isPowerSaveMode
+            )
+            val withReranker = SuggestionEngine.suggestionsFor(
+                textBeforeCursor = text,
+                locale = "de-DE",
+                isEmailField = case.isEmailField,
+                isUrlField = case.isUrlField,
+                smartFieldType = case.smartFieldType,
+                microReranker = reranker,
+                privateEditor = case.privateEditor,
+                incognitoMode = case.incognitoMode,
+                isPasswordField = case.isPasswordField,
+                noPersonalizedLearning = case.noPersonalizedLearning,
+                isPowerSaveMode = case.isPowerSaveMode
+            )
+            assertEquals("Case ${case.label} must preserve exact pre-rerank order", baseline, withReranker)
+            assertEquals("Case ${case.label} must make 0 backend calls", callsBefore, backend.callCount)
+            assertEquals(
+                "Case ${case.label} must not record reranker invocation",
+                metricsBefore.totalCalls,
+                reranker.metricsSnapshot().totalCalls
+            )
+        }
+    }
+
+    private data class BlockedSuggestionCase(
+        val label: String,
+        val privateEditor: Boolean = false,
+        val incognitoMode: Boolean = false,
+        val isPasswordField: Boolean = false,
+        val isUrlField: Boolean = false,
+        val isEmailField: Boolean = false,
+        val smartFieldType: SmartFieldType = SmartFieldType.NONE,
+        val noPersonalizedLearning: Boolean = false,
+        val isPowerSaveMode: Boolean = false
+    )
 }
