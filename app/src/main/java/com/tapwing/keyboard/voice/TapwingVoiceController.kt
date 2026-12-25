@@ -67,6 +67,283 @@ data class VoiceUiState(
     val missingModelNotice: MissingLocalModelNotice? = null
 )
 
+/**
+ * Pure-JVM policy and UI-state transition helpers for [TapwingVoiceController]
+ * so lifecycle guards, labels, routing errors, and capture outcomes can be tested without Android.
+ */
+internal object VoiceControllerCore {
+    const val MAX_PRE_STREAM_CHUNKS = 320
+    const val MAX_RECORDING_SECONDS = 3600
+
+    enum class TwoPassEntryAction { ERROR_NO_MODEL, SYSTEM_CLOUD_FALLBACK, SYSTEM_ON_DEVICE, LOCAL_TWO_PASS }
+    enum class WarmAfterStartKind { AUDIO_LLM, LOCAL_SPEECH, NONE }
+
+    sealed interface CaptureOutcome {
+        data class Commit(val text: String) : CaptureOutcome
+        data class RetryableError(val message: String) : CaptureOutcome
+        data class Error(val message: String) : CaptureOutcome
+    }
+
+    fun isStaleWavFile(name: String, lastModifiedMs: Long, createdAtMs: Long): Boolean =
+        (name.startsWith("tapwing_voice_") || name.startsWith("tapwing_cloud_chunk_")) &&
+            name.endsWith(".wav") &&
+            lastModifiedMs < createdAtMs
+
+    fun shouldWarmLocalModel(sessionActive: Boolean, isProcessing: Boolean): Boolean =
+        !sessionActive && !isProcessing
+
+    fun resolveWarmLanguageCode(locale: String, preferMultilingual: Boolean): String? =
+        if (preferMultilingual) null else KeyboardLocales.baseLang(locale)
+
+    fun shouldMarkConfigPause(isListening: Boolean, usingLocalAudioCapture: Boolean): Boolean =
+        isListening && !usingLocalAudioCapture
+
+    fun canResumeAfterConfigPause(
+        wasListening: Boolean,
+        elapsedMs: Long,
+        graceMs: Long,
+        hasPermission: Boolean,
+        isListening: Boolean
+    ): Boolean = wasListening && elapsedMs <= graceMs && hasPermission && !isListening
+
+    fun canTogglePause(sessionActive: Boolean, usingLocalAudioCapture: Boolean, stopRequested: Boolean): Boolean =
+        sessionActive && usingLocalAudioCapture && !stopRequested
+
+    fun applyPauseToggle(current: VoiceUiState, nextPaused: Boolean): VoiceUiState =
+        current.copy(isPaused = nextPaused, rmsDb = if (nextPaused) 0f else current.rmsDb)
+
+    fun hasErrorOrRetry(current: VoiceUiState): Boolean =
+        current.errorMessage != null || current.canRetry
+
+    fun canConsumeRetryArtifact(artifactSessionId: Long?, pendingSessionId: Long, fileExists: Boolean): Boolean =
+        artifactSessionId != null && artifactSessionId == pendingSessionId && fileExists
+
+    fun buildRetryingUiState(locale: String, de: Boolean): VoiceUiState = VoiceUiState(
+        isProcessing = true,
+        processingLabel = if (de) "Wiederhole Diktat …" else "Retrying dictation…",
+        activeLocaleTag = KeyboardLocales.specFor(locale).bcp47Tag
+    )
+
+    fun buildExternalProcessingUiState(current: VoiceUiState, label: String): VoiceUiState = current.copy(
+        isListening = false,
+        isPaused = false,
+        isProcessing = true,
+        processingLabel = label,
+        errorMessage = null
+    )
+
+    fun canStartListening(sessionActive: Boolean, isProcessing: Boolean): Boolean =
+        !sessionActive && !isProcessing
+
+    fun computeAllowRetryArtifact(allowRetryArtifact: Boolean, offlineOnly: Boolean): Boolean =
+        allowRetryArtifact && !offlineOnly
+
+    fun resolveTwoPassEntryAction(
+        plan: VoiceSessionPlan,
+        systemSpeechAvailable: Boolean = false
+    ): TwoPassEntryAction = when {
+        plan.finalEngine == VoiceFinalEngine.NONE && plan.previewEngine == VoicePreviewEngine.NONE ->
+            if (plan.allowSystemSpeechFallback && systemSpeechAvailable) {
+                TwoPassEntryAction.SYSTEM_CLOUD_FALLBACK
+            } else {
+                TwoPassEntryAction.ERROR_NO_MODEL
+            }
+        plan.previewEngine == VoicePreviewEngine.ANDROID_ON_DEVICE && !plan.captureConfig.keepFullCaptureForPass2 ->
+            TwoPassEntryAction.SYSTEM_ON_DEVICE
+        else -> TwoPassEntryAction.LOCAL_TWO_PASS
+    }
+
+    fun resolveLanguageHint(
+        modelKind: LocalModelKind?,
+        locale: String,
+        strictLanguage: Boolean,
+        multilingual: Boolean
+    ): String? {
+        val baseLang = KeyboardLocales.baseLang(locale)
+        return if (modelKind == LocalModelKind.SHERPA_CANARY) {
+            baseLang
+        } else {
+            baseLang.takeIf { strictLanguage && !multilingual }
+        }
+    }
+
+    fun resolveStreamingLanguageCode(locale: String, multilingual: Boolean): String =
+        if (multilingual) "auto" else KeyboardLocales.baseLang(locale)
+
+    fun isCloudFinalEngine(engine: VoiceFinalEngine): Boolean =
+        engine == VoiceFinalEngine.CLOUD_GEMINI_TRANSCRIBE || engine == VoiceFinalEngine.CLOUD_STT_HTTP
+
+    fun resolveTwoPassEngineLabel(
+        hasLive: Boolean = false,
+        isCloudFinal: Boolean,
+        audioLlmLabel: String?,
+        streamingLabel: String?,
+        finalLocalLabel: String?,
+        de: Boolean
+    ): String = when {
+        hasLive -> "Gemini Live"
+        isCloudFinal -> "Cloud"
+        audioLlmLabel != null -> audioLlmLabel
+        streamingLabel != null -> streamingLabel
+        finalLocalLabel != null -> finalLocalLabel
+        else -> if (de) "Lokal" else "Local"
+    }
+
+    fun buildTwoPassListeningUiState(
+        locale: String,
+        isCloudFinal: Boolean,
+        engineLabel: String,
+        isMultilingual: Boolean,
+        multilingualLabel: String?,
+        missingModelNotice: MissingLocalModelNotice?,
+        de: Boolean
+    ): VoiceUiState = VoiceUiState(
+        isListening = true,
+        canPause = true,
+        isLocalWhisper = !isCloudFinal,
+        isCloud = isCloudFinal,
+        processingLabel = if (de) "Mikrofon startet …" else "Starting microphone…",
+        activeLocaleTag = KeyboardLocales.specFor(locale).bcp47Tag,
+        engineLabel = engineLabel,
+        isMultilingual = isMultilingual,
+        multilingualLabel = multilingualLabel,
+        missingModelNotice = missingModelNotice
+    )
+
+    fun resolveSystemSpeechLabel(onDevice: Boolean, de: Boolean): String = when {
+        onDevice -> if (de) "Android Lokal" else "Android Offline"
+        de -> "System (evtl. Cloud)"
+        else -> "System (may use cloud)"
+    }
+
+    fun buildSystemSpeechListeningUiState(
+        locale: String,
+        onDevice: Boolean,
+        isMultilingual: Boolean,
+        multilingualLabel: String?,
+        missingModelNotice: MissingLocalModelNotice?,
+        de: Boolean
+    ): VoiceUiState = VoiceUiState(
+        isListening = true,
+        canPause = false,
+        isAndroidOffline = onDevice,
+        elapsedSeconds = 0,
+        activeLocaleTag = KeyboardLocales.specFor(locale).bcp47Tag,
+        engineLabel = resolveSystemSpeechLabel(onDevice, de),
+        isMultilingual = isMultilingual,
+        multilingualLabel = multilingualLabel,
+        isSystemCloudFallback = !onDevice,
+        missingModelNotice = missingModelNotice
+    )
+
+    fun shouldOfferPreStreamChunk(queueSize: Int): Boolean = queueSize < MAX_PRE_STREAM_CHUNKS
+
+    fun resolveWarmAfterStart(
+        isCloudFinal: Boolean,
+        directAudioEnabled: Boolean,
+        isAudioLlmFinal: Boolean,
+        hasLocalModel: Boolean,
+        hasIncremental: Boolean,
+        hasStreamingDeferred: Boolean
+    ): WarmAfterStartKind = when {
+        isCloudFinal || directAudioEnabled -> WarmAfterStartKind.NONE
+        isAudioLlmFinal -> WarmAfterStartKind.AUDIO_LLM
+        hasLocalModel && !hasIncremental && !hasStreamingDeferred -> WarmAfterStartKind.LOCAL_SPEECH
+        else -> WarmAfterStartKind.NONE
+    }
+
+    fun shouldUpdatePartialPreview(stabilized: String, lastPreviewText: String): Boolean =
+        stabilized.isNotEmpty() && stabilized != lastPreviewText
+
+    fun resolveFatalSystemSpeechErrorMessage(
+        wasStopping: Boolean,
+        restartableError: Boolean,
+        message: String
+    ): String? = if (wasStopping && restartableError) null else message
+
+    fun shouldKeepComposingOnCommit(twoPassEnabled: Boolean, text: String): Boolean =
+        twoPassEnabled && text.isNotEmpty()
+
+    fun shouldCommitAccumulatedText(text: String, lastCommittedSnapshot: String): Boolean =
+        text.isNotEmpty() && text != lastCommittedSnapshot
+
+    fun resolveTwoPassProcessingLabel(finalEngine: VoiceFinalEngine, de: Boolean): String = when {
+        isCloudFinalEngine(finalEngine) && de -> "Verbessere Transkript …"
+        isCloudFinalEngine(finalEngine) -> "Refining transcript…"
+        finalEngine == VoiceFinalEngine.REUSE_PREVIEW && de -> "Schließe Diktat ab …"
+        finalEngine == VoiceFinalEngine.REUSE_PREVIEW -> "Finishing dictation…"
+        de -> "Erstelle finales Transkript …"
+        else -> "Finalizing transcript…"
+    }
+
+    fun resolveBestPreviewText(
+        streamedSherpa: String,
+        livePreview: String,
+        incrementalPreview: String,
+        lastPreviewText: String
+    ): String = listOf(streamedSherpa, livePreview, incrementalPreview, lastPreviewText)
+        .firstOrNull { it.isNotBlank() }
+        .orEmpty()
+
+    fun resolveNoSpeechStartError(de: Boolean): String =
+        if (de) "Keine Sprache erkannt. Sprich nach dem Start." else "No speech detected. Speak after starting."
+
+    fun resolveTwoPassEmptyCaptureError(stopReason: WavStopReason, de: Boolean): String = when (stopReason) {
+        WavStopReason.AUDIO_FOCUS_LOST ->
+            if (de) "Aufnahme unterbrochen (Audiofokus verloren)." else "Recording interrupted (audio focus lost)."
+        WavStopReason.DEVICE_DISCONNECTED ->
+            if (de) "Mikrofon oder Headset getrennt." else "Microphone or headset disconnected."
+        else -> resolveNoSpeechStartError(de)
+    }
+
+    fun shouldSaveRetryArtifact(
+        isFailureOrBlank: Boolean,
+        allowRetryArtifact: Boolean,
+        hasRetryEngine: Boolean
+    ): Boolean = isFailureOrBlank && allowRetryArtifact && hasRetryEngine
+
+    fun resolveRetryCompletionOutcome(isFailure: Boolean, text: String, de: Boolean): CaptureOutcome = when {
+        isFailure -> CaptureOutcome.Error(
+            if (de) "Wiederholen fehlgeschlagen. Prüfe Netz und Schlüssel."
+            else "Retry failed. Check your connection and API key."
+        )
+        text.isBlank() -> CaptureOutcome.Error(
+            if (de) "Keine Sprache erkannt. Versuch es erneut."
+            else "No speech detected. Try again."
+        )
+        else -> CaptureOutcome.Commit(text)
+    }
+
+    fun resolveTwoPassCaptureOutcome(
+        text: String,
+        keepWavForRetry: Boolean,
+        retryFileExists: Boolean,
+        de: Boolean
+    ): CaptureOutcome = when {
+        text.isNotEmpty() -> CaptureOutcome.Commit(text)
+        keepWavForRetry && retryFileExists -> CaptureOutcome.RetryableError(
+            if (de) "Diktat fehlgeschlagen. Tippe zum Wiederholen." else "Dictation failed. Tap to retry."
+        )
+        else -> CaptureOutcome.Error(
+            if (de) "Keine Sprache erkannt. Versuch es erneut."
+            else "No speech detected. Try again."
+        )
+    }
+
+    fun shouldRetainActiveSessionOnCancel(
+        keepRotationResume: Boolean,
+        usingLocalAudioCapture: Boolean,
+        sessionActive: Boolean,
+        stopRequested: Boolean
+    ): Boolean = keepRotationResume && usingLocalAudioCapture && sessionActive && !stopRequested
+
+    fun resolveFallbackLocalAfterStop(
+        activeFallbackLocal: Pair<LocalModelSpec, File>?,
+        finalLocal: Pair<LocalModelSpec, File>?,
+        streaming: Pair<LocalModelSpec, File>?
+    ): Pair<LocalModelSpec, File>? = activeFallbackLocal ?: finalLocal ?: streaming
+}
+
 internal class TapwingVoiceController(
     private val context: Context,
     private val modelManager: LocalModelManager,
@@ -197,7 +474,7 @@ internal class TapwingVoiceController(
             _state.value = _state.value.copy(
                 isListening = false,
                 isProcessing = false,
-                errorMessage = if (wasStopping && restartableError) null else message
+                errorMessage = VoiceControllerCore.resolveFatalSystemSpeechErrorMessage(wasStopping, restartableError, message)
             )
         }
     )
@@ -215,11 +492,9 @@ internal class TapwingVoiceController(
         controllerScope.launch {
             withContext(Dispatchers.IO) {
                 runCatching {
-                    context.cacheDir.listFiles()?.filter {
-                        (it.name.startsWith("tapwing_voice_") || it.name.startsWith("tapwing_cloud_chunk_")) &&
-                            it.extension == "wav" &&
-                            it.lastModified() < createdAt
-                    }?.forEach { it.delete() }
+                    context.cacheDir.listFiles()
+                        ?.filter { VoiceControllerCore.isStaleWavFile(it.name, it.lastModified(), createdAt) }
+                        ?.forEach { it.delete() }
                 }
             }
         }
@@ -231,7 +506,7 @@ internal class TapwingVoiceController(
         preferMultilingual: Boolean = false,
         hotwords: Set<String> = emptySet()
     ) {
-        if (sessionActive || _state.value.isProcessing) return
+        if (!VoiceControllerCore.shouldWarmLocalModel(sessionActive, _state.value.isProcessing)) return
         val best = modelManager.bestInstalledSpeechModel(
             preferredId = preferredModelId,
             locale = locale,
@@ -242,7 +517,7 @@ internal class TapwingVoiceController(
             LocalInferenceEngine.warmSpeechModel(
                 spec = best.first,
                 modelPath = best.second,
-                languageCode = if (preferMultilingual) null else KeyboardLocales.baseLang(locale),
+                languageCode = VoiceControllerCore.resolveWarmLanguageCode(locale, preferMultilingual),
                 hotwords = hotwords
             )
         }
@@ -260,17 +535,18 @@ internal class TapwingVoiceController(
     }
 
     fun markConfigurationPause() {
-        if (_state.value.isListening && !usingLocalAudioCapture) {
+        if (VoiceControllerCore.shouldMarkConfigPause(_state.value.isListening, usingLocalAudioCapture)) {
             wasListeningBeforeConfigChange = true
             pausedAtMs = System.currentTimeMillis()
         }
     }
 
     fun resumeIfWithinGrace(graceMs: Long, strictLanguageLock: Boolean) {
-        if (!wasListeningBeforeConfigChange) return
+        val wasListening = wasListeningBeforeConfigChange
+        if (!wasListening) return
         val elapsed = System.currentTimeMillis() - pausedAtMs
         wasListeningBeforeConfigChange = false
-        if (elapsed <= graceMs && hasAudioPermission() && !_state.value.isListening) {
+        if (VoiceControllerCore.canResumeAfterConfigPause(wasListening, elapsed, graceMs, hasAudioPermission(), _state.value.isListening)) {
             startListening(
                 locale = activeLocale,
                 strictLanguageLock = strictLanguageLock,
@@ -290,20 +566,17 @@ internal class TapwingVoiceController(
     }
 
     fun togglePause() {
-        if (!sessionActive || !usingLocalAudioCapture || stopRequested) return
+        if (!VoiceControllerCore.canTogglePause(sessionActive, usingLocalAudioCapture, stopRequested)) return
         val nextPaused = !wavRecorder.isPaused()
         if (wavRecorder.setPaused(nextPaused)) {
             if (nextPaused) sttStateMachine.onPause() else sttStateMachine.onResume()
-            _state.value = _state.value.copy(
-                isPaused = nextPaused,
-                rmsDb = if (nextPaused) 0f else _state.value.rmsDb
-            )
+            _state.value = VoiceControllerCore.applyPauseToggle(_state.value, nextPaused)
         }
     }
 
     fun clearError() {
         clearPendingRetry()
-        if (_state.value.errorMessage != null || _state.value.canRetry) {
+        if (VoiceControllerCore.hasErrorOrRetry(_state.value)) {
             _state.value = _state.value.copy(errorMessage = null, canRetry = false)
         }
     }
@@ -324,27 +597,19 @@ internal class TapwingVoiceController(
         pendingCloudRetry = null
         sttStateMachine.onRetry()
         val artifact = lifecycleGuard.consumeValidRetryArtifact()
-        if (artifact == null || artifact.sessionId != pending.sessionId) {
+        if (!VoiceControllerCore.canConsumeRetryArtifact(artifact?.sessionId, pending.sessionId, artifact?.wavFile?.isFile == true)) {
             runCatching { pending.wavFile.delete() }
             _state.value = _state.value.copy(errorMessage = null, canRetry = false)
             return false
         }
-        val retryFile = artifact.wavFile
-        if (!retryFile.isFile) {
-            _state.value = _state.value.copy(errorMessage = null, canRetry = false)
-            return false
-        }
+        val retryFile = artifact?.wavFile ?: return false
         val de = KeyboardLocales.baseLang(pending.locale) == "de"
         val generation = ++sessionGeneration
         activeSessionId = lifecycleGuard.beginSession()
         sessionActive = true
         stopRequested = true
         stopStartedAt = SystemClock.elapsedRealtime()
-        _state.value = VoiceUiState(
-            isProcessing = true,
-            processingLabel = if (de) "Wiederhole Diktat …" else "Retrying dictation…",
-            activeLocaleTag = KeyboardLocales.specFor(pending.locale).bcp47Tag
-        )
+        _state.value = VoiceControllerCore.buildRetryingUiState(pending.locale, de)
         transcriptionJob = controllerScope.launch {
             var outputFormatted = false
             val keepForAnotherRetry = false
@@ -366,20 +631,13 @@ internal class TapwingVoiceController(
             }
             if (generation != sessionGeneration || !sessionActive) return@launch
             finishSession()
-            val text = result.getOrNull().orEmpty()
-            when {
-                result.isFailure -> showError(
-                    if (de) "Wiederholen fehlgeschlagen. Prüfe Netz und Schlüssel."
-                    else "Retry failed. Check your connection and API key."
-                )
-                text.isBlank() -> showError(
-                    if (de) "Keine Sprache erkannt. Versuch es erneut."
-                    else "No speech detected. Try again."
-                )
-                else -> {
+            when (val outcome = VoiceControllerCore.resolveRetryCompletionOutcome(result.isFailure, result.getOrNull().orEmpty(), de)) {
+                is VoiceControllerCore.CaptureOutcome.Error -> showError(outcome.message)
+                is VoiceControllerCore.CaptureOutcome.RetryableError -> showError(outcome.message, canRetry = true)
+                is VoiceControllerCore.CaptureOutcome.Commit -> {
                     _state.value = VoiceUiState()
                     sttStateMachine.onCommitted()
-                    onTranscriptReady(text, outputFormatted)
+                    onTranscriptReady(outcome.text, outputFormatted)
                 }
             }
         }
@@ -387,13 +645,7 @@ internal class TapwingVoiceController(
     }
 
     fun beginExternalProcessing(label: String) {
-        _state.value = _state.value.copy(
-            isListening = false,
-            isPaused = false,
-            isProcessing = true,
-            processingLabel = label,
-            errorMessage = null
-        )
+        _state.value = VoiceControllerCore.buildExternalProcessingUiState(_state.value, label)
     }
 
     fun finishExternalProcessing(errorMessage: String? = null) {
@@ -423,10 +675,10 @@ internal class TapwingVoiceController(
         gesture: SttGesture = SttGesture.TAP,
         allowRetryArtifact: Boolean = true
     ) {
-        if (sessionActive || _state.value.isProcessing) return
+        if (!VoiceControllerCore.canStartListening(sessionActive, _state.value.isProcessing)) return
         clearPendingRetry()
         sttStateMachine.onStart(gesture)
-        activeAllowRetryArtifact = allowRetryArtifact && !offlineOnly
+        activeAllowRetryArtifact = VoiceControllerCore.computeAllowRetryArtifact(allowRetryArtifact, offlineOnly)
         activeLocale = locale
         activeEngineMode = engineMode
         activeWhisperModelId = whisperModelId
@@ -505,22 +757,30 @@ internal class TapwingVoiceController(
         audioLlmModel: Pair<LocalModelSpec, File>?
     ) {
         val de = KeyboardLocales.baseLang(locale) == "de"
-        if (plan.finalEngine == VoiceFinalEngine.NONE && plan.previewEngine == VoicePreviewEngine.NONE) {
-            if (plan.allowSystemSpeechFallback && SpeechRecognizer.isRecognitionAvailable(context)) {
+        when (
+            VoiceControllerCore.resolveTwoPassEntryAction(
+                plan = plan,
+                systemSpeechAvailable = SpeechRecognizer.isRecognitionAvailable(context)
+            )
+        ) {
+            VoiceControllerCore.TwoPassEntryAction.SYSTEM_CLOUD_FALLBACK -> {
                 activeSessionId = lifecycleGuard.beginSession()
                 startSystemSpeechSession(locale, strictLanguageLock, onDevice = false)
                 return
             }
-            showError(
-                if (de) "Kein Sprachmodell verfügbar. Lade in den Diktat-Einstellungen ein Offline-Modell."
-                else "No speech model available. Download an offline model in Dictation settings."
-            )
-            return
-        }
-        if (plan.previewEngine == VoicePreviewEngine.ANDROID_ON_DEVICE && !plan.captureConfig.keepFullCaptureForPass2) {
-            activeSessionId = lifecycleGuard.beginSession()
-            startSystemSpeechSession(locale, strictLanguageLock, onDevice = true)
-            return
+            VoiceControllerCore.TwoPassEntryAction.ERROR_NO_MODEL -> {
+                showError(
+                    if (de) "Kein Sprachmodell verfügbar. Lade in den Diktat-Einstellungen ein Offline-Modell."
+                    else "No speech model available. Download an offline model in Dictation settings."
+                )
+                return
+            }
+            VoiceControllerCore.TwoPassEntryAction.SYSTEM_ON_DEVICE -> {
+                activeSessionId = lifecycleGuard.beginSession()
+                startSystemSpeechSession(locale, strictLanguageLock, onDevice = true)
+                return
+            }
+            VoiceControllerCore.TwoPassEntryAction.LOCAL_TWO_PASS -> Unit
         }
 
         clearPendingRetry()
@@ -559,7 +819,7 @@ internal class TapwingVoiceController(
                 return
             }
             val stabilized = partialStabilizer.update(rawText)
-            if (stabilized.isNotEmpty() && stabilized != lastPreviewText) {
+            if (VoiceControllerCore.shouldUpdatePartialPreview(stabilized, lastPreviewText)) {
                 lastPreviewText = stabilized
                 _state.value = _state.value.copy(partialText = stabilized)
                 onPartialTextChanged?.invoke(stabilized)
@@ -604,12 +864,12 @@ internal class TapwingVoiceController(
             )
         } else null
 
-        val baseLang = KeyboardLocales.baseLang(locale)
-        val langHint = if (finalLocalPair?.first?.kind == LocalModelKind.SHERPA_CANARY) {
-            baseLang
-        } else {
-            baseLang.takeIf { activeStrictLanguage && !activeMultilingual }
-        }
+        val langHint = VoiceControllerCore.resolveLanguageHint(
+            modelKind = finalLocalPair?.first?.kind,
+            locale = locale,
+            strictLanguage = activeStrictLanguage,
+            multilingual = activeMultilingual
+        )
         val useSherpaStreamingPreview = plan.previewEngine == VoicePreviewEngine.SHERPA_STREAMING && streamingPair != null
         val hotwords = IncrementalWhisper.parseHotwords(activeVocabularyHint)
         val preStreamBuffer = if (useSherpaStreamingPreview) ConcurrentLinkedQueue<ByteArray>() else null
@@ -619,7 +879,7 @@ internal class TapwingVoiceController(
                     scope = controllerScope,
                     spec = streamingPair.first,
                     modelDir = streamingPair.second,
-                    languageCode = if (activeMultilingual) "auto" else baseLang,
+                    languageCode = VoiceControllerCore.resolveStreamingLanguageCode(locale, activeMultilingual),
                     hotwords = hotwords,
                     onPreview = { text -> mainHandler.post { emitStabilizedPreview(text) } }
                 )
@@ -675,7 +935,7 @@ internal class TapwingVoiceController(
                         val active = activeSherpaStream
                         if (active != null) {
                             active.offerPcm(pcmBytes, count)
-                        } else if (preStreamBuffer.size < 320) {
+                        } else if (VoiceControllerCore.shouldOfferPreStreamChunk(preStreamBuffer.size)) {
                             preStreamBuffer.offer(pcmBytes.copyOf(count))
                         }
                     }
@@ -741,35 +1001,40 @@ internal class TapwingVoiceController(
             return
         }
 
-        val isCloudFinal = plan.finalEngine == VoiceFinalEngine.CLOUD_GEMINI_TRANSCRIBE ||
-            plan.finalEngine == VoiceFinalEngine.CLOUD_STT_HTTP
-        val engineLabel = when {
-            liveSession != null -> "Gemini Live"
-            isCloudFinal -> "Cloud"
-            finalAudioLlmPair != null && plan.finalEngine == VoiceFinalEngine.LOCAL_AUDIO_LLM ->
-                finalAudioLlmPair.first.shortEngineLabel
-            streamingPair != null -> streamingPair.first.shortEngineLabel
-            finalLocalPair != null -> finalLocalPair.first.shortEngineLabel
-            else -> if (de) "Lokal" else "Local"
-        }
-        _state.value = VoiceUiState(
-            isListening = true,
-            canPause = true,
-            isLocalWhisper = !isCloudFinal,
-            isCloud = isCloudFinal,
-            processingLabel = if (de) "Mikrofon startet …" else "Starting microphone…",
-            activeLocaleTag = KeyboardLocales.specFor(locale).bcp47Tag,
+        val isCloudFinal = VoiceControllerCore.isCloudFinalEngine(plan.finalEngine)
+        val engineLabel = VoiceControllerCore.resolveTwoPassEngineLabel(
+            hasLive = liveSession != null,
+            isCloudFinal = isCloudFinal,
+            audioLlmLabel = finalAudioLlmPair?.takeIf { plan.finalEngine == VoiceFinalEngine.LOCAL_AUDIO_LLM }?.first?.shortEngineLabel,
+            streamingLabel = streamingPair?.first?.shortEngineLabel,
+            finalLocalLabel = finalLocalPair?.first?.shortEngineLabel,
+            de = de
+        )
+        _state.value = VoiceControllerCore.buildTwoPassListeningUiState(
+            locale = locale,
+            isCloudFinal = isCloudFinal,
             engineLabel = engineLabel,
             isMultilingual = activeMultilingual,
             multilingualLabel = activeMultilingualLabel,
-            missingModelNotice = activeMissingModelNotice
+            missingModelNotice = activeMissingModelNotice,
+            de = de
         )
-        if (!isCloudFinal && !plan.directAudioEnabled) {
-            if (finalAudioLlmPair != null && plan.finalEngine == VoiceFinalEngine.LOCAL_AUDIO_LLM) {
+        when (
+            VoiceControllerCore.resolveWarmAfterStart(
+                isCloudFinal = isCloudFinal,
+                directAudioEnabled = plan.directAudioEnabled,
+                isAudioLlmFinal = finalAudioLlmPair != null && plan.finalEngine == VoiceFinalEngine.LOCAL_AUDIO_LLM,
+                hasLocalModel = finalLocalPair != null,
+                hasIncremental = incremental != null,
+                hasStreamingDeferred = streamingDeferred != null
+            )
+        ) {
+            VoiceControllerCore.WarmAfterStartKind.AUDIO_LLM -> if (finalAudioLlmPair != null) {
                 controllerScope.launch {
                     LocalAudioLlmEngine.warmModel(finalAudioLlmPair.second, finalAudioLlmPair.first)
                 }
-            } else if (finalLocalPair != null && incremental == null && streamingDeferred == null) {
+            }
+            VoiceControllerCore.WarmAfterStartKind.LOCAL_SPEECH -> if (finalLocalPair != null) {
                 controllerScope.launch {
                     LocalInferenceEngine.warmSpeechModel(
                         spec = finalLocalPair.first,
@@ -779,6 +1044,7 @@ internal class TapwingVoiceController(
                     )
                 }
             }
+            VoiceControllerCore.WarmAfterStartKind.NONE -> Unit
         }
         Log.i("TapwingVoice", "Canonical two-pass plan: ${plan.diagnosticSummary}")
     }
@@ -796,22 +1062,13 @@ internal class TapwingVoiceController(
         lastCommittedSnapshot = ""
         mainHandler.removeCallbacksAndMessages(null)
         val de = KeyboardLocales.baseLang(locale) == "de"
-        val honestLabel = when {
-            onDevice -> if (de) "Android Lokal" else "Android Offline"
-            de -> "System (evtl. Cloud)"
-            else -> "System (may use cloud)"
-        }
-        _state.value = VoiceUiState(
-            isListening = true,
-            canPause = false,
-            isAndroidOffline = onDevice,
-            elapsedSeconds = 0,
-            activeLocaleTag = KeyboardLocales.specFor(locale).bcp47Tag,
-            engineLabel = honestLabel,
+        _state.value = VoiceControllerCore.buildSystemSpeechListeningUiState(
+            locale = locale,
+            onDevice = onDevice,
             isMultilingual = activeMultilingual,
             multilingualLabel = activeMultilingualLabel,
-            isSystemCloudFallback = !onDevice,
-            missingModelNotice = activeMissingModelNotice
+            missingModelNotice = activeMissingModelNotice,
+            de = de
         )
         systemSpeechRunner.startSession(
             generation = sessionGeneration,
@@ -850,10 +1107,13 @@ internal class TapwingVoiceController(
 
     private fun commitAccumulatedText(rawText: String) {
         val text = rawText.trim()
-        val keepComposingForAtomicReplace = text.isNotEmpty()
+        val keepComposingForAtomicReplace = VoiceControllerCore.shouldKeepComposingOnCommit(
+            twoPassEnabled = true,
+            text = text
+        )
         finishSession(clearComposing = !keepComposingForAtomicReplace)
         _state.value = VoiceUiState()
-        if (text.isNotEmpty() && text != lastCommittedSnapshot) {
+        if (VoiceControllerCore.shouldCommitAccumulatedText(text, lastCommittedSnapshot)) {
             lastCommittedSnapshot = text
             sttStateMachine.onCommitted()
             onTranscriptReady(text, false)
@@ -894,30 +1154,21 @@ internal class TapwingVoiceController(
         val audioLlm = activeAudioLlmModel
         val cloud = activeCloud
         val fallbackCloud = activeFallbackCloud
-        val fallbackLocal = activeFallbackLocalModel ?: finalLocalModel ?: streamingModel
+        val fallbackLocal = VoiceControllerCore.resolveFallbackLocalAfterStop(activeFallbackLocalModel, finalLocalModel, streamingModel)
         val live = activeLive?.takeUnless { liveFailed }
         val incremental = activeIncremental
         val streamDeferred = activeSherpaStreamJob
         val vocabHint = activeVocabularyHint
-        val lang = KeyboardLocales.baseLang(activeLocale)
-        val languageHint = if (finalLocalModel?.first?.kind == LocalModelKind.SHERPA_CANARY) {
-            lang
-        } else {
-            lang.takeIf { activeStrictLanguage && !activeMultilingual }
-        }
-        val de = lang == "de"
-        val isCloudFirst = plan.finalEngine == VoiceFinalEngine.CLOUD_GEMINI_TRANSCRIBE ||
-            plan.finalEngine == VoiceFinalEngine.CLOUD_STT_HTTP
+        val languageHint = VoiceControllerCore.resolveLanguageHint(
+            modelKind = finalLocalModel?.first?.kind,
+            locale = activeLocale,
+            strictLanguage = activeStrictLanguage,
+            multilingual = activeMultilingual
+        )
+        val de = KeyboardLocales.baseLang(activeLocale) == "de"
 
         _state.value = _state.value.copy(
-            processingLabel = when {
-                isCloudFirst && de -> "Verbessere Transkript …"
-                isCloudFirst -> "Refining transcript…"
-                plan.finalEngine == VoiceFinalEngine.REUSE_PREVIEW && de -> "Schließe Diktat ab …"
-                plan.finalEngine == VoiceFinalEngine.REUSE_PREVIEW -> "Finishing dictation…"
-                de -> "Erstelle finales Transkript …"
-                else -> "Finalizing transcript…"
-            }
+            processingLabel = VoiceControllerCore.resolveTwoPassProcessingLabel(plan.finalEngine, de)
         )
 
         transcriptionJob = controllerScope.launch {
@@ -936,23 +1187,17 @@ internal class TapwingVoiceController(
             } else ""
             val incrementalPreview = incremental?.finish().orEmpty()
             val livePreview = live?.finish()?.getOrNull().orEmpty()
-            val bestPreviewText = listOf(streamedSherpa, livePreview, incrementalPreview, lastPreviewText)
-                .firstOrNull { it.isNotBlank() }
-                .orEmpty()
+            val bestPreviewText = VoiceControllerCore.resolveBestPreviewText(
+                streamedSherpa,
+                livePreview,
+                incrementalPreview,
+                lastPreviewText
+            )
 
             if (recording == null || recording.isTooShort || recording.isSilent) {
                 recording?.file?.delete()
                 finishSession(clearComposing = true)
-                val stopReason = recording?.stopReason ?: lastStopReason
-                val msg = when (stopReason) {
-                    WavStopReason.AUDIO_FOCUS_LOST ->
-                        if (de) "Aufnahme unterbrochen (Audiofokus verloren)." else "Recording interrupted (audio focus lost)."
-                    WavStopReason.DEVICE_DISCONNECTED ->
-                        if (de) "Mikrofon oder Headset getrennt." else "Microphone or headset disconnected."
-                    else ->
-                        if (de) "Keine Sprache erkannt. Sprich nach dem Start." else "No speech detected. Speak after starting."
-                }
-                showError(msg)
+                showError(VoiceControllerCore.resolveTwoPassEmptyCaptureError(recording?.stopReason ?: lastStopReason, de))
                 return@launch
             }
 
@@ -1026,10 +1271,11 @@ internal class TapwingVoiceController(
                     usedEngine = outcome.usedEngine
                 }
 
-                if ((finalResult.isFailure || finalResult.getOrNull().isNullOrBlank()) &&
-                    activeAllowRetryArtifact &&
-                    (cloud != null || fallbackCloud != null || fallbackLocal != null) &&
-                    lifecycleGuard.registerRetryArtifact(sessionId, recording.file)
+                if (VoiceControllerCore.shouldSaveRetryArtifact(
+                        isFailureOrBlank = finalResult.isFailure || finalResult.getOrNull().isNullOrBlank(),
+                        allowRetryArtifact = activeAllowRetryArtifact,
+                        hasRetryEngine = cloud != null || fallbackCloud != null || fallbackLocal != null
+                    ) && lifecycleGuard.registerRetryArtifact(sessionId, recording.file)
                 ) {
                     keepWavForRetry = true
                 }
@@ -1048,23 +1294,24 @@ internal class TapwingVoiceController(
             }
 
             val text = finalResult.getOrNull().orEmpty().trim()
-            if (text.isNotEmpty()) {
-                Log.i(
-                    "TapwingVoice",
-                    "Canonical two-pass final succeeded via=${usedEngine?.name} (direct=${directInsert != null}, skipReason=${plan.resourceLimits.skipSecondPassReason ?: "none"})"
-                )
-                val direct = directInsert
-                finishSession(clearComposing = direct != null)
-                _state.value = VoiceUiState()
-                sttStateMachine.onCommitted()
-                if (direct != null && onDirectAudioReady != null) {
-                    onDirectAudioReady.invoke(direct)
-                } else {
-                    onTranscriptReady(text, outputFormatted)
+            when (val outcome = VoiceControllerCore.resolveTwoPassCaptureOutcome(text, keepWavForRetry, recording.file.isFile, de)) {
+                is VoiceControllerCore.CaptureOutcome.Commit -> {
+                    Log.i(
+                        "TapwingVoice",
+                        "Canonical two-pass final succeeded via=${usedEngine?.name} (direct=${directInsert != null}, skipReason=${plan.resourceLimits.skipSecondPassReason ?: "none"})"
+                    )
+                    val direct = directInsert
+                    finishSession(clearComposing = direct != null)
+                    _state.value = VoiceUiState()
+                    sttStateMachine.onCommitted()
+                    if (direct != null && onDirectAudioReady != null) {
+                        onDirectAudioReady.invoke(direct)
+                    } else {
+                        onTranscriptReady(outcome.text, outputFormatted)
+                    }
                 }
-            } else {
-                finishSession(clearComposing = true)
-                if (keepWavForRetry && recording.file.isFile) {
+                is VoiceControllerCore.CaptureOutcome.RetryableError -> {
+                    finishSession(clearComposing = true)
                     pendingCloudRetry = PendingCloudRetry(
                         wavFile = recording.file,
                         cloud = cloud,
@@ -1075,15 +1322,11 @@ internal class TapwingVoiceController(
                         locale = activeLocale,
                         sessionId = sessionId
                     )
-                    showError(
-                        message = if (de) "Diktat fehlgeschlagen. Tippe zum Wiederholen." else "Dictation failed. Tap to retry.",
-                        canRetry = true
-                    )
-                } else {
-                    showError(
-                        if (de) "Keine Sprache erkannt. Versuch es erneut."
-                        else "No speech detected. Try again."
-                    )
+                    showError(message = outcome.message, canRetry = true)
+                }
+                is VoiceControllerCore.CaptureOutcome.Error -> {
+                    finishSession(clearComposing = true)
+                    showError(outcome.message)
                 }
             }
         }
@@ -1096,7 +1339,7 @@ internal class TapwingVoiceController(
     }
 
     fun cancel(keepRotationResume: Boolean = false) {
-        if (keepRotationResume && usingLocalAudioCapture && sessionActive && !stopRequested) {
+        if (VoiceControllerCore.shouldRetainActiveSessionOnCancel(keepRotationResume, usingLocalAudioCapture, sessionActive, stopRequested)) {
             return
         }
         stopStartedAt = 0L
