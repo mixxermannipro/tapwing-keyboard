@@ -292,6 +292,10 @@ dependencies {
 
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.autofill)
+    // Foldable hinge posture detection for SplitKeyboardMode.AUTO (Issue #330);
+    // Apache-2.0 AndroidX library (already covered by the AndroidX notice in
+    // OpenSourceLicensesCatalog.kt).
+    implementation("androidx.window:window:1.5.0")
     implementation(libs.kotlinx.coroutines.android)
 
     // Google ML Kit / Play services exist only in the `play` flavor (Issue #326);

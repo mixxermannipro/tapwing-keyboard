@@ -117,17 +117,94 @@ internal fun computeScaledRowHeightDp(
     return heightDp
 }
 
+internal enum class FoldPosture {
+    /** No folding feature detected (standard phone, tablet, or cover display). */
+    NONE,
+    /** Foldable unfolded flat with a horizontal hinge (e.g. flip-style phone in portrait). */
+    FLAT_HORIZONTAL,
+    /** Book-style foldable unfolded flat with a vertical hinge. */
+    UNFOLDED_VERTICAL,
+    /** Foldable half-opened with a vertical hinge (book posture). */
+    BOOK,
+    /** Foldable half-opened with a horizontal hinge (tabletop posture). */
+    TABLETOP
+}
+
+internal enum class FoldHingeOrientation {
+    VERTICAL,
+    HORIZONTAL
+}
+
+internal enum class FoldHingeState {
+    FLAT,
+    HALF_OPENED
+}
+
+/**
+ * Pure, Android-free representation of a foldable hinge/fold feature so posture
+ * classification can be unit-tested on the JVM without Jetpack Window fakes.
+ */
+internal data class FoldFeatureSnapshot(
+    val orientation: FoldHingeOrientation,
+    val state: FoldHingeState,
+    val isSeparating: Boolean = false
+)
+
+internal fun classifyFoldPosture(features: List<FoldFeatureSnapshot>): FoldPosture {
+    if (features.isEmpty()) return FoldPosture.NONE
+    return when {
+        features.any { it.state == FoldHingeState.HALF_OPENED && it.orientation == FoldHingeOrientation.HORIZONTAL } ->
+            FoldPosture.TABLETOP
+        features.any { it.state == FoldHingeState.HALF_OPENED && it.orientation == FoldHingeOrientation.VERTICAL } ->
+            FoldPosture.BOOK
+        features.any { it.state == FoldHingeState.FLAT && it.orientation == FoldHingeOrientation.VERTICAL } ->
+            FoldPosture.UNFOLDED_VERTICAL
+        features.any { it.state == FoldHingeState.FLAT && it.orientation == FoldHingeOrientation.HORIZONTAL } ->
+            FoldPosture.FLAT_HORIZONTAL
+        else -> FoldPosture.NONE
+    }
+}
+
 internal fun shouldUseSplitKeyboard(
     mode: SplitKeyboardMode,
     smallestScreenWidthDp: Int,
     isOneHanded: Boolean,
-    isNumpad: Boolean
+    isNumpad: Boolean,
+    foldPosture: FoldPosture = FoldPosture.NONE
 ): Boolean {
     if (isNumpad || isOneHanded) return false
     return when (mode) {
         SplitKeyboardMode.OFF -> false
         SplitKeyboardMode.ALWAYS -> true
-        SplitKeyboardMode.AUTO -> smallestScreenWidthDp >= 600
+        SplitKeyboardMode.AUTO -> when (foldPosture) {
+            FoldPosture.UNFOLDED_VERTICAL,
+            FoldPosture.BOOK,
+            FoldPosture.TABLETOP -> true
+            FoldPosture.NONE,
+            FoldPosture.FLAT_HORIZONTAL -> smallestScreenWidthDp >= 600
+        }
+    }
+}
+
+internal fun resolveEffectiveSplitKeyboardMode(
+    mode: SplitKeyboardMode,
+    smallestScreenWidthDp: Int,
+    foldPosture: FoldPosture
+): SplitKeyboardMode = when (mode) {
+    SplitKeyboardMode.OFF,
+    SplitKeyboardMode.ALWAYS -> mode
+    SplitKeyboardMode.AUTO -> if (
+        shouldUseSplitKeyboard(
+            mode = SplitKeyboardMode.AUTO,
+            smallestScreenWidthDp = smallestScreenWidthDp,
+            isOneHanded = false,
+            isNumpad = false,
+            foldPosture = foldPosture
+        )
+    ) {
+        SplitKeyboardMode.ALWAYS
+    } else {
+        SplitKeyboardMode.OFF
     }
 }
 
