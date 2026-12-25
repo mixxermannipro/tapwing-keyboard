@@ -12,19 +12,35 @@ import com.tapwing.keyboard.data.VoiceProcessingMode
 import com.tapwing.keyboard.stt.SttPipelineMode
 
 /**
- * Consumer-facing simplification of the dictation settings (OpenWhispr-style):
- * three plain choices for speech recognition and three for the cleanup pass
- * that runs right after dictation.
+ * Consumer-facing simplification of the dictation settings onto the single
+ * canonical Two-Pass pipeline: three clear top-level choices (`FAST_OFFLINE`,
+ * `SMART_OFFLINE_AI`, `CUSTOM_CLOUD_KEY`).
  *
  * This is a pure mapping layer only. It writes the very same preference fields
- * the existing pipeline already reads (`voiceEngine`, `sttPipelineMode`,
- * `voiceProcessingMode`, `voiceEngineTier`, `cleanupProvider`/`cleanupModel`,
+ * the existing pipeline already reads (`voiceTwoPassPipelineEnabled`,
+ * `voiceEngine`, `sttPipelineMode`, `voiceProcessingMode`, `voiceEngineTier`,
+ * `dictationProvider`/`dictationModel`, `cleanupProvider`/`cleanupModel`,
  * `voiceAiPolish`), so every existing route — Android speech, Sherpa/Whisper
- * local models (incl. Parakeet), cloud STT incl. direct-audio and BYOK
- * variants, Gemini Live, local/cloud cleanup — keeps working unchanged.
+ * local models (incl. Parakeet), Audio-LLM, cloud STT incl. direct-audio and
+ * BYOK variants, Gemini Live, local/cloud cleanup — keeps working unchanged.
  * Cloud consent is handled by the UI layer before a cloud mode is applied;
- * the expert dropdowns in "Advanced" still expose the full legacy axes and
+ * the expert dropdowns in "Advanced" still expose the full underlying axes and
  * stay in sync because they read and write the same fields.
+ */
+internal enum class SimpleVoiceMode {
+    /** Fast on-device speech recognition with deterministic rule cleanup (100% offline). */
+    FAST_OFFLINE,
+
+    /** On-device speech recognition paired with local AI cleanup or Audio-LLM (100% offline). */
+    SMART_OFFLINE_AI,
+
+    /** User-configured cloud provider key (consented cloud audio and/or cleanup, local fallback). */
+    CUSTOM_CLOUD_KEY
+}
+
+/**
+ * Speech-recognition axis used by the Advanced disclosure, consent dialogs,
+ * and backward-compatible mapping helpers.
  */
 internal enum class SimpleSttMode {
     /** Standard Android speech recognition, no extra AI. */
@@ -50,6 +66,125 @@ internal enum class SimpleCleanupMode {
 }
 
 internal object DictationModeMapping {
+
+    /**
+     * Derives the single consumer-facing choice shown on the primary voice
+     * settings screen and mirrored inside the Advanced disclosure.
+     *
+     * Hybrid configurations (local STT + cloud cleanup) surface honestly as
+     * [SimpleVoiceMode.CUSTOM_CLOUD_KEY] so a cloud-connected cleanup path is
+     * never labeled as offline.
+     */
+    fun voiceModeFor(prefs: TapwingPrefs): SimpleVoiceMode = when {
+        sttModeFor(prefs) == SimpleSttMode.CLOUD -> SimpleVoiceMode.CUSTOM_CLOUD_KEY
+        cleanupModeFor(prefs) == SimpleCleanupMode.CLOUD -> SimpleVoiceMode.CUSTOM_CLOUD_KEY
+        cleanupModeFor(prefs) == SimpleCleanupMode.LOCAL ||
+            prefs.voiceEngineTier == VoiceEngineTierPreference.LOCAL_AUDIO_LLM ||
+            prefs.voiceEngineTier == VoiceEngineTierPreference.GEMINI_NANO -> SimpleVoiceMode.SMART_OFFLINE_AI
+        else -> SimpleVoiceMode.FAST_OFFLINE
+    }
+
+    /** True when audio stays local while transcript cleanup uses a cloud provider. */
+    fun isHybridCloudCleanup(prefs: TapwingPrefs): Boolean =
+        sttModeFor(prefs) != SimpleSttMode.CLOUD && cleanupModeFor(prefs) == SimpleCleanupMode.CLOUD
+
+    /** Resolves the cloud provider that requires consent before switching to [SimpleVoiceMode.CUSTOM_CLOUD_KEY]. */
+    fun preferredCloudProviderFor(
+        prefs: TapwingPrefs,
+        fallbackProvider: AiProviderType = AiProviderType.GEMINI_API
+    ): AiProviderType = when {
+        prefs.sttPipelineMode == SttPipelineMode.RAMBLER_DIRECT_AUDIO -> AiProviderType.GEMINI_API
+        prefs.sttPipelineMode == SttPipelineMode.CUSTOM_BYOK -> AiProviderType.OPENAI_COMPATIBLE
+        CloudProviderPolicy.isCloudProvider(prefs.dictationProvider) -> prefs.dictationProvider
+        CloudProviderPolicy.isCloudProvider(prefs.cleanupProvider) -> prefs.cleanupProvider
+        CloudProviderPolicy.isCloudProvider(fallbackProvider) -> fallbackProvider
+        else -> AiProviderType.GEMINI_API
+    }
+
+    /**
+     * Applies one of the three consumer-facing choices deterministically onto
+     * the single canonical Two-Pass pipeline model. Does not grant cloud
+     * consent; callers must gate [SimpleVoiceMode.CUSTOM_CLOUD_KEY] behind
+     * per-provider consent first.
+     */
+    fun applyVoiceMode(
+        prefs: TapwingPrefs,
+        mode: SimpleVoiceMode,
+        localLlmModelId: String? = null,
+        cloudProvider: AiProviderType? = null,
+        cloudModel: String? = null,
+        hasInstalledAudioLlm: Boolean = false
+    ): TapwingPrefs = when (mode) {
+        SimpleVoiceMode.FAST_OFFLINE -> prefs.copy(
+            voiceTwoPassPipelineEnabled = true,
+            voiceEngine = VoiceEngineMode.LOCAL_WHISPER,
+            sttPipelineMode = SttPipelineMode.LOCAL_ONLY,
+            voiceProcessingMode = VoiceProcessingMode.OFFLINE_ONLY,
+            voiceEngineTier = VoiceEngineTierPreference.LOCAL_BASIC,
+            voiceAiPolish = false,
+            cleanupProvider = AiProviderType.LOCAL_RULES
+        )
+
+        SimpleVoiceMode.SMART_OFFLINE_AI -> {
+            val modelId = localLlmModelId?.takeIf { it.isNotBlank() }
+                ?: prefs.selectedLlmModelId.takeIf { it.isNotBlank() }
+                ?: prefs.cleanupModel.takeIf { prefs.cleanupProvider == AiProviderType.LOCAL_LLM }
+                ?: ""
+            prefs.copy(
+                voiceTwoPassPipelineEnabled = true,
+                voiceEngine = VoiceEngineMode.LOCAL_WHISPER,
+                sttPipelineMode = SttPipelineMode.LOCAL_ONLY,
+                voiceProcessingMode = VoiceProcessingMode.OFFLINE_ONLY,
+                voiceEngineTier = if (hasInstalledAudioLlm) {
+                    VoiceEngineTierPreference.LOCAL_AUDIO_LLM
+                } else {
+                    VoiceEngineTierPreference.LOCAL_PLUS
+                },
+                voiceAiPolish = true,
+                cleanupProvider = AiProviderType.LOCAL_LLM,
+                cleanupModel = modelId,
+                selectedLlmModelId = modelId.ifBlank { prefs.selectedLlmModelId }
+            )
+        }
+
+        SimpleVoiceMode.CUSTOM_CLOUD_KEY -> {
+            val nextDictProvider = when {
+                CloudProviderPolicy.isCloudProvider(prefs.dictationProvider) -> prefs.dictationProvider
+                cloudProvider != null && CloudProviderPolicy.isCloudProvider(cloudProvider) -> cloudProvider
+                else -> AiProviderType.GEMINI_API
+            }
+            val nextCleanupProvider = when {
+                cloudProvider != null && CloudProviderPolicy.isCloudProvider(cloudProvider) -> cloudProvider
+                CloudProviderPolicy.isCloudProvider(prefs.cleanupProvider) -> prefs.cleanupProvider
+                else -> nextDictProvider
+            }
+            val nextCleanupModel = cloudModel?.takeIf { it.isNotBlank() }
+                ?: prefs.cleanupModel.takeIf {
+                    nextCleanupProvider == prefs.cleanupProvider && it.isNotBlank()
+                }
+                ?: AiModelCatalog.defaultTextModelFor(nextCleanupProvider)
+            prefs.copy(
+                voiceTwoPassPipelineEnabled = true,
+                voiceEngine = if (prefs.voiceEngine.usesCloudAudio) prefs.voiceEngine else VoiceEngineMode.CLOUD,
+                sttPipelineMode = if (prefs.sttPipelineMode == SttPipelineMode.TURBO_FREE_CASCADE ||
+                    prefs.sttPipelineMode == SttPipelineMode.LOCAL_ONLY
+                ) {
+                    SttPipelineMode.TURBO_FREE_CASCADE
+                } else {
+                    prefs.sttPipelineMode
+                },
+                voiceProcessingMode = VoiceProcessingMode.BEST_QUALITY,
+                voiceEngineTier = VoiceEngineTierPreference.CLOUD,
+                dictationProvider = nextDictProvider,
+                dictationModel = prefs.dictationModel.ifBlank {
+                    AiModelCatalog.defaultAudioModelFor(nextDictProvider)
+                },
+                voiceAiPolish = true,
+                cleanupProvider = nextCleanupProvider,
+                cleanupModel = nextCleanupModel
+            )
+        }
+    }
 
     fun sttModeFor(prefs: TapwingPrefs): SimpleSttMode = when (prefs.sttPipelineMode) {
         // The session coordinator forces a cloud call for these two pipeline
@@ -106,6 +241,7 @@ internal object DictationModeMapping {
         )
 
         SimpleSttMode.CLOUD -> prefs.copy(
+            voiceTwoPassPipelineEnabled = true,
             voiceEngine = VoiceEngineMode.CLOUD,
             // Keep an explicitly chosen cloud pipeline variant (direct-audio
             // or custom BYOK); coming from a local mode, start with Turbo.

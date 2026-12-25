@@ -71,6 +71,7 @@ object SherpaOnnxEngine {
         },
         onEvictOtherSlots = {
             onlineController.unloadAllBlocking()
+            MoonshineOnnxEngine.unloadAllBlocking()
             LocalLlmEngine.unloadAllBlocking()
             LocalInferenceEngine.unloadWhisperBlocking()
             LocalAudioLlmEngine.unloadAllBlocking()
@@ -90,6 +91,7 @@ object SherpaOnnxEngine {
         },
         onEvictOtherSlots = {
             offlineController.unloadAllBlocking()
+            MoonshineOnnxEngine.unloadAllBlocking()
             if (!NativeModelMemoryGuard.canCoexistLightSpeechAndLlm()) {
                 LocalLlmEngine.unloadAllBlocking()
             }
@@ -101,7 +103,7 @@ object SherpaOnnxEngine {
     private data class CachedTokenVocab(val tokens: Set<String>, val maxTokenLen: Int)
     private val tokenVocabCache = ConcurrentHashMap<String, CachedTokenVocab>()
 
-    private fun optimalThreads(): Int =
+    internal fun optimalThreads(): Int =
         (Runtime.getRuntime().availableProcessors() / 2).coerceIn(2, 4)
 
     private fun finalizeIdleOnlineSlot() {
@@ -305,19 +307,27 @@ object SherpaOnnxEngine {
     fun unloadIfModel(modelId: String) {
         offlineController.unloadIfModelNonBlocking(modelId)
         onlineController.unloadIfModelNonBlocking(modelId)
+        MoonshineOnnxEngine.unloadIfModel(modelId)
     }
 
     suspend fun unloadIfModelBlocking(modelId: String) {
         offlineController.unloadIfModelBlocking(modelId)
         onlineController.unloadIfModelBlocking(modelId)
+        MoonshineOnnxEngine.unloadIfModelBlocking(modelId)
     }
 
     fun unloadAll() {
         offlineController.unloadAllNonBlocking()
         onlineController.unloadAllNonBlocking()
+        MoonshineOnnxEngine.unloadAll()
     }
 
     suspend fun unloadAllBlocking() {
+        unloadSherpaSlotsBlocking()
+        MoonshineOnnxEngine.unloadAllBlocking()
+    }
+
+    internal suspend fun unloadSherpaSlotsBlocking() {
         offlineController.unloadAllBlocking()
         onlineController.unloadAllBlocking()
     }
@@ -554,7 +564,7 @@ object SherpaOnnxEngine {
         return pieces
     }
 
-    private fun ensureOffMainThread() {
+    internal fun ensureOffMainThread() {
         check(Looper.myLooper() != Looper.getMainLooper()) {
             "Sherpa-ONNX model loading must execute on a background dispatcher"
         }

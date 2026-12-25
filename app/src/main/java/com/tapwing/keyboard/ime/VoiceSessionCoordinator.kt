@@ -657,6 +657,338 @@ internal class VoiceHoldGestureTracker {
     }
 }
 
+enum class VoiceCommitDiffReason {
+    EDIT_BOUNDARY,
+    MANUAL_EDIT,
+    EDITOR_CHANGE,
+    NEW_VOICE_COMMIT,
+    CURSOR_JUMP,
+    EXPLICIT_FLUSH
+}
+
+internal data class VoiceCommitSnapshot(
+    val committedText: String,
+    val editorGeneration: Long,
+    val anchorStartOffset: Int?,
+    val anchorEndOffset: Int?
+)
+
+data class VoiceCommitDiffEvent(
+    val committedText: String,
+    val editedText: String,
+    val reason: VoiceCommitDiffReason,
+    val editorGeneration: Long
+)
+
+/**
+ * Pure-JVM, strictly in-memory snapshot and diff-trigger tracker for post-dictation
+ * manual edits (Issue #318). Never persists raw dictated text to disk and never
+ * makes network calls. Any privacy gate violation clears the snapshot immediately.
+ */
+internal class VoiceCommitDiffTracker {
+    private var snapshot: VoiceCommitSnapshot? = null
+    private var lastObservedEditedText: String? = null
+    private var dirty: Boolean = false
+
+    fun currentSnapshot(): VoiceCommitSnapshot? = snapshot
+
+    fun hasSnapshot(): Boolean = snapshot != null
+
+    fun isDirty(): Boolean = dirty
+
+    fun clear() {
+        snapshot = null
+        lastObservedEditedText = null
+        dirty = false
+    }
+
+    fun capture(
+        committedText: String,
+        editorGeneration: Long,
+        anchorStartOffset: Int?,
+        anchorEndOffset: Int?,
+        learningEnabled: Boolean,
+        incognitoMode: Boolean,
+        privateEditor: Boolean,
+        languageToolsAllowed: Boolean
+    ): Boolean {
+        if (!VoiceCoordinatorCore.shouldLearnFromEditedBlock(
+                committed = committedText,
+                learningEnabled = learningEnabled,
+                incognitoMode = incognitoMode,
+                privateEditor = privateEditor,
+                languageToolsAllowed = languageToolsAllowed
+            )
+        ) {
+            clear()
+            return false
+        }
+        val clean = committedText.trim()
+        if (clean.isEmpty()) {
+            clear()
+            return false
+        }
+        snapshot = VoiceCommitSnapshot(
+            committedText = clean,
+            editorGeneration = editorGeneration,
+            anchorStartOffset = anchorStartOffset,
+            anchorEndOffset = anchorEndOffset
+        )
+        lastObservedEditedText = null
+        dirty = false
+        return true
+    }
+
+    fun enforcePrivacyAndGeneration(
+        editorGeneration: Long,
+        learningEnabled: Boolean,
+        incognitoMode: Boolean,
+        privateEditor: Boolean,
+        languageToolsAllowed: Boolean
+    ): Boolean {
+        val current = snapshot ?: return false
+        if (!learningEnabled || incognitoMode || privateEditor || !languageToolsAllowed ||
+            current.editorGeneration != editorGeneration
+        ) {
+            clear()
+            return false
+        }
+        return true
+    }
+
+    fun updateCommittedText(
+        expectedOriginal: String,
+        updatedText: String,
+        editorGeneration: Long,
+        learningEnabled: Boolean,
+        incognitoMode: Boolean,
+        privateEditor: Boolean,
+        languageToolsAllowed: Boolean
+    ) {
+        if (!enforcePrivacyAndGeneration(
+                editorGeneration,
+                learningEnabled,
+                incognitoMode,
+                privateEditor,
+                languageToolsAllowed
+            )
+        ) {
+            return
+        }
+        val current = snapshot ?: return
+        if (current.committedText != expectedOriginal.trim()) return
+        val cleanUpdated = updatedText.trim()
+        if (cleanUpdated.isEmpty()) {
+            clear()
+            return
+        }
+        val newEnd = current.anchorStartOffset?.let { it + cleanUpdated.length }
+        snapshot = current.copy(
+            committedText = cleanUpdated,
+            anchorEndOffset = newEnd ?: current.anchorEndOffset
+        )
+        lastObservedEditedText = null
+        dirty = false
+    }
+
+    fun markManualEdit(
+        observedText: String?,
+        editorGeneration: Long,
+        learningEnabled: Boolean,
+        incognitoMode: Boolean,
+        privateEditor: Boolean,
+        languageToolsAllowed: Boolean
+    ): Boolean {
+        if (!enforcePrivacyAndGeneration(
+                editorGeneration,
+                learningEnabled,
+                incognitoMode,
+                privateEditor,
+                languageToolsAllowed
+            )
+        ) {
+            return false
+        }
+        dirty = true
+        if (!observedText.isNullOrBlank()) {
+            lastObservedEditedText = observedText.trim()
+        }
+        return true
+    }
+
+    fun observeEditedText(
+        observedText: String?,
+        editorGeneration: Long,
+        learningEnabled: Boolean,
+        incognitoMode: Boolean,
+        privateEditor: Boolean,
+        languageToolsAllowed: Boolean
+    ) {
+        if (!enforcePrivacyAndGeneration(
+                editorGeneration,
+                learningEnabled,
+                incognitoMode,
+                privateEditor,
+                languageToolsAllowed
+            )
+        ) {
+            return
+        }
+        if (dirty && !observedText.isNullOrBlank()) {
+            lastObservedEditedText = observedText.trim()
+        }
+    }
+
+    fun onSelectionChanged(
+        newSelStart: Int,
+        newSelEnd: Int,
+        editorGeneration: Long,
+        learningEnabled: Boolean,
+        incognitoMode: Boolean,
+        privateEditor: Boolean,
+        languageToolsAllowed: Boolean
+    ): VoiceCommitDiffEvent? {
+        if (!enforcePrivacyAndGeneration(
+                editorGeneration,
+                learningEnabled,
+                incognitoMode,
+                privateEditor,
+                languageToolsAllowed
+            )
+        ) {
+            return null
+        }
+        val current = snapshot ?: return null
+        if (!isCursorOutsideSnapshot(current, newSelStart, newSelEnd)) {
+            return null
+        }
+        return flushObserved(
+            reason = VoiceCommitDiffReason.CURSOR_JUMP,
+            learningEnabled = learningEnabled,
+            incognitoMode = incognitoMode,
+            privateEditor = privateEditor,
+            languageToolsAllowed = languageToolsAllowed
+        )
+    }
+
+    fun flushObserved(
+        reason: VoiceCommitDiffReason,
+        learningEnabled: Boolean,
+        incognitoMode: Boolean,
+        privateEditor: Boolean,
+        languageToolsAllowed: Boolean
+    ): VoiceCommitDiffEvent? {
+        val current = snapshot
+        val observed = lastObservedEditedText
+        val wasDirty = dirty
+        clear()
+        if (current == null || !wasDirty || observed.isNullOrBlank()) return null
+        if (!learningEnabled || incognitoMode || privateEditor || !languageToolsAllowed) return null
+        val trimmedCommitted = current.committedText.trim()
+        val trimmedObserved = observed.trim()
+        if (trimmedObserved.isEmpty() ||
+            trimmedObserved == trimmedCommitted ||
+            trimmedObserved.endsWith(trimmedCommitted)
+        ) {
+            return null
+        }
+        return VoiceCommitDiffEvent(
+            committedText = trimmedCommitted,
+            editedText = trimmedObserved,
+            reason = reason,
+            editorGeneration = current.editorGeneration
+        )
+    }
+
+    fun triggerDiffIfChanged(
+        editedText: String,
+        reason: VoiceCommitDiffReason,
+        editorGeneration: Long,
+        learningEnabled: Boolean,
+        incognitoMode: Boolean,
+        privateEditor: Boolean,
+        languageToolsAllowed: Boolean,
+        requireDirty: Boolean = false,
+        clearAfterEmit: Boolean = true
+    ): VoiceCommitDiffEvent? {
+        if (!enforcePrivacyAndGeneration(
+                editorGeneration,
+                learningEnabled,
+                incognitoMode,
+                privateEditor,
+                languageToolsAllowed
+            )
+        ) {
+            return null
+        }
+        val current = snapshot ?: return null
+        if (requireDirty && !dirty) {
+            return null
+        }
+        val trimmedCommitted = current.committedText.trim()
+        val candidate = editedText.trim().ifEmpty { lastObservedEditedText.orEmpty().trim() }
+        if (clearAfterEmit) {
+            clear()
+        }
+        if (candidate.isEmpty() ||
+            candidate == trimmedCommitted ||
+            candidate.endsWith(trimmedCommitted)
+        ) {
+            return null
+        }
+        return VoiceCommitDiffEvent(
+            committedText = trimmedCommitted,
+            editedText = candidate,
+            reason = reason,
+            editorGeneration = current.editorGeneration
+        )
+    }
+
+    companion object {
+        internal fun isCursorOutsideSnapshot(
+            snapshot: VoiceCommitSnapshot,
+            selStart: Int,
+            selEnd: Int
+        ): Boolean {
+            val start = snapshot.anchorStartOffset ?: return false
+            val end = snapshot.anchorEndOffset ?: return false
+            if (selStart < 0 || selEnd < 0) return false
+            val minAllowed = (start - 2).coerceAtLeast(0)
+            val slack = maxOf(16, snapshot.committedText.length / 2)
+            val maxAllowed = end + slack
+            return selStart < minAllowed || selEnd < minAllowed || selStart > maxAllowed || selEnd > maxAllowed
+        }
+
+        internal fun extractEditedBlockCandidate(
+            snapshot: VoiceCommitSnapshot,
+            beforeCursor: String,
+            afterCursor: String,
+            currentSelStart: Int?
+        ): String {
+            if (afterCursor.isEmpty()) return beforeCursor
+            val combined = beforeCursor + afterCursor
+            if (combined.isBlank()) return ""
+            val anchorStart = snapshot.anchorStartOffset
+            if (anchorStart == null || currentSelStart == null) {
+                return combined
+            }
+            val fieldStartOfBefore = currentSelStart - beforeCursor.length
+            val blockStart = (anchorStart - fieldStartOfBefore).coerceIn(0, combined.length)
+            val committedTokenCount = snapshot.committedText.trim()
+                .split(Regex("""\s+"""))
+                .count { it.isNotEmpty() }
+            if (committedTokenCount <= 0) return combined.substring(blockStart)
+            val tail = combined.substring(blockStart)
+            val tokens = tail.trimStart().split(Regex("""\s+""")).filter { it.isNotEmpty() }
+            return if (tokens.size > committedTokenCount) {
+                tokens.take(committedTokenCount).joinToString(" ")
+            } else {
+                tail
+            }
+        }
+    }
+}
+
 /**
  * Pure-JVM policy/decision helpers for [VoiceSessionCoordinator] so routing,
  * privacy gates, labels, and text boundary logic can be unit-tested without Android.
@@ -973,6 +1305,58 @@ internal object VoiceCoordinatorCore {
         languageToolsAllowed: Boolean
     ): Boolean = committed.isNotBlank() && learningEnabled && !incognitoMode && !privateEditor && languageToolsAllowed
 
+    /**
+     * Pure-JVM handler linking [VoiceCommitDiffEvent] (Issue #318) through
+     * [com.tapwing.keyboard.stt.AutoDiffLearner] into [AdaptiveDictionaryStore.recordVoiceCorrection]
+     * (Issue #319). Strictly fail-closed when privacy gates forbid learning or when the event
+     * comes from a stale editor generation.
+     */
+    fun learnFromVoiceCommitDiff(
+        event: VoiceCommitDiffEvent,
+        dictionaryStore: AdaptiveDictionaryStore,
+        learningEnabled: Boolean,
+        incognitoMode: Boolean,
+        privateEditor: Boolean,
+        languageToolsAllowed: Boolean,
+        currentEditorGeneration: Long
+    ): Int {
+        if (!shouldLearnFromEditedBlock(
+                committed = event.committedText,
+                learningEnabled = learningEnabled,
+                incognitoMode = incognitoMode,
+                privateEditor = privateEditor,
+                languageToolsAllowed = languageToolsAllowed
+            )
+        ) {
+            return 0
+        }
+        if (event.reason != VoiceCommitDiffReason.EDITOR_CHANGE &&
+            event.editorGeneration != currentEditorGeneration
+        ) {
+            return 0
+        }
+        val corrections = com.tapwing.keyboard.stt.AutoDiffLearner.correctionsFromEditedBlock(
+            committedBlock = event.committedText,
+            currentBeforeCursor = event.editedText
+        )
+        if (corrections.isEmpty()) return 0
+        corrections.forEach { correction ->
+            val previousWord = com.tapwing.keyboard.stt.AutoDiffLearner.precedingTokenForCorrection(
+                committedText = event.committedText,
+                editedText = event.editedText,
+                correction = correction
+            )
+            dictionaryStore.recordVoiceCorrection(
+                heardWord = correction.heardWord,
+                correctedWord = correction.correctedWord,
+                learningEnabled = learningEnabled,
+                incognito = incognitoMode,
+                previousWord = previousWord
+            )
+        }
+        return corrections.size
+    }
+
     fun resolveRawTranscriptToAttach(rawTranscript: String?, committedText: String): String? =
         rawTranscript?.trim()?.takeIf { it.isNotEmpty() && it != committedText }
 
@@ -1022,6 +1406,7 @@ internal class VoiceSessionCoordinator(
     private val onRefreshContext: () -> Unit,
     private val onSavePendingVoiceDraft: (String?) -> Unit = {},
     private val onAttachRawTranscript: (String) -> Unit = {},
+    private val onVoiceCommitDiff: (VoiceCommitDiffEvent) -> Unit = {},
     onTranscriptReady: (String, Boolean) -> Unit
 ) {
     private var streamingComposingActive: Boolean = false
@@ -1046,6 +1431,8 @@ internal class VoiceSessionCoordinator(
 
     var lastDictatedBlockText: String = ""
         private set
+
+    internal val voiceCommitDiffTracker = VoiceCommitDiffTracker()
 
     private var lastRawTranscriptForUndo: String = ""
     private var speechTranslationState: SpeechTranslationSessionState = SpeechTranslationSessionState()
@@ -1101,6 +1488,7 @@ internal class VoiceSessionCoordinator(
     fun clearLastInsertedWords() {
         lastVoiceInsertedWords = emptySet()
         lastDictatedBlockText = ""
+        voiceCommitDiffTracker.clear()
     }
 
     fun handleMicClicked() {
@@ -1390,6 +1778,7 @@ internal class VoiceSessionCoordinator(
         if (!committed) return false
         speechTranslationState = next
         lastDictatedBlockText = commitSnapshot.translatedText
+        captureVoiceCommitSnapshot(commitSnapshot.translatedText, prefsProvider(), snapshot)
         val rawToAttach = VoiceCoordinatorCore.resolveRawTranscriptToAttach(
             rawTranscript = commitSnapshot.sourceText,
             committedText = commitSnapshot.translatedText
@@ -1420,6 +1809,7 @@ internal class VoiceSessionCoordinator(
             speechTranslationState = next
             lastDictatedBlockText = ""
             lastRawTranscriptForUndo = ""
+            voiceCommitDiffTracker.clear()
             onRefreshContext()
         }
         return undone
@@ -1856,6 +2246,7 @@ internal class VoiceSessionCoordinator(
             activeSessionPlan = null
             activeSessionId = 0L
             activeDirectAudioContext = null
+            voiceCommitDiffTracker.clear()
         }
         voiceController.cancel(keepRotationResume)
     }
@@ -2139,6 +2530,15 @@ internal class VoiceSessionCoordinator(
                     if (lastDictatedBlockText == plan.originalSuffix) {
                         lastDictatedBlockText = plan.replacementSuffix
                     }
+                    voiceCommitDiffTracker.updateCommittedText(
+                        expectedOriginal = plan.originalSuffix,
+                        updatedText = plan.replacementSuffix,
+                        editorGeneration = snapshot.generation,
+                        learningEnabled = prefs.learningEnabled,
+                        incognitoMode = prefs.incognitoMode,
+                        privateEditor = snapshot.privateEditor,
+                        languageToolsAllowed = snapshot.languageToolsAllowed
+                    )
                     onRecordEditorUndo(
                         plan.originalSuffix,
                         plan.replacementSuffix,
@@ -2175,6 +2575,17 @@ internal class VoiceSessionCoordinator(
             val previous = target.text
             lastDictatedBlockText = raw
             lastRawTranscriptForUndo = ""
+            val prefs = voicePrefs ?: prefsProvider()
+            val snapshot = editorSnapshotProvider()
+            voiceCommitDiffTracker.updateCommittedText(
+                expectedOriginal = previous,
+                updatedText = raw,
+                editorGeneration = snapshot.generation,
+                learningEnabled = prefs.learningEnabled,
+                incognitoMode = prefs.incognitoMode,
+                privateEditor = snapshot.privateEditor,
+                languageToolsAllowed = snapshot.languageToolsAllowed
+            )
             onRecordEditorUndo(
                 previous,
                 raw,
@@ -2338,16 +2749,54 @@ internal class VoiceSessionCoordinator(
         }
     }
 
+    private fun captureVoiceCommitSnapshot(
+        committedText: String,
+        prefs: TapwingPrefs,
+        snapshot: EditorSessionSnapshot
+    ) {
+        voiceCommitDiffTracker.capture(
+            committedText = committedText,
+            editorGeneration = snapshot.generation,
+            anchorStartOffset = null,
+            anchorEndOffset = null,
+            learningEnabled = prefs.learningEnabled,
+            incognitoMode = prefs.incognitoMode,
+            privateEditor = snapshot.privateEditor,
+            languageToolsAllowed = snapshot.languageToolsAllowed
+        )
+    }
+
     /**
-     * Issue #246: if the user edited the previous dictation block (e.g. ASR
-     * heard "Maier", user fixed it to "Meyer"), feed high-confidence
-     * near-spelling corrections into the dictionary. Strictly guarded:
+     * Issue #246 / #319: consumes an external [VoiceCommitDiffEvent] (e.g. from
+     * [TextInputCoordinator]) and learns high-confidence near-spelling fixes via
+     * [AdaptiveDictionaryStore.recordVoiceCorrection]. Fail-closed in private,
+     * incognito, no-personalized-learning, and learning-disabled modes.
+     */
+    internal fun handleVoiceCommitDiff(event: VoiceCommitDiffEvent): Int {
+        val prefs = prefsProvider()
+        val snapshot = editorSnapshotProvider()
+        return VoiceCoordinatorCore.learnFromVoiceCommitDiff(
+            event = event,
+            dictionaryStore = dictionaryStoreProvider(),
+            learningEnabled = prefs.learningEnabled,
+            incognitoMode = prefs.incognitoMode,
+            privateEditor = snapshot.privateEditor,
+            languageToolsAllowed = snapshot.languageToolsAllowed,
+            currentEditorGeneration = snapshot.generation
+        )
+    }
+
+    /**
+     * Issue #246 / #318 / #319: if the user edited the previous dictation block
+     * (e.g. ASR heard "Maier", user fixed it to "Meyer"), emit a
+     * [VoiceCommitDiffEvent] and feed high-confidence near-spelling corrections
+     * into [AdaptiveDictionaryStore.recordVoiceCorrection]. Strictly guarded:
      * learning must be enabled, and privateEditor / incognito / fields that
-     * disallow language tools never trigger learning.
+     * disallow language tools never trigger learning and always clear the snapshot.
      */
     private fun maybeLearnFromEditedVoiceBlock(prefs: TapwingPrefs) {
-        val committed = lastDictatedBlockText
         val snapshot = editorSnapshotProvider()
+        val committed = voiceCommitDiffTracker.currentSnapshot()?.committedText ?: lastDictatedBlockText
         if (!VoiceCoordinatorCore.shouldLearnFromEditedBlock(
                 committed = committed,
                 learningEnabled = prefs.learningEnabled,
@@ -2355,20 +2804,35 @@ internal class VoiceSessionCoordinator(
                 privateEditor = snapshot.privateEditor,
                 languageToolsAllowed = snapshot.languageToolsAllowed
             )
-        ) return
-        val connection = connectionProvider() ?: return
-        val before = connection.safeGetSurroundingSnapshot(beforeChars = 600, afterChars = 0).before
-        val corrections = com.tapwing.keyboard.stt.AutoDiffLearner.correctionsFromEditedBlock(committed, before)
-        if (corrections.isEmpty()) return
-        val store = dictionaryStoreProvider()
-        corrections.forEach { correction ->
-            store.recordVoiceCorrection(
-                heardWord = correction.heardWord,
-                correctedWord = correction.correctedWord,
-                learningEnabled = prefs.learningEnabled,
-                incognito = prefs.incognitoMode
-            )
+        ) {
+            voiceCommitDiffTracker.clear()
+            return
         }
+        val connection = connectionProvider() ?: run {
+            voiceCommitDiffTracker.clear()
+            return
+        }
+        val before = connection.safeGetSurroundingSnapshot(beforeChars = 600, afterChars = 0).before
+        val diffEvent = voiceCommitDiffTracker.triggerDiffIfChanged(
+            editedText = before,
+            reason = VoiceCommitDiffReason.NEW_VOICE_COMMIT,
+            editorGeneration = snapshot.generation,
+            learningEnabled = prefs.learningEnabled,
+            incognitoMode = prefs.incognitoMode,
+            privateEditor = snapshot.privateEditor,
+            languageToolsAllowed = snapshot.languageToolsAllowed,
+            clearAfterEmit = true
+        ) ?: return
+        VoiceCoordinatorCore.learnFromVoiceCommitDiff(
+            event = diffEvent,
+            dictionaryStore = dictionaryStoreProvider(),
+            learningEnabled = prefs.learningEnabled,
+            incognitoMode = prefs.incognitoMode,
+            privateEditor = snapshot.privateEditor,
+            languageToolsAllowed = snapshot.languageToolsAllowed,
+            currentEditorGeneration = snapshot.generation
+        )
+        onVoiceCommitDiff(diffEvent)
     }
 
     private fun insertVoiceText(
@@ -2428,6 +2892,7 @@ internal class VoiceSessionCoordinator(
         }
         voiceController.recordInsertionTiming()
         val snapshot = editorSnapshotProvider()
+        captureVoiceCommitSnapshot(committedText, prefs, snapshot)
         statsStoreProvider().recordVoiceDictation(committedText.length, snapshot.privateEditor || prefs.incognitoMode)
         lastVoiceInsertedWords = VoiceCoordinatorCore.extractVoiceInsertedWords(committedText)
         if (snapshot.languageToolsAllowed) {
@@ -2471,6 +2936,17 @@ internal class VoiceSessionCoordinator(
             if (lastDictatedBlockText == target.text) {
                 lastDictatedBlockText = updated
             }
+            val prefs = voicePrefs ?: prefsProvider()
+            val snapshot = editorSnapshotProvider()
+            voiceCommitDiffTracker.updateCommittedText(
+                expectedOriginal = target.text,
+                updatedText = updated,
+                editorGeneration = snapshot.generation,
+                learningEnabled = prefs.learningEnabled,
+                incognitoMode = prefs.incognitoMode,
+                privateEditor = snapshot.privateEditor,
+                languageToolsAllowed = snapshot.languageToolsAllowed
+            )
             onRecordEditorUndo(
                 target.text,
                 updated,
@@ -2486,6 +2962,7 @@ internal class VoiceSessionCoordinator(
         val target = connection.readWritingTarget(useSelection = false) ?: return
         if (target.text.isEmpty() || !target.replace(connection, "")) return
         lastDictatedBlockText = ""
+        voiceCommitDiffTracker.clear()
         onRecordEditorUndo(
             target.text,
             "",

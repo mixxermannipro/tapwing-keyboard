@@ -125,7 +125,8 @@ class TextInputCoordinator(
     val undoManager: UndoManager = UndoManager(),
     private val doubleSpaceWindowMs: Long = 420L,
     private val uptimeMsProvider: () -> Long = { SystemClock.uptimeMillis() },
-    private val swipeDecodeDispatcher: CoroutineDispatcher = Dispatchers.Default
+    private val swipeDecodeDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val onVoiceCommitDiff: ((VoiceCommitDiffEvent) -> Unit)? = null
 ) {
     private val wordDeleteRegex = Regex("""[\p{Zs}\t]*[^\s]+[\p{Zs}\t]*$""")
     private val trailingHorizontalWsRegex = Regex("""[\p{Zs}\t]+$""")
@@ -165,6 +166,8 @@ class TextInputCoordinator(
     private val activeDeleteBuffer = StringBuilder()
     private val sessionRejectedCorrections = mutableSetOf<Pair<String, String>>()
     private var lastAutoLearnedCorrection: AutoLearnedRecord? = null
+    private val voiceCommitDiffTracker = VoiceCommitDiffTracker()
+    private var lastVoiceDiffLearningAllowed: Boolean = false
 
     private data class AutoLearnedRecord(
         val targetWord: String,
@@ -172,6 +175,135 @@ class TextInputCoordinator(
         val previousTwoWord: String?,
         val appPackage: String?
     )
+
+    internal fun currentVoiceCommitSnapshot(): VoiceCommitSnapshot? =
+        voiceCommitDiffTracker.currentSnapshot()
+
+    internal fun clearVoiceCommitSnapshot() {
+        voiceCommitDiffTracker.clear()
+        lastVoiceDiffLearningAllowed = false
+    }
+
+    private fun isVoiceDiffAllowed(host: TextInputHost): Boolean {
+        val editor = host.editorSnapshot
+        val prefs = host.currentPrefs
+        val allowed = prefs.learningEnabled &&
+            !prefs.incognitoMode &&
+            !editor.privateEditor &&
+            editor.languageToolsAllowed
+        lastVoiceDiffLearningAllowed = allowed
+        if (!allowed) {
+            voiceCommitDiffTracker.clear()
+        }
+        return allowed
+    }
+
+    private fun captureVoiceCommitSnapshot(
+        host: TextInputHost,
+        target: TextTarget,
+        committedText: String
+    ) {
+        if (!isVoiceDiffAllowed(host)) return
+        val clean = committedText.trim()
+        if (clean.isEmpty()) {
+            voiceCommitDiffTracker.clear()
+            return
+        }
+        val endOffset = target.getSelectionStart()
+        val trailingWs = committedText.length - committedText.trimEnd().length
+        val adjustedEnd = endOffset?.let { (it - trailingWs).coerceAtLeast(0) }
+        val adjustedStart = adjustedEnd?.let { (it - clean.length).coerceAtLeast(0) }
+        voiceCommitDiffTracker.capture(
+            committedText = clean,
+            editorGeneration = host.editorSnapshot.generation,
+            anchorStartOffset = adjustedStart,
+            anchorEndOffset = adjustedEnd,
+            learningEnabled = host.currentPrefs.learningEnabled,
+            incognitoMode = host.currentPrefs.incognitoMode,
+            privateEditor = host.editorSnapshot.privateEditor,
+            languageToolsAllowed = host.editorSnapshot.languageToolsAllowed
+        )
+    }
+
+    private fun readVoiceDiffCandidate(host: TextInputHost, target: TextTarget): String? {
+        if (!isVoiceDiffAllowed(host)) return null
+        val snap = voiceCommitDiffTracker.currentSnapshot() ?: return null
+        val surrounding = target.getSurroundingSnapshot(beforeChars = 600, afterChars = 300)
+        return VoiceCommitDiffTracker.extractEditedBlockCandidate(
+            snapshot = snap,
+            beforeCursor = surrounding.before,
+            afterCursor = surrounding.after,
+            currentSelStart = target.getSelectionStart()
+        )
+    }
+
+    private fun recordVoiceCommitManualEdit(host: TextInputHost, target: TextTarget) {
+        if (!isVoiceDiffAllowed(host) || !voiceCommitDiffTracker.hasSnapshot()) return
+        val observed = readVoiceDiffCandidate(host, target)
+        voiceCommitDiffTracker.markManualEdit(
+            observedText = observed,
+            editorGeneration = host.editorSnapshot.generation,
+            learningEnabled = host.currentPrefs.learningEnabled,
+            incognitoMode = host.currentPrefs.incognitoMode,
+            privateEditor = host.editorSnapshot.privateEditor,
+            languageToolsAllowed = host.editorSnapshot.languageToolsAllowed
+        )
+    }
+
+    private fun observeVoiceCommitText(host: TextInputHost, target: TextTarget) {
+        if (!isVoiceDiffAllowed(host) || !voiceCommitDiffTracker.isDirty()) return
+        val observed = readVoiceDiffCandidate(host, target)
+        voiceCommitDiffTracker.observeEditedText(
+            observedText = observed,
+            editorGeneration = host.editorSnapshot.generation,
+            learningEnabled = host.currentPrefs.learningEnabled,
+            incognitoMode = host.currentPrefs.incognitoMode,
+            privateEditor = host.editorSnapshot.privateEditor,
+            languageToolsAllowed = host.editorSnapshot.languageToolsAllowed
+        )
+    }
+
+    private fun maybeEmitVoiceCommitDiff(
+        host: TextInputHost,
+        target: TextTarget,
+        reason: VoiceCommitDiffReason,
+        requireDirty: Boolean = true
+    ): VoiceCommitDiffEvent? {
+        if (!isVoiceDiffAllowed(host) || !voiceCommitDiffTracker.hasSnapshot()) return null
+        if (requireDirty && !voiceCommitDiffTracker.isDirty()) return null
+        val candidate = readVoiceDiffCandidate(host, target).orEmpty()
+        val event = voiceCommitDiffTracker.triggerDiffIfChanged(
+            editedText = candidate,
+            reason = reason,
+            editorGeneration = host.editorSnapshot.generation,
+            learningEnabled = host.currentPrefs.learningEnabled,
+            incognitoMode = host.currentPrefs.incognitoMode,
+            privateEditor = host.editorSnapshot.privateEditor,
+            languageToolsAllowed = host.editorSnapshot.languageToolsAllowed,
+            requireDirty = requireDirty,
+            clearAfterEmit = true
+        )
+        if (event != null) {
+            onVoiceCommitDiff?.invoke(event)
+        }
+        return event
+    }
+
+    private fun flushObservedVoiceCommitDiff(reason: VoiceCommitDiffReason): VoiceCommitDiffEvent? {
+        val allowed = lastVoiceDiffLearningAllowed
+        lastVoiceDiffLearningAllowed = false
+        val event = voiceCommitDiffTracker.flushObserved(
+            reason = reason,
+            learningEnabled = allowed,
+            incognitoMode = !allowed,
+            privateEditor = !allowed,
+            languageToolsAllowed = allowed
+        )
+        if (event != null) {
+            onVoiceCommitDiff?.invoke(event)
+        }
+        return event
+    }
 
     fun clearTransientState() {
         pendingSmartUndoPair = null
@@ -211,6 +343,7 @@ class TextInputCoordinator(
     }
 
     fun resetForNewEditor() {
+        flushObservedVoiceCommitDiff(VoiceCommitDiffReason.EDITOR_CHANGE)
         suggestionGeneration.incrementAndGet()
         clearTransientState()
         sessionRejectedCorrections.clear()
@@ -226,6 +359,7 @@ class TextInputCoordinator(
     }
 
     fun resetForInputViewStart() {
+        clearVoiceCommitSnapshot()
         suggestionGeneration.incrementAndGet()
         clearTransientState()
         composingWord.clear()
@@ -238,6 +372,7 @@ class TextInputCoordinator(
     }
 
     fun clearUndoHistory() {
+        flushObservedVoiceCommitDiff(VoiceCommitDiffReason.EDITOR_CHANGE)
         clearTransientState()
         undoManager.clear()
     }
@@ -541,6 +676,7 @@ class TextInputCoordinator(
                 finishComposing(target)
                 pendingSmartUndoPair = null
                 pendingSuggestionSpace = null
+                maybeEmitVoiceCommitDiff(host, target, VoiceCommitDiffReason.EDIT_BOUNDARY)
                 commitPendingProfileSnapshot(host)
                 learnCompletedTrailingWord(host, target)
                 performEditorEnterAction(host, target)
@@ -630,6 +766,13 @@ class TextInputCoordinator(
                     recordAutocorrection(host, target, finalCorrection, if (committed) output else "")
                 } else {
                     undoManager.dismissBanner()
+                }
+                if (committed) {
+                    if (output in PUNCTUATION_OUTPUTS) {
+                        maybeEmitVoiceCommitDiff(host, target, VoiceCommitDiffReason.EDIT_BOUNDARY)
+                    } else {
+                        observeVoiceCommitText(host, target)
+                    }
                 }
                 host.statsStoreOrNull()?.recordKeystroke(
                     output.length,
@@ -964,6 +1107,7 @@ class TextInputCoordinator(
         }
         if (committed) {
             markSelfSelectionEdit(target)
+            maybeEmitVoiceCommitDiff(host, target, VoiceCommitDiffReason.EDIT_BOUNDARY)
         }
         if (committed && SmartLayoutBehavior.shouldAutoReturnToLettersAfterSpace(host.uiState.layoutPage, before)) {
             host.updateUiState { it.copy(layoutPage = KeyboardLayoutPage.LETTERS) }
@@ -1220,6 +1364,7 @@ class TextInputCoordinator(
                 } else {
                     clearDeletedWordTracking()
                 }
+                recordVoiceCommitManualEdit(host, target)
                 recordEditorUndo(
                     host = host,
                     target = target,
@@ -1252,6 +1397,7 @@ class TextInputCoordinator(
                     target.setComposingText("", 1)
                     target.finishComposingText()
                 }
+                recordVoiceCommitManualEdit(host, target)
                 refreshContextAndSuggestions(host, target)
                 return
             } else {
@@ -1322,6 +1468,7 @@ class TextInputCoordinator(
             }
             // Same label/banner mechanism as other edits; tapping the chip
             // restores the deleted grapheme via performUndoWithSideEffects().
+            recordVoiceCommitManualEdit(host, target)
             recordEditorUndo(
                 host = host,
                 target = target,
@@ -1488,6 +1635,7 @@ class TextInputCoordinator(
             if (!isPrivate && wordCount == 1 && trimmed.isNotEmpty() && !trimmed.any(Char::isWhitespace)) {
                 noteDeletedWordCandidate(host, trimmed, ctxBefore)
             }
+            recordVoiceCommitManualEdit(host, target)
             val label = UndoLabels.format(activeLocale, UndoLabelKind.RESTORE_WORDS, count = wordCount)
             recordEditorUndo(
                 host = host,
@@ -1511,6 +1659,7 @@ class TextInputCoordinator(
         if (!isPrivate && singleDeleted != null && !singleDeleted.any(Char::isWhitespace)) {
             noteDeletedWordCandidate(host, singleDeleted, ctxBeforeSwipe)
         }
+        recordVoiceCommitManualEdit(host, target)
         host.updateUiState {
             it.copy(proactiveUndo = if (isPrivate) null else (banner ?: undoManager.activeBanner()))
         }
@@ -1720,6 +1869,10 @@ class TextInputCoordinator(
             }
         }
 
+        if (before.isNotEmpty()) {
+            recordVoiceCommitManualEdit(host, target)
+            maybeEmitVoiceCommitDiff(host, target, VoiceCommitDiffReason.MANUAL_EDIT)
+        }
         recordEditorUndo(
             host = host,
             target = target,
@@ -1740,7 +1893,14 @@ class TextInputCoordinator(
         label: String,
         originalCorrectionWord: String? = null
     ) {
-        if (host.editorSnapshot.privateEditor || host.currentPrefs.incognitoMode) return
+        if (host.editorSnapshot.privateEditor || host.currentPrefs.incognitoMode) {
+            voiceCommitDiffTracker.clear()
+            lastVoiceDiffLearningAllowed = false
+            return
+        }
+        if (reason == UndoReason.VOICE_INSERT) {
+            captureVoiceCommitSnapshot(host, target, afterText)
+        }
         val anchor = target.readUndoAnchor() ?: return
         if (anchor.selected.isNotEmpty()) return
         undoManager.record(
@@ -1835,6 +1995,11 @@ class TextInputCoordinator(
                     rejectedTarget = rejectedTarget
                 )
             }
+        }
+        if (snapshot.reason == UndoReason.VOICE_INSERT) {
+            clearVoiceCommitSnapshot()
+        } else {
+            observeVoiceCommitText(host, target)
         }
         if (snapshot.reason == UndoReason.AI_REWRITE) host.onResetWritingRequest()
         refreshContextAndSuggestions(host, target)
@@ -1980,6 +2145,22 @@ class TextInputCoordinator(
         candidatesStart: Int = -1,
         candidatesEnd: Int = -1
     ) {
+        if (!isVoiceDiffAllowed(host)) {
+            voiceCommitDiffTracker.clear()
+        } else if (oldSelStart != newSelStart || oldSelEnd != newSelEnd) {
+            val jumpEvent = voiceCommitDiffTracker.onSelectionChanged(
+                newSelStart = newSelStart,
+                newSelEnd = newSelEnd,
+                editorGeneration = host.editorSnapshot.generation,
+                learningEnabled = host.currentPrefs.learningEnabled,
+                incognitoMode = host.currentPrefs.incognitoMode,
+                privateEditor = host.editorSnapshot.privateEditor,
+                languageToolsAllowed = host.editorSnapshot.languageToolsAllowed
+            )
+            if (jumpEvent != null) {
+                onVoiceCommitDiff?.invoke(jumpEvent)
+            }
+        }
         if (oldSelStart == newSelStart && oldSelEnd == newSelEnd) {
             // Still clear stale composing state if cursor offset is unchanged after an in-place replacement
             if (composingActive && composingWord.isNotEmpty() &&
@@ -2030,6 +2211,9 @@ class TextInputCoordinator(
     internal fun refreshContextAndSuggestions(host: TextInputHost, target: TextTarget?, force: Boolean = false) {
         val editor = host.editorSnapshot
         val prefs = host.currentPrefs
+        if (!isVoiceDiffAllowed(host)) {
+            voiceCommitDiffTracker.clear()
+        }
         val snapshot = if (editor.privateEditor || (!editor.languageToolsAllowed && !editor.isEmailField && !editor.isUrlField && !editor.hasSmartField)) {
             null
         } else {

@@ -4,7 +4,11 @@ package com.tapwing.keyboard.stt
 
 import java.io.File
 
-/** One recorded utterance handed to an ASR/direct-audio engine. */
+/**
+ * Legacy STT contract DTOs retained while referenced by `CoverageRatchet70Test`
+ * (outside the scope of #317). Unused engine/orchestrator interfaces were
+ * removed in #317.
+ */
 data class AudioInput(
     val file: File?,
     val mimeType: String = "audio/wav",
@@ -24,12 +28,6 @@ data class AsrResult(
     val providerId: String
 )
 
-/** Speech → raw transcript (Groq Whisper, Sherpa-ONNX, …). */
-interface AsrEngine {
-    val id: String
-    suspend fun transcribe(request: AsrRequest): Result<AsrResult>
-}
-
 data class TextProcessRequest(
     val rawTranscript: String,
     /** Bounded cursor context; empty unless the user opted in to cloud context. */
@@ -43,12 +41,6 @@ data class TextProcessResult(
     val providerId: String
 )
 
-/** Raw transcript → cleaned/rewritten text (cloud LLM, Gemini Nano, rules). */
-interface TextProcessorEngine {
-    val id: String
-    suspend fun process(request: TextProcessRequest): Result<TextProcessResult>
-}
-
 /** Structured result of a direct-audio (1-hop) call. */
 data class DirectTranscription(
     val rawTranscript: String,
@@ -58,14 +50,3 @@ data class DirectTranscription(
     val text: String,
     val providerId: String
 )
-
-/** Audio → structured intent in a single call (Gemini direct-audio mode). */
-interface DirectAudioEngine {
-    val id: String
-    suspend fun transcribeDirect(request: AsrRequest): Result<DirectTranscription>
-}
-
-/** Orchestrates ASR + text processing (+ optional direct-audio) with failover. */
-interface VoicePipelineOrchestrator {
-    suspend fun transcribe(request: AsrRequest): Result<DirectTranscription>
-}

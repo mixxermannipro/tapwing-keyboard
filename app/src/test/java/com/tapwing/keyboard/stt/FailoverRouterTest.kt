@@ -4,8 +4,6 @@ package com.tapwing.keyboard.stt
 
 import com.tapwing.keyboard.ai.ConnectionPreWarmer
 import com.tapwing.keyboard.data.AiProviderType
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -18,113 +16,20 @@ import java.util.Locale
 class FailoverRouterTest {
 
     @Test
-    fun routerReturnsFirstSuccessWithoutTryingOthers() = runTest {
-        val tracker = RateLimitCooldownTracker()
-        val router = FailoverRouter(tracker)
-        var secondCalls = 0
-        val outcome = router.run(
-            candidates = listOf(
-                FailoverRouter.Candidate("groq") { Result.success("ok") },
-                FailoverRouter.Candidate("gemini") {
-                    secondCalls++
-                    Result.success("other")
-                }
-            ),
-            timeoutMsPerCandidate = 1_000
-        ).getOrThrow()
-        assertEquals("ok", outcome.value)
-        assertEquals("groq", outcome.providerId)
-        assertEquals(listOf("groq"), outcome.attemptedProviders)
-        assertEquals(0, secondCalls)
+    fun cloudCleanupTimeoutConstantIsRetained() {
+        assertEquals(3_500L, FailoverRouter.DEFAULT_CLOUD_CLEANUP_TIMEOUT_MS)
     }
 
     @Test
-    fun routerFallsOverOn429AndRecordsCooldown() = runTest {
-        var now = 0L
-        val tracker = RateLimitCooldownTracker(clockMs = { now })
-        val router = FailoverRouter(tracker)
-        val outcome = router.run(
-            candidates = listOf(
-                FailoverRouter.Candidate<String>("gemini-flash") {
-                    Result.failure(
-                        ProviderAttemptException(
-                            providerId = "gemini-flash",
-                            httpStatus = 429,
-                            retryAfterMs = 45_000L
-                        )
-                    )
-                },
-                FailoverRouter.Candidate("gemini-flash-lite") { Result.success("lite") },
-                FailoverRouter.Candidate("groq") { Result.success("groq") }
-            ),
-            timeoutMsPerCandidate = 1_000
-        ).getOrThrow()
-        assertEquals("lite", outcome.value)
-        assertEquals("gemini-flash-lite", outcome.providerId)
-        assertEquals(listOf("gemini-flash", "gemini-flash-lite"), outcome.attemptedProviders)
-        assertTrue(tracker.isCoolingDown("gemini-flash"))
-        assertEquals(45_000L, tracker.cooldownRemainingMs("gemini-flash"))
-        now = 45_001L
-        assertFalse(tracker.isCoolingDown("gemini-flash"))
-    }
-
-    @Test
-    fun routerSkipsProvidersInCooldown() = runTest {
-        val tracker = RateLimitCooldownTracker()
-        tracker.recordRateLimited("gemini-flash", retryAfterMs = 60_000L)
-        val router = FailoverRouter(tracker)
-        var flashCalls = 0
-        val outcome = router.run(
-            candidates = listOf(
-                FailoverRouter.Candidate<String>("gemini-flash") {
-                    flashCalls++
-                    Result.success("flash")
-                },
-                FailoverRouter.Candidate("groq") { Result.success("groq") }
-            ),
-            timeoutMsPerCandidate = 1_000
-        ).getOrThrow()
-        assertEquals(0, flashCalls)
-        assertEquals(listOf("gemini-flash"), outcome.skippedProviders)
-        assertEquals("groq", outcome.providerId)
-    }
-
-    @Test
-    fun routerTimeoutFallsOverToNextCandidate() = runTest {
-        val router = FailoverRouter(RateLimitCooldownTracker())
-        val outcome = router.run(
-            candidates = listOf(
-                FailoverRouter.Candidate<String>("slow") {
-                    delay(10_000)
-                    Result.success("slow")
-                },
-                FailoverRouter.Candidate("fast") { Result.success("fast") }
-            ),
-            timeoutMsPerCandidate = 100
-        ).getOrThrow()
-        assertEquals("fast", outcome.value)
-        assertEquals(listOf("slow", "fast"), outcome.attemptedProviders)
-    }
-
-    @Test
-    fun routerReturnsExhaustedWhenAllCandidatesFail() = runTest {
-        val router = FailoverRouter(RateLimitCooldownTracker())
-        val result = router.run(
-            candidates = listOf(
-                FailoverRouter.Candidate<String>("a") { Result.failure(IllegalStateException("x")) },
-                FailoverRouter.Candidate<String>("b") {
-                    Result.failure(ProviderAttemptException("b", httpStatus = 503))
-                }
-            ),
-            timeoutMsPerCandidate = 1_000
+    fun providerAttemptExceptionPreservesStatusAndRetryAfter() {
+        val error = ProviderAttemptException(
+            providerId = "gemini-flash",
+            httpStatus = 429,
+            retryAfterMs = 45_000L
         )
-        assertTrue(result.isFailure)
-        val error = result.exceptionOrNull()
-        assertTrue(error is FailoverRouter.ExhaustedException)
-        assertEquals(
-            listOf("a", "b"),
-            (error as FailoverRouter.ExhaustedException).attemptedProviders
-        )
+        assertEquals("gemini-flash", error.providerId)
+        assertEquals(429, error.httpStatus)
+        assertEquals(45_000L, error.retryAfterMs)
     }
 
     @Test

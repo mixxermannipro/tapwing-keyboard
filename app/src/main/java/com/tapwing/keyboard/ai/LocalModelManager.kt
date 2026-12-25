@@ -181,48 +181,35 @@ class LocalModelManager(
 
     /**
      * Picks the best installed on-device speech model for the active locale:
-     * 1) Preferred model if installed AND supports the active locale (and multilingual if requested)
-     * 2) When preferMultilingual=true, installed speech models with native multilingual code-switching
-     * 3) Next-gen Sherpa-ONNX model supporting the active locale
-     * 4) Any installed Whisper model (supports all locales)
-     * 5) Preferred model regardless of locale, or any installed speech model as last resort
+     * 1) Preferred model if installed, fits RAM (when specified), supports the active locale (and multilingual if requested)
+     * 2) Catalog recommendation for the normalized locale (and RAM budget when specified) if installed
+     * 3) When preferMultilingual=true, installed speech models with native multilingual code-switching
+     * 4) Next-gen Sherpa-ONNX model supporting the active locale
+     * 5) Any installed Whisper model (supports all locales)
+     * 6) Fallback without RAM filter, preferred model regardless of locale, or any installed speech model
      */
+    @JvmOverloads
     fun bestInstalledSpeechModel(
         preferredId: String,
         locale: String,
-        preferMultilingual: Boolean = false
+        preferMultilingual: Boolean = false,
+        totalRamGb: Int? = null
     ): Pair<LocalModelSpec, File>? {
-        val preferred = LocalModelCatalog.findById(preferredId)?.takeIf { it.kind.isSpeechModel }
-        if (preferred != null && preferred.supportsLocale(locale) &&
-            (!preferMultilingual || preferred.supportsMultilingualCodeSwitching)
-        ) {
-            installedModelFile(preferred.id)?.let { return preferred to it }
+        if (!isUserUnlocked()) return null
+        val resolvedFiles = HashMap<String, File?>()
+        fun resolveFile(id: String): File? {
+            if (resolvedFiles.containsKey(id)) return resolvedFiles[id]
+            return installedModelFile(id).also { resolvedFiles[id] = it }
         }
-        if (preferMultilingual) {
-            for (spec in LocalModelCatalog.speechModels) {
-                if (spec.supportsMultilingualCodeSwitching && spec.supportsLocale(locale)) {
-                    installedModelFile(spec.id)?.let { return spec to it }
-                }
-            }
-        }
-        if (preferred != null && preferred.supportsLocale(locale)) {
-            installedModelFile(preferred.id)?.let { return preferred to it }
-        }
-        for (spec in LocalModelCatalog.sherpaModels) {
-            if (spec.supportsLocale(locale)) {
-                installedModelFile(spec.id)?.let { return spec to it }
-            }
-        }
-        for (spec in LocalModelCatalog.whisperModels) {
-            installedModelFile(spec.id)?.let { return spec to it }
-        }
-        if (preferred != null) {
-            installedModelFile(preferred.id)?.let { return preferred to it }
-        }
-        for (spec in LocalModelCatalog.speechModels) {
-            installedModelFile(spec.id)?.let { return spec to it }
-        }
-        return null
+        val chosen = selectBestInstalledSpeechSpec(
+            isInstalled = { id -> resolveFile(id) != null },
+            preferredId = preferredId,
+            locale = locale,
+            preferMultilingual = preferMultilingual,
+            totalRamGb = totalRamGb
+        ) ?: return null
+        val file = resolveFile(chosen.id) ?: return null
+        return chosen to file
     }
 
     /**
@@ -836,6 +823,91 @@ class LocalModelManager(
                     LocalModelKind.SHERPA_CANARY -> false
                 }
             }.getOrDefault(false)
+        }
+
+        internal fun selectBestInstalledSpeechSpec(
+            installedIds: Set<String>,
+            preferredId: String,
+            locale: String,
+            preferMultilingual: Boolean = false,
+            totalRamGb: Int? = null
+        ): LocalModelSpec? = selectBestInstalledSpeechSpec(
+            isInstalled = { it in installedIds },
+            preferredId = preferredId,
+            locale = locale,
+            preferMultilingual = preferMultilingual,
+            totalRamGb = totalRamGb
+        )
+
+        private fun selectBestInstalledSpeechSpec(
+            isInstalled: (String) -> Boolean,
+            preferredId: String,
+            locale: String,
+            preferMultilingual: Boolean,
+            totalRamGb: Int?
+        ): LocalModelSpec? {
+            val normalizedLocale = LocalModelCatalog.normalizeSpeechLocale(locale)
+            val preferred = LocalModelCatalog.findById(preferredId)?.takeIf { it.kind.isSpeechModel }
+            val recommended = LocalModelCatalog.recommendedForLocale(
+                locale = normalizedLocale,
+                multilingual = preferMultilingual,
+                totalRamGb = totalRamGb
+            )
+
+            fun fitsRam(spec: LocalModelSpec): Boolean =
+                totalRamGb == null || spec.minRamGb <= totalRamGb
+
+            fun pick(requireRamFit: Boolean): LocalModelSpec? {
+                if (preferred != null &&
+                    (!requireRamFit || fitsRam(preferred)) &&
+                    preferred.supportsLocale(normalizedLocale) &&
+                    (!preferMultilingual || preferred.supportsMultilingualCodeSwitching) &&
+                    isInstalled(preferred.id)
+                ) {
+                    return preferred
+                }
+                if ((!requireRamFit || fitsRam(recommended)) &&
+                    recommended.supportsLocale(normalizedLocale) &&
+                    (!preferMultilingual || recommended.supportsMultilingualCodeSwitching) &&
+                    isInstalled(recommended.id)
+                ) {
+                    return recommended
+                }
+                if (preferMultilingual) {
+                    LocalModelCatalog.speechModels.firstOrNull { spec ->
+                        (!requireRamFit || fitsRam(spec)) &&
+                            spec.supportsMultilingualCodeSwitching &&
+                            spec.supportsLocale(normalizedLocale) &&
+                            isInstalled(spec.id)
+                    }?.let { return it }
+                }
+                if (preferred != null &&
+                    (!requireRamFit || fitsRam(preferred)) &&
+                    preferred.supportsLocale(normalizedLocale) &&
+                    isInstalled(preferred.id)
+                ) {
+                    return preferred
+                }
+                LocalModelCatalog.sherpaModels.firstOrNull { spec ->
+                    (!requireRamFit || fitsRam(spec)) &&
+                        spec.supportsLocale(normalizedLocale) &&
+                        isInstalled(spec.id)
+                }?.let { return it }
+                LocalModelCatalog.whisperModels.firstOrNull { spec ->
+                    (!requireRamFit || fitsRam(spec)) &&
+                        spec.supportsLocale(normalizedLocale) &&
+                        isInstalled(spec.id)
+                }?.let { return it }
+                return null
+            }
+
+            if (totalRamGb != null) {
+                pick(requireRamFit = true)?.let { return it }
+            }
+            pick(requireRamFit = false)?.let { return it }
+
+            if (preferred != null && isInstalled(preferred.id)) return preferred
+            return LocalModelCatalog.speechModels.firstOrNull { isInstalled(it.id) }
         }
 
         internal fun hasValidSherpaInstallation(spec: LocalModelSpec, dir: File): Boolean {

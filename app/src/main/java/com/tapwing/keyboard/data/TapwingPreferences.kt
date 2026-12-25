@@ -18,6 +18,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.tapwing.keyboard.ai.AiModelCatalog
+import com.tapwing.keyboard.ai.CloudProviderPolicy
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
@@ -357,6 +358,7 @@ class TapwingPreferencesRepository private constructor(
         val VOICE_MODE = stringPreferencesKey("voice_mode")
         val VOICE_PROCESSING_MODE = stringPreferencesKey("voice_processing_mode")
         val VOICE_TWO_PASS_PIPELINE_ENABLED = booleanPreferencesKey("voice_two_pass_pipeline_enabled")
+        val VOICE_PREFS_MIGRATION_VERSION = intPreferencesKey("voice_prefs_migration_version")
         val VOICE_ENGINE = stringPreferencesKey("voice_engine")
         val VOICE_ENGINE_TIER = stringPreferencesKey("voice_engine_tier")
         val SELECTED_WHISPER_MODEL_ID = stringPreferencesKey("selected_whisper_model_id")
@@ -424,13 +426,16 @@ class TapwingPreferencesRepository private constructor(
             }
             .onEach { p ->
                 val needsPersonalMigration = !legacyDeCleanedUp && isUserUnlockedProvider() && hasLegacyPersonalKeys(p)
+                val needsVoiceMigration = needsVoicePrefsMigration(p)
                 val needsModelMigration = hasDeprecatedModels(p)
-                if (needsPersonalMigration || needsModelMigration) {
+                if (needsPersonalMigration || needsVoiceMigration || needsModelMigration) {
                     dataStore.edit { mutable ->
                         if (needsPersonalMigration) {
                             migrateAndStripLegacyPersonalKeys(mutable)
                         }
-                        if (needsModelMigration) {
+                        if (needsVoiceMigration) {
+                            migrateLegacyVoicePreferences(mutable)
+                        } else if (needsModelMigration) {
                             migrateDeprecatedModels(mutable)
                         }
                     }
@@ -451,6 +456,7 @@ class TapwingPreferencesRepository private constructor(
             if (unlocked) {
                 migrateAndStripLegacyPersonalKeys(mutable)
             }
+            migrateLegacyVoicePreferences(mutable)
             val activeProfile = if (unlocked) profileStorage.load() else PersonalProfile()
             val current = fromPreferences(mutable, activeProfile)
             val next = transform(current)
@@ -467,6 +473,9 @@ class TapwingPreferencesRepository private constructor(
             p.contains(Keys.SNIPPET_USER_NAME) ||
             p.contains(Keys.SNIPPET_USER_EMAIL)
 
+    private fun needsVoicePrefsMigration(p: Preferences): Boolean =
+        (p[Keys.VOICE_PREFS_MIGRATION_VERSION] ?: 0) < CURRENT_VOICE_PREFS_MIGRATION_VERSION
+
     private fun hasDeprecatedModels(p: Preferences): Boolean =
         listOf(
             p[Keys.AI_MODEL],
@@ -477,12 +486,75 @@ class TapwingPreferencesRepository private constructor(
             p[Keys.CLEANUP_FALLBACK_MODEL]
         ).any { !it.isNullOrBlank() && AiModelCatalog.isDeprecatedModelId(it) }
 
+    internal fun migrateLegacyVoicePreferences(mutable: MutablePreferences): Boolean {
+        if (!needsVoicePrefsMigration(mutable)) return false
+
+        val rawVoiceMode = mutable[Keys.VOICE_MODE]
+        if (!rawVoiceMode.isNullOrBlank()) {
+            val normalizedMode = parseVoiceDictationMode(rawVoiceMode)
+            if (rawVoiceMode != normalizedMode.name) {
+                mutable[Keys.VOICE_MODE] = normalizedMode.name
+            }
+        }
+
+        val hasExplicitAiProvider = mutable.contains(Keys.AI_PROVIDER)
+        val aiProvider = parseEnum(mutable[Keys.AI_PROVIDER], AiProviderType.LOCAL_RULES)
+        val voiceEngine = parseEnum(mutable[Keys.VOICE_ENGINE], VoiceEngineMode.AUTO_LOCAL_FIRST)
+        val voiceEngineTier = parseEnum(mutable[Keys.VOICE_ENGINE_TIER], VoiceEngineTierPreference.AUTO)
+        val explicitSttPipelineMode = mutable[Keys.STT_PIPELINE_MODE]?.let {
+            parseEnumOrNull<com.tapwing.keyboard.stt.SttPipelineMode>(it)
+        }
+        val voiceAiPolish = mutable[Keys.VOICE_AI_POLISH] ?: true
+
+        val hasExplicitDictationProvider = mutable.contains(Keys.DICTATION_PROVIDER)
+        if (!hasExplicitDictationProvider && hasExplicitAiProvider) {
+            mutable[Keys.DICTATION_PROVIDER] = resolveLegacyDictationProvider(null, aiProvider).name
+        }
+
+        val hasExplicitCleanupProvider = mutable.contains(Keys.CLEANUP_PROVIDER)
+        val resolvedCleanupProvider = if (hasExplicitCleanupProvider) {
+            resolveLegacyCleanupProvider(mutable[Keys.CLEANUP_PROVIDER], aiProvider)
+        } else {
+            resolveLegacyCleanupProvider(null, aiProvider)
+        }
+        if (!hasExplicitCleanupProvider && hasExplicitAiProvider) {
+            mutable[Keys.CLEANUP_PROVIDER] = resolvedCleanupProvider.name
+        }
+
+        if (!mutable.contains(Keys.CLEANUP_MODEL)) {
+            val legacyAiModel = mutable[Keys.AI_MODEL]
+            if (!legacyAiModel.isNullOrBlank()) {
+                mutable[Keys.CLEANUP_MODEL] = resolveLegacyCleanupModel(
+                    explicitModel = null,
+                    aiModel = legacyAiModel,
+                    cleanupProvider = resolvedCleanupProvider
+                )
+            }
+        }
+
+        val resolvedProcessingMode = migrateVoiceProcessingMode(
+            explicitRaw = mutable[Keys.VOICE_PROCESSING_MODE],
+            voiceEngine = voiceEngine,
+            voiceEngineTier = voiceEngineTier,
+            cleanupProvider = resolvedCleanupProvider,
+            voiceAiPolish = voiceAiPolish,
+            sttPipelineMode = explicitSttPipelineMode
+        )
+        mutable[Keys.VOICE_PROCESSING_MODE] = resolvedProcessingMode.name
+        // Two-Pass is the single canonical pipeline (#314).
+        mutable[Keys.VOICE_TWO_PASS_PIPELINE_ENABLED] = true
+
+        migrateDeprecatedModels(mutable)
+        mutable[Keys.VOICE_PREFS_MIGRATION_VERSION] = CURRENT_VOICE_PREFS_MIGRATION_VERSION
+        return true
+    }
+
     private fun migrateDeprecatedModels(mutable: MutablePreferences) {
         val aiProv = parseEnum(mutable[Keys.AI_PROVIDER], AiProviderType.LOCAL_RULES)
         val aiFallbackProv = parseEnum(mutable[Keys.AI_FALLBACK_PROVIDER], AiProviderType.LOCAL_RULES)
-        val dictProv = parseEnum(mutable[Keys.DICTATION_PROVIDER], AiProviderType.GROQ_API)
+        val dictProv = resolveLegacyDictationProvider(mutable[Keys.DICTATION_PROVIDER], aiProv)
         val dictFallbackProv = parseEnum(mutable[Keys.DICTATION_FALLBACK_PROVIDER], AiProviderType.LOCAL_RULES)
-        val cleanupProv = mutable[Keys.CLEANUP_PROVIDER]?.let { parseEnum(it, AiProviderType.LOCAL_RULES) } ?: aiProv
+        val cleanupProv = resolveLegacyCleanupProvider(mutable[Keys.CLEANUP_PROVIDER], aiProv)
         val cleanupFallbackProv = parseEnum(mutable[Keys.CLEANUP_FALLBACK_PROVIDER], AiProviderType.LOCAL_RULES)
 
         fun migrateKey(key: Preferences.Key<String>, prov: AiProviderType, isAudio: Boolean) {
@@ -533,6 +605,18 @@ class TapwingPreferencesRepository private constructor(
         val activeLocale = (p[Keys.ACTIVE_LOCALE] ?: enabledLocales.first()).let { loc ->
             if (loc in enabledLocales) loc else enabledLocales.first()
         }
+        val voiceEngine = parseEnum(p[Keys.VOICE_ENGINE], VoiceEngineMode.AUTO_LOCAL_FIRST)
+        val voiceEngineTier = parseEnum(p[Keys.VOICE_ENGINE_TIER], VoiceEngineTierPreference.AUTO)
+        val voiceAiPolish = p[Keys.VOICE_AI_POLISH] ?: true
+        val explicitSttPipelineMode = p[Keys.STT_PIPELINE_MODE]?.let {
+            parseEnumOrNull<com.tapwing.keyboard.stt.SttPipelineMode>(it)
+        }
+        val aiProvider = parseEnum(p[Keys.AI_PROVIDER], AiProviderType.LOCAL_RULES)
+        val aiFallbackProvider = parseEnum(p[Keys.AI_FALLBACK_PROVIDER], AiProviderType.LOCAL_RULES)
+        val dictationProvider = resolveLegacyDictationProvider(p[Keys.DICTATION_PROVIDER], aiProvider)
+        val dictationFallbackProvider = parseEnum(p[Keys.DICTATION_FALLBACK_PROVIDER], AiProviderType.LOCAL_RULES)
+        val cleanupProvider = resolveLegacyCleanupProvider(p[Keys.CLEANUP_PROVIDER], aiProvider)
+        val cleanupFallbackProvider = parseEnum(p[Keys.CLEANUP_FALLBACK_PROVIDER], AiProviderType.LOCAL_RULES)
 
         return TapwingPrefs(
             activeLocale = activeLocale,
@@ -596,16 +680,16 @@ class TapwingPreferencesRepository private constructor(
             voiceMode = parseVoiceDictationMode(p[Keys.VOICE_MODE]),
             voiceProcessingMode = migrateVoiceProcessingMode(
                 explicitRaw = p[Keys.VOICE_PROCESSING_MODE],
-                voiceEngine = parseEnum(p[Keys.VOICE_ENGINE], VoiceEngineMode.AUTO_LOCAL_FIRST),
-                voiceEngineTier = parseEnum(p[Keys.VOICE_ENGINE_TIER], VoiceEngineTierPreference.AUTO),
-                cleanupProvider = p[Keys.CLEANUP_PROVIDER]?.let { parseEnum(it, AiProviderType.LOCAL_RULES) }
-                    ?: parseEnum(p[Keys.AI_PROVIDER], AiProviderType.LOCAL_RULES),
-                voiceAiPolish = p[Keys.VOICE_AI_POLISH] ?: true
+                voiceEngine = voiceEngine,
+                voiceEngineTier = voiceEngineTier,
+                cleanupProvider = cleanupProvider,
+                voiceAiPolish = voiceAiPolish,
+                sttPipelineMode = explicitSttPipelineMode
             ),
             // Retained on TapwingPrefs for backup codec compatibility (#315); Two-Pass is now canonical.
             voiceTwoPassPipelineEnabled = true,
-            voiceEngine = parseEnum(p[Keys.VOICE_ENGINE], VoiceEngineMode.AUTO_LOCAL_FIRST),
-            voiceEngineTier = parseEnum(p[Keys.VOICE_ENGINE_TIER], VoiceEngineTierPreference.AUTO),
+            voiceEngine = voiceEngine,
+            voiceEngineTier = voiceEngineTier,
             selectedWhisperModelId = p[Keys.SELECTED_WHISPER_MODEL_ID] ?: "sherpa-fastconformer-de-pc-int8",
             selectedAudioLlmModelId = p[Keys.SELECTED_AUDIO_LLM_MODEL_ID] ?: "gemma-4-e2b-it-litertlm",
             voiceCleanupPrompt = p[Keys.VOICE_CLEANUP_PROMPT] ?: "",
@@ -632,64 +716,40 @@ class TapwingPreferencesRepository private constructor(
 
             aiWritingToolsEnabled = p[Keys.AI_WRITING_TOOLS_ENABLED] ?: true,
             selectedLlmModelId = p[Keys.SELECTED_LLM_MODEL_ID] ?: "llm-lfm2.5-1.2b-q4km",
-            aiProvider = parseEnum(p[Keys.AI_PROVIDER], AiProviderType.LOCAL_RULES),
+            aiProvider = aiProvider,
             aiModel = AiModelCatalog.migrateDeprecatedModelId(
-                parseEnum(p[Keys.AI_PROVIDER], AiProviderType.LOCAL_RULES),
+                aiProvider,
                 p[Keys.AI_MODEL] ?: "gemini-3.8-flash",
                 isAudio = false
             ),
             aiCustomEndpoint = p[Keys.AI_CUSTOM_ENDPOINT] ?: "",
-            aiFallbackProvider = parseEnum(p[Keys.AI_FALLBACK_PROVIDER], AiProviderType.LOCAL_RULES),
+            aiFallbackProvider = aiFallbackProvider,
             aiFallbackModel = AiModelCatalog.migrateDeprecatedModelId(
-                parseEnum(p[Keys.AI_FALLBACK_PROVIDER], AiProviderType.LOCAL_RULES),
+                aiFallbackProvider,
                 p[Keys.AI_FALLBACK_MODEL] ?: "",
                 isAudio = false
             ),
-            dictationProvider = p[Keys.DICTATION_PROVIDER]?.let { parseEnum(it, AiProviderType.GROQ_API) }
-                ?: run {
-                    val legacyAi = parseEnum(p[Keys.AI_PROVIDER], AiProviderType.LOCAL_RULES)
-                    if (legacyAi == AiProviderType.GEMINI_API || legacyAi == AiProviderType.OPENAI_COMPATIBLE) {
-                        legacyAi
-                    } else {
-                        AiProviderType.GROQ_API
-                    }
-                },
-            dictationModel = run {
-                val dictProv = p[Keys.DICTATION_PROVIDER]?.let { parseEnum(it, AiProviderType.GROQ_API) }
-                    ?: run {
-                        val legacyAi = parseEnum(p[Keys.AI_PROVIDER], AiProviderType.LOCAL_RULES)
-                        if (legacyAi == AiProviderType.GEMINI_API || legacyAi == AiProviderType.OPENAI_COMPATIBLE) {
-                            legacyAi
-                        } else {
-                            AiProviderType.GROQ_API
-                        }
-                    }
-                AiModelCatalog.migrateDeprecatedModelId(
-                    dictProv,
-                    p[Keys.DICTATION_MODEL] ?: "whisper-large-v3-turbo",
-                    isAudio = true
-                )
-            },
-            dictationFallbackProvider = parseEnum(p[Keys.DICTATION_FALLBACK_PROVIDER], AiProviderType.LOCAL_RULES),
+            dictationProvider = dictationProvider,
+            dictationModel = AiModelCatalog.migrateDeprecatedModelId(
+                dictationProvider,
+                p[Keys.DICTATION_MODEL] ?: "whisper-large-v3-turbo",
+                isAudio = true
+            ),
+            dictationFallbackProvider = dictationFallbackProvider,
             dictationFallbackModel = AiModelCatalog.migrateDeprecatedModelId(
-                parseEnum(p[Keys.DICTATION_FALLBACK_PROVIDER], AiProviderType.LOCAL_RULES),
+                dictationFallbackProvider,
                 p[Keys.DICTATION_FALLBACK_MODEL] ?: "",
                 isAudio = true
             ),
-            cleanupProvider = p[Keys.CLEANUP_PROVIDER]?.let { parseEnum(it, AiProviderType.LOCAL_RULES) }
-                ?: parseEnum(p[Keys.AI_PROVIDER], AiProviderType.LOCAL_RULES),
-            cleanupModel = run {
-                val cleanupProv = p[Keys.CLEANUP_PROVIDER]?.let { parseEnum(it, AiProviderType.LOCAL_RULES) }
-                    ?: parseEnum(p[Keys.AI_PROVIDER], AiProviderType.LOCAL_RULES)
-                AiModelCatalog.migrateDeprecatedModelId(
-                    cleanupProv,
-                    p[Keys.CLEANUP_MODEL] ?: (p[Keys.AI_MODEL] ?: ""),
-                    isAudio = false
-                )
-            },
-            cleanupFallbackProvider = parseEnum(p[Keys.CLEANUP_FALLBACK_PROVIDER], AiProviderType.LOCAL_RULES),
+            cleanupProvider = cleanupProvider,
+            cleanupModel = resolveLegacyCleanupModel(
+                explicitModel = p[Keys.CLEANUP_MODEL],
+                aiModel = p[Keys.AI_MODEL],
+                cleanupProvider = cleanupProvider
+            ),
+            cleanupFallbackProvider = cleanupFallbackProvider,
             cleanupFallbackModel = AiModelCatalog.migrateDeprecatedModelId(
-                parseEnum(p[Keys.CLEANUP_FALLBACK_PROVIDER], AiProviderType.LOCAL_RULES),
+                cleanupFallbackProvider,
                 p[Keys.CLEANUP_FALLBACK_MODEL] ?: "",
                 isAudio = false
             ),
@@ -841,6 +901,8 @@ class TapwingPreferencesRepository private constructor(
     }
 
     companion object {
+        internal const val CURRENT_VOICE_PREFS_MIGRATION_VERSION = 1
+
         @SuppressLint("StaticFieldLeak")
         @Volatile
         private var instance: TapwingPreferencesRepository? = null
@@ -865,29 +927,57 @@ class TapwingPreferencesRepository private constructor(
             else -> parseEnum(raw, VoiceDictationMode.NATURAL_CLEANUP)
         }
 
+        internal fun resolveLegacyDictationProvider(
+            explicitRaw: String?,
+            aiProvider: AiProviderType
+        ): AiProviderType {
+            parseEnumOrNull<AiProviderType>(explicitRaw?.trim()?.uppercase())?.let { return it }
+            return if (aiProvider == AiProviderType.GEMINI_API || aiProvider == AiProviderType.OPENAI_COMPATIBLE) {
+                aiProvider
+            } else {
+                AiProviderType.GROQ_API
+            }
+        }
+
+        internal fun resolveLegacyCleanupProvider(
+            explicitRaw: String?,
+            aiProvider: AiProviderType
+        ): AiProviderType =
+            parseEnumOrNull<AiProviderType>(explicitRaw?.trim()?.uppercase()) ?: aiProvider
+
+        internal fun resolveLegacyCleanupModel(
+            explicitModel: String?,
+            aiModel: String?,
+            cleanupProvider: AiProviderType
+        ): String = AiModelCatalog.migrateDeprecatedModelId(
+            provider = cleanupProvider,
+            modelId = explicitModel ?: aiModel.orEmpty(),
+            isAudio = false
+        )
+
         internal fun migrateVoiceProcessingMode(
             explicitRaw: String?,
             voiceEngine: VoiceEngineMode,
             voiceEngineTier: VoiceEngineTierPreference,
             cleanupProvider: AiProviderType,
-            voiceAiPolish: Boolean
+            voiceAiPolish: Boolean,
+            sttPipelineMode: com.tapwing.keyboard.stt.SttPipelineMode? = null
         ): VoiceProcessingMode {
             if (!explicitRaw.isNullOrBlank()) {
-                return parseEnum(explicitRaw.trim().uppercase(), VoiceProcessingMode.AUTOMATIC)
+                parseEnumOrNull<VoiceProcessingMode>(explicitRaw.trim().uppercase())?.let { return it }
+            }
+            if (sttPipelineMode == com.tapwing.keyboard.stt.SttPipelineMode.LOCAL_ONLY) {
+                return VoiceProcessingMode.OFFLINE_ONLY
             }
             if (voiceEngine == VoiceEngineMode.CLOUD ||
                 voiceEngine == VoiceEngineMode.GEMINI_LIVE ||
-                voiceEngineTier == VoiceEngineTierPreference.CLOUD
+                voiceEngineTier == VoiceEngineTierPreference.CLOUD ||
+                sttPipelineMode == com.tapwing.keyboard.stt.SttPipelineMode.RAMBLER_DIRECT_AUDIO ||
+                sttPipelineMode == com.tapwing.keyboard.stt.SttPipelineMode.CUSTOM_BYOK
             ) {
                 return VoiceProcessingMode.BEST_QUALITY
             }
-            val usesCloudCleanup = voiceAiPolish && cleanupProvider in setOf(
-                AiProviderType.GROQ_API,
-                AiProviderType.GEMINI_API,
-                AiProviderType.OPENROUTER_API,
-                AiProviderType.XAI_API,
-                AiProviderType.OPENAI_COMPATIBLE
-            )
+            val usesCloudCleanup = voiceAiPolish && CloudProviderPolicy.isCloudProvider(cleanupProvider)
             if (!usesCloudCleanup && (
                     voiceEngine == VoiceEngineMode.LOCAL_WHISPER ||
                         voiceEngine == VoiceEngineMode.ON_DEVICE_SPEECH ||
@@ -940,9 +1030,13 @@ class TapwingPreferencesRepository private constructor(
                 .filter { it.isNotEmpty() }
                 .toSet()
 
-        private inline fun <reified T : Enum<T>> parseEnum(raw: String?, default: T): T {
-            if (raw.isNullOrBlank()) return default
-            return runCatching { enumValueOf<T>(raw) }.getOrDefault(default)
+        private inline fun <reified T : Enum<T>> parseEnumOrNull(raw: String?): T? {
+            if (raw.isNullOrBlank()) return null
+            val normalized = raw.trim()
+            return enumValues<T>().firstOrNull { it.name == normalized }
         }
+
+        private inline fun <reified T : Enum<T>> parseEnum(raw: String?, default: T): T =
+            parseEnumOrNull<T>(raw) ?: default
     }
 }
