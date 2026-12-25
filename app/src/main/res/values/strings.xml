@@ -969,6 +969,17 @@
     <string name="onboarding_ime_enabled_done">Tapwing enabled in Android ✓</string>
     <string name="onboarding_ime_selected_done">Tapwing selected as active keyboard ✓</string>
     <string name="onboarding_step1_privacy_note">Android shows a standard system warning for every keyboard. Tapwing works 100% locally — no tracking and no keystroke uploads.</string>
+    <string name="onboarding_privacy_card_title" tools:ignore="MissingTranslation">Before you see Android’s warning</string>
+    <string name="onboarding_privacy_android_title" tools:ignore="MissingTranslation">What Android shows</string>
+    <string name="onboarding_privacy_android_body" tools:ignore="MissingTranslation">Android displays a standard warning for every third-party keyboard saying it may collect what you type. Apps cannot skip or customize this system prompt.</string>
+    <string name="onboarding_privacy_tapwing_title" tools:ignore="MissingTranslation">How Tapwing protects you</string>
+    <string name="onboarding_privacy_point_local" tools:ignore="MissingTranslation">On-device first: typing, suggestions, autocorrect, and local dictionaries stay on your phone.</string>
+    <string name="onboarding_privacy_point_tracking" tools:ignore="MissingTranslation">Zero tracking: no ads, no analytics SDKs, no crash trackers, and no keystroke uploads.</string>
+    <string name="onboarding_privacy_point_sensitive" tools:ignore="MissingTranslation">Sensitive fields protected: passwords, OTP/PIN/card inputs, and incognito mode pause learning and clipboard history automatically.</string>
+    <string name="onboarding_privacy_point_cloud" tools:ignore="MissingTranslation">Optional cloud is opt-in only: cloud AI and cloud dictation stay off unless you explicitly enable and consent per provider.</string>
+    <string name="onboarding_privacy_explainer_title" tools:ignore="MissingTranslation">Heads-up before Android Settings</string>
+    <string name="onboarding_privacy_explainer_cancel" tools:ignore="MissingTranslation">Not now</string>
+    <string name="onboarding_privacy_explainer_continue" tools:ignore="MissingTranslation">Got it — open settings</string>
     <string name="onboarding_step2_title">Choose your languages</string>
     <string name="onboarding_step2_desc">Select one or more typing languages. You can switch anytime using the globe key.</string>
     <string name="onboarding_step3_title">Local dictation model</string>

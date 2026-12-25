@@ -3,12 +3,15 @@
 package com.tapwing.keyboard.ux
 
 import com.tapwing.keyboard.data.SplitKeyboardMode
+import com.tapwing.keyboard.settings.EnableKeyboardAction
+import com.tapwing.keyboard.settings.EnableKeyboardExplainerState
 import com.tapwing.keyboard.settings.OnboardingFlow
 import com.tapwing.keyboard.settings.OnboardingStep
 import com.tapwing.keyboard.ui.keyboard.computeScaledRowHeightDp
 import com.tapwing.keyboard.ui.keyboard.shouldUseSplitKeyboard
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -86,6 +89,86 @@ class OnboardingAndDirectResizeTest {
         assertTrue(enModel.exactSizeBytes > 0L)
         assertEquals(64, enModel.sha256.length)
         assertTrue(enModel.supportsLocale("en"))
+    }
+
+    @Test
+    fun onboarding_step1_showsPrivacyExplainerBeforeSystemSettingsIntent() {
+        val events = mutableListOf<String>()
+        var explainerState = EnableKeyboardExplainerState.NOT_SHOWN
+
+        // First tap while Tapwing is not enabled must show the explainer, never open settings.
+        val (afterFirstTap, firstAction) = OnboardingFlow.onEnableKeyboardClick(
+            imeEnabled = false,
+            explainerState = explainerState
+        )
+        explainerState = afterFirstTap
+        events += firstAction.name
+
+        assertEquals(EnableKeyboardExplainerState.VISIBLE, explainerState)
+        assertEquals(EnableKeyboardAction.SHOW_PRIVACY_EXPLAINER, firstAction)
+        assertEquals(listOf(EnableKeyboardAction.SHOW_PRIVACY_EXPLAINER.name), events)
+
+        // Confirming the visible explainer is what unlocks the system settings intent.
+        val (afterConfirm, confirmAction) = OnboardingFlow.onConfirmPrivacyExplainer(explainerState)
+        explainerState = afterConfirm
+        if (confirmAction != null) events += confirmAction.name
+
+        assertEquals(EnableKeyboardExplainerState.CONFIRMED, explainerState)
+        assertEquals(EnableKeyboardAction.OPEN_SYSTEM_SETTINGS, confirmAction)
+        assertEquals(
+            listOf(
+                EnableKeyboardAction.SHOW_PRIVACY_EXPLAINER.name,
+                EnableKeyboardAction.OPEN_SYSTEM_SETTINGS.name
+            ),
+            events
+        )
+        assertTrue(
+            events.indexOf(EnableKeyboardAction.SHOW_PRIVACY_EXPLAINER.name) <
+                events.indexOf(EnableKeyboardAction.OPEN_SYSTEM_SETTINGS.name)
+        )
+    }
+
+    @Test
+    fun onboarding_step1_dismissingExplainerStaysBlockedUntilConfirmed() {
+        val (visibleState, firstAction) = OnboardingFlow.onEnableKeyboardClick(
+            imeEnabled = false,
+            explainerState = EnableKeyboardExplainerState.NOT_SHOWN
+        )
+        assertEquals(EnableKeyboardExplainerState.VISIBLE, visibleState)
+        assertEquals(EnableKeyboardAction.SHOW_PRIVACY_EXPLAINER, firstAction)
+
+        val dismissedState = OnboardingFlow.onDismissPrivacyExplainer()
+        assertEquals(EnableKeyboardExplainerState.NOT_SHOWN, dismissedState)
+
+        // Confirm cannot fire when the explainer is not visible.
+        val (unchangedState, blockedAction) = OnboardingFlow.onConfirmPrivacyExplainer(dismissedState)
+        assertEquals(EnableKeyboardExplainerState.NOT_SHOWN, unchangedState)
+        assertNull(blockedAction)
+
+        // A subsequent tap shows the explainer again rather than bypassing it.
+        val (reopenedState, retryAction) = OnboardingFlow.onEnableKeyboardClick(
+            imeEnabled = false,
+            explainerState = dismissedState
+        )
+        assertEquals(EnableKeyboardExplainerState.VISIBLE, reopenedState)
+        assertEquals(EnableKeyboardAction.SHOW_PRIVACY_EXPLAINER, retryAction)
+    }
+
+    @Test
+    fun onboarding_step1_opensSettingsDirectlyWhenAlreadyEnabledOrConfirmed() {
+        val (enabledState, enabledAction) = OnboardingFlow.onEnableKeyboardClick(
+            imeEnabled = true,
+            explainerState = EnableKeyboardExplainerState.NOT_SHOWN
+        )
+        assertEquals(EnableKeyboardExplainerState.NOT_SHOWN, enabledState)
+        assertEquals(EnableKeyboardAction.OPEN_SYSTEM_SETTINGS, enabledAction)
+
+        val (confirmedState, confirmedAction) = OnboardingFlow.onEnableKeyboardClick(
+            imeEnabled = false,
+            explainerState = EnableKeyboardExplainerState.CONFIRMED
+        )
+        assertEquals(EnableKeyboardExplainerState.CONFIRMED, confirmedState)
+        assertEquals(EnableKeyboardAction.OPEN_SYSTEM_SETTINGS, confirmedAction)
     }
 
     @Test

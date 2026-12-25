@@ -21,8 +21,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.VerifiedUser
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -46,6 +52,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -66,9 +74,21 @@ internal enum class OnboardingStep {
     READY
 }
 
+internal enum class EnableKeyboardExplainerState {
+    NOT_SHOWN,
+    VISIBLE,
+    CONFIRMED
+}
+
+internal enum class EnableKeyboardAction {
+    SHOW_PRIVACY_EXPLAINER,
+    OPEN_SYSTEM_SETTINGS
+}
+
 /**
  * Pure JVM-testable 3-step beginner setup state machine:
- * 1) Enable Tapwing -> 2) Select Tapwing -> 3) Ready + optional 1-click offline voice model.
+ * 1) Enable Tapwing (with pre-warning privacy explainer before system settings)
+ * -> 2) Select Tapwing -> 3) Ready + optional 1-click offline voice model.
  */
 internal object OnboardingFlow {
     const val TOTAL_STEPS: Int = 3
@@ -93,6 +113,38 @@ internal object OnboardingFlow {
         OnboardingStep.READY -> OnboardingStep.READY
     }
 
+    fun resolveEnableKeyboardClick(
+        imeEnabled: Boolean,
+        explainerState: EnableKeyboardExplainerState
+    ): EnableKeyboardAction = when {
+        imeEnabled || explainerState == EnableKeyboardExplainerState.CONFIRMED ->
+            EnableKeyboardAction.OPEN_SYSTEM_SETTINGS
+        else -> EnableKeyboardAction.SHOW_PRIVACY_EXPLAINER
+    }
+
+    fun onEnableKeyboardClick(
+        imeEnabled: Boolean,
+        explainerState: EnableKeyboardExplainerState
+    ): Pair<EnableKeyboardExplainerState, EnableKeyboardAction> =
+        when (resolveEnableKeyboardClick(imeEnabled, explainerState)) {
+            EnableKeyboardAction.OPEN_SYSTEM_SETTINGS ->
+                explainerState to EnableKeyboardAction.OPEN_SYSTEM_SETTINGS
+            EnableKeyboardAction.SHOW_PRIVACY_EXPLAINER ->
+                EnableKeyboardExplainerState.VISIBLE to EnableKeyboardAction.SHOW_PRIVACY_EXPLAINER
+        }
+
+    fun onConfirmPrivacyExplainer(
+        explainerState: EnableKeyboardExplainerState
+    ): Pair<EnableKeyboardExplainerState, EnableKeyboardAction?> =
+        if (explainerState == EnableKeyboardExplainerState.VISIBLE) {
+            EnableKeyboardExplainerState.CONFIRMED to EnableKeyboardAction.OPEN_SYSTEM_SETTINGS
+        } else {
+            explainerState to null
+        }
+
+    fun onDismissPrivacyExplainer(): EnableKeyboardExplainerState =
+        EnableKeyboardExplainerState.NOT_SHOWN
+
     fun recommendedBeginnerVoiceModel(locale: String): LocalModelSpec =
         LocalModelCatalog.curatedPrimarySpeechModels(locale).firstOrNull()
             ?: LocalModelCatalog.recommendedSherpa()
@@ -111,6 +163,12 @@ internal fun OnboardingWizardScreen(
 ) {
     var step by rememberSaveable {
         mutableIntStateOf(OnboardingFlow.resolveInitialStep(imeEnabled, imeSelected).ordinal)
+    }
+    var privacyExplainerOrdinal by rememberSaveable {
+        mutableIntStateOf(EnableKeyboardExplainerState.NOT_SHOWN.ordinal)
+    }
+    val privacyExplainerState = EnableKeyboardExplainerState.entries.getOrElse(privacyExplainerOrdinal) {
+        EnableKeyboardExplainerState.NOT_SHOWN
     }
     var testDraft by remember { mutableStateOf("") }
     val modelStates by modelManager.states.collectAsState()
@@ -174,7 +232,30 @@ internal fun OnboardingWizardScreen(
                     when (currentStep) {
                         OnboardingStep.ENABLE_KEYBOARD -> WizardEnableKeyboardStep(
                             imeEnabled = imeEnabled,
-                            onOpenImeSystemSettings = onOpenImeSystemSettings
+                            showPrivacyExplainer = !imeEnabled &&
+                                privacyExplainerState == EnableKeyboardExplainerState.VISIBLE,
+                            onEnableClick = {
+                                val (nextState, action) = OnboardingFlow.onEnableKeyboardClick(
+                                    imeEnabled = imeEnabled,
+                                    explainerState = privacyExplainerState
+                                )
+                                privacyExplainerOrdinal = nextState.ordinal
+                                if (action == EnableKeyboardAction.OPEN_SYSTEM_SETTINGS) {
+                                    onOpenImeSystemSettings()
+                                }
+                            },
+                            onConfirmPrivacyExplainer = {
+                                val (nextState, action) = OnboardingFlow.onConfirmPrivacyExplainer(
+                                    privacyExplainerState
+                                )
+                                privacyExplainerOrdinal = nextState.ordinal
+                                if (action == EnableKeyboardAction.OPEN_SYSTEM_SETTINGS) {
+                                    onOpenImeSystemSettings()
+                                }
+                            },
+                            onDismissPrivacyExplainer = {
+                                privacyExplainerOrdinal = OnboardingFlow.onDismissPrivacyExplainer().ordinal
+                            }
                         )
                         OnboardingStep.SELECT_KEYBOARD -> WizardSelectKeyboardStep(
                             imeSelected = imeSelected,
@@ -264,13 +345,17 @@ private fun WizardHeaderBlock(
 @Composable
 private fun WizardEnableKeyboardStep(
     imeEnabled: Boolean,
-    onOpenImeSystemSettings: () -> Unit
+    showPrivacyExplainer: Boolean,
+    onEnableClick: () -> Unit,
+    onConfirmPrivacyExplainer: () -> Unit,
+    onDismissPrivacyExplainer: () -> Unit
 ) {
     WizardHeaderBlock(
         icon = Icons.Rounded.Keyboard,
         title = stringResource(R.string.onboarding_step1_title),
         subtitle = stringResource(R.string.onboarding_step1_desc)
     )
+    PreWarningPrivacyExplainerCard()
     AppleGroupedSurface {
         MinimalActionRow(
             title = if (imeEnabled) {
@@ -279,10 +364,190 @@ private fun WizardEnableKeyboardStep(
                 stringResource(R.string.setup_enable_tapwing)
             },
             textColor = if (imeEnabled) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
-            onClick = onOpenImeSystemSettings
+            onClick = onEnableClick
         )
     }
     AppleSectionFooter(stringResource(R.string.onboarding_step1_privacy_note))
+
+    if (showPrivacyExplainer) {
+        PreWarningPrivacyExplainerDialog(
+            onConfirm = onConfirmPrivacyExplainer,
+            onDismiss = onDismissPrivacyExplainer
+        )
+    }
+}
+
+@Composable
+private fun PreWarningPrivacyExplainerCard() {
+    Surface(
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.semantics { heading() }
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.VerifiedUser,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(22.dp)
+                )
+                Text(
+                    text = stringResource(R.string.onboarding_privacy_card_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            PrivacyExplainerContent()
+        }
+    }
+}
+
+@Composable
+private fun PreWarningPrivacyExplainerDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        icon = {
+            Icon(
+                imageVector = Icons.Rounded.VerifiedUser,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary
+            )
+        },
+        title = {
+            Text(
+                text = stringResource(R.string.onboarding_privacy_explainer_title),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.SemiBold
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                PrivacyExplainerContent()
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.onboarding_privacy_explainer_cancel))
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                shape = RoundedCornerShape(999.dp)
+            ) {
+                Text(stringResource(R.string.onboarding_privacy_explainer_continue))
+            }
+        }
+    )
+}
+
+@Composable
+private fun PrivacyExplainerContent() {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.Top
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Info,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier
+                    .padding(top = 1.dp)
+                    .size(18.dp)
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = stringResource(R.string.onboarding_privacy_android_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+                Text(
+                    text = stringResource(R.string.onboarding_privacy_android_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    lineHeight = 18.sp
+                )
+            }
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            text = stringResource(R.string.onboarding_privacy_tapwing_title),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.semantics { heading() }
+        )
+        PrivacyContrastRow(
+            icon = Icons.Rounded.PhoneAndroid,
+            text = stringResource(R.string.onboarding_privacy_point_local)
+        )
+        PrivacyContrastRow(
+            icon = Icons.Rounded.VisibilityOff,
+            text = stringResource(R.string.onboarding_privacy_point_tracking)
+        )
+        PrivacyContrastRow(
+            icon = Icons.Rounded.Lock,
+            text = stringResource(R.string.onboarding_privacy_point_sensitive)
+        )
+        PrivacyContrastRow(
+            icon = Icons.Rounded.CloudOff,
+            text = stringResource(R.string.onboarding_privacy_point_cloud)
+        )
+    }
+}
+
+@Composable
+private fun PrivacyContrastRow(
+    icon: ImageVector,
+    text: String
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.Top,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .padding(top = 1.dp)
+                .size(18.dp)
+        )
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            lineHeight = 18.sp
+        )
+    }
 }
 
 @Composable
