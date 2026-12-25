@@ -59,7 +59,7 @@ data class LocalModelSpec(
 ) {
     fun supportsLocale(locale: String): Boolean {
         if (supportedLanguages.isEmpty()) return true
-        return KeyboardLocales.baseLang(locale) in supportedLanguages
+        return LocalModelCatalog.normalizeSpeechLocale(locale) in supportedLanguages
     }
 }
 
@@ -1050,6 +1050,70 @@ object LocalModelCatalog {
         return moonshineModels.filter { it.languageCode == base }
     }
 
+    private const val SILERO_VAD_COMMIT = "63d4a2a7bfce8cd9bb39ed8fa0afcb5236d73e01"
+    private const val SILERO_VAD_VERSION = "v6.3"
+    private const val SILERO_VAD_REPO_URL = "https://github.com/snakers4/silero-vad"
+    private const val SILERO_VAD_LICENSE_URL =
+        "https://raw.githubusercontent.com/snakers4/silero-vad/$SILERO_VAD_COMMIT/LICENSE"
+
+    /**
+     * Pinned optional neural VAD model (kept separate from [allModels] until downloader UI and
+     * native Sherpa-ONNX VAD session wiring are enabled, so existing speech/LLM pickers and
+     * [LocalModelManager] validators remain unaffected).
+     */
+    data class SileroVadModelSpec(
+        val id: String,
+        val displayName: String,
+        val version: String,
+        val fileName: String,
+        val format: String,
+        val commitSha: String,
+        val downloadUrl: String,
+        val repoUrl: String,
+        val supportedSampleRatesHz: Set<Int>,
+        val windowSamplesAt16kHz: Int,
+        val contextSamplesAt16kHz: Int,
+        val defaultThreshold: Float,
+        val exactSizeBytes: Long,
+        val sha256: String,
+        val licenseName: String,
+        val licenseUrl: String,
+        val attributionNotice: String,
+        val commercialUseNote: String,
+        val formatNote: String
+    ) {
+        fun supportsSampleRate(sampleRateHz: Int): Boolean =
+            sampleRateHz in supportedSampleRatesHz
+    }
+
+    val vadModels: List<SileroVadModelSpec> = listOf(
+        SileroVadModelSpec(
+            id = "silero-vad-v6.3-onnx",
+            displayName = "Silero VAD v6.3 (ONNX)",
+            version = SILERO_VAD_VERSION,
+            fileName = "silero_vad.onnx",
+            format = "ONNX (IR v8, stateful v5+ signature: input/state/sr -> output/stateN)",
+            commitSha = SILERO_VAD_COMMIT,
+            downloadUrl = "https://raw.githubusercontent.com/snakers4/silero-vad/$SILERO_VAD_COMMIT/src/silero_vad/data/silero_vad.onnx",
+            repoUrl = SILERO_VAD_REPO_URL,
+            supportedSampleRatesHz = setOf(8_000, 16_000),
+            windowSamplesAt16kHz = 512,
+            contextSamplesAt16kHz = 64,
+            defaultThreshold = 0.5f,
+            exactSizeBytes = 2_204_103L,
+            sha256 = "f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",
+            licenseName = "MIT",
+            licenseUrl = SILERO_VAD_LICENSE_URL,
+            attributionNotice = "Silero Team — snakers4/silero-vad ($SILERO_VAD_VERSION)",
+            commercialUseNote = "Permitted (MIT). Preserve Copyright (c) 2020-present Silero Team notice when redistributing.",
+            formatNote = "Upstream stateful ONNX model (~2.10 MiB; 512-sample window + 64-sample context at 16 kHz, 256 + 32 at 8 kHz, state shape [2, 1, 128]). Matches sherpa-onnx silero-vad-model.cc v5+ signature (no duplicate ONNX Runtime .so needed). Verify exact byte size and SHA-256 via DownloadIntegrityVerifier and confirm runtime ONNX opset compatibility with sherpa-onnx 2.0.3 before enabling live loading."
+        )
+    )
+
+    fun findVadById(id: String): SileroVadModelSpec? = vadModels.firstOrNull { it.id == id }
+
+    fun recommendedVad(): SileroVadModelSpec = vadModels.first()
+
     fun findById(id: String): LocalModelSpec? = allModels.firstOrNull { it.id == id }
 
     fun recommendedWhisper(): LocalModelSpec = whisperModels.first { it.isRecommended }
@@ -1060,36 +1124,182 @@ object LocalModelCatalog {
 
     fun recommendedAudioLlm(): LocalModelSpec = audioLlmModels.first { it.isRecommended }
 
-    fun recommendedForLocale(locale: String, multilingual: Boolean = false): LocalModelSpec {
-        val base = KeyboardLocales.baseLang(locale)
+    private const val ID_FASTCONFORMER_DE = "sherpa-fastconformer-de-pc-int8"
+    private const val ID_ZIPFORMER_DE = "sherpa-streaming-zipformer-de"
+    private const val ID_CANARY_180M = "sherpa-canary-180m-flash-int8"
+    private const val ID_PARAKEET_V2_EN = "sherpa-parakeet-v2-en-int8"
+    private const val ID_PARAKEET_ULTRA = "sherpa-parakeet-ultra-0.6b-int8"
+    private const val ID_NEMOTRON_MULTILINGUAL = "sherpa-nemotron-3.5-streaming-multilingual-int8"
+    private const val ID_WHISPER_TINY = "whisper-tiny-q5_1"
+    private const val ID_WHISPER_BASE = "whisper-base-q5_1"
+    private const val ID_WHISPER_SMALL = "whisper-small-q5_1"
+    private const val ID_WHISPER_LARGE_V3_TURBO = "whisper-large-v3-turbo-q5_0"
+
+    private val CANARY_4_LANGS = setOf("de", "en", "fr", "es")
+
+    data class SpeechModelRecommendation(
+        val spec: LocalModelSpec,
+        val normalizedLocale: String,
+        val approxSizeMb: Int,
+        val minRamGb: Int,
+        val fitsDeviceRam: Boolean,
+        val supportsMultilingualCodeSwitching: Boolean,
+        val guidanceDe: String,
+        val guidanceEn: String
+    )
+
+    /**
+     * Normalizes regional BCP-47 tags and legacy ISO codes (e.g. `de-AT`, `en_GB`,
+     * `es-MX`, `fr-CA`, `pt-BR`, `zh-Hans-CN`, `iw-IL`, `in-ID`, `no-NO`, `colemak`)
+     * to the lowercase base language code used by speech model catalogs.
+     */
+    fun normalizeSpeechLocale(locale: String): String {
+        val trimmed = locale.trim()
+        if (trimmed.isEmpty()) return "en"
+        val spec = KeyboardLocales.findSpec(trimmed)
+        val base = spec?.baseLanguage?.lowercase() ?: KeyboardLocales.baseLang(trimmed)
+        return when (base) {
+            "iw" -> "he"
+            "in" -> "id"
+            "no" -> "nb"
+            else -> base
+        }
+    }
+
+    @JvmOverloads
+    fun recommendedForLocale(
+        locale: String,
+        multilingual: Boolean = false,
+        totalRamGb: Int? = null
+    ): LocalModelSpec {
+        val base = normalizeSpeechLocale(locale)
+        if (totalRamGb != null) {
+            return recommendedForLocaleAndRam(base, multilingual, totalRamGb)
+        }
         if (multilingual) {
             return when {
                 base in NEMOTRON_MULTILINGUAL_LANGS ->
-                    findById("sherpa-nemotron-3.5-streaming-multilingual-int8") ?: recommendedSherpa()
+                    findById(ID_NEMOTRON_MULTILINGUAL) ?: recommendedSherpa()
                 base in EUROPEAN_25_LANGS ->
-                    findById("sherpa-parakeet-ultra-0.6b-int8") ?: recommendedSherpa()
+                    findById(ID_PARAKEET_ULTRA) ?: recommendedSherpa()
                 else -> recommendedWhisper()
             }
         }
         return when {
-            base == "de" -> findById("sherpa-fastconformer-de-pc-int8") ?: recommendedSherpa()
-            base in setOf("en", "fr", "es") -> findById("sherpa-canary-180m-flash-int8") ?: recommendedSherpa()
-            base in EUROPEAN_25_LANGS -> findById("sherpa-parakeet-ultra-0.6b-int8") ?: recommendedSherpa()
+            base == "de" -> findById(ID_FASTCONFORMER_DE) ?: recommendedSherpa()
+            base in CANARY_4_LANGS -> findById(ID_CANARY_180M) ?: recommendedSherpa()
+            base in EUROPEAN_25_LANGS -> findById(ID_PARAKEET_ULTRA) ?: recommendedSherpa()
             else -> recommendedWhisper()
         }
     }
 
+    private fun recommendedForLocaleAndRam(
+        base: String,
+        multilingual: Boolean,
+        totalRamGb: Int
+    ): LocalModelSpec {
+        if (totalRamGb <= 2) {
+            return if (!multilingual && base == "de") {
+                findById(ID_ZIPFORMER_DE) ?: findById(ID_WHISPER_TINY) ?: recommendedWhisper()
+            } else {
+                findById(ID_WHISPER_TINY) ?: recommendedWhisper()
+            }
+        }
+
+        if (multilingual) {
+            return when {
+                totalRamGb >= 6 && base in NEMOTRON_MULTILINGUAL_LANGS ->
+                    findById(ID_NEMOTRON_MULTILINGUAL) ?: bestWhisperForRam(totalRamGb)
+                totalRamGb >= 6 && base in EUROPEAN_25_LANGS ->
+                    findById(ID_PARAKEET_ULTRA) ?: bestWhisperForRam(totalRamGb)
+                else -> bestWhisperForRam(totalRamGb)
+            }
+        }
+
+        return when {
+            base == "de" -> findById(ID_FASTCONFORMER_DE) ?: bestWhisperForRam(totalRamGb)
+            base == "en" && totalRamGb >= 6 ->
+                findById(ID_PARAKEET_V2_EN) ?: findById(ID_CANARY_180M) ?: bestWhisperForRam(totalRamGb)
+            base in CANARY_4_LANGS ->
+                findById(ID_CANARY_180M) ?: bestWhisperForRam(totalRamGb)
+            totalRamGb >= 6 && base in EUROPEAN_25_LANGS ->
+                findById(ID_PARAKEET_ULTRA) ?: bestWhisperForRam(totalRamGb)
+            totalRamGb >= 6 && base in NEMOTRON_MULTILINGUAL_LANGS ->
+                findById(ID_NEMOTRON_MULTILINGUAL) ?: bestWhisperForRam(totalRamGb)
+            else -> bestWhisperForRam(totalRamGb)
+        }
+    }
+
+    private fun bestWhisperForRam(totalRamGb: Int): LocalModelSpec = when {
+        totalRamGb >= 8 -> findById(ID_WHISPER_LARGE_V3_TURBO) ?: recommendedWhisper()
+        totalRamGb >= 4 -> findById(ID_WHISPER_SMALL) ?: recommendedWhisper()
+        totalRamGb >= 3 -> findById(ID_WHISPER_BASE) ?: recommendedWhisper()
+        else -> findById(ID_WHISPER_TINY) ?: recommendedWhisper()
+    }
+
+    @JvmOverloads
+    fun speechRecommendationGuidance(
+        locale: String,
+        multilingual: Boolean = false,
+        totalRamGb: Int? = null
+    ): SpeechModelRecommendation {
+        val normalized = normalizeSpeechLocale(locale)
+        val spec = recommendedForLocale(normalized, multilingual = multilingual, totalRamGb = totalRamGb)
+        val fitsRam = totalRamGb == null || spec.minRamGb <= totalRamGb
+        val modeDe = if (multilingual) "mehrsprachig" else normalized.uppercase()
+        val modeEn = if (multilingual) "multilingual" else normalized.uppercase()
+        val ramNoteDe = if (fitsRam) {
+            "ab ${spec.minRamGb} GB RAM"
+        } else {
+            "benötigt ${spec.minRamGb} GB RAM (Gerät: $totalRamGb GB)"
+        }
+        val ramNoteEn = if (fitsRam) {
+            "requires ${spec.minRamGb}+ GB RAM"
+        } else {
+            "requires ${spec.minRamGb} GB RAM (device: $totalRamGb GB)"
+        }
+        return SpeechModelRecommendation(
+            spec = spec,
+            normalizedLocale = normalized,
+            approxSizeMb = spec.approxSizeMb,
+            minRamGb = spec.minRamGb,
+            fitsDeviceRam = fitsRam,
+            supportsMultilingualCodeSwitching = spec.supportsMultilingualCodeSwitching,
+            guidanceDe = "${spec.displayName} (~${spec.approxSizeMb} MB, $ramNoteDe, $modeDe)",
+            guidanceEn = "${spec.displayName} (~${spec.approxSizeMb} MB, $ramNoteEn, $modeEn)"
+        )
+    }
+
     /**
-     * Focused beginner list: one fast single-language Sherpa-ONNX model for [locale]
-     * plus one multilingual Sherpa-ONNX model, without exposing the full legacy matrix.
+     * Focused beginner list: one fast single-language speech model for [locale]
+     * plus one multilingual speech model, without exposing the full legacy matrix.
+     * Never returns models that do not support [locale]; when [totalRamGb] is
+     * provided (>= 2 GB), never exceeds the device RAM budget.
      */
-    fun curatedPrimarySpeechModels(locale: String): List<LocalModelSpec> {
-        val fastLocal = recommendedForLocale(locale, multilingual = false)
-            .takeIf { it.kind.isSherpa } ?: recommendedSherpa()
-        val multilingual = recommendedForLocale(locale, multilingual = true)
-            .takeIf { it.kind.isSherpa }
-            ?: findById("sherpa-nemotron-3.5-streaming-multilingual-int8")
-            ?: findById("sherpa-parakeet-ultra-0.6b-int8")
-        return listOfNotNull(fastLocal, multilingual).distinctBy { it.id }
+    @JvmOverloads
+    fun curatedPrimarySpeechModels(
+        locale: String,
+        totalRamGb: Int? = null
+    ): List<LocalModelSpec> {
+        val fastLocal = recommendedForLocale(locale, multilingual = false, totalRamGb = totalRamGb)
+        val multilingual = recommendedForLocale(locale, multilingual = true, totalRamGb = totalRamGb)
+        val candidates = listOf(fastLocal, multilingual)
+            .filter { it.supportsLocale(locale) }
+            .distinctBy { it.id }
+
+        if (totalRamGb != null) {
+            val ramFitting = if (totalRamGb >= 2) {
+                candidates.filter { it.minRamGb <= totalRamGb }
+            } else {
+                candidates
+            }
+            return ramFitting.ifEmpty {
+                listOf(recommendedForLocale(locale, multilingual = false, totalRamGb = totalRamGb))
+            }
+        }
+
+        // Preserve Sherpa-first behavior for RAM-unspecified callers when a Sherpa model supports the locale.
+        val sherpaSupported = candidates.filter { it.kind.isSherpa }
+        return sherpaSupported.ifEmpty { candidates }
     }
 }

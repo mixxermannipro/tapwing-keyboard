@@ -68,6 +68,7 @@ Tapwing bundles **no** custom fonts, **no** bundled audio files (key press audio
 | **Downloadable Models** | NeMo FastConformer/Nemotron/Parakeet, Sherpa Whisper/Kroko/Canary, Gemma 4 E2B/E4B (LiteRT-LM), LFM2.5, Qwen3.5 | CC-BY-4.0 / Apache-2.0 / MIT / LFM 1.0 | Hugging Face / k2-fsa / litert-community pinned commits (`LocalModelCatalog.kt`) | Yes |
 | **Neural Swipe Model (pinned, runner pending #336/#337)** | `youcoded/swipe-typing` (`swipe-model.bin`, commit `c12f9e049ff9fba47c8f489ee807b92c2563a75d`, `2,115,260` bytes, SHA-256 `941272a7017229a73e07d1c0bd766757e739174db3a42fb622c26256b8c46110`) | MIT (plus FUTO `swipe.futo.org` MIT training data license) | Custom little-endian `SKNN` v1 binary (2 Conv1D layers width 96 kernel 5, 2-layer BiGRU 128 hidden, shared pointer/blank scorer; ~529k float32 weights — **not** ONNX/LiteRT). Languages: `en`, `es`, `fr`, `de` (layout-independent). Trained and released by Destin Moss via youcoded.ai, 2026; real training swipes from `futo-org/swipe.futo.org` (MIT, Copyright (c) 2025 FUTO; keep `NOTICE.md` and `FUTO-SWIPE-DATA-LICENSE.txt`). Not bundled in APK/AAB; pinned in `LocalModelCatalog.neuralSwipeModels`. | Yes (`neuralSwipeModels`) |
 | **Moonshine v2 Streaming ASR Models (pinned, runner pending #342/#343)** | 13 first-party `moonshine-ai/moonshine-voice-assets` `quantized_26_11_07` packs (commit `e318117203f245fda2ca0142db6b8c057d86671c`, 8 files each = 104 pinned files; `en`, `de`, `es`, `ar`, `ja`, `vi`, `zh`, `tl`) | MIT | Useful Sensors, Inc. (dba Moonshine AI) — explicitly MIT for all streaming models per `https://github.com/moonshine-ai/moonshine/blob/main/LICENSE`. Legacy non-streaming non-English Moonshine v1 models (Community License, incl. `uk`/`ar`/`es`/`ja`/`ko`/`vi`/`zh`) are excluded. Not bundled in APK/AAB; pinned in `LocalModelCatalog.moonshineModels` with per-file exact byte sizes and SHA-256 checksums. See Section 4 table below for details & missing locales. | Yes (`moonshineModels`) |
+| **Silero Neural VAD Model (pinned, #320)** | `snakers4/silero-vad` `v6.3` (`src/silero_vad/data/silero_vad.onnx`, commit `63d4a2a7bfce8cd9bb39ed8fa0afcb5236d73e01`, `2,204,103` bytes, SHA-256 `f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31`) | MIT | Silero Team (`Copyright (c) 2020-present Silero Team`). Not bundled in APK/AAB; pinned in `LocalModelCatalog.vadModels` for integrity-verified on-demand download and stateful frame evaluation via `VadTrimmer.trimWithNeuralVad` (reusing Sherpa-ONNX's bundled ONNX Runtime without duplicate `.so` binaries). | Yes (`vadModels`) |
 | **Emoji Annotations** | Unicode CLDR default emoji annotations (`common/annotations/<lang>.xml`, languages fr/es/it/pt/nl/pl/tr/ru/uk/ar/el), reduced to compact keyword TSVs (`app/src/main/resources/emoji_kw_<lang>.tsv`, emojis restricted to the Unicode 16 base catalog, FE0F-normalized) | Unicode-3.0 (license identifier `Unicode-3.0` as declared in the CLDR XML headers) | Unicode, Inc. — https://github.com/unicode-org/cldr (downloaded 2026-12-23); generation: default annotations only, `\|`-joined keywords space-joined | Yes |
 
 ### Bundled Global Starter Dictionaries (#298) — Checksums
@@ -147,3 +148,22 @@ Starting with Issue #341 (part 1/3 of #259), Tapwing pins all 13 official, first
 | `moonshine-v2-tiny-streaming-vi` | `vi` | `tiny` | 8 | 32,211,072 (30.72) | `moonshine-ai/moonshine-streaming-tiny-vi` (`66db8154425c`) | `832ee6f223d0e0e7a5ae6d2ee4edeaabb72740dee44530bf2d1e538d4ff935ea` |
 | `moonshine-v2-tiny-streaming-zh` | `zh` | `tiny` | 8 | 32,192,216 (30.70) | `moonshine-ai/moonshine-streaming-tiny-zh` (`32952a39f7c5`) | `0dbb59314c6009aaa65a183933cb2178b88b814c77973b7275d9070ded3a1dbd` |
 | `moonshine-v2-tiny-streaming-tl` | `tl` | `tiny` | 8 | 32,211,545 (30.72) | `moonshine-ai/moonshine-streaming-tiny-tl` (`e6a1c2659b60`) | `4e38d2715f69d954e133ee0ade7608e3b0960c15f5b690278107b8a42f040ed4` |
+
+---
+
+## 8. Silero Neural VAD Model (#320)
+
+Starting with Issue #320 (part 1/3 of #247), Tapwing pins the official upstream **MIT-licensed** Silero VAD `v6.3` ONNX model in `LocalModelCatalog.vadModels` and extends `VadTrimmer.kt` with the pure-JVM testable `SileroVadFrameScorer` / `NeuralVadBackend` seam and `VadTrimmer.trimWithNeuralVad(...)` (gracefully falling back to `EnergyVadClassifier` when absent, unavailable, unsupported, or throwing). No model weights are bundled in the APK/AAB, and no duplicate ONNX Runtime `.so` dependency is added.
+
+| Field | Verified Value |
+| --- | --- |
+| **Model ID** | `silero-vad-v6.3-onnx` |
+| **Upstream Repo / Tag** | `https://github.com/snakers4/silero-vad` (`v6.3`) |
+| **Pinned Commit** | `63d4a2a7bfce8cd9bb39ed8fa0afcb5236d73e01` (2026-11-23) |
+| **Download URL** | `https://raw.githubusercontent.com/snakers4/silero-vad/63d4a2a7bfce8cd9bb39ed8fa0afcb5236d73e01/src/silero_vad/data/silero_vad.onnx` |
+| **Exact Byte Size** | `2,204,103` bytes (2.10 MiB; verified via HTTP `HEAD` `Content-Length` and full download) |
+| **SHA-256** | `f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31` |
+| **License** | `MIT` (`Copyright (c) 2020-present Silero Team`; `https://raw.githubusercontent.com/snakers4/silero-vad/63d4a2a7bfce8cd9bb39ed8fa0afcb5236d73e01/LICENSE`, SHA-256 `2e63e9a38b6e8fc0c7bc37ce174caca1862870856c6daf5697cfb785e925520b`) |
+| **ONNX Interface** | IR v8, v5+ stateful schema (`input`, `state [2, 1, 128]`, `sr` → `output`, `stateN`); 512-sample window + 64-sample context at 16 kHz (256 + 32 at 8 kHz) |
+
+- **Sherpa-ONNX Compatibility Note:** The `v6.3` tensor signature matches `k2-fsa/sherpa-onnx` `silero-vad-model.cc`'s v5+ loader (`input`/`state`/`sr` → `output`/`stateN`). Confirm runtime ONNX opset compatibility with the statically linked ONNX Runtime inside `sherpa-onnx` `2.0.3` when wiring the live Android downloader/session runner in follow-up work.
