@@ -104,7 +104,7 @@ jobs:
 
       - name: Build Debug, Unit Tests, AndroidTest APK & Kover Verification
         if: needs.scope.outputs.android == 'true'
-        run: ./gradlew :app:assemblePlayDebug :app:assembleFossDebug :app:testPlayDebugUnitTest :app:testFossDebugUnitTest :app:assemblePlayDebugAndroidTest :app:koverXmlReport :app:koverVerify
+        run: ./gradlew :app:assemblePlayDebug :app:assembleFossDebug :app:testPlayDebugUnitTest :app:testFossDebugUnitTest :app:assemblePlayDebugAndroidTest :app:koverXmlReport :app:koverVerify --max-workers=2
 
       - name: Lint (Debug & Release, play + foss)
         if: needs.scope.outputs.android == 'true'
