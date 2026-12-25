@@ -79,14 +79,18 @@ data class WavRecordingResult(
         /**
          * Silence auto-stop decision (Issue #321): never when disabled
          * ([timeoutMs] <= 0), never before any voiced speech (initial silence
-         * must not kill the capture), otherwise once the configured silence
-         * has elapsed. Manual stop is checked by the caller before this.
+         * must not kill the capture), and never when a manual stop was
+         * requested — a manual stop always wins over the silence timer,
+         * even if it arrives while a frame is being read. Otherwise stops
+         * once the configured silence has elapsed.
          */
         internal fun shouldAutoStopForSilence(
             timeoutMs: Long,
             silenceMs: Long,
-            hasVoicedSpeech: Boolean
-        ): Boolean = timeoutMs > 0 && hasVoicedSpeech && silenceMs >= timeoutMs
+            hasVoicedSpeech: Boolean,
+            manualStopRequested: Boolean = false
+        ): Boolean =
+            !manualStopRequested && timeoutMs > 0 && hasVoicedSpeech && silenceMs >= timeoutMs
     }
 }
 
@@ -328,7 +332,8 @@ class WavAudioRecorder(
                     if (WavRecordingResult.shouldAutoStopForSilence(
                             timeoutMs = silenceAutoStopMs,
                             silenceMs = WavRecordingResult.silenceMsSinceLastVoiced(totalBytes + byteCount, lastActivityEnd),
-                            hasVoicedSpeech = voicedFrames > 0
+                            hasVoicedSpeech = voicedFrames > 0,
+                            manualStopRequested = capture.stop
                         )
                     ) {
                         wav.write(bytes, 0, byteCount)

@@ -117,17 +117,94 @@ internal fun computeScaledRowHeightDp(
     return heightDp
 }
 
+internal enum class FoldPosture {
+    /** No folding feature detected (standard phone, tablet, or cover display). */
+    NONE,
+    /** Foldable unfolded flat with a horizontal hinge (e.g. flip-style phone in portrait). */
+    FLAT_HORIZONTAL,
+    /** Book-style foldable unfolded flat with a vertical hinge. */
+    UNFOLDED_VERTICAL,
+    /** Foldable half-opened with a vertical hinge (book posture). */
+    BOOK,
+    /** Foldable half-opened with a horizontal hinge (tabletop posture). */
+    TABLETOP
+}
+
+internal enum class FoldHingeOrientation {
+    VERTICAL,
+    HORIZONTAL
+}
+
+internal enum class FoldHingeState {
+    FLAT,
+    HALF_OPENED
+}
+
+/**
+ * Pure, Android-free representation of a foldable hinge/fold feature so posture
+ * classification can be unit-tested on the JVM without Jetpack Window fakes.
+ */
+internal data class FoldFeatureSnapshot(
+    val orientation: FoldHingeOrientation,
+    val state: FoldHingeState,
+    val isSeparating: Boolean = false
+)
+
+internal fun classifyFoldPosture(features: List<FoldFeatureSnapshot>): FoldPosture {
+    if (features.isEmpty()) return FoldPosture.NONE
+    return when {
+        features.any { it.state == FoldHingeState.HALF_OPENED && it.orientation == FoldHingeOrientation.HORIZONTAL } ->
+            FoldPosture.TABLETOP
+        features.any { it.state == FoldHingeState.HALF_OPENED && it.orientation == FoldHingeOrientation.VERTICAL } ->
+            FoldPosture.BOOK
+        features.any { it.state == FoldHingeState.FLAT && it.orientation == FoldHingeOrientation.VERTICAL } ->
+            FoldPosture.UNFOLDED_VERTICAL
+        features.any { it.state == FoldHingeState.FLAT && it.orientation == FoldHingeOrientation.HORIZONTAL } ->
+            FoldPosture.FLAT_HORIZONTAL
+        else -> FoldPosture.NONE
+    }
+}
+
 internal fun shouldUseSplitKeyboard(
     mode: SplitKeyboardMode,
     smallestScreenWidthDp: Int,
     isOneHanded: Boolean,
-    isNumpad: Boolean
+    isNumpad: Boolean,
+    foldPosture: FoldPosture = FoldPosture.NONE
 ): Boolean {
     if (isNumpad || isOneHanded) return false
     return when (mode) {
         SplitKeyboardMode.OFF -> false
         SplitKeyboardMode.ALWAYS -> true
-        SplitKeyboardMode.AUTO -> smallestScreenWidthDp >= 600
+        SplitKeyboardMode.AUTO -> when (foldPosture) {
+            FoldPosture.UNFOLDED_VERTICAL,
+            FoldPosture.BOOK,
+            FoldPosture.TABLETOP -> true
+            FoldPosture.NONE,
+            FoldPosture.FLAT_HORIZONTAL -> smallestScreenWidthDp >= 600
+        }
+    }
+}
+
+internal fun resolveEffectiveSplitKeyboardMode(
+    mode: SplitKeyboardMode,
+    smallestScreenWidthDp: Int,
+    foldPosture: FoldPosture
+): SplitKeyboardMode = when (mode) {
+    SplitKeyboardMode.OFF,
+    SplitKeyboardMode.ALWAYS -> mode
+    SplitKeyboardMode.AUTO -> if (
+        shouldUseSplitKeyboard(
+            mode = SplitKeyboardMode.AUTO,
+            smallestScreenWidthDp = smallestScreenWidthDp,
+            isOneHanded = false,
+            isNumpad = false,
+            foldPosture = foldPosture
+        )
+    ) {
+        SplitKeyboardMode.ALWAYS
+    } else {
+        SplitKeyboardMode.OFF
     }
 }
 
@@ -159,3 +236,100 @@ internal fun applyShiftCase(raw: String, shiftState: ShiftState, locale: String 
 
 internal fun shouldShowKeyPreview(showKeyPopupPreviewPref: Boolean, isPasswordField: Boolean): Boolean =
     showKeyPopupPreviewPref && !isPasswordField
+
+internal const val FLOATING_WIDTH_MIN_PERCENT: Int = 55
+internal const val FLOATING_WIDTH_MAX_PERCENT: Int = 100
+internal const val FLOATING_WIDTH_DEFAULT_PERCENT: Int = 80
+internal const val FLOATING_WIDTH_STEP_PERCENT: Int = 5
+internal const val FLOATING_MIN_WIDTH_DP: Float = 240f
+internal const val FLOATING_EDGE_MARGIN_DP: Float = 8f
+internal const val FLOATING_OFFSET_X_ABS_MAX_DP: Int = 600
+internal const val FLOATING_OFFSET_Y_MAX_DP: Int = 480
+internal const val FLOATING_HANDLE_HEIGHT_DP: Float = 28f
+
+internal data class FloatingKeyboardBounds(
+    val widthDp: Float,
+    val widthPercent: Int,
+    val offsetXDp: Float,
+    val offsetYDp: Float,
+    val maxOffsetXDp: Float,
+    val maxOffsetYDp: Float
+)
+
+internal fun clampFloatingWidthPercent(percent: Int): Int =
+    percent.coerceIn(FLOATING_WIDTH_MIN_PERCENT, FLOATING_WIDTH_MAX_PERCENT)
+
+internal fun clampFloatingOffsetXDp(offsetXDp: Int): Int =
+    offsetXDp.coerceIn(-FLOATING_OFFSET_X_ABS_MAX_DP, FLOATING_OFFSET_X_ABS_MAX_DP)
+
+internal fun clampFloatingOffsetYDp(offsetYDp: Int): Int =
+    offsetYDp.coerceIn(0, FLOATING_OFFSET_Y_MAX_DP)
+
+internal fun computeFloatingKeyboardBounds(
+    screenWidthDp: Float,
+    screenHeightDp: Float,
+    keyboardHeightDp: Float,
+    widthPercent: Int,
+    offsetXDp: Float,
+    offsetYDp: Float,
+    edgeMarginDp: Float = FLOATING_EDGE_MARGIN_DP
+): FloatingKeyboardBounds {
+    val safeScreenW = screenWidthDp.coerceAtLeast(1f)
+    val safeScreenH = screenHeightDp.coerceAtLeast(1f)
+    val safeMargin = edgeMarginDp.coerceAtLeast(0f)
+    val availableWidth = (safeScreenW - 2f * safeMargin).coerceAtLeast(1f)
+    val clampedPercent = clampFloatingWidthPercent(widthPercent)
+    val minAllowedWidth = minOf(FLOATING_MIN_WIDTH_DP, availableWidth)
+    val rawWidth = safeScreenW * (clampedPercent / 100f)
+    val clampedWidth = rawWidth.coerceIn(minAllowedWidth, availableWidth)
+
+    // Horizontal offset is relative to screen center (0f = centered).
+    val maxOffsetX = ((availableWidth - clampedWidth) / 2f).coerceAtLeast(0f)
+    val clampedX = offsetXDp.coerceIn(-maxOffsetX, maxOffsetX)
+
+    // Vertical offset lifts the floating keyboard upward from the bottom anchor.
+    val safeKbHeight = keyboardHeightDp.coerceAtLeast(0f)
+    val maxOffsetY = (safeScreenH - safeKbHeight - safeMargin)
+        .coerceIn(0f, FLOATING_OFFSET_Y_MAX_DP.toFloat())
+    val clampedY = offsetYDp.coerceIn(0f, maxOffsetY)
+
+    return FloatingKeyboardBounds(
+        widthDp = clampedWidth,
+        widthPercent = clampedPercent,
+        offsetXDp = clampedX,
+        offsetYDp = clampedY,
+        maxOffsetXDp = maxOffsetX,
+        maxOffsetYDp = maxOffsetY
+    )
+}
+
+internal fun applyFloatingDragDelta(
+    currentOffsetXDp: Float,
+    currentOffsetYDp: Float,
+    dragDeltaXDp: Float,
+    dragDeltaYDp: Float,
+    screenWidthDp: Float,
+    screenHeightDp: Float,
+    keyboardHeightDp: Float,
+    widthPercent: Int,
+    edgeMarginDp: Float = FLOATING_EDGE_MARGIN_DP
+): FloatingKeyboardBounds = computeFloatingKeyboardBounds(
+    screenWidthDp = screenWidthDp,
+    screenHeightDp = screenHeightDp,
+    keyboardHeightDp = keyboardHeightDp,
+    widthPercent = widthPercent,
+    offsetXDp = currentOffsetXDp + dragDeltaXDp,
+    // Screen Y grows downward while offsetYDp measures upward lift from the bottom.
+    offsetYDp = currentOffsetYDp - dragDeltaYDp,
+    edgeMarginDp = edgeMarginDp
+)
+
+internal fun adjustFloatingWidthPercent(
+    currentPercent: Int,
+    deltaDp: Float,
+    screenWidthDp: Float
+): Int {
+    val safeScreenW = screenWidthDp.coerceAtLeast(1f)
+    val deltaPercent = (deltaDp / safeScreenW) * 100f
+    return clampFloatingWidthPercent(kotlin.math.round(currentPercent + deltaPercent).toInt())
+}

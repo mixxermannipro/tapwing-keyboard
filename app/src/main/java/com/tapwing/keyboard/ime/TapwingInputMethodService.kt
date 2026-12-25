@@ -15,17 +15,33 @@ import android.os.PowerManager
 import android.os.SystemClock
 import android.text.InputType
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InlineSuggestionsRequest
 import android.view.inputmethod.InlineSuggestionsResponse
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.view.inputmethod.InputMethodSubtype
+import android.widget.FrameLayout
 import androidx.annotation.RequiresApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -45,6 +61,7 @@ import com.tapwing.keyboard.ai.WritingToolsEngine
 import com.tapwing.keyboard.clipboard.ClipboardStore
 import com.tapwing.keyboard.data.AppLocaleMemory
 import com.tapwing.keyboard.data.DarkModePreference
+import com.tapwing.keyboard.data.HardwareKeyboardCompactState
 import com.tapwing.keyboard.data.KeyboardLocales
 import com.tapwing.keyboard.data.OneHandedMode
 import com.tapwing.keyboard.data.SecureKeyStorage
@@ -55,8 +72,11 @@ import com.tapwing.keyboard.data.TypingStatsStore
 import com.tapwing.keyboard.dictionary.AdaptiveDictionaryStore
 import com.tapwing.keyboard.dictionary.LoadedDictionaryPack
 import com.tapwing.keyboard.dictionary.OfflineDictionaryPackManager
+import com.tapwing.keyboard.ui.keyboard.HardwareKeyboardCompanionBar
 import com.tapwing.keyboard.ui.keyboard.KeyboardPanelMode
 import com.tapwing.keyboard.ui.keyboard.ShiftState
+import com.tapwing.keyboard.ui.theme.LocalTapwingKeyboardColors
+import com.tapwing.keyboard.ui.theme.TapwingTheme
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -111,11 +131,17 @@ class TapwingInputMethodService :
     private val clipboardController = ClipboardSessionController()
     private val writingCoordinator = WritingToolsCoordinator()
     private val autofillCoordinator = InlineAutofillCoordinator()
+    private lateinit var stylusController: StylusHandwritingController
     private lateinit var voiceCoordinator: VoiceSessionCoordinator
 
     private var prefs by mutableStateOf(TapwingPrefs())
     private var uiState by mutableStateOf(ImeUiState())
+    private var hardwareKeyboardActive by mutableStateOf(false)
     private var inputViewActive: Boolean = false
+    private var inputRootContainer: FrameLayout? = null
+    private var fullKeyboardView: ComposeView? = null
+    private var companionBarView: ComposeView? = null
+    private var showingCompanionBar: Boolean? = null
 
     private val unlockEpoch = AtomicLong(0L)
     private val unlockHandled = AtomicBoolean(false)
@@ -178,7 +204,7 @@ class TapwingInputMethodService :
         override fun currentInputEditorInfo(): EditorInfo? = getCurrentInputEditorInfo()
         override fun currentTarget(): TextTarget? = this@TapwingInputMethodService.currentTarget()
         override fun updateUiState(transform: (ImeUiState) -> ImeUiState) {
-            this@TapwingInputMethodService.uiState = transform(this@TapwingInputMethodService.uiState)
+            this@TapwingInputMethodService.updateUiStateAndSync(transform)
         }
         override fun updatePref(transform: (TapwingPrefs) -> TapwingPrefs) = this@TapwingInputMethodService.updatePref(transform)
         override fun clipboardAllowed(): Boolean = this@TapwingInputMethodService.clipboardAllowed()
@@ -256,6 +282,9 @@ class TapwingInputMethodService :
         secureKeyStorage = SecureKeyStorage.getInstance(this)
         com.tapwing.keyboard.data.CloudTransparencyLog.init(this)
         offlinePackManager = OfflineDictionaryPackManager(this)
+        stylusController = StylusHandwritingController(
+            StylusGestureConfig.fromDensity(resources.displayMetrics.density)
+        )
         modelManager = LocalModelManager.getInstance(this)
         writingToolsEngine = WritingToolsEngine(
             secureKeyStorage = secureKeyStorage,
@@ -291,6 +320,7 @@ class TapwingInputMethodService :
         registerUserUnlockedReceiverIfNeeded()
         registerScreenOffReceiver()
         uiState = uiState.copy(isPowerSaveMode = isDevicePowerSaveMode())
+        hardwareKeyboardActive = isHardwareKeyboardActive(resources.configuration)
 
         voiceCoordinator = VoiceSessionCoordinator(
             context = this,
@@ -305,7 +335,7 @@ class TapwingInputMethodService :
             inputViewActiveProvider = { inputViewActive },
             connectionProvider = { currentInputConnection },
             updatePref = ::updatePref,
-            onPanelChange = { mode -> uiState = uiState.copy(panelMode = mode) },
+            onPanelChange = { mode -> updateUiStateAndSync { it.copy(panelMode = mode) } },
             onCloudBadgeChange = { badge -> uiState = uiState.copy(activeCloudLabel = badge) },
             onCommitTextWithUndo = { text, reason, label ->
                 textCoordinator.commitTextWithUndo(textInputHost, currentTarget(), text, reason, label)
@@ -476,13 +506,32 @@ class TapwingInputMethodService :
     override fun onCreateInputView(): View {
         attachViewTreeOwners(window?.window?.decorView, this, this, this)
         updateWindowNavBarAppearance(window?.window, prefs, isSystemNightMode())
-        return createKeyboardComposeView(viewBridge, this, this, this)
+        val container = FrameLayout(this).apply {
+            layoutParams = ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        inputRootContainer = container
+        syncInputRootView(force = true)
+        return container
     }
 
     override fun onEvaluateFullscreenMode(): Boolean = false
 
+    override fun onEvaluateInputViewShown(): Boolean {
+        val systemWantsInputView = super.onEvaluateInputViewShown()
+        val hwActive = isHardwareKeyboardActive(resources.configuration)
+        hardwareKeyboardActive = hwActive
+        return shouldShowInputViewForHardwareKeyboard(
+            systemWantsInputView = systemWantsInputView,
+            hardwareKeyboardActive = hwActive
+        )
+    }
+
     override fun onStartInput(info: EditorInfo?, restarting: Boolean) {
         super.onStartInput(info, restarting)
+        hardwareKeyboardActive = isHardwareKeyboardActive(resources.configuration)
         val changedEditor = editorController.onStartEditor(info, prefs.enterKeyAlwaysNewline, restarting)
         if (changedEditor) {
             textCoordinator.commitPendingProfileSnapshot(textInputHost)
@@ -502,6 +551,7 @@ class TapwingInputMethodService :
                 textEditSelectionActive = false
             )
         }
+        syncInputRootView()
         syncEditorUiState()
         if (inputViewActive) {
             clipboardController.updatePasteSuggestion(
@@ -598,6 +648,7 @@ class TapwingInputMethodService :
         clipboardController.pruneIfReady(prefs)
         syncClipboard(updateStrip = true)
 
+        hardwareKeyboardActive = isHardwareKeyboardActive(resources.configuration)
         uiState = uiState.copy(
             panelMode = KeyboardPanelMode.KEYS,
             layoutPage = SmartLayoutBehavior.initialPageForInputType(info?.inputType ?: InputType.TYPE_CLASS_TEXT),
@@ -608,6 +659,7 @@ class TapwingInputMethodService :
             textEditSelectionActive = false,
             isPowerSaveMode = isDevicePowerSaveMode()
         )
+        syncInputRootView()
         syncEditorUiState()
 
         val target = currentTarget()
@@ -637,6 +689,7 @@ class TapwingInputMethodService :
         inputViewActive = false
         uiState = uiState.copy(proactiveUndo = null)
         clipboardController.clearTransientOnViewFinish()
+        if (::stylusController.isInitialized) stylusController.finishSession()
         val dictToFlush = dictionaryStore
         val statsToFlush = statsStore
         serviceScope.launch(Dispatchers.IO) {
@@ -689,9 +742,39 @@ class TapwingInputMethodService :
             isEditorActive = currentInputEditorInfo != null
         )
 
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    override fun onStartStylusHandwriting(): Boolean {
+        if (currentInputConnection == null || editorController.snapshot.isPasswordField) return false
+        if (!::stylusController.isInitialized) return false
+        stylusController.startSession()
+        stylusController.attachOverlay(this, stylusHandwritingWindow)
+        return true
+    }
+
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    override fun onStylusHandwritingMotionEvent(motionEvent: MotionEvent) {
+        if (!::stylusController.isInitialized) return
+        val strokeFinished = stylusController.onMotionEvent(motionEvent, currentInputConnection)
+        if (strokeFinished) {
+            finishStylusHandwriting()
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    override fun onFinishStylusHandwriting() {
+        super.onFinishStylusHandwriting()
+        if (::stylusController.isInitialized) stylusController.finishSession()
+    }
+
     override fun onConfigurationChanged(newConfig: Configuration) {
         voiceCoordinator.voiceController.markConfigurationPause()
         super.onConfigurationChanged(newConfig)
+        val hwActive = isHardwareKeyboardActive(newConfig)
+        if (hardwareKeyboardActive != hwActive) {
+            hardwareKeyboardActive = hwActive
+            syncInputRootView()
+            runCatching { updateInputViewShown() }
+        }
     }
 
     override fun onCurrentInputMethodSubtypeChanged(newSubtype: InputMethodSubtype?) {
@@ -751,14 +834,14 @@ class TapwingInputMethodService :
     private fun syncBackCallback(mode: KeyboardPanelMode) {
         panelBackSync.sync(window?.window, mode) {
             if (shouldInterceptBackForPanel(uiState.panelMode)) {
-                uiState = uiState.copy(panelMode = KeyboardPanelMode.KEYS)
+                updateUiStateAndSync { it.copy(panelMode = KeyboardPanelMode.KEYS) }
             }
         }
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
         if (keyCode == KeyEvent.KEYCODE_BACK && shouldInterceptBackForPanel(uiState.panelMode)) {
-            uiState = uiState.copy(panelMode = KeyboardPanelMode.KEYS)
+            updateUiStateAndSync { it.copy(panelMode = KeyboardPanelMode.KEYS) }
             return true
         }
         return super.onKeyDown(keyCode, event)
@@ -766,6 +849,13 @@ class TapwingInputMethodService :
 
     override fun onDestroy() {
         syncBackCallback(KeyboardPanelMode.KEYS)
+        companionBarView?.disposeComposition()
+        fullKeyboardView?.disposeComposition()
+        companionBarView = null
+        fullKeyboardView = null
+        inputRootContainer = null
+        showingCompanionBar = null
+        if (::stylusController.isInitialized) stylusController.finishSession()
         dictionaryStore?.flush()
         statsStore?.flush()
         clipboardController.flushIfReady()
@@ -796,6 +886,140 @@ class TapwingInputMethodService :
         }
         store.clear()
         super.onDestroy()
+    }
+
+    private fun updateUiStateAndSync(transform: (ImeUiState) -> ImeUiState) {
+        val previousPanel = uiState.panelMode
+        val next = transform(uiState)
+        uiState = next
+        if (next.panelMode != previousPanel) {
+            syncInputRootView()
+        }
+    }
+
+    private fun syncInputRootView(force: Boolean = false) {
+        val container = inputRootContainer ?: return
+        val compactState = HardwareKeyboardCompactState(
+            hardwareKeyboardActive = hardwareKeyboardActive,
+            softKeysExpanded = uiState.panelMode != KeyboardPanelMode.KEYS
+        )
+        val showCompanion = compactState.showCompanionBar
+        if (!force && showingCompanionBar == showCompanion && container.childCount > 0) return
+        showingCompanionBar = showCompanion
+        val nextView = if (showCompanion) {
+            // Dispose the full keyboard view only if we were previously showing it so
+            // InlineAutofillStripHost never keeps two live remote-surface owners mounted.
+            fullKeyboardView?.disposeComposition()
+            fullKeyboardView = null
+            companionBarView ?: createHardwareCompanionComposeView().also { companionBarView = it }
+        } else {
+            companionBarView?.disposeComposition()
+            companionBarView = null
+            fullKeyboardView ?: createKeyboardComposeView(viewBridge, this, this, this).also { fullKeyboardView = it }
+        }
+        if (container.childCount == 1 && container.getChildAt(0) === nextView) return
+        container.removeAllViews()
+        (nextView.parent as? ViewGroup)?.removeView(nextView)
+        container.addView(
+            nextView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        )
+        container.requestLayout()
+        syncBackCallback(uiState.panelMode)
+    }
+
+    private fun createHardwareCompanionComposeView(): ComposeView = ComposeView(this).apply {
+        setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+        attachViewTreeOwners(this, this@TapwingInputMethodService, this@TapwingInputMethodService, this@TapwingInputMethodService)
+        setContent {
+            val currentPrefs = prefs
+            val currentUi = uiState
+            val baseCtx = LocalContext.current
+            val localizedCtx = remember(baseCtx, currentPrefs.appUiLocale) {
+                KeyboardLocales.localizedContext(baseCtx, currentPrefs.appUiLocale)
+            }
+            val pasteChip = clipboardController.pasteSuggestion
+            val isPrivate = editorController.snapshot.privateEditor || currentPrefs.incognitoMode
+
+            CompositionLocalProvider(LocalContext provides localizedCtx) {
+                TapwingTheme(
+                    themeMode = currentPrefs.themeMode,
+                    darkModePreference = currentPrefs.darkMode,
+                    appleModeEnabled = currentPrefs.appleModeEnabled,
+                    highContrast = currentPrefs.highContrastKeys
+                ) {
+                    val kbColors = LocalTapwingKeyboardColors.current
+                    val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(kbColors.boardBackground)
+                            .padding(bottom = navBarBottom)
+                    ) {
+                        HardwareKeyboardCompanionBar(
+                            prefs = currentPrefs,
+                            suggestions = currentUi.suggestions,
+                            clipboardPreview = clipboardController.previewText(),
+                            clipboardTimestamp = pasteChip?.timestampMs,
+                            clipboardVerificationCode = pasteChip?.isVerificationCode == true,
+                            clipboardSensitive = pasteChip?.isSensitive == true,
+                            showClipboardAction = !isPrivate,
+                            inlineAutofillState = autofillCoordinator.stripState,
+                            voiceStateFlow = voiceCoordinator.voiceController.state,
+                            onSelectSuggestion = { chip ->
+                                currentTarget()?.let {
+                                    textCoordinator.applySuggestionChip(textInputHost, it, chip)
+                                }
+                            },
+                            onPasteClipboard = { ts ->
+                                clipboardController.pasteFromSuggestion(
+                                    timestamp = ts,
+                                    context = this@TapwingInputMethodService,
+                                    scope = serviceScope,
+                                    inputViewActive = inputViewActive,
+                                    historyAllowed = clipboardAllowed(),
+                                    sensitiveChipAllowed = clipboardController.isSensitiveChipAllowed(prefsLoaded, prefs),
+                                    autoClearSystemOnSensitive = prefs.clipboardAutoClearSystemSensitive,
+                                    commitText = { text ->
+                                        val isProtected = uiState.clipboardVerificationCode ||
+                                            clipboardController.pasteSuggestion?.isProtected == true
+                                        textCoordinator.commitTextWithUndo(
+                                            textInputHost,
+                                            currentTarget(),
+                                            text,
+                                            addSpace = false,
+                                            recordUndo = !isProtected,
+                                            suppressLearning = true
+                                        )
+                                    }
+                                )
+                            },
+                            onDismissClipboard = clipboardController::dismiss,
+                            onOpenClipboard = {
+                                val privateNow = editorController.snapshot.privateEditor || prefs.incognitoMode
+                                if (!privateNow) {
+                                    if (clipboardAllowed()) {
+                                        syncClipboard(updateStrip = false)
+                                    }
+                                    updateUiStateAndSync { it.copy(panelMode = KeyboardPanelMode.CLIPBOARD) }
+                                }
+                            },
+                            onOpenEmoji = {
+                                updateUiStateAndSync { it.copy(panelMode = KeyboardPanelMode.EMOJI) }
+                            },
+                            onStartVoice = voiceCoordinator::handleMicClicked,
+                            onHoldStartVoice = voiceCoordinator::handleMicHoldStart,
+                            onHoldReleaseVoice = voiceCoordinator::handleMicHoldRelease,
+                            onFinishVoice = { voiceCoordinator.voiceController.finishAndCommit() },
+                            onCancelVoice = { voiceCoordinator.cancel() }
+                        )
+                    }
+                }
+            }
+        }
     }
 
     private fun toggleLocale() {
@@ -832,7 +1056,7 @@ class TapwingInputMethodService :
             OneHandedMode.LEFT -> OneHandedMode.OFF
         }
         updatePref { it.copy(oneHandedMode = next) }
-        uiState = uiState.copy(panelMode = KeyboardPanelMode.KEYS)
+        updateUiStateAndSync { it.copy(panelMode = KeyboardPanelMode.KEYS) }
     }
 
     private fun swapOneHandedSide() {
@@ -842,11 +1066,35 @@ class TapwingInputMethodService :
 
     private fun hideKeyboard() {
         textCoordinator.clearUndoHistory()
-        uiState = uiState.copy(panelMode = KeyboardPanelMode.KEYS, textEditSelectionActive = false, proactiveUndo = null)
+        updateUiStateAndSync { it.copy(panelMode = KeyboardPanelMode.KEYS, textEditSelectionActive = false, proactiveUndo = null) }
         voiceCoordinator.cancel()
         requestHideSelf(0)
     }
 }
+
+internal fun isHardwareKeyboardActive(config: Configuration?): Boolean {
+    if (config == null) return false
+    return HardwareKeyboardCompactState.isHardwareKeyboardActive(
+        hardKeyboardHidden = config.hardKeyboardHidden,
+        keyboardType = config.keyboard
+    )
+}
+
+internal fun shouldShowInputViewForHardwareKeyboard(
+    systemWantsInputView: Boolean,
+    hardwareKeyboardActive: Boolean
+): Boolean = HardwareKeyboardCompactState.shouldEvaluateInputViewShown(
+    systemWantsInputView = systemWantsInputView,
+    hardwareKeyboardActive = hardwareKeyboardActive
+)
+
+internal fun resolveHardwareKeyboardCompactState(
+    config: Configuration?,
+    panelMode: KeyboardPanelMode
+): HardwareKeyboardCompactState = HardwareKeyboardCompactState(
+    hardwareKeyboardActive = isHardwareKeyboardActive(config),
+    softKeysExpanded = panelMode != KeyboardPanelMode.KEYS
+)
 
 internal fun shouldInterceptBackForPanel(panelMode: KeyboardPanelMode): Boolean =
     panelMode != KeyboardPanelMode.KEYS

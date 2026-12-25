@@ -431,17 +431,27 @@ internal class VoiceSessionCoordinator(
             return SecureKeyStorage.isValidApiKey(mainKey) || SecureKeyStorage.isValidApiKey(dictKey)
         }
 
+        val effectivePrimaryCloudProvider = when (sttMode) {
+            SttPipelineMode.RAMBLER_DIRECT_AUDIO -> AiProviderType.GEMINI_API
+            SttPipelineMode.CUSTOM_BYOK -> AiProviderType.OPENAI_COMPATIBLE
+            else -> prefs.dictationProvider
+        }
+        val effectivePrimaryCloudModel = when (sttMode) {
+            SttPipelineMode.RAMBLER_DIRECT_AUDIO -> prefs.dictationModel.trim()
+                .takeIf { it.startsWith("gemini-", ignoreCase = true) }
+                ?: AiModelCatalog.defaultAudioModelFor(AiProviderType.GEMINI_API)
+            else -> prefs.dictationModel
+        }
+
         val sessionPlan = VoicePipelinePolicy.createPlan(
             VoicePolicyInput(
-                // Direct-audio is single-pass by design (one hop, no preview pass).
-                twoPassFlagEnabled = prefs.voiceTwoPassPipelineEnabled &&
-                    sttMode != SttPipelineMode.RAMBLER_DIRECT_AUDIO,
                 processingMode = if (sttMode == SttPipelineMode.LOCAL_ONLY) {
                     VoiceProcessingMode.OFFLINE_ONLY
                 } else {
                     prefs.voiceProcessingMode
                 },
                 writingMode = prefs.voiceMode,
+                sttPipelineMode = sttMode,
                 legacyEngineMode = prefs.voiceEngine,
                 activeLocale = prefs.activeLocale,
                 multilingualCodeSwitching = isMultilingual,
@@ -461,9 +471,9 @@ internal class VoiceSessionCoordinator(
                 androidSystemSpeechAvailable = android.speech.SpeechRecognizer.isRecognitionAvailable(context),
                 geminiNanoAvailable = cachedNanoPromptAvailable,
                 consentedCloudProviders = prefs.consentedCloudProviders,
-                primaryCloudAudioProvider = prefs.dictationProvider,
-                primaryCloudAudioModel = prefs.dictationModel,
-                hasPrimaryCloudAudioKey = hasKeyFor(prefs.dictationProvider),
+                primaryCloudAudioProvider = effectivePrimaryCloudProvider,
+                primaryCloudAudioModel = effectivePrimaryCloudModel,
+                hasPrimaryCloudAudioKey = hasKeyFor(effectivePrimaryCloudProvider),
                 fallbackCloudAudioProvider = prefs.dictationFallbackProvider,
                 fallbackCloudAudioModel = prefs.dictationFallbackModel,
                 hasFallbackCloudAudioKey = hasKeyFor(prefs.dictationFallbackProvider),
@@ -475,34 +485,6 @@ internal class VoiceSessionCoordinator(
             )
         )
         activeSessionPlan = sessionPlan
-
-        if (!sessionPlan.twoPassEnabled) {
-            if (prefs.voiceEngine.usesCloudAudio && (prefs.incognitoMode || snapshot.privateEditor)) {
-                voiceController.finishExternalProcessing(
-                    if (de) "Cloud-Diktat ist in privaten Feldern aus." else "Cloud dictation is off in private fields."
-                )
-                return
-            }
-            if (prefs.voiceEngine == VoiceEngineMode.GEMINI_LIVE &&
-                !CloudProviderPolicy.hasConsent(prefs.consentedCloudProviders, AiProviderType.GEMINI_API)
-            ) {
-                voiceController.finishExternalProcessing(
-                    if (de) "Bitte zuerst Gemini-Zustimmung in Einstellungen bestätigen."
-                    else "Please confirm Gemini consent in Settings first."
-                )
-                return
-            }
-            if (prefs.voiceEngine == VoiceEngineMode.CLOUD &&
-                CloudProviderPolicy.isCloudProvider(prefs.dictationProvider) &&
-                !CloudProviderPolicy.hasConsent(prefs.consentedCloudProviders, prefs.dictationProvider)
-            ) {
-                voiceController.finishExternalProcessing(
-                    if (de) "Bitte zuerst Cloud-Zustimmung in Einstellungen bestätigen."
-                    else "Please confirm cloud provider consent in Settings first."
-                )
-                return
-            }
-        }
 
         val natural = prefs.voiceMode != VoiceDictationMode.VERBATIM
         val appPkg = if (prefs.perAppLearningEnabled) snapshot.packageName else null
@@ -615,32 +597,22 @@ internal class VoiceSessionCoordinator(
             )
         }
 
-        val cloud = if (sttMode == SttPipelineMode.LOCAL_ONLY) {
-            null
-        } else if (sttMode == SttPipelineMode.RAMBLER_DIRECT_AUDIO) {
-            val directModel = prefs.dictationModel.trim()
-                .takeIf { it.startsWith("gemini-", ignoreCase = true) }
-                ?: AiModelCatalog.defaultAudioModelFor(AiProviderType.GEMINI_API)
-            buildCloudDictation(AiProviderType.GEMINI_API, directModel, directAudio = true)
-        } else if (sttMode == SttPipelineMode.CUSTOM_BYOK) {
-            buildCloudDictation(AiProviderType.OPENAI_COMPATIBLE, prefs.dictationModel)
-        } else if (sessionPlan.twoPassEnabled) {
+        val cloud = if (sessionPlan.privacyPolicy.cloudAudioAllowed) {
             val cloudProv = sessionPlan.preferredCloudAudioProvider
             val cloudModel = sessionPlan.preferredCloudAudioModel.orEmpty()
-            if (sessionPlan.privacyPolicy.cloudAudioAllowed && cloudProv != null) {
-                buildCloudDictation(cloudProv, cloudModel)
+            if (cloudProv != null) {
+                buildCloudDictation(
+                    providerType = cloudProv,
+                    modelId = cloudModel,
+                    directAudio = sessionPlan.directAudioEnabled
+                )
             } else null
-        } else if (prefs.voiceEngine == VoiceEngineMode.CLOUD) {
-            buildCloudDictation(prefs.dictationProvider, prefs.dictationModel)
         } else null
 
         val geminiConsent = CloudProviderPolicy.consentOrNull(prefs.consentedCloudProviders, AiProviderType.GEMINI_API)
-        val allowLiveInit = (if (sessionPlan.twoPassEnabled) {
-            sessionPlan.previewEngine == com.tapwing.keyboard.voice.VoicePreviewEngine.GEMINI_LIVE_STREAM &&
-                sessionPlan.privacyPolicy.cloudAudioAllowed
-        } else {
-            prefs.voiceEngine == VoiceEngineMode.GEMINI_LIVE
-        }) && sttMode == SttPipelineMode.TURBO_FREE_CASCADE
+        val allowLiveInit = sessionPlan.previewEngine == com.tapwing.keyboard.voice.VoicePreviewEngine.GEMINI_LIVE_STREAM &&
+            sessionPlan.privacyPolicy.cloudAudioAllowed &&
+            sttMode == SttPipelineMode.TURBO_FREE_CASCADE
         val geminiKey = if (allowLiveInit && geminiConsent != null) {
             secureKeyStorage.readKey(AiProviderType.GEMINI_API)
                 .ifBlank { secureKeyStorage.readDictationKey(CloudSpeechProvider.GEMINI.name) }
@@ -660,7 +632,7 @@ internal class VoiceSessionCoordinator(
             )
         } else null
         val explicitFallbackCloud = if (sttMode != SttPipelineMode.LOCAL_ONLY &&
-            (sessionPlan.privacyPolicy.cloudAudioAllowed || !sessionPlan.twoPassEnabled)
+            sessionPlan.privacyPolicy.cloudAudioAllowed
         ) {
             buildCloudDictation(prefs.dictationFallbackProvider, prefs.dictationFallbackModel)
         } else null
@@ -694,11 +666,7 @@ internal class VoiceSessionCoordinator(
         // user actually started dictating (never on keyboard open).
         when {
             cloud != null -> ConnectionPreWarmer.warmForProvider(
-                provider = when (sttMode) {
-                    SttPipelineMode.RAMBLER_DIRECT_AUDIO -> AiProviderType.GEMINI_API
-                    SttPipelineMode.CUSTOM_BYOK -> AiProviderType.OPENAI_COMPATIBLE
-                    else -> prefs.dictationProvider
-                },
+                provider = sessionPlan.preferredCloudAudioProvider ?: effectivePrimaryCloudProvider,
                 customEndpoint = prefs.aiCustomEndpoint
             )
             fallbackCloud != null -> ConnectionPreWarmer.warmForProvider(
@@ -722,14 +690,8 @@ internal class VoiceSessionCoordinator(
             preferCloudWhenAuto = VoiceEngineTierSelector.shouldUseCloudAuto(prefs.voiceEngine)
         )
         voiceTierChain = tierChain
-        val selectedAudioLlm = if (sessionPlan.twoPassEnabled) {
-            sessionPlan.preferredAudioLlmModelId?.let { modelManager.bestInstalledAudioLlmModel(it) }
-        } else if (tierChain.firstOrNull() == ResolvedVoiceTier.LOCAL_AUDIO_LLM &&
-            !prefs.voiceEngine.usesCloudAudio
-        ) {
-            modelManager.bestInstalledAudioLlmModel(prefs.selectedAudioLlmModelId)
-        } else {
-            null
+        val selectedAudioLlm = sessionPlan.preferredAudioLlmModelId?.let {
+            modelManager.bestInstalledAudioLlmModel(it)
         }
         if ((prefs.voiceEngineTier == VoiceEngineTierPreference.GEMINI_NANO ||
                 prefs.voiceEngineTier == VoiceEngineTierPreference.AUTO) &&
@@ -745,14 +707,14 @@ internal class VoiceSessionCoordinator(
         }
         onCloudBadgeChange(
             when {
-                sessionPlan.twoPassEnabled && sessionPlan.privacyPolicy.cloudAudioAllowed &&
+                sessionPlan.privacyPolicy.cloudAudioAllowed &&
+                    sessionPlan.previewEngine == com.tapwing.keyboard.voice.VoicePreviewEngine.GEMINI_LIVE_STREAM &&
+                    live != null ->
+                    CloudProviderPolicy.badgeLabelFor(AiProviderType.GEMINI_API, isLive = true)
+                sessionPlan.privacyPolicy.cloudAudioAllowed &&
                     (sessionPlan.finalEngine == com.tapwing.keyboard.voice.VoiceFinalEngine.CLOUD_GEMINI_TRANSCRIBE ||
                         sessionPlan.finalEngine == com.tapwing.keyboard.voice.VoiceFinalEngine.CLOUD_STT_HTTP) ->
                     sessionPlan.preferredCloudAudioProvider?.let { CloudProviderPolicy.badgeLabelFor(it) }
-                !sessionPlan.twoPassEnabled && prefs.voiceEngine == VoiceEngineMode.GEMINI_LIVE && live != null ->
-                    CloudProviderPolicy.badgeLabelFor(AiProviderType.GEMINI_API, isLive = true)
-                !sessionPlan.twoPassEnabled && prefs.voiceEngine == VoiceEngineMode.CLOUD && cloud != null ->
-                    CloudProviderPolicy.badgeLabelFor(prefs.dictationProvider)
                 else -> null
             }
         )
@@ -908,7 +870,7 @@ internal class VoiceSessionCoordinator(
             tierChain = voiceTierChain,
             hasInstalledLocalLlm = hasInstalledLocalLlm
         )
-        val processingPrefs = if (plan != null && plan.twoPassEnabled) {
+        val processingPrefs = if (plan != null) {
             when (plan.cleanupEngine) {
                 VoiceCleanupEngine.NONE_VERBATIM,
                 VoiceCleanupEngine.LOCAL_RULES_ONLY -> baseProcessingPrefs.copy(

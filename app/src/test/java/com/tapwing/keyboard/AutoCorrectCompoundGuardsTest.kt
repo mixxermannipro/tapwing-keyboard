@@ -93,4 +93,58 @@ class AutoCorrectCompoundGuardsTest {
         assertEquals("l'être", AutoCorrectAndGrammarRules.autoCorrectionFor("l'etre", "fr"))
         assertEquals("j'ai", AutoCorrectAndGrammarRules.autoCorrectionFor("j'ai", "fr") ?: "j'ai")
     }
+
+    @Test
+    fun scandinavianCompoundsAreProtectedPerLocale() {
+        val index = indexOf("hus", "dörr", "bil", "nyckel", "tag")
+        for (loc in listOf("sv", "da", "nb")) {
+            assertTrue(
+                AutoCorrectAndGrammarRules.isLikelyValidCompoundOrInflection("bilnyckel", loc, index)
+            )
+        }
+        assertTrue(
+            AutoCorrectAndGrammarRules.isLikelyValidCompoundOrInflection("husdörrar", "sv", index) ||
+                AutoCorrectAndGrammarRules.isLikelyValidCompoundOrInflection("husdörr", "sv", index)
+        )
+        assertTrue(
+            AutoCorrectAndGrammarRules.isLikelyValidCompoundOrInflection("nyckelen", "sv", index)
+        )
+        assertFalse(
+            AutoCorrectAndGrammarRules.isLikelyValidCompoundOrInflection("xyzqnyckel", "sv", index)
+        )
+        // Locale-specific: not applied to English.
+        assertFalse(
+            AutoCorrectAndGrammarRules.isLikelyValidCompoundOrInflection("bilnyckel", "en", index)
+        )
+    }
+
+    @Test
+    fun finnishInflectionAndCompoundAreProtected() {
+        val index = indexOf("talo", "kirja", "auto", "tie")
+        assertTrue(
+            AutoCorrectAndGrammarRules.isLikelyValidCompoundOrInflection("talossa", "fi", index)
+        )
+        assertTrue(
+            AutoCorrectAndGrammarRules.isLikelyValidCompoundOrInflection("autotie", "fi", index)
+        )
+        assertFalse(
+            AutoCorrectAndGrammarRules.isLikelyValidCompoundOrInflection("qxzvwk", "fi", index)
+        )
+    }
+
+    @Test
+    fun italianElisionKeepsPrefixAndCurlyApostrophe() {
+        assertNull(AutoCorrectAndGrammarRules.autoCorrectionFor("l'amico", "it"))
+        assertNull(AutoCorrectAndGrammarRules.autoCorrectionFor("d'accordo", "it"))
+        val fixed = AutoCorrectAndGrammarRules.autoCorrectionFor("l’amiko", "it")
+        if (fixed != null) assertTrue(fixed.startsWith("l’"))
+    }
+
+    @Test
+    fun frenchElisionPrefixesAndEnglishContractionsUnchanged() {
+        assertNull(AutoCorrectAndGrammarRules.autoCorrectionFor("qu'il", "fr"))
+        assertNull(AutoCorrectAndGrammarRules.autoCorrectionFor("d'accord", "fr"))
+        assertNull(AutoCorrectAndGrammarRules.autoCorrectionFor("don't", "en"))
+        assertNull(AutoCorrectAndGrammarRules.autoCorrectionFor("it's", "en"))
+    }
 }

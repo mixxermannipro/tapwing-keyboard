@@ -203,4 +203,55 @@ class ManifestAndPrivacyComplianceTest {
             .toList()
         assertTrue("Unexpected workers.dev URLs found under app/src/main: $offenders", offenders.isEmpty())
     }
+
+    @Test
+    fun isolatedAiServiceIsNonExportedInDedicatedProcessAndNoServiceExportsWithoutPermission() {
+        val manifestFile = locateFile("app/src/main/AndroidManifest.xml", "src/main/AndroidManifest.xml")
+        assertTrue("Could not locate AndroidManifest.xml", manifestFile != null)
+
+        val factory = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware = true
+        }
+        val doc = factory.newDocumentBuilder().parse(manifestFile)
+        val androidNs = "http://schemas.android.com/apk/res/android"
+        val services = doc.getElementsByTagName("service")
+
+        var foundIsolatedService = false
+        for (i in 0 until services.length) {
+            val node = services.item(i) as org.w3c.dom.Element
+            val name = node.getAttributeNS(androidNs, "name")
+            val exported = node.getAttributeNS(androidNs, "exported")
+            val permission = node.getAttributeNS(androidNs, "permission")
+            val process = node.getAttributeNS(androidNs, "process")
+
+            if (exported == "true") {
+                assertTrue(
+                    "Exported service $name must declare android:permission",
+                    permission.isNotBlank()
+                )
+            }
+
+            if (name == ".ai.IsolatedAiService" || name == "com.tapwing.keyboard.ai.IsolatedAiService") {
+                foundIsolatedService = true
+                assertEquals("IsolatedAiService must not be exported", "false", exported)
+                assertEquals("IsolatedAiService must run in :ai process", ":ai", process)
+                assertEquals(
+                    "IsolatedAiService must not declare any intent-filter",
+                    0,
+                    node.getElementsByTagName("intent-filter").length
+                )
+            }
+        }
+        assertTrue("Manifest must declare IsolatedAiService", foundIsolatedService)
+
+        val aidlFile = locateFile(
+            "app/src/main/aidl/com/tapwing/keyboard/ai/IAiInferenceService.aidl",
+            "src/main/aidl/com/tapwing/keyboard/ai/IAiInferenceService.aidl"
+        )
+        assertTrue("Could not locate IAiInferenceService.aidl", aidlFile != null)
+        assertTrue(
+            "IAiInferenceService.aidl must declare interface IAiInferenceService",
+            "interface IAiInferenceService" in aidlFile!!.readText()
+        )
+    }
 }

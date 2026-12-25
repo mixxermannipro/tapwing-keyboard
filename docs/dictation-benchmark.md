@@ -152,3 +152,132 @@ python3 scripts/dictation-eval/eval_acoustic.py --manifest path/to/manifest.json
 A real acoustic measurement still needs Manuel's device + recorded WAVs
 (multilingual, dialects, noise); until then WER/TTFW figures from this runner
 are fixture-only and must not be quoted as device results.
+
+## 9. Acoustic WAV runner `run_acoustic_eval.py` (#323)
+
+`scripts/dictation-eval/run_acoustic_eval.py` is the JSON-manifest runner of
+#323 (part of epic #248). It measures raw ASR WER, post-cleanup WER, entity
+retention, self-correction accuracy, TTFW (ms), stop-to-insert latency (ms),
+peak PSS RAM (MB) and thermal impact, and prints Markdown metric tables
+(overall summary plus one row per bucket with WER/TTFW/RAM columns).
+
+```bash
+# CI-safe dry-run: validates the example manifest, opens no audio
+python3 scripts/dictation-eval/run_acoustic_eval.py --dry-run \
+    --manifest scripts/dictation-eval/fixtures/manifest.example.json
+# Audio-free smoke test built into the runner (WER parity, fixture schema,
+# faulty-manifest exit code, real-mode refusal without WAV files)
+python3 scripts/dictation-eval/run_acoustic_eval.py --self-test
+# Real mode: every wav_path must exist locally and be RIFF/WAVE
+python3 scripts/dictation-eval/run_acoustic_eval.py \
+    --manifest path/to/manifest.json [--out report.md]
+```
+
+Boundary, stated plainly: the runner never transcribes audio and uses no
+network or API keys. For a real measurement the manifest's `hypothesis`,
+`hypothesis_cleaned` and `telemetry` values must be recorded from the ASR
+run under test on the device (same boundary as §8); `--dry-run` skips the
+WAV existence/header check for fixture placeholders, real mode rejects
+missing or non-RIFF/WAVE files with exit code `2`. A faulty manifest
+(missing `reference`, duplicate `id`, invalid JSON, negative latency/RAM,
+`matched_commands > expected_commands`, unknown thermal status) likewise
+aborts with a clear `error: manifest invalid: ...` message and exit `2`.
+
+WER uses the canonical `DictationFidelityGuard.wordErrorRate` definition
+(Kotlin): lowercase tokens split on `[^\p{L}\p{N}]+`, token Levenshtein
+divided by the reference token count (empty reference: `0.0` if the
+hypothesis is also empty, else `1.0`). The Python runner adds no second WER
+implementation — it normalizes tokens to that Kotlin tokenization
+(including splitting `_`, which Kotlin treats as a separator) and delegates
+the distance to the existing `eval_acoustic.wer` mirror; `--self-test`
+pins parity cases such as a deleted word (`0.25`) and `release_branch`
+matching `release branch` (`0.0`).
+
+### Manifest schema (`fixtures/manifest.example.json`, `"version": 1`)
+
+Top level: `version` (must be `1`), `cases` (non-empty list); `description`
+and `license_note` are free text. Per case:
+
+| Field | Required | Type / rule |
+|---|---|---|
+| `id` | yes | non-empty string, unique across cases |
+| `language` | yes | e.g. `de-DE`, `en-US`, `fr-FR`, `es-ES`, `de-AT`, `de-CH`; code-switching as `de-DE+en-US` |
+| `bucket` | yes | `[a-z][a-z0-9_]*`, e.g. `clean`, `dialect_at`, `dialect_ch`, `code_switching`, `background_noise`, `long_pause`, `self_correction` |
+| `wav_path` | yes | string ending in `.wav`; local/open-licensed audio only, keep private WAVs outside Git |
+| `reference` | yes | non-empty expected transcript |
+| `hypothesis` | no | raw ASR transcript recorded from the run under test (default `""`) |
+| `hypothesis_cleaned` | no | post-cleanup transcript or `null` |
+| `expected_entities` | no | list of strings for entity retention (default `[]`) |
+| `expected_commands` / `matched_commands` | no | ints `>= 0`, matched must not exceed expected; their ratio is the self-correction accuracy |
+| `ttfw_ms` | no | time-to-first-word in ms, `>= 0` or `null`; legacy alias `ttft_ms` accepted if equal |
+| `stop_to_insert_ms` | no | stop-to-insert latency in ms, `>= 0` or `null`; legacy alias `stop_to_final_ms` accepted if equal |
+| `noise_level` | no | one of `none`, `low`, `medium`, `high` |
+| `pause_s` | no | longest pause in seconds, `>= 0` |
+| `telemetry.ram_mb_peak` | no | peak PSS RAM in MB, `>= 0` or `null` |
+| `telemetry.thermal_status` | no | `NONE`, `LIGHT`, `MODERATE`, `SEVERE`, `CRITICAL` or `SHUTDOWN` (default `NONE`) |
+
+### Dry-run result on the example fixture (fixture-only, not a device result)
+
+Measured with the command above (10 cases: de-DE x3, en-US x2, de-AT, de-CH,
+de-DE+en-US, fr-FR, es-ES): raw ASR WER `0.1143`, post-cleanup WER `0.0`,
+entity retention `1.0`, self-correction accuracy `0.5` (1 of 2 recorded
+commands), TTFW median/p95 `245.0`/`457.0` ms, stop-to-insert median/p95
+`300.0`/`542.5` ms, peak PSS RAM max/median `275.0`/`237.5` MB, worst
+thermal status `MODERATE` (NONE x6, LIGHT x3, MODERATE x1). These numbers
+describe the fixture hypotheses only; a real acoustic claim still needs
+recorded WAVs and device telemetry as described in §8.
+
+## 10. Auto-generated acoustic tables (#324)
+
+The block between the `BEGIN/END AUTO-GENERATED` markers is written by
+`scripts/dictation-eval/run_acoustic_eval.py` — do not edit it by hand;
+text outside the markers (like this section) is preserved on regeneration.
+
+```bash
+# (Re)generate from the example fixture (dry-run, no audio opened):
+python3 scripts/dictation-eval/run_acoustic_eval.py --dry-run --update-doc
+# Drift check (exit 1 when the block differs from a fresh manifest run):
+python3 scripts/dictation-eval/run_acoustic_eval.py --dry-run --check
+# Real device run (Manuel: recorded WAVs DE/EN/FR/ES, dialect, noise):
+python3 scripts/dictation-eval/run_acoustic_eval.py \
+    --manifest path/to/manifest.json --update-doc
+```
+
+The block below is the current **fixture-only dry-run** result and is
+therefore marked **nicht gemessen**: it describes the recorded fixture
+hypotheses in `fixtures/manifest.example.json` only, not a measurement on
+real WAVs or a device. Only after Manuel's device check (real WAVs plus
+recorded hypotheses/telemetry, real mode above) may the block be replaced
+by measured values; [`docs/dictation-vs-rambler.md`](dictation-vs-rambler.md)
+carries the corresponding measured/nicht-gemessen summary.
+
+<!-- BEGIN AUTO-GENERATED acoustic-benchmark (run_acoustic_eval.py --update-doc) -->
+
+Source manifest: `manifest.example.json`
+Status: Fixture-only (dry-run, no audio opened) — **nicht gemessen** (kein Gerätelauf mit echten WAVs); die Werte unten beschreiben nur die Fixture-Hypothesen, keine echten Aufnahmen.
+
+# Dictation acoustic benchmark report
+
+- Mode: dry-run (no audio opened)
+- Records: 10
+- Languages: de-AT x1, de-CH x1, de-DE x3, de-DE+en-US x1, en-US x2, es-ES x1, fr-FR x1
+- Raw ASR WER (mean per record): 0.1143
+- Post-cleanup WER (mean per record): 0.0
+- Entity retention: 1.0
+- Self-correction accuracy: 0.5
+- TTFW median / p95 (ms): 245.0 / 457.0
+- Stop-to-insert median / p95 (ms): 300.0 / 542.5
+- Peak PSS RAM max / median (MB): 275.0 / 237.5
+- Thermal impact (worst): MODERATE; counts: NONE x6, LIGHT x3, MODERATE x1
+
+| Bucket | Count | Raw WER | Cleaned WER | TTFW median (ms) | Stop-to-insert median (ms) | Peak RAM max (MB) | Worst thermal |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |
+| background_noise | 1 | 0.1429 | 0.0 | 380.0 | 460.0 | 275.0 | MODERATE |
+| clean | 4 | 0.125 | 0.0 | 145.0 | 195.0 | 260.0 | LIGHT |
+| code_switching | 1 | 0.0 | 0.0 | 280.0 | 340.0 | 250.0 | NONE |
+| dialect_at | 1 | 0.0 | 0.0 | 210.0 | 260.0 | 230.0 | NONE |
+| dialect_ch | 1 | 0.2 | 0.0 | 230.0 | 290.0 | 235.0 | LIGHT |
+| long_pause | 1 | 0.0 | 0.0 | 520.0 | 610.0 | 265.0 | LIGHT |
+| self_correction | 1 | 0.3 | 0.0 | 260.0 | 310.0 | 240.0 | NONE |
+
+<!-- END AUTO-GENERATED acoustic-benchmark -->

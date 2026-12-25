@@ -51,3 +51,28 @@ Evaluated with `scripts/dictation-eval/run_eval.sh` over `datasets/free_dictatio
 - **Paired Live Spoken Comparison vs. PixelBoard (`18.6.3.1002251336-release-arm64-v8a`, AB/BA, 12 prompts DE/EN/MIX/long-pause):**
   - Tapwing Debug matched PixelBoard across German (`6/6`), English (`4/4` after `before 430 -> 4:30` rule fix), DE↔EN code-switching without switching language (`1/1`), and long multi-pause dictation (`1/1` with clean `1.` / `2.` numbering) — while running **100% offline**.
 - **Scope note:** Cloud API dictation (BYOK) and external competitor apps without local access (e.g., Pixel-only hardware builds, ChatGPT Dictate, OpenWhispr Android) are documented separately as unmeasured here; see [`docs/dictation-benchmark.md`](dictation-benchmark.md) for the full anonymized table.
+
+---
+
+## Acoustic WAV runner (#248/#324) — measured vs. nicht gemessen
+
+The multilingual acoustic runner (`scripts/dictation-eval/run_acoustic_eval.py`, manifest schema in [`docs/dictation-benchmark.md`](dictation-benchmark.md) §9) auto-generates its tables into §10 of that doc (`--update-doc`; `--check` reports drift, exit `1`). Until Manuel runs it on a device with real WAVs (DE/EN/FR/ES, dialect, background noise; hypotheses/telemetry recorded from the ASR run under test), **every value below is nicht gemessen** — the fixture dry-run in §10 is fixture-only and is not quoted here as a device result. The Issue #202 device table above is unchanged by this.
+
+| Metric (acoustic runner) | Tapwing | Status |
+|---|---|---|
+| Raw ASR WER (mean per record) | nicht gemessen | Kein Gerätelauf mit echten WAVs vorliegend |
+| Post-cleanup WER (mean per record) | nicht gemessen | Kein Gerätelauf mit echten WAVs vorliegend |
+| Entity retention | nicht gemessen | Kein Gerätelauf mit echten WAVs vorliegend |
+| Self-correction accuracy | nicht gemessen | Kein Gerätelauf mit echten WAVs vorliegend |
+| TTFW median / p95 (ms) | nicht gemessen | Kein Gerätelauf mit echten WAVs vorliegend |
+| Stop-to-insert median / p95 (ms) | nicht gemessen | Kein Gerätelauf mit echten WAVs vorliegend |
+| Peak PSS RAM max / median (MB) | nicht gemessen | Kein Gerätelauf mit echten WAVs vorliegend |
+| Thermal impact (worst) | nicht gemessen | Kein Gerätelauf mit echten WAVs vorliegend |
+
+Next step (device check by Manuel): record the WAVs and the ASR
+hypotheses/telemetry on the device, regenerate
+[`docs/dictation-benchmark.md`](dictation-benchmark.md) §10 in real mode
+(`--manifest path/to/manifest.json --update-doc`), verify it with
+`--check`, and only then replace the *nicht gemessen* rows above with the
+measured values including manifest, mode, device and date. No number may
+be carried into this table from the fixture dry-run.

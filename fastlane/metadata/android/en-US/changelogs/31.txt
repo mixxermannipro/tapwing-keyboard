@@ -1,0 +1,5 @@
+New in Tapwing 2.11.x:
+• Dictation upgrade: no silence hallucinations, up to 10 min & 2.4 s pauses, universal minimal-pair name guard, 10 more languages + Creator's Pick
+• Typing & prediction: major DE/EN accuracy gains + everyday fixes for all 15 keyboard & 9 app languages
+• Modern Inline Autofill & Passkeys (Material 3 Expressive)
+• Clipboard: stronger secret/OTP guard & deleted entries stay deleted

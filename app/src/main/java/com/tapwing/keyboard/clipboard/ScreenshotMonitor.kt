@@ -10,17 +10,12 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Build
 import androidx.core.content.FileProvider
-import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.text.TextRecognition
-import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.tapwing.keyboard.util.runCatchingCancellable
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.security.DigestOutputStream
 import java.security.MessageDigest
-import kotlin.coroutines.resume
 
 data class RecentScreenshot(
     val uri: Uri,
@@ -33,7 +28,7 @@ data class RecentScreenshot(
 /**
  * Zero-permission clipboard image and PickVisualMedia OCR helper.
  * Caches copied/picked images locally, provides FileProvider URIs for clipboard paste,
- * and runs on-device ML Kit text recognition without requesting gallery/storage permissions.
+ * and runs on-device text recognition (ML Kit in the play flavor only) without requesting gallery/storage permissions.
  */
 object ScreenshotMonitor {
 
@@ -118,23 +113,8 @@ object ScreenshotMonitor {
     }
 
     suspend fun extractTextFromImageUri(context: Context, uri: Uri): String = withContext(Dispatchers.IO) {
-        runCatchingCancellable {
-            val image = InputImage.fromFilePath(context, uri)
-            val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-            suspendCancellableCoroutine<String> { cont ->
-                recognizer.process(image)
-                    .addOnSuccessListener { result ->
-                        cont.resume(result.text.trim())
-                    }
-                    .addOnFailureListener {
-                        cont.resume("")
-                    }
-                    .addOnCanceledListener {
-                        if (cont.isActive) cont.resume("")
-                    }
-                    .addOnCompleteListener { recognizer.close() }
-            }
-        }.getOrDefault("")
+        // Flavor-specific: Google ML Kit in `play`, a no-op in `foss` (Issue #326).
+        ScreenshotTextRecognizer.recognize(context, uri)
     }
 
     private fun downscaleIfNeeded(bmp: Bitmap, maxDimension: Int): Bitmap {

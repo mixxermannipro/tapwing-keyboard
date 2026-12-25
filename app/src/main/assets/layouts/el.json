@@ -1,0 +1,231 @@
+{
+  "schemaVersion": 1,
+  "code": "el",
+  "variant": "greek",
+  "bcp47Tag": "el-GR",
+  "nativeLabel": "Ελληνικά",
+  "layoutLabel": "Ελληνικά",
+  "spaceLabel": "Ελληνικά",
+  "currency": "€",
+  "datePattern": "dd/MM/yyyy",
+  "usesCommaDecimal": true,
+  "rtl": false,
+  "domainAlternates": [
+    ".gr",
+    ".eu",
+    ".com",
+    ".org"
+  ],
+  "commaKey": ",",
+  "periodAlternates": [
+    "?",
+    "!",
+    ",",
+    ":",
+    ";",
+    "-",
+    "'"
+  ],
+  "rows": [
+    [
+      {
+        "label": ";",
+        "hint": "1",
+        "alternates": [
+          "1",
+          ";",
+          "·"
+        ]
+      },
+      {
+        "label": "ς",
+        "hint": "2",
+        "alternates": [
+          "2",
+          "σ"
+        ]
+      },
+      {
+        "label": "ε",
+        "hint": "3",
+        "alternates": [
+          "έ",
+          "3",
+          "€"
+        ]
+      },
+      {
+        "label": "ρ",
+        "hint": "4",
+        "alternates": [
+          "4"
+        ]
+      },
+      {
+        "label": "τ",
+        "hint": "5",
+        "alternates": [
+          "5"
+        ]
+      },
+      {
+        "label": "υ",
+        "hint": "6",
+        "alternates": [
+          "ύ",
+          "ϋ",
+          "ΰ",
+          "6"
+        ]
+      },
+      {
+        "label": "θ",
+        "hint": "7",
+        "alternates": [
+          "7"
+        ]
+      },
+      {
+        "label": "ι",
+        "hint": "8",
+        "alternates": [
+          "ί",
+          "ϊ",
+          "ΐ",
+          "8"
+        ]
+      },
+      {
+        "label": "ο",
+        "hint": "9",
+        "alternates": [
+          "ό",
+          "9"
+        ]
+      },
+      {
+        "label": "π",
+        "hint": "0",
+        "alternates": [
+          "0"
+        ]
+      }
+    ],
+    [
+      {
+        "label": "α",
+        "alternates": [
+          "ά"
+        ]
+      },
+      {
+        "label": "σ",
+        "alternates": [
+          "ς"
+        ]
+      },
+      {
+        "label": "δ"
+      },
+      {
+        "label": "φ"
+      },
+      {
+        "label": "γ"
+      },
+      {
+        "label": "η",
+        "alternates": [
+          "ή"
+        ]
+      },
+      {
+        "label": "ξ"
+      },
+      {
+        "label": "κ"
+      },
+      {
+        "label": "λ"
+      }
+    ],
+    [
+      {
+        "label": "⇧",
+        "weight": 1.45,
+        "type": "SHIFT"
+      },
+      {
+        "label": "ζ"
+      },
+      {
+        "label": "χ"
+      },
+      {
+        "label": "ψ"
+      },
+      {
+        "label": "ω",
+        "alternates": [
+          "ώ"
+        ]
+      },
+      {
+        "label": "β"
+      },
+      {
+        "label": "ν"
+      },
+      {
+        "label": "μ"
+      },
+      {
+        "label": "⌫",
+        "weight": 1.45,
+        "type": "BACKSPACE"
+      }
+    ]
+  ],
+  "bottomRow": [
+    {
+      "label": "?123",
+      "weight": 1.42,
+      "type": "SYMBOLS_TOGGLE"
+    },
+    {
+      "label": ",",
+      "weight": 0.95,
+      "type": "COMMA"
+    },
+    {
+      "label": "☺",
+      "weight": 0.95,
+      "type": "EMOJI_PANEL"
+    },
+    {
+      "label": "Ελληνικά",
+      "output": " ",
+      "weight": 4.18,
+      "type": "SPACE"
+    },
+    {
+      "label": ".",
+      "weight": 0.95,
+      "type": "PERIOD",
+      "alternates": [
+        "?",
+        "!",
+        ",",
+        ":",
+        ";",
+        "-",
+        "'"
+      ]
+    },
+    {
+      "label": "↵",
+      "weight": 1.55,
+      "type": "ENTER"
+    }
+  ]
+}

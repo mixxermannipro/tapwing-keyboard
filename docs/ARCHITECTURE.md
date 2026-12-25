@@ -68,6 +68,14 @@ TapwingKeyboardRoot (ui/keyboard/TapwingKeyboardRoot.kt)
     - **16 KB alignment gate:** CI builds the unsigned release AAB and fails unless every 64-bit `.so` in the bundle has `p_align >= 16384` (Play 16 KB page-size requirement).
     - **Dictation benchmarks:** deterministic rule/LLM evaluation lives in `scripts/dictation-eval/` (see `docs/dictation-benchmark.md`); acoustic cloud WER is `SKIPPED_NO_API_KEY_OR_WAV_MANIFEST` in headless CI, never silently green.
 
+### On-Device Audio-LLM Backends & FOSS Freedom
+
+- **Backend order:** `LocalAudioLlmEngine.kt` loads the LiteRT-LM main model through `AudioLlmBackendSelector` in three tiers: `NPU` first, then `GPU`, then `CPU` (`AudioLlmBackend` enum order).
+- **Failure caching:** a backend that throws while loading a model is cached as failed for that model path and skipped on later loads in the same session, so unsupported chipsets pay the retry cost once. The cache is cleared on engine unload (`reset()`), including idle and `ACTION_SCREEN_OFF` unloads.
+- **PODAI separation:** vendor NPU runtimes (Qualcomm / MediaTek) are never bundled in the main APK/AAB. They are delivered only through Play AI Packs (PODAI), prepared in the `play` flavor (#339). If no pack is present the NPU tier fails and the selector falls through to GPU/CPU.
+- **FOSS freedom:** the `foss` flavor stays 100% free of proprietary vendor binaries; the `fossRelease` dependency graph must not contain vendor NPU/Play delivery artifacts. `NpuFossFreedomTest.kt` guards this and the sections above.
+- **Licences:** LiteRT-LM (Apache-2.0) is listed in `OpenSourceLicensesCatalog.kt`; any new library must be added there and to `docs/provenance.md`.
+
 ---
 
 ## 4. Clean Code & Agent Guidelines

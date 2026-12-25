@@ -2,6 +2,7 @@
 
 package com.tapwing.keyboard.settings
 
+import com.tapwing.keyboard.ai.DistributionCapabilities
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -147,8 +148,10 @@ internal fun VoiceCloudSetupCard(
             options = pipelineVariantOptions,
             onSelect = onSelectPipelineVariant
         )
-        AppleHairlineDivider(startIndent = 16.dp)
-        MinimalActionRow(stringResource(R.string.voice_open_vault), MaterialTheme.colorScheme.primary, onClick = onOpenApiKeys)
+        if (DistributionCapabilities.CLOUD_ENABLED) {
+            AppleHairlineDivider(startIndent = 16.dp)
+            MinimalActionRow(stringResource(R.string.voice_open_vault), MaterialTheme.colorScheme.primary, onClick = onOpenApiKeys)
+        }
         AppleHairlineDivider(startIndent = 16.dp)
         MinimalActionRow(stringResource(R.string.voice_choose_models), MaterialTheme.colorScheme.primary, onClick = onOpenWritingTools)
         Text(
