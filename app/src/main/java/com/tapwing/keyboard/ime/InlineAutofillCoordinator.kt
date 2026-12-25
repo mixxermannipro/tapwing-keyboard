@@ -61,7 +61,11 @@ data class InlineAutofillDiagnostics(
     val status: InlineAutofillStatus = InlineAutofillStatus.IDLE
 )
 
-@Immutable
+/**
+ * Intentionally unannotated (not `@Immutable`): [pinnedViews] and [scrollableViews] hold
+ * mutable [View] instances. Under Strong Skipping Mode, Compose compares this state by O(1)
+ * reference equality; updates emit a new instance with an incremented [generation].
+ */
 data class InlineAutofillStripState(
     val pinnedViews: List<View> = emptyList(),
     val scrollableViews: List<View> = emptyList(),
