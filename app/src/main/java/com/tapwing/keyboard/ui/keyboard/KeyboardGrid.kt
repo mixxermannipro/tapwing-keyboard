@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key as composeKey
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -52,6 +54,7 @@ import com.tapwing.keyboard.dictionary.KeyCenter
 import com.tapwing.keyboard.dictionary.SwipePoint
 import com.tapwing.keyboard.ui.theme.LocalTapwingKeyboardColors
 import com.tapwing.keyboard.ui.theme.TapwingKeyboardColors
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.hypot
 
 @Composable
@@ -92,8 +95,10 @@ fun KeyboardGrid(
     val touchCoordinator = remember { BoardTouchCoordinator() }
     var shiftChordActive by remember { mutableStateOf(false) }
     var symbolsChordActive by remember { mutableStateOf(false) }
-    var trackpadModeActive by remember { mutableStateOf(false) }
-    var trackpadLastDirX by remember { mutableStateOf(0) }
+    // Keep trackpad state inside State holders so sliding the spacebar or toggling
+    // cursor mode never recomposes the 45-key grid (Issue #360).
+    val trackpadModeActiveState = remember { mutableStateOf(false) }
+    val trackpadLastDirXState = remember { mutableIntStateOf(0) }
     val isSwipingActiveState = remember { mutableStateOf(false) }
     // Non-snapshot geometry holders so onGloballyPositioned NEVER triggers cascading recompositions
     val gridGeometry = remember { GridGeometry() }
@@ -140,10 +145,15 @@ fun KeyboardGrid(
     val currentOnSwipePreview by rememberUpdatedState(onSwipePreview)
     val currentOnKeyPress by rememberUpdatedState(onKeyPress)
     val currentRawLayoutPage by rememberUpdatedState(layoutPage)
+    val currentOnAltPopupVisibilityChanged by rememberUpdatedState(onAltPopupVisibilityChanged)
     val lastSwipePreviewMsHolder = remember { longArrayOf(0L) }
 
-    LaunchedEffect(altPopupState.value != null) {
-        onAltPopupVisibilityChanged(altPopupState.value != null)
+    // Observe visibility transitions via snapshotFlow so dragging across alternate
+    // characters never recomposes the entire KeyboardGrid (Issue #360).
+    LaunchedEffect(altPopupState) {
+        snapshotFlow { altPopupState.value != null }
+            .distinctUntilChanged()
+            .collect { visible -> currentOnAltPopupVisibilityChanged(visible) }
     }
 
     val isNumpadPage = effectiveLayoutPage == KeyboardLayoutPage.NUMPAD || effectiveLayoutPage == KeyboardLayoutPage.PHONE_PAD
@@ -234,8 +244,8 @@ fun KeyboardGrid(
         touchCoordinator.reset()
         shiftChordActive = false
         symbolsChordActive = false
-        trackpadModeActive = false
-        trackpadLastDirX = 0
+        trackpadModeActiveState.value = false
+        trackpadLastDirXState.intValue = 0
         isSwipingActiveState.value = false
         swipeTrail.clear()
         keyCenterMap.clear()
@@ -494,12 +504,14 @@ fun KeyboardGrid(
                                                 isSwipingActiveState.value = false
                                             },
                                             onCursorMove = { dx, _ ->
-                                                if (trackpadModeActive && dx != 0) trackpadLastDirX = dx
+                                                if (trackpadModeActiveState.value && dx != 0) {
+                                                    trackpadLastDirXState.intValue = dx
+                                                }
                                                 onCursorMove(dx, 0)
                                             },
                                             onTrackpadModeChanged = { active ->
-                                                trackpadModeActive = active
-                                                if (!active) trackpadLastDirX = 0
+                                                trackpadModeActiveState.value = active
+                                                if (!active) trackpadLastDirXState.intValue = 0
                                                 if (active) {
                                                     activePreviews.clear()
                                                     altPopupState.value = null
@@ -523,8 +535,8 @@ fun KeyboardGrid(
             }
 
             SpacebarCursorOverlayPill(
-                visible = trackpadModeActive,
-                dirX = trackpadLastDirX,
+                visibleProvider = { trackpadModeActiveState.value },
+                dirXProvider = { trackpadLastDirXState.intValue },
                 kbColors = kbColors,
                 modifier = Modifier.align(Alignment.Center)
             )
@@ -546,11 +558,14 @@ fun KeyboardGrid(
                 kbColors = kbColors
             )
 
+            // KeyboardOverlays.kt is owned by #361; fold trackpadModeActiveState into
+            // isSwipingProvider so KeyPreviewOverlay reads it inside its own scope without
+            // recomposing KeyboardGrid (same `!isSwiping && !trackpadModeActive` check).
             KeyPreviewOverlay(
                 previewProvider = { activePreviews.values.lastOrNull() },
                 altPopupProvider = { altPopupState.value },
-                isSwipingProvider = { isSwipingActiveState.value },
-                trackpadModeActive = trackpadModeActive,
+                isSwipingProvider = { isSwipingActiveState.value || trackpadModeActiveState.value },
+                trackpadModeActive = false,
                 showKeyPopupPreview = prefs.showKeyPopupPreview,
                 isPasswordField = isPasswordField,
                 gridGeometry = gridGeometry,
@@ -566,13 +581,13 @@ fun KeyboardGrid(
 
 @Composable
 private fun SpacebarCursorOverlayPill(
-    visible: Boolean,
-    dirX: Int,
+    visibleProvider: () -> Boolean,
+    dirXProvider: () -> Int,
     kbColors: TapwingKeyboardColors,
     modifier: Modifier = Modifier
 ) {
     AnimatedVisibility(
-        visible = visible,
+        visible = visibleProvider(),
         enter = fadeIn(tween(100)) + scaleIn(
             initialScale = 0.92f,
             animationSpec = spring(dampingRatio = 0.74f, stiffness = 700f)
@@ -580,6 +595,7 @@ private fun SpacebarCursorOverlayPill(
         exit = fadeOut(tween(90)),
         modifier = modifier
     ) {
+        val dirX = dirXProvider()
         Surface(
             shape = CircleShape,
             color = kbColors.cardAltSurface.copy(alpha = 0.96f),
