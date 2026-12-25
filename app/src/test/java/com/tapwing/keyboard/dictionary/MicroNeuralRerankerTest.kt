@@ -291,4 +291,255 @@ class MicroNeuralRerankerTest {
         reranker.close()
         assertTrue(backend.closed)
     }
+
+    @Test
+    fun pipelineRerankTopCandidatesBypassesBelowEightContextWordsIncludingBlanks() {
+        val backend = FakeBackend(modelInfo = validModelInfo()) { candidates, _ ->
+            DoubleArray(candidates.size) { idx -> idx.toDouble() }
+        }
+        val reranker = MicroNeuralReranker(backend = backend)
+        val input = sampleCandidates(10)
+
+        // 0 words
+        val outZero = CandidateRanker.rerankTopCandidates(
+            candidates = input,
+            precedingWords = emptyList(),
+            locale = "de-DE",
+            microReranker = reranker
+        )
+        assertSame(input, outZero)
+
+        // 7 non-blank words + blanks must still bypass (< 8 threshold)
+        val outSeven = CandidateRanker.rerankTopCandidates(
+            candidates = input,
+            precedingWords = listOf("eins", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "  ", ""),
+            locale = "de-DE",
+            microReranker = reranker
+        )
+        assertSame(input, outSeven)
+        assertEquals(0, backend.callCount)
+
+        // Exactly 8 non-blank words activates reranking of Top-8 only
+        val eightWords = listOf("eins", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht")
+        val outEight = CandidateRanker.rerankTopCandidates(
+            candidates = input,
+            precedingWords = eightWords,
+            locale = "de-DE",
+            microReranker = reranker
+        )
+        assertEquals(1, backend.callCount)
+        assertEquals(8, backend.lastCandidateCount)
+        assertEquals(input.toSet(), outEight.toSet())
+        assertEquals(input.subList(0, 8).reversed().map { it.text }, outEight.subList(0, 8).map { it.text })
+        for (i in 8 until 10) {
+            assertSame(input[i], outEight[i])
+        }
+    }
+
+    @Test
+    fun pipelineRerankTopCandidatesCapsAtEightEvenWithLargerSpecAndIsDeterministic() {
+        val backend = FakeBackend(modelInfo = validModelInfo()) { candidates, _ ->
+            DoubleArray(candidates.size) { idx -> idx.toDouble() }
+        }
+        val largerSpecReranker = MicroNeuralReranker(
+            backend = backend,
+            spec = MicroRerankerSpec(maxCandidates = 12)
+        )
+        val input = sampleCandidates(12)
+        val contextWords = listOf("w1", "w2", "w3", "w4", "w5", "w6", "w7", "w8", "w9")
+
+        val first = CandidateRanker.rerankTopCandidates(input, contextWords, "en-US", largerSpecReranker)
+        val second = CandidateRanker.rerankTopCandidates(input, contextWords, "en-US", largerSpecReranker)
+
+        assertEquals(first, second)
+        assertEquals(8, backend.lastCandidateCount)
+        assertEquals(input.toSet(), first.toSet())
+        assertEquals(input.subList(0, 8).reversed().map { it.text }, first.subList(0, 8).map { it.text })
+        for (i in 8 until 12) {
+            assertSame(input[i], first[i])
+        }
+    }
+
+    @Test
+    fun blendNextWordCandidatesSupportsNullNoOpThresholdAndTopEightSetPreservation() {
+        val contextual = (0 until 12).map { "word$it" }
+        val learned = listOf("word0" to 0.9, "word1" to 0.8)
+        val staticBigrams = listOf(BigramScore("word2", 180), BigramScore("word3", 120))
+        val baseline = CandidateRanker.blendNextWordCandidates(
+            learnedScored = learned,
+            contextual = contextual,
+            staticBigrams = staticBigrams
+        )
+        val withNull = CandidateRanker.blendNextWordCandidates(
+            learnedScored = learned,
+            contextual = contextual,
+            staticBigrams = staticBigrams,
+            microReranker = null,
+            precedingWords = (1..10).map { "ctx$it" },
+            locale = "de-DE"
+        )
+        assertEquals(baseline, withNull)
+
+        val backend = FakeBackend(modelInfo = validModelInfo()) { candidates, _ ->
+            DoubleArray(candidates.size) { idx -> idx.toDouble() }
+        }
+        val reranker = MicroNeuralReranker(backend = backend)
+
+        // Fewer than 8 context words -> old ranker verbatim, backend never invoked
+        val underThreshold = CandidateRanker.blendNextWordCandidates(
+            learnedScored = learned,
+            contextual = contextual,
+            staticBigrams = staticBigrams,
+            microReranker = reranker,
+            precedingWords = (1..7).map { "ctx$it" },
+            locale = "de-DE"
+        )
+        assertEquals(baseline, underThreshold)
+        assertEquals(0, backend.callCount)
+
+        // 8+ context words -> Top-8 reversed, full set preserved, tail untouched, deterministic
+        val contextEightPlus = (1..9).map { "ctx$it" }
+        val first = CandidateRanker.blendNextWordCandidates(
+            learnedScored = learned,
+            contextual = contextual,
+            staticBigrams = staticBigrams,
+            microReranker = reranker,
+            precedingWords = contextEightPlus,
+            locale = "de-DE"
+        )
+        val second = CandidateRanker.blendNextWordCandidates(
+            learnedScored = learned,
+            contextual = contextual,
+            staticBigrams = staticBigrams,
+            microReranker = reranker,
+            precedingWords = contextEightPlus,
+            locale = "de-DE"
+        )
+        assertEquals(first, second)
+        assertEquals(2, backend.callCount)
+        assertEquals(8, backend.lastCandidateCount)
+        assertEquals(baseline.toSet(), first.toSet())
+        assertEquals(baseline.subList(0, 8).reversed(), first.subList(0, 8))
+        assertEquals(baseline.subList(8, baseline.size), first.subList(8, first.size))
+    }
+
+    @Test
+    fun extractPrecedingContextWordsPreservesOrderAndExcludesTrailingPartialWord() {
+        val text = "Hallo! Wir treffen uns heute abend im kleinen Cafe am Bahnhof in München bei st"
+        val endExclusive = text.length - 2 // exclude incomplete "st"
+        val words = CandidateRanker.extractPrecedingContextWords(text, endExclusive)
+        assertEquals(
+            listOf(
+                "Hallo", "Wir", "treffen", "uns", "heute", "abend", "im", "kleinen",
+                "Cafe", "am", "Bahnhof", "in", "München", "bei"
+            ),
+            words
+        )
+
+        val allWords = listOf(
+            "eins", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht",
+            "neun", "zehn", "elf", "zwölf", "dreizehn", "vierzehn", "fünfzehn", "sechzehn",
+            "siebzehn", "achtzehn", "neunzehn", "zwanzig", "einundzwanzig", "zweiundzwanzig"
+        )
+        val longText = allWords.joinToString(" ") + " "
+        assertEquals(allWords.takeLast(16), CandidateRanker.extractPrecedingContextWords(longText))
+    }
+
+    @Test
+    fun suggestionEngineUsesRerankerOnlyWithEightPlusWordsAndPreservesNullBaseline() {
+        // Typed-word scenario with 8+ preceding words where prefix "st" yields >3 candidates.
+        val longSentencePrefix = "ich gehe heute abend mit meinen freunden in die st"
+        val shortSentencePrefix = "ich gehe heute abend mit meinen freunden st" // 7 preceding words
+
+        val baselineLong = SuggestionEngine.suggestionsFor(
+            textBeforeCursor = longSentencePrefix,
+            locale = "de-DE"
+        )
+        val nullRerankerLong = SuggestionEngine.suggestionsFor(
+            textBeforeCursor = longSentencePrefix,
+            locale = "de-DE",
+            microReranker = null
+        )
+        assertEquals(baselineLong, nullRerankerLong)
+
+        val backend = FakeBackend(modelInfo = validModelInfo()) { candidates, _ ->
+            // Promote the last candidate in the Top-8 head to rank #1.
+            DoubleArray(candidates.size) { idx -> idx.toDouble() }
+        }
+        val reranker = MicroNeuralReranker(backend = backend)
+
+        // Short sentence (7 preceding words) -> bypass reranker completely
+        val baselineShort = SuggestionEngine.suggestionsFor(
+            textBeforeCursor = shortSentencePrefix,
+            locale = "de-DE"
+        )
+        val shortWithReranker = SuggestionEngine.suggestionsFor(
+            textBeforeCursor = shortSentencePrefix,
+            locale = "de-DE",
+            microReranker = reranker
+        )
+        assertEquals(baselineShort, shortWithReranker)
+        assertEquals(0, backend.callCount)
+
+        // Long sentence (9 preceding words) -> invokes reranker on up to Top-8 candidates deterministically
+        val rerankedFirst = SuggestionEngine.suggestionsFor(
+            textBeforeCursor = longSentencePrefix,
+            locale = "de-DE",
+            microReranker = reranker
+        )
+        val rerankedSecond = SuggestionEngine.suggestionsFor(
+            textBeforeCursor = longSentencePrefix,
+            locale = "de-DE",
+            microReranker = reranker
+        )
+        assertEquals(rerankedFirst, rerankedSecond)
+        assertTrue("Expected reranker to be invoked with >= 8 context words", backend.callCount >= 2)
+        assertTrue("Expected Top-8 candidate cap", backend.lastCandidateCount in 2..8)
+        assertEquals(9, backend.lastContext?.precedingWords?.size)
+        if (backend.lastCandidateCount > 3 && baselineLong.size == 3) {
+            assertTrue(
+                "Expected reversed Top-8 to change Top-3 when >3 candidates exist",
+                rerankedFirst.map { it.text } != baselineLong.map { it.text }
+            )
+        }
+    }
+
+    @Test
+    fun suggestionEngineNextWordReranksWithEightPlusWordsAndBypassesBelowEight() {
+        val longContext = "ich weiß dass wir heute abend noch mal nach "
+        val shortContext = "wir treffen uns heute abend nach "
+        val baselineLong = SuggestionEngine.suggestionsFor(
+            textBeforeCursor = longContext,
+            locale = "de-DE"
+        )
+        val baselineShort = SuggestionEngine.suggestionsFor(
+            textBeforeCursor = shortContext,
+            locale = "de-DE"
+        )
+
+        val backend = FakeBackend(modelInfo = validModelInfo()) { candidates, _ ->
+            DoubleArray(candidates.size) { idx -> idx.toDouble() }
+        }
+        val reranker = MicroNeuralReranker(backend = backend)
+
+        val shortResult = SuggestionEngine.suggestionsFor(
+            textBeforeCursor = shortContext,
+            locale = "de-DE",
+            microReranker = reranker
+        )
+        assertEquals(baselineShort, shortResult)
+        assertEquals(0, backend.callCount)
+
+        val longResult = SuggestionEngine.suggestionsFor(
+            textBeforeCursor = longContext,
+            locale = "de-DE",
+            microReranker = reranker
+        )
+        assertEquals(3, longResult.size.coerceAtMost(3))
+        if (baselineLong.size >= 2) {
+            assertEquals(1, backend.callCount)
+            assertTrue(backend.lastCandidateCount <= 8)
+            assertEquals(9, backend.lastContext?.precedingWords?.size)
+        }
+    }
 }

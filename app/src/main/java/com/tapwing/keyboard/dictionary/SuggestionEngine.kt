@@ -63,7 +63,8 @@ object SuggestionEngine {
         includeNaturalShortcuts: Boolean = true,
         secondaryOfflinePacks: Map<String, LoadedDictionaryPack> = emptyMap(),
         staticNgramTable: StaticNgramTable? = null,
-        staticNgramProvider: ((String) -> StaticNgramTable?)? = null
+        staticNgramProvider: ((String) -> StaticNgramTable?)? = null,
+        microReranker: MicroNeuralReranker? = null
     ): List<SuggestionChip> {
         val results = ArrayList<SuggestionChip>(4)
         val baseLocale = KeyboardLocales.baseLang(locale)
@@ -292,6 +293,13 @@ object SuggestionEngine {
         val atSentenceStart = isAtSentenceStart(textBeforeCursor, currentWord)
         val prefixEndIdx = textBeforeCursor.length - currentWord.length
         val (prevWord, prevTwoWord) = CandidateRanker.extractPreviousTwoWordsRange(textBeforeCursor, prefixEndIdx)
+        val rerankContextWords = if (microReranker != null && microReranker.isActive) {
+            CandidateRanker.extractPrecedingContextWords(textBeforeCursor, prefixEndIdx)
+        } else {
+            emptyList()
+        }
+        val rerankActive = rerankContextWords.size >= CandidateRanker.MIN_RERANK_CONTEXT_WORDS
+        val candidateLimit = if (rerankActive) CandidateRanker.MAX_RERANK_CANDIDATES else 3
 
         // Dynamic bilingual language detection for the current sentence (including current prefix & learned word language)
         val activeLangOrder = CandidateRanker.resolveActiveLocaleOrder(
@@ -355,7 +363,11 @@ object SuggestionEngine {
                         learnedScored = learnedScored,
                         contextual = combinedContextual,
                         staticBigrams = staticBigrams,
-                        confirmedPersonalKeys = confirmedPersonalKeys
+                        confirmedPersonalKeys = confirmedPersonalKeys,
+                        microReranker = microReranker,
+                        precedingWords = rerankContextWords,
+                        locale = primaryLang,
+                        atSentenceStart = atSentenceStart
                     )
                 }
                 atSentenceStart -> {
@@ -387,17 +399,23 @@ object SuggestionEngine {
         val lower = currentWord.lowercase()
         val knownBavarian = bavarianEnabled && primaryBase == "de" && BavarianVocabulary.contains(currentWord)
         val knownByUser = dictionaryStore?.isKnownWord(currentWord) == true || knownBavarian
+        val originByText = if (rerankActive) HashMap<String, RerankCandidateOrigin>(candidateLimit * 2) else null
+        fun recordOrigin(text: String, origin: RerankCandidateOrigin) {
+            originByText?.putIfAbsent(text, origin)
+        }
         val personalFix = dictionaryStore?.preferredCorrectionFor(currentWord)
-        if (personalFix != null && personalFix != currentWord && results.size < 3) {
+        if (personalFix != null && personalFix != currentWord && results.size < candidateLimit) {
+            val cased = CandidateRanker.preserveLeadingCase(currentWord, personalFix)
             results += SuggestionChip(
-                text = CandidateRanker.preserveLeadingCase(currentWord, personalFix),
+                text = cased,
                 isCorrection = true,
                 replaceCharCount = currentWord.length
             )
+            recordOrigin(cased, RerankCandidateOrigin.PERSONAL_HISTORY)
         }
         val typoMap = LanguageVocabularies.typoMapFor(primaryLang)
         val exactTypo = if (knownByUser) null else typoMap[lower]
-        if (exactTypo != null && exactTypo != currentWord && results.size < 3 &&
+        if (exactTypo != null && exactTypo != currentWord && results.size < candidateLimit &&
             results.none { it.text.equals(exactTypo, ignoreCase = false) }
         ) {
             val cased = CandidateRanker.preserveLeadingCase(currentWord, exactTypo)
@@ -406,6 +424,7 @@ object SuggestionEngine {
                 isCorrection = true,
                 replaceCharCount = currentWord.length
             )
+            recordOrigin(cased, RerankCandidateOrigin.AUTOCORRECT)
         }
 
         // German noun capitalization (stock nouns + morphological suffix nouns like -ung, -heit, -keit, -schaft, -tion)
@@ -415,18 +434,19 @@ object SuggestionEngine {
             (lower in LanguageVocabularies.germanCapitalNouns || LanguageVocabularies.isLikelyGermanNounBySuffix(lower))
         ) {
             val capitalized = currentWord.replaceFirstChar { it.uppercaseChar() }
-            if (results.size < 3 && results.none { it.text == capitalized }) {
+            if (results.size < candidateLimit && results.none { it.text == capitalized }) {
                 results += SuggestionChip(
                     text = capitalized,
                     isCorrection = true,
                     replaceCharCount = currentWord.length
                 )
+                recordOrigin(capitalized, RerankCandidateOrigin.AUTOCORRECT)
             }
         }
 
         // Canonical casing from case-preserving offline pack (e.g. DE "fenster" -> "Fenster", EN "monday" -> "Monday")
         if (!knownByUser &&
-            results.size < 3 &&
+            results.size < candidateLimit &&
             currentWord.first().isLowerCase() &&
             activeOfflinePack != null &&
             activeOfflinePack.lowerToCanonical.isNotEmpty() &&
@@ -439,10 +459,11 @@ object SuggestionEngine {
                     isCorrection = true,
                     replaceCharCount = currentWord.length
                 )
+                recordOrigin(packCanonical, RerankCandidateOrigin.AUTOCORRECT)
             }
         }
 
-        if (includeEmoji && results.size < 3) {
+        if (includeEmoji && results.size < candidateLimit) {
             val learnedEmoji = dictionaryStore?.preferredEmojiFor(lower)
             val emoji = learnedEmoji ?: LanguageVocabularies.emojiTriggers[lower]
             if (emoji != null) {
@@ -456,23 +477,24 @@ object SuggestionEngine {
 
         // Session topic context: words already typed earlier in this message get immediate prefix completion!
         val sessionWords = CandidateRanker.extractSessionContextWords(textBeforeCursor, prefixEndIdx)
-        if (results.size < 3 && lower.length >= 2 && sessionWords.isNotEmpty()) {
+        if (results.size < candidateLimit && lower.length >= 2 && sessionWords.isNotEmpty()) {
             for (sw in sessionWords) {
-                if (results.size >= 3) break
+                if (results.size >= candidateLimit) break
                 if (sw.length > lower.length && sw.startsWith(lower, ignoreCase = true) && !sw.equals(currentWord, ignoreCase = true)) {
                     val adjusted = CandidateRanker.adjustCandidateCase(currentWord, sw, primaryLang, atSentenceStart, dictionaryStore)
                     if (results.none { it.text == adjusted }) {
                         results += SuggestionChip(text = adjusted, replaceCharCount = currentWord.length)
+                        recordOrigin(adjusted, RerankCandidateOrigin.PERSONAL_HISTORY)
                     }
                 }
             }
         }
 
         // Prioritize context-aware learned vocabulary, per-app words & custom dictionary (O(1) bucket lookup!)
-        if (dictionaryStore != null && results.size < 3) {
+        if (dictionaryStore != null && results.size < candidateLimit) {
             dictionaryStore.rankedPrefixCandidates(
                 prefix = currentWord,
-                limit = 4,
+                limit = if (rerankActive) candidateLimit else 4,
                 previousWord = prevWord.takeIf { it.isNotEmpty() },
                 previousTwoWord = prevTwoWord.takeIf { it.isNotEmpty() },
                 atSentenceStart = atSentenceStart,
@@ -480,12 +502,13 @@ object SuggestionEngine {
                 locale = primaryLang
             ).forEach { match ->
                 val adjusted = CandidateRanker.adjustCandidateCase(currentWord, match, primaryLang, atSentenceStart, dictionaryStore)
-                if (results.size < 3 && adjusted != currentWord && results.none { it.text == adjusted }) {
+                if (results.size < candidateLimit && adjusted != currentWord && results.none { it.text == adjusted }) {
                     results += SuggestionChip(
                         text = adjusted,
                         isCorrection = false,
                         replaceCharCount = currentWord.length
                     )
+                    recordOrigin(adjusted, RerankCandidateOrigin.PERSONAL_HISTORY)
                 }
             }
         }
@@ -504,13 +527,14 @@ object SuggestionEngine {
             boosts
         } else emptySet()
 
-        val vocabPrefixMatches = primaryIndex.prefixMatches(lower, limit = 6)
+        val prefixFetchLimit = if (rerankActive) candidateLimit else 6
+        val vocabPrefixMatches = primaryIndex.prefixMatches(lower, limit = prefixFetchLimit)
         val bavarianPrefixMatches = if (bavarianEnabled && primaryBase == "de") {
             val typo = BavarianVocabulary.typoFixes[lower]?.takeIf { !it.equals(currentWord, ignoreCase = true) }
             val prefixes = BavarianVocabulary.prefixMatches(lower, limit = 4)
             listOfNotNull(typo) + prefixes
         } else emptyList()
-        val packPrefixes = activeOfflinePack?.prefixMatches(lower, limit = 6).orEmpty()
+        val packPrefixes = activeOfflinePack?.prefixMatches(lower, limit = prefixFetchLimit).orEmpty()
 
         // O(1) diacritic/umlaut restoration across ALL 9 languages (e.g. "uber"->"über", "francais"->"français", "manana"->"mañana")
         val diacriticMatches = if (lower.length >= 2) {
@@ -550,7 +574,7 @@ object SuggestionEngine {
         }
 
         for (match in prefixMatches) {
-            if (results.size >= 3) break
+            if (results.size >= candidateLimit) break
             val adjusted = CandidateRanker.adjustCandidateCase(currentWord, match, primaryLang, atSentenceStart, dictionaryStore)
             if (adjusted != currentWord && results.none { it.text == adjusted }) {
                 results += SuggestionChip(
@@ -558,15 +582,21 @@ object SuggestionEngine {
                     isCorrection = false,
                     replaceCharCount = currentWord.length
                 )
+                val origin = if (match.lowercase() in contextualBoostWords) {
+                    RerankCandidateOrigin.NGRAM_BIGRAM
+                } else {
+                    RerankCandidateOrigin.TRIE_PREFIX
+                }
+                recordOrigin(adjusted, origin)
             }
         }
 
         // Secondary enabled languages for seamless bilingual typing without switching layouts
-        if (results.size < 3 && activeLangOrder.size > 1) {
+        if (results.size < candidateLimit && activeLangOrder.size > 1) {
             for (i in 1 until activeLangOrder.size) {
                 val sec = activeLangOrder[i]
                 val secTypo = if (knownByUser) null else LanguageVocabularies.typoMapFor(sec)[lower]
-                if (secTypo != null && secTypo != currentWord && results.size < 3) {
+                if (secTypo != null && secTypo != currentWord && results.size < candidateLimit) {
                     val adjusted = CandidateRanker.preserveLeadingCase(currentWord, secTypo)
                     if (results.none { it.text == adjusted }) {
                         results += SuggestionChip(
@@ -574,11 +604,12 @@ object SuggestionEngine {
                             isCorrection = true,
                             replaceCharCount = currentWord.length
                         )
+                        recordOrigin(adjusted, RerankCandidateOrigin.AUTOCORRECT)
                     }
                 }
                 val secIndex = LanguageVocabularies.indexFor(sec)
                 for (match in secIndex.prefixMatches(lower, limit = 4)) {
-                    if (results.size >= 3) break
+                    if (results.size >= candidateLimit) break
                     val adjusted = CandidateRanker.adjustCandidateCase(currentWord, match, sec, atSentenceStart, dictionaryStore)
                     if (adjusted != currentWord && results.none { it.text == adjusted }) {
                         results += SuggestionChip(
@@ -586,6 +617,7 @@ object SuggestionEngine {
                             isCorrection = false,
                             replaceCharCount = currentWord.length
                         )
+                        recordOrigin(adjusted, RerankCandidateOrigin.TRIE_PREFIX)
                     }
                 }
             }
@@ -596,7 +628,7 @@ object SuggestionEngine {
             primaryIndex.lowerToCanonical.containsKey(lower) ||
             activeOfflinePack?.contains(lower) == true ||
             (primaryBase == "de" && isLikelyValidGermanCompoundOrInflection(lower, primaryIndex, activeOfflinePack, dictionaryStore))
-        if (results.size < 3 && lower.length in 4..22 && !isKnownInVocab) {
+        if (results.size < candidateLimit && lower.length in 4..22 && !isKnownInVocab) {
             val splitFix = findWordSplitCorrection(
                 lower = lower,
                 locale = primaryLang,
@@ -612,12 +644,13 @@ object SuggestionEngine {
                         isCorrection = true,
                         replaceCharCount = currentWord.length
                     )
+                    recordOrigin(cased, RerankCandidateOrigin.AUTOCORRECT)
                 }
             }
         }
 
         // Ultra-fast SymSpell 1-delete + Keyboard-Proximity weighted Damerau-Levenshtein fuzzy matching
-        if (results.size < 3 && lower.length >= 3 && !isKnownInVocab) {
+        if (results.size < candidateLimit && lower.length >= 3 && !isKnownInVocab) {
             val seen = HashSet<String>(128)
             val fuzzy = ArrayList<Triple<String, Double, Int>>(24)
             val maxDist = 2.15
@@ -678,7 +711,7 @@ object SuggestionEngine {
             fuzzy.sortWith(compareBy<Triple<String, Double, Int>> { it.second }.thenByDescending { it.third })
 
             for ((word, _, _) in fuzzy) {
-                if (results.size >= 3) break
+                if (results.size >= candidateLimit) break
                 val adjusted = CandidateRanker.adjustCandidateCase(currentWord, word, primaryLang, atSentenceStart, dictionaryStore)
                 if (adjusted != currentWord && results.none { it.text == adjusted }) {
                     results += SuggestionChip(
@@ -686,11 +719,12 @@ object SuggestionEngine {
                         isCorrection = true,
                         replaceCharCount = currentWord.length
                     )
+                    recordOrigin(adjusted, RerankCandidateOrigin.AUTOCORRECT)
                 }
             }
         }
 
-        return results
+        val sanitized = results
             .asSequence()
             .filter { chip ->
                 if (chip.isSmartFill || chip.isEmoji || chip.isMath || chip.isOtp || chip.isShortcut) return@filter true
@@ -703,12 +737,80 @@ object SuggestionEngine {
                     chip
                 } else {
                     val localized = LanguageVocabularies.applySwissGermanOrthography(chip.text, locale)
-                    if (localized != chip.text) chip.copy(text = localized) else chip
+                    if (localized != chip.text) {
+                        originByText?.get(chip.text)?.let { originByText.putIfAbsent(localized, it) }
+                        chip.copy(text = localized)
+                    } else chip
                 }
             }
             .distinctBy { it.text }
-            .take(3)
             .toList()
+
+        if (!rerankActive || sanitized.size <= 1) {
+            return sanitized.take(3)
+        }
+
+        val reranked = rerankSuggestionChips(
+            chips = sanitized,
+            originByText = originByText.orEmpty(),
+            precedingWords = rerankContextWords,
+            locale = primaryLang,
+            currentPrefix = currentWord,
+            atSentenceStart = atSentenceStart,
+            microReranker = microReranker
+        )
+        return reranked.take(3)
+    }
+
+    private fun rerankSuggestionChips(
+        chips: List<SuggestionChip>,
+        originByText: Map<String, RerankCandidateOrigin>,
+        precedingWords: List<String>,
+        locale: String,
+        currentPrefix: String,
+        atSentenceStart: Boolean,
+        microReranker: MicroNeuralReranker?
+    ): List<SuggestionChip> {
+        val wordIndices = ArrayList<Int>(chips.size)
+        val rerankInputs = ArrayList<RerankCandidate>(chips.size)
+        val chipByText = HashMap<String, SuggestionChip>(chips.size)
+        for (i in chips.indices) {
+            val chip = chips[i]
+            val isPinned = chip.isSmartFill || chip.isEmoji || chip.isMath ||
+                chip.isOtp || chip.isShortcut || chip.isGrammarFix
+            if (!isPinned) {
+                wordIndices += i
+                chipByText[chip.text] = chip
+                val origin = originByText[chip.text]
+                    ?: if (chip.isCorrection) RerankCandidateOrigin.AUTOCORRECT
+                    else if (chip.isNextWord) RerankCandidateOrigin.NGRAM_BIGRAM
+                    else RerankCandidateOrigin.TRIE_PREFIX
+                rerankInputs += RerankCandidate(
+                    text = chip.text,
+                    baseScore = (chips.size - i).toDouble(),
+                    origin = origin
+                )
+            }
+        }
+        if (rerankInputs.size <= 1) return chips
+        val reranked = CandidateRanker.rerankTopCandidates(
+            candidates = rerankInputs,
+            precedingWords = precedingWords,
+            locale = locale,
+            microReranker = microReranker,
+            currentPrefix = currentPrefix,
+            atSentenceStart = atSentenceStart
+        )
+        if (reranked === rerankInputs) return chips
+        val merged = ArrayList<SuggestionChip>(chips)
+        for (pos in wordIndices.indices) {
+            val targetIdx = wordIndices[pos]
+            val candidateText = reranked.getOrNull(pos)?.text
+            if (candidateText != null) {
+                chipByText[candidateText]?.let { merged[targetIdx] = it }
+            }
+        }
+        return merged
     }
 
     private fun resolveStaticBigramScores(
