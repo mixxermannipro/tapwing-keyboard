@@ -995,6 +995,31 @@
     <string name="onboarding_step4_no_cloud_default">Cloud providers stay off until you explicitly opt in.</string>
     <string name="onboarding_test_field_label">Try Tapwing here</string>
     <string name="onboarding_test_field_hint">Tap to type with Tapwing…</string>
+    <string name="onboarding_playground_title" tools:ignore="MissingTranslation">15-second playground</string>
+    <string name="onboarding_playground_subtitle" tools:ignore="MissingTranslation">Try swipe typing and a voice self-correction right here.</string>
+    <string name="onboarding_playground_done_subtitle" tools:ignore="MissingTranslation">Nice — Tapwing is ready for everyday typing and dictation.</string>
+    <string name="onboarding_playground_timer_fmt" tools:ignore="MissingTranslation">%1$ds</string>
+    <plurals name="onboarding_playground_timer_cd" tools:ignore="MissingTranslation">
+        <item quantity="one">%1$d second remaining</item>
+        <item quantity="other">%1$d seconds remaining</item>
+    </plurals>
+    <string name="onboarding_playground_done_badge" tools:ignore="MissingTranslation">Done ✓</string>
+    <string name="onboarding_playground_start" tools:ignore="MissingTranslation">Start 15s</string>
+    <string name="onboarding_playground_restart" tools:ignore="MissingTranslation">Try again</string>
+    <string name="onboarding_playground_prompt1_tab" tools:ignore="MissingTranslation">1 · Swipe &amp; type</string>
+    <string name="onboarding_playground_prompt2_tab" tools:ignore="MissingTranslation">2 · Voice fix</string>
+    <string name="onboarding_playground_prompt1_title" tools:ignore="MissingTranslation">Feel the Day-1 dictionary &amp; smart hitboxes</string>
+    <string name="onboarding_playground_prompt1_body" tools:ignore="MissingTranslation">Swipe or type this sentence — Tapwing starts ready offline with smart key hitboxes.</string>
+    <string name="onboarding_playground_prompt1_sample" tools:ignore="MissingTranslation">Good morning, let’s grab coffee soon</string>
+    <string name="onboarding_playground_prompt1_hint" tools:ignore="MissingTranslation">Swipe or type here with Tapwing…</string>
+    <string name="onboarding_playground_prompt1_next" tools:ignore="MissingTranslation">Next: voice fix</string>
+    <string name="onboarding_playground_prompt2_title" tools:ignore="MissingTranslation">Try a voice self-correction</string>
+    <string name="onboarding_playground_prompt2_body" tools:ignore="MissingTranslation">Tap the Mic key on Tapwing and change your mind mid-sentence.</string>
+    <string name="onboarding_playground_prompt2_sample" tools:ignore="MissingTranslation">um let’s meet at 6 PM, actually make that 7 PM</string>
+    <string name="onboarding_playground_prompt2_hint" tools:ignore="MissingTranslation">Tap Mic and speak here…</string>
+    <string name="onboarding_playground_prompt2_done" tools:ignore="MissingTranslation">Complete playground</string>
+    <string name="onboarding_playground_completed_title" tools:ignore="MissingTranslation">Playground complete</string>
+    <string name="onboarding_playground_completed_body" tools:ignore="MissingTranslation">You’re all set. Tap “Finish &amp; start” below to use Tapwing everywhere.</string>
     <string name="about_restart_onboarding">Restart setup assistant</string>
     <string name="about_diagnostics_section">Diagnostics &amp; Support</string>
     <string name="about_diagnostics_copy">Copy debug info</string>

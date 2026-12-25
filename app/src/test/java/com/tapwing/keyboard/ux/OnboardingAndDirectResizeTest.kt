@@ -6,7 +6,11 @@ import com.tapwing.keyboard.data.SplitKeyboardMode
 import com.tapwing.keyboard.settings.EnableKeyboardAction
 import com.tapwing.keyboard.settings.EnableKeyboardExplainerState
 import com.tapwing.keyboard.settings.OnboardingFlow
+import com.tapwing.keyboard.settings.OnboardingPlayground
 import com.tapwing.keyboard.settings.OnboardingStep
+import com.tapwing.keyboard.settings.PlaygroundPrompt
+import com.tapwing.keyboard.settings.PlaygroundState
+import com.tapwing.keyboard.settings.PlaygroundStatus
 import com.tapwing.keyboard.ui.keyboard.computeScaledRowHeightDp
 import com.tapwing.keyboard.ui.keyboard.shouldUseSplitKeyboard
 import org.junit.Assert.assertEquals
@@ -169,6 +173,158 @@ class OnboardingAndDirectResizeTest {
         )
         assertEquals(EnableKeyboardExplainerState.CONFIRMED, confirmedState)
         assertEquals(EnableKeyboardAction.OPEN_SYSTEM_SETTINGS, confirmedAction)
+    }
+
+    @Test
+    fun onboarding_playground_bothPromptsAreReachableAndKeepSeparateDrafts() {
+        var fakeClockMs = 1_000L
+        var state = PlaygroundState()
+
+        assertEquals(PlaygroundStatus.IDLE, state.status)
+        assertEquals(PlaygroundPrompt.SWIPE_OR_TYPE, state.activePrompt)
+        assertEquals(OnboardingPlayground.DURATION_SECONDS, state.remainingSeconds)
+
+        // Selecting prompt 2 directly starts the 15s timer and switches active prompt.
+        state = OnboardingPlayground.selectPrompt(state, PlaygroundPrompt.DICTATE_SELF_CORRECTION, fakeClockMs)
+        assertEquals(PlaygroundStatus.RUNNING, state.status)
+        assertEquals(PlaygroundPrompt.DICTATE_SELF_CORRECTION, state.activePrompt)
+        assertEquals(1_000L, state.startedAtMs)
+
+        // Updating draft on prompt 2 keeps prompt 1 draft isolated.
+        fakeClockMs = 3_000L
+        state = OnboardingPlayground.updateDraft(
+            state = state,
+            prompt = PlaygroundPrompt.DICTATE_SELF_CORRECTION,
+            text = "let's meet at 7 PM",
+            nowMs = fakeClockMs
+        )
+        assertEquals("let's meet at 7 PM", state.dictationDraft)
+        assertEquals("", state.swipeDraft)
+        assertEquals(13, state.remainingSeconds)
+
+        // Switching back to prompt 1 keeps timer running and allows separate input.
+        fakeClockMs = 5_000L
+        state = OnboardingPlayground.selectPrompt(state, PlaygroundPrompt.SWIPE_OR_TYPE, fakeClockMs)
+        assertEquals(PlaygroundPrompt.SWIPE_OR_TYPE, state.activePrompt)
+        assertEquals(11, state.remainingSeconds)
+
+        state = OnboardingPlayground.updateDraft(
+            state = state,
+            prompt = PlaygroundPrompt.SWIPE_OR_TYPE,
+            text = "Good morning",
+            nowMs = fakeClockMs
+        )
+        assertEquals("Good morning", state.swipeDraft)
+        assertEquals("let's meet at 7 PM", state.dictationDraft)
+        assertFalse(state.isReadyToFinish)
+    }
+
+    @Test
+    fun onboarding_playground_completingBothPromptsTransitionsToReadyFinish() {
+        var fakeClockMs = 10_000L
+        var state = OnboardingPlayground.start(PlaygroundState(), fakeClockMs)
+
+        // Completing prompt 1 advances to prompt 2 without finishing yet.
+        fakeClockMs = 12_000L
+        state = OnboardingPlayground.completePrompt(state, PlaygroundPrompt.SWIPE_OR_TYPE, fakeClockMs)
+        assertEquals(PlaygroundStatus.RUNNING, state.status)
+        assertEquals(setOf(PlaygroundPrompt.SWIPE_OR_TYPE), state.completedPrompts)
+        assertEquals(PlaygroundPrompt.DICTATE_SELF_CORRECTION, state.activePrompt)
+        assertFalse(state.isReadyToFinish)
+
+        // Completing prompt 2 finishes cleanly into the READY finish state.
+        fakeClockMs = 14_500L
+        state = OnboardingPlayground.completePrompt(state, PlaygroundPrompt.DICTATE_SELF_CORRECTION, fakeClockMs)
+        assertEquals(PlaygroundStatus.COMPLETED, state.status)
+        assertEquals(PlaygroundPrompt.entries.toSet(), state.completedPrompts)
+        assertEquals(0, state.remainingSeconds)
+        assertTrue(state.isReadyToFinish)
+        assertEquals(1f, OnboardingPlayground.elapsedProgress(state), 0.001f)
+    }
+
+    @Test
+    fun onboarding_playground_timerCountsDownDeterministicallyWithFakeClock() {
+        var fakeClockMs = 50_000L
+        var state = OnboardingPlayground.start(PlaygroundState(), fakeClockMs)
+
+        assertEquals(15, state.remainingSeconds)
+        assertEquals(0f, OnboardingPlayground.elapsedProgress(state), 0.001f)
+
+        // Tick before start (clock skew) clamps safely to full duration.
+        state = OnboardingPlayground.tick(state, 49_500L)
+        assertEquals(15, state.remainingSeconds)
+        assertEquals(PlaygroundStatus.RUNNING, state.status)
+
+        // Advance 5 seconds -> 10 seconds left.
+        fakeClockMs = 55_000L
+        state = OnboardingPlayground.tick(state, fakeClockMs)
+        assertEquals(10, state.remainingSeconds)
+        assertEquals(PlaygroundStatus.RUNNING, state.status)
+        assertEquals(5f / 15f, OnboardingPlayground.elapsedProgress(state), 0.001f)
+
+        // Advance to 14.2 seconds -> rounds up to 1s remaining.
+        fakeClockMs = 64_200L
+        state = OnboardingPlayground.tick(state, fakeClockMs)
+        assertEquals(1, state.remainingSeconds)
+        assertEquals(PlaygroundStatus.RUNNING, state.status)
+        assertFalse(state.isReadyToFinish)
+
+        // Advance to 15.0 seconds -> completes cleanly into READY finish state.
+        fakeClockMs = 65_000L
+        state = OnboardingPlayground.tick(state, fakeClockMs)
+        assertEquals(0, state.remainingSeconds)
+        assertEquals(PlaygroundStatus.COMPLETED, state.status)
+        assertTrue(state.isReadyToFinish)
+        assertEquals(1f, OnboardingPlayground.elapsedProgress(state), 0.001f)
+
+        // Further ticks stay completed and reset returns cleanly to IDLE.
+        state = OnboardingPlayground.tick(state, 80_000L)
+        assertEquals(PlaygroundStatus.COMPLETED, state.status)
+        assertEquals(0, state.remainingSeconds)
+
+        val resetState = OnboardingPlayground.reset()
+        assertEquals(PlaygroundStatus.IDLE, resetState.status)
+        assertEquals(15, resetState.remainingSeconds)
+        assertTrue(resetState.completedPrompts.isEmpty())
+        assertFalse(resetState.isReadyToFinish)
+    }
+
+    @Test
+    fun onboarding_playground_typingAutoStartsFromIdleAndRestartClearsState() {
+        val started = OnboardingPlayground.updateDraft(
+            state = PlaygroundState(),
+            prompt = PlaygroundPrompt.SWIPE_OR_TYPE,
+            text = "hi",
+            nowMs = 2_000L
+        )
+        assertEquals(PlaygroundStatus.RUNNING, started.status)
+        assertEquals(2_000L, started.startedAtMs)
+        assertEquals("hi", started.swipeDraft)
+
+        val completed = OnboardingPlayground.tick(started, 17_000L)
+        assertEquals(PlaygroundStatus.COMPLETED, completed.status)
+        assertTrue(completed.isReadyToFinish)
+
+        // Typing after completion keeps READY finish state intact.
+        val afterComplete = OnboardingPlayground.updateDraft(
+            state = completed,
+            prompt = PlaygroundPrompt.SWIPE_OR_TYPE,
+            text = "hi there",
+            nowMs = 18_000L
+        )
+        assertEquals(PlaygroundStatus.COMPLETED, afterComplete.status)
+        assertTrue(afterComplete.isReadyToFinish)
+        assertEquals("hi there", afterComplete.swipeDraft)
+
+        // Starting again from COMPLETED resets prompts and drafts cleanly.
+        val restarted = OnboardingPlayground.start(afterComplete, 20_000L)
+        assertEquals(PlaygroundStatus.RUNNING, restarted.status)
+        assertEquals(20_000L, restarted.startedAtMs)
+        assertEquals(15, restarted.remainingSeconds)
+        assertEquals("", restarted.swipeDraft)
+        assertEquals("", restarted.dictationDraft)
+        assertTrue(restarted.completedPrompts.isEmpty())
+        assertFalse(restarted.isReadyToFinish)
     }
 
     @Test
