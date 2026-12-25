@@ -153,6 +153,344 @@ internal class VoiceHoldGestureTracker {
 }
 
 /**
+ * Pure-JVM policy/decision helpers for [VoiceSessionCoordinator] so routing,
+ * privacy gates, labels, and text boundary logic can be unit-tested without Android.
+ */
+internal object VoiceCoordinatorCore {
+    enum class MicAction { FINISH_AND_COMMIT, OPEN_ONBOARDING, START_LISTENING, BLOCKED }
+    enum class MultilingualRestartKind { NONE, FINISH_THEN_RESTART, CANCEL_THEN_RESTART }
+
+    fun shouldUpdateLiveComposingText(
+        hasConnection: Boolean,
+        inputViewActive: Boolean,
+        privateEditor: Boolean,
+        incognitoMode: Boolean,
+        interactiveTypingAllowed: Boolean,
+        isSensitiveContextField: Boolean
+    ): Boolean = hasConnection &&
+        inputViewActive &&
+        !privateEditor &&
+        !incognitoMode &&
+        interactiveTypingAllowed &&
+        !isSensitiveContextField
+
+    fun resolveMicClickAction(
+        isListening: Boolean,
+        isProcessing: Boolean,
+        voiceOnboardingSeen: Boolean,
+        voiceMode: VoiceDictationMode
+    ): MicAction = when {
+        isListening || isProcessing -> MicAction.FINISH_AND_COMMIT
+        !voiceOnboardingSeen && voiceMode == VoiceDictationMode.NATURAL_CLEANUP -> MicAction.OPEN_ONBOARDING
+        else -> MicAction.START_LISTENING
+    }
+
+    fun resolveMicHoldStartAction(
+        isListening: Boolean,
+        isProcessing: Boolean,
+        voiceOnboardingSeen: Boolean,
+        voiceMode: VoiceDictationMode
+    ): MicAction = when {
+        isListening || isProcessing -> MicAction.BLOCKED
+        !voiceOnboardingSeen && voiceMode == VoiceDictationMode.NATURAL_CLEANUP -> MicAction.OPEN_ONBOARDING
+        else -> MicAction.START_LISTENING
+    }
+
+    fun resolveMultilingualLanguages(prefs: TapwingPrefs): Pair<List<String>, String?> {
+        if (!prefs.voiceMultilingualCodeSwitching) return emptyList<String>() to null
+        val primarySpec = KeyboardLocales.specFor(prefs.activeLocale)
+        val primaryBase = primarySpec.baseLanguage
+        val tags = mutableListOf(primarySpec.bcp47Tag)
+        val shortCodes = mutableListOf(primaryBase.uppercase())
+        prefs.enabledLocales
+            .map { KeyboardLocales.specFor(it) }
+            .firstOrNull { it.baseLanguage != primaryBase }
+            ?.let { sec ->
+                tags += sec.bcp47Tag
+                shortCodes += sec.baseLanguage.uppercase()
+            }
+        if (tags.size < 2) {
+            val sec = KeyboardLocales.specFor(if (primaryBase == "en") "de" else "en")
+            tags += sec.bcp47Tag
+            shortCodes += sec.baseLanguage.uppercase()
+        }
+        return tags to shortCodes.distinct().take(2).joinToString("+")
+    }
+
+    fun resolveMultilingualToggleRestart(
+        isListening: Boolean,
+        partialText: String
+    ): Pair<MultilingualRestartKind, Long> = when {
+        !isListening -> MultilingualRestartKind.NONE to 0L
+        partialText.trim().isNotEmpty() -> MultilingualRestartKind.FINISH_THEN_RESTART to 260L
+        else -> MultilingualRestartKind.CANCEL_THEN_RESTART to 90L
+    }
+
+    fun canRunQuickPolish(
+        privateEditor: Boolean,
+        languageToolsAllowed: Boolean,
+        aiWritingToolsEnabled: Boolean
+    ): Boolean = !privateEditor && languageToolsAllowed && aiWritingToolsEnabled
+
+    fun canStartVoice(privateEditor: Boolean, interactiveTypingAllowed: Boolean): Boolean =
+        !privateEditor && interactiveTypingAllowed
+
+    fun sanitizePrefsForPrivacy(
+        prefs: TapwingPrefs,
+        privateEditor: Boolean,
+        includeCleanup: Boolean
+    ): TapwingPrefs {
+        val ai = WritingToolsCoordinator.sanitizeProviderForPrivacy(prefs.aiProvider, prefs, privateEditor)
+        val aiFb = WritingToolsCoordinator.sanitizeProviderForPrivacy(prefs.aiFallbackProvider, prefs, privateEditor)
+        if (!includeCleanup) return prefs.copy(aiProvider = ai, aiFallbackProvider = aiFb)
+        return prefs.copy(
+            aiProvider = ai,
+            aiFallbackProvider = aiFb,
+            cleanupProvider = WritingToolsCoordinator.sanitizeProviderForPrivacy(prefs.cleanupProvider, prefs, privateEditor),
+            cleanupFallbackProvider = WritingToolsCoordinator.sanitizeProviderForPrivacy(prefs.cleanupFallbackProvider, prefs, privateEditor)
+        )
+    }
+
+    fun resolveProviderBadge(provider: AiProviderType): String? =
+        CloudProviderPolicy.badgeLabelFor(provider).takeIf { CloudProviderPolicy.isCloudProvider(provider) }
+
+    fun resolveQuickPolishLabel(action: WritingAction, de: Boolean): String = when (action) {
+        WritingAction.BULLET_LIST -> if (de) "Erstelle Stichpunkte …" else "Formatting bullets…"
+        WritingAction.CONCISE -> if (de) "Kürze Text …" else "Shortening…"
+        WritingAction.PROFESSIONAL -> if (de) "Formuliere formell …" else "Polishing tone…"
+        else -> if (de) "Überarbeite Text …" else "Rewriting…"
+    }
+
+    fun resolveEffectiveProcessingMode(
+        sttMode: SttPipelineMode,
+        processingMode: VoiceProcessingMode
+    ): VoiceProcessingMode =
+        if (sttMode == SttPipelineMode.LOCAL_ONLY) VoiceProcessingMode.OFFLINE_ONLY else processingMode
+
+    fun resolveCustomAudioUrl(providerType: AiProviderType, aiCustomEndpoint: String): String {
+        if (providerType != AiProviderType.OPENAI_COMPATIBLE) return ""
+        val endpoint = aiCustomEndpoint.trim().trimEnd('/')
+        return when {
+            endpoint.isEmpty() -> ""
+            endpoint.endsWith("/chat/completions") ->
+                endpoint.removeSuffix("/chat/completions") + "/audio/transcriptions"
+            endpoint.endsWith("/audio/transcriptions") -> endpoint
+            else -> "$endpoint/audio/transcriptions"
+        }
+    }
+
+    fun resolveCloudUploadTarget(
+        sessionPlan: VoiceSessionPlan
+    ): Triple<AiProviderType, String, Boolean>? {
+        if (!sessionPlan.privacyPolicy.cloudAudioAllowed) return null
+        val prov = sessionPlan.preferredCloudAudioProvider ?: return null
+        return Triple(prov, sessionPlan.preferredCloudAudioModel.orEmpty(), sessionPlan.directAudioEnabled)
+    }
+
+    fun resolveAllowLiveInit(
+        sessionPlan: VoiceSessionPlan,
+        sttMode: SttPipelineMode
+    ): Boolean = sessionPlan.previewEngine == com.tapwing.keyboard.voice.VoicePreviewEngine.GEMINI_LIVE_STREAM &&
+        sessionPlan.privacyPolicy.cloudAudioAllowed &&
+        sttMode == SttPipelineMode.TURBO_FREE_CASCADE
+
+    fun resolveCloudPreWarmProvider(
+        sessionPlan: VoiceSessionPlan,
+        effectivePrimaryCloudProvider: AiProviderType,
+        hasCloud: Boolean,
+        hasFallbackCloud: Boolean,
+        dictationFallbackProvider: AiProviderType
+    ): AiProviderType? = when {
+        hasCloud -> sessionPlan.preferredCloudAudioProvider ?: effectivePrimaryCloudProvider
+        hasFallbackCloud -> dictationFallbackProvider
+        else -> null
+    }
+
+    fun resolveSelectedAudioLlmId(
+        sessionPlan: VoiceSessionPlan
+    ): String? = sessionPlan.preferredAudioLlmModelId
+
+    fun shouldWarmGeminiNano(
+        tier: VoiceEngineTierPreference,
+        privateEditor: Boolean,
+        incognitoMode: Boolean,
+        isPowerSaveMode: Boolean
+    ): Boolean = (tier == VoiceEngineTierPreference.GEMINI_NANO || tier == VoiceEngineTierPreference.AUTO) &&
+        !privateEditor && !incognitoMode && !isPowerSaveMode
+
+    fun resolveStartCloudBadge(
+        sessionPlan: VoiceSessionPlan,
+        hasLive: Boolean
+    ): String? = when {
+        sessionPlan.privacyPolicy.cloudAudioAllowed &&
+            sessionPlan.previewEngine == com.tapwing.keyboard.voice.VoicePreviewEngine.GEMINI_LIVE_STREAM &&
+            hasLive ->
+            CloudProviderPolicy.badgeLabelFor(AiProviderType.GEMINI_API, isLive = true)
+        sessionPlan.privacyPolicy.cloudAudioAllowed &&
+            (sessionPlan.finalEngine == com.tapwing.keyboard.voice.VoiceFinalEngine.CLOUD_GEMINI_TRANSCRIBE ||
+                sessionPlan.finalEngine == com.tapwing.keyboard.voice.VoiceFinalEngine.CLOUD_STT_HTTP) ->
+            sessionPlan.preferredCloudAudioProvider?.let { CloudProviderPolicy.badgeLabelFor(it) }
+        else -> null
+    }
+
+    fun resolveOfflineOnlyFlag(
+        incognitoMode: Boolean,
+        processingMode: VoiceProcessingMode,
+        sttMode: SttPipelineMode
+    ): Boolean = incognitoMode ||
+        processingMode == VoiceProcessingMode.OFFLINE_ONLY ||
+        sttMode == SttPipelineMode.LOCAL_ONLY
+
+    fun resolveAllowRetryArtifact(
+        privateEditor: Boolean,
+        incognitoMode: Boolean,
+        isSensitiveContextField: Boolean
+    ): Boolean = !privateEditor && !incognitoMode && !isSensitiveContextField
+
+    fun resolveCloudCursorSelection(cloudCursorContextAllowed: Boolean, capturedSelection: String): String =
+        if (cloudCursorContextAllowed) {
+            capturedSelection.take(com.tapwing.keyboard.stt.DirectAudioProtocol.MAX_SELECTION_CHARS)
+        } else ""
+
+    fun resolveRecoverableDraftAllowed(
+        plan: VoiceSessionPlan?,
+        privateEditor: Boolean,
+        incognitoMode: Boolean
+    ): Boolean = plan?.privacyPolicy?.recoverableDraftAllowed ?: (!privateEditor && !incognitoMode)
+
+    fun resolveTwoPassCleanupPrefs(
+        baseProcessingPrefs: TapwingPrefs,
+        plan: VoiceSessionPlan?,
+        hasInstalledLocalLlm: Boolean
+    ): TapwingPrefs {
+        if (plan == null) return baseProcessingPrefs
+        val llmOrRules = if (hasInstalledLocalLlm) AiProviderType.LOCAL_LLM else AiProviderType.LOCAL_RULES
+        return when (plan.cleanupEngine) {
+            VoiceCleanupEngine.NONE_VERBATIM,
+            VoiceCleanupEngine.LOCAL_RULES_ONLY -> baseProcessingPrefs.copy(
+                voiceAiPolish = false,
+                cleanupProvider = AiProviderType.LOCAL_RULES,
+                cleanupFallbackProvider = AiProviderType.LOCAL_RULES
+            )
+            VoiceCleanupEngine.GEMINI_NANO -> baseProcessingPrefs.copy(
+                voiceAiPolish = true,
+                cleanupProvider = AiProviderType.GEMINI_NANO,
+                cleanupFallbackProvider = llmOrRules
+            )
+            VoiceCleanupEngine.LOCAL_LLM -> baseProcessingPrefs.copy(
+                voiceAiPolish = true,
+                cleanupProvider = AiProviderType.LOCAL_LLM,
+                cleanupFallbackProvider = AiProviderType.LOCAL_RULES
+            )
+            VoiceCleanupEngine.CLOUD_LLM -> baseProcessingPrefs.copy(
+                voiceAiPolish = true,
+                cleanupProvider = plan.preferredCloudCleanupProvider ?: baseProcessingPrefs.cleanupProvider,
+                cleanupModel = plan.preferredCloudCleanupModel ?: baseProcessingPrefs.cleanupModel,
+                cleanupFallbackProvider = llmOrRules
+            )
+        }
+    }
+
+    fun resolveSendActionAllowed(
+        before: String,
+        after: String,
+        selected: String,
+        suppressAutoFormatting: Boolean
+    ): Boolean = (before.isNotBlank() || after.isNotBlank() || selected.isNotBlank()) && !suppressAutoFormatting
+
+    fun resolveAppendEmojiPrefix(beforeFull: String): String =
+        if (beforeFull.isNotEmpty() && !beforeFull.last().isWhitespace()) " " else ""
+
+    fun shouldRunAiCleanup(
+        processingPrefs: TapwingPrefs,
+        alreadyFormatted: Boolean,
+        voiceMode: VoiceDictationMode,
+        raw: String,
+        ruleCleaned: String
+    ): Boolean {
+        val noAiCleanup = processingPrefs.cleanupProvider == AiProviderType.LOCAL_RULES &&
+            processingPrefs.cleanupFallbackProvider == AiProviderType.LOCAL_RULES
+        val needsConciseAi = voiceMode == VoiceDictationMode.CONCISE && !noAiCleanup
+        return processingPrefs.voiceAiPolish &&
+            !noAiCleanup &&
+            (!alreadyFormatted || voiceMode == VoiceDictationMode.CONCISE) &&
+            (needsConciseAi || !WritingToolsEngine.shouldSkipCloudPolish(raw, ruleCleaned, processingPrefs.dialectProfile, voiceMode))
+    }
+
+    fun resolveCleanupProcessingLabel(isLocalLlm: Boolean, de: Boolean): String = when {
+        isLocalLlm && de -> "Lokale KI bereinigt …"
+        isLocalLlm -> "Local AI polishing…"
+        de -> "Glätte Text …"
+        else -> "Polishing text…"
+    }
+
+    fun isExactSelectionTarget(
+        selected: String,
+        beforeLength: Int,
+        afterLength: Int,
+        targetText: String,
+        expectedSelection: String
+    ): Boolean = selected.isNotEmpty() && beforeLength == 0 && afterLength == 0 && targetText == expectedSelection
+
+    fun resolveDirectAudioSelectionErrorMessage(de: Boolean): String =
+        if (de) "Auswahl wurde geändert – Änderung abgebrochen."
+        else "Selection changed — edit cancelled."
+
+    fun resolveDirectAudioRejectMessage(reason: DirectAudioEditPlan.RejectReason, de: Boolean): String = when (reason) {
+        DirectAudioEditPlan.RejectReason.STALE_TARGET ->
+            if (de) "Textfeld gewechselt – Änderung abgebrochen." else "Text field changed — edit cancelled."
+        DirectAudioEditPlan.RejectReason.SELECTION_MISMATCH -> resolveDirectAudioSelectionErrorMessage(de)
+        DirectAudioEditPlan.RejectReason.BEFORE_CURSOR_NOT_FOUND ->
+            if (de) "Textstelle vor dem Cursor nicht gefunden." else "Target passage before the cursor not found."
+    }
+
+    fun formatVoiceUndoLabel(
+        summary: String,
+        de: Boolean,
+        fallbackDe: String,
+        fallbackEn: String
+    ): String = summary.takeIf { it.isNotBlank() }
+        ?.let { if (de) "$it · Rückgängig" else "$it · Undo" }
+        ?: if (de) fallbackDe else fallbackEn
+
+    fun resolveVoiceNotFoundMessage(target: String, de: Boolean): String =
+        if (de) "„$target“ nicht im Text gefunden." else "\"$target\" not found in text."
+
+    fun shouldUseVoiceAiRewrite(hasRestyle: Boolean, processingPrefs: TapwingPrefs): Boolean =
+        hasRestyle && !(processingPrefs.aiProvider == AiProviderType.LOCAL_RULES &&
+            processingPrefs.aiFallbackProvider == AiProviderType.LOCAL_RULES)
+
+    fun shouldLearnFromEditedBlock(
+        committed: String,
+        learningEnabled: Boolean,
+        incognitoMode: Boolean,
+        privateEditor: Boolean,
+        languageToolsAllowed: Boolean
+    ): Boolean = committed.isNotBlank() && learningEnabled && !incognitoMode && !privateEditor && languageToolsAllowed
+
+    fun resolveRawTranscriptToAttach(rawTranscript: String?, committedText: String): String? =
+        rawTranscript?.trim()?.takeIf { it.isNotEmpty() && it != committedText }
+
+    fun extractVoiceInsertedWords(committedText: String): Set<String> =
+        VOICE_WORD_REGEX.findAll(committedText).map { it.value.lowercase() }.toSet()
+
+    fun findPreviousSentenceDeleteText(before: String, selected: String): String? {
+        if (selected.isNotEmpty() || before.isBlank()) return null
+        val trimmedEnd = before.trimEnd()
+        if (trimmedEnd.isEmpty()) return null
+        var cutIdx = -1
+        for (i in (trimmedEnd.length - 1).coerceAtLeast(0) downTo 0) {
+            val ch = trimmedEnd[i]
+            if (ch == '\n' || (ch in ".!?" && i < trimmedEnd.lastIndex && trimmedEnd[i + 1].isWhitespace())) {
+                cutIdx = i + 1
+                break
+            }
+        }
+        return before.substring(if (cutIdx >= 0) cutIdx else 0).takeIf { it.isNotEmpty() }
+    }
+}
+
+/**
  * Coordinates voice dictation lifecycle, cloud/local provider setup, multilingual switching,
  * voice commands, and quick AI voice polish actions.
  */
@@ -225,11 +563,14 @@ internal class VoiceSessionCoordinator(
             clearLiveComposingText()
             return
         }
-        if (!inputViewActiveProvider() ||
-            snapshot.privateEditor ||
-            prefs.incognitoMode ||
-            !snapshot.interactiveTypingAllowed ||
-            DictationContextPolicy.isSensitiveContextField(snapshot)
+        if (!VoiceCoordinatorCore.shouldUpdateLiveComposingText(
+                hasConnection = true,
+                inputViewActive = inputViewActiveProvider(),
+                privateEditor = snapshot.privateEditor,
+                incognitoMode = prefs.incognitoMode,
+                interactiveTypingAllowed = snapshot.interactiveTypingAllowed,
+                isSensitiveContextField = DictationContextPolicy.isSensitiveContextField(snapshot)
+            )
         ) {
             return
         }
@@ -258,34 +599,37 @@ internal class VoiceSessionCoordinator(
 
     fun handleMicClicked() {
         val vs = voiceController.state.value
-        if (vs.isListening || vs.isProcessing) {
-            holdGestureTracker.cancel()
-            voiceController.finishAndCommit()
-            return
-        }
         val prefs = prefsProvider()
-        if (!prefs.voiceOnboardingSeen && prefs.voiceMode == VoiceDictationMode.NATURAL_CLEANUP) {
-            onPanelChange(KeyboardPanelMode.VOICE_ONBOARDING)
-            return
+        when (VoiceCoordinatorCore.resolveMicClickAction(vs.isListening, vs.isProcessing, prefs.voiceOnboardingSeen, prefs.voiceMode)) {
+            VoiceCoordinatorCore.MicAction.FINISH_AND_COMMIT -> {
+                holdGestureTracker.cancel()
+                voiceController.finishAndCommit()
+            }
+            VoiceCoordinatorCore.MicAction.OPEN_ONBOARDING -> onPanelChange(KeyboardPanelMode.VOICE_ONBOARDING)
+            VoiceCoordinatorCore.MicAction.START_LISTENING,
+            VoiceCoordinatorCore.MicAction.BLOCKED -> {
+                onPanelChange(KeyboardPanelMode.KEYS)
+                startVoice(gesture = SttGesture.TAP)
+            }
         }
-        onPanelChange(KeyboardPanelMode.KEYS)
-        startVoice(gesture = SttGesture.TAP)
     }
 
     fun handleMicHoldStart(): Boolean {
         val vs = voiceController.state.value
-        if (vs.isListening || vs.isProcessing) {
-            return holdGestureTracker.onHoldStart(canStart = false, started = false)
-        }
         val prefs = prefsProvider()
-        if (!prefs.voiceOnboardingSeen && prefs.voiceMode == VoiceDictationMode.NATURAL_CLEANUP) {
-            onPanelChange(KeyboardPanelMode.VOICE_ONBOARDING)
-            return holdGestureTracker.onHoldStart(canStart = false, started = false)
+        return when (VoiceCoordinatorCore.resolveMicHoldStartAction(vs.isListening, vs.isProcessing, prefs.voiceOnboardingSeen, prefs.voiceMode)) {
+            VoiceCoordinatorCore.MicAction.BLOCKED -> holdGestureTracker.onHoldStart(canStart = false, started = false)
+            VoiceCoordinatorCore.MicAction.OPEN_ONBOARDING -> {
+                onPanelChange(KeyboardPanelMode.VOICE_ONBOARDING)
+                holdGestureTracker.onHoldStart(canStart = false, started = false)
+            }
+            VoiceCoordinatorCore.MicAction.START_LISTENING,
+            VoiceCoordinatorCore.MicAction.FINISH_AND_COMMIT -> {
+                onPanelChange(KeyboardPanelMode.KEYS)
+                startVoice(gesture = SttGesture.HOLD)
+                holdGestureTracker.onHoldStart(canStart = true, started = voiceController.state.value.isListening)
+            }
         }
-        onPanelChange(KeyboardPanelMode.KEYS)
-        startVoice(gesture = SttGesture.HOLD)
-        val started = voiceController.state.value.isListening
-        return holdGestureTracker.onHoldStart(canStart = true, started = started)
     }
 
     fun handleMicHoldRelease() {
@@ -295,27 +639,8 @@ internal class VoiceSessionCoordinator(
         }
     }
 
-    fun resolveMultilingualLanguages(prefs: TapwingPrefs): Pair<List<String>, String?> {
-        if (!prefs.voiceMultilingualCodeSwitching) return emptyList<String>() to null
-        val primarySpec = KeyboardLocales.specFor(prefs.activeLocale)
-        val primaryBase = primarySpec.baseLanguage
-        val tags = mutableListOf(primarySpec.bcp47Tag)
-        val shortCodes = mutableListOf(primaryBase.uppercase())
-        val enabled = prefs.enabledLocales
-            .map { KeyboardLocales.specFor(it) }
-            .filter { it.baseLanguage != primaryBase }
-        enabled.firstOrNull()?.let { sec ->
-            tags += sec.bcp47Tag
-            shortCodes += sec.baseLanguage.uppercase()
-        }
-        if (tags.size < 2) {
-            val fallbackLocale = if (primaryBase == "en") "de" else "en"
-            val sec = KeyboardLocales.specFor(fallbackLocale)
-            tags += sec.bcp47Tag
-            shortCodes += sec.baseLanguage.uppercase()
-        }
-        return tags to shortCodes.distinct().take(2).joinToString("+")
-    }
+    fun resolveMultilingualLanguages(prefs: TapwingPrefs): Pair<List<String>, String?> =
+        VoiceCoordinatorCore.resolveMultilingualLanguages(prefs)
 
     fun toggleMultilingual() {
         val next = !prefsProvider().voiceMultilingualCodeSwitching
@@ -326,21 +651,26 @@ internal class VoiceSessionCoordinator(
             )
         }
         val currentState = voiceController.state.value
-        if (currentState.isListening) {
-            val existingPartial = currentState.partialText.trim()
-            if (existingPartial.isNotEmpty()) {
+        val (restartKind, restartDelayMs) = VoiceCoordinatorCore.resolveMultilingualToggleRestart(
+            currentState.isListening,
+            currentState.partialText
+        )
+        when (restartKind) {
+            VoiceCoordinatorCore.MultilingualRestartKind.NONE -> Unit
+            VoiceCoordinatorCore.MultilingualRestartKind.FINISH_THEN_RESTART -> {
                 // Commit already spoken text cleanly instead of discarding it on language toggle.
                 voiceController.finishAndCommit()
                 scope.launch {
-                    delay(260L)
+                    delay(restartDelayMs)
                     if (inputViewActiveProvider() && !voiceController.state.value.isListening && !voiceController.state.value.isProcessing) {
                         startVoice()
                     }
                 }
-            } else {
+            }
+            VoiceCoordinatorCore.MultilingualRestartKind.CANCEL_THEN_RESTART -> {
                 cancel()
                 scope.launch {
-                    delay(90L)
+                    delay(restartDelayMs)
                     if (inputViewActiveProvider()) startVoice()
                 }
             }
@@ -350,29 +680,17 @@ internal class VoiceSessionCoordinator(
     fun runQuickVoicePolish(action: WritingAction) {
         val snapshot = editorSnapshotProvider()
         val prefs = prefsProvider()
-        if (snapshot.privateEditor || !snapshot.languageToolsAllowed || !prefs.aiWritingToolsEnabled) return
+        if (!VoiceCoordinatorCore.canRunQuickPolish(snapshot.privateEditor, snapshot.languageToolsAllowed, prefs.aiWritingToolsEnabled)) return
         val target = connectionProvider()?.readWritingTarget() ?: return
         val fieldText = target.text
         if (fieldText.isBlank()) return
         val de = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
-        val processingPrefs = prefs.copy(
-            aiProvider = WritingToolsCoordinator.sanitizeProviderForPrivacy(prefs.aiProvider, prefs, snapshot.privateEditor),
-            aiFallbackProvider = WritingToolsCoordinator.sanitizeProviderForPrivacy(prefs.aiFallbackProvider, prefs, snapshot.privateEditor)
-        )
-        val cloudBadge = CloudProviderPolicy.badgeLabelFor(processingPrefs.aiProvider)
-            .takeIf { CloudProviderPolicy.isCloudProvider(processingPrefs.aiProvider) }
+        val processingPrefs = VoiceCoordinatorCore.sanitizePrefsForPrivacy(prefs, snapshot.privateEditor, includeCleanup = false)
         voiceEditGeneration++
         val generation = voiceEditGeneration
         voiceEditJob?.cancel()
-        onCloudBadgeChange(cloudBadge)
-        voiceController.beginExternalProcessing(
-            when (action) {
-                WritingAction.BULLET_LIST -> if (de) "Erstelle Stichpunkte …" else "Formatting bullets…"
-                WritingAction.CONCISE -> if (de) "Kürze Text …" else "Shortening…"
-                WritingAction.PROFESSIONAL -> if (de) "Formuliere formell …" else "Polishing tone…"
-                else -> if (de) "Überarbeite Text …" else "Rewriting…"
-            }
-        )
+        onCloudBadgeChange(VoiceCoordinatorCore.resolveProviderBadge(processingPrefs.aiProvider))
+        voiceController.beginExternalProcessing(VoiceCoordinatorCore.resolveQuickPolishLabel(action, de))
         voiceEditJob = scope.launch {
             try {
                 val appPkg = if (prefs.perAppLearningEnabled) snapshot.packageName else null
@@ -383,10 +701,7 @@ internal class VoiceSessionCoordinator(
                     appPackage = appPkg,
                     onProviderAttempt = { activeProvider ->
                         if (generation == voiceEditGeneration) {
-                            onCloudBadgeChange(
-                                CloudProviderPolicy.badgeLabelFor(activeProvider)
-                                    .takeIf { CloudProviderPolicy.isCloudProvider(activeProvider) }
-                            )
+                            onCloudBadgeChange(VoiceCoordinatorCore.resolveProviderBadge(activeProvider))
                         }
                     }
                 )
@@ -413,7 +728,7 @@ internal class VoiceSessionCoordinator(
 
     fun startVoice(gesture: SttGesture = SttGesture.TAP) {
         val snapshot = editorSnapshotProvider()
-        if (snapshot.privateEditor || !snapshot.interactiveTypingAllowed) return
+        if (!VoiceCoordinatorCore.canStartVoice(snapshot.privateEditor, snapshot.interactiveTypingAllowed)) return
         val prefs = prefsProvider()
         voicePrefs = prefs
         val sttMode = prefs.sttPipelineMode
@@ -425,9 +740,9 @@ internal class VoiceSessionCoordinator(
 
         fun hasKeyFor(providerType: AiProviderType): Boolean {
             if (!CloudProviderPolicy.isCloudProvider(providerType)) return false
-            val speechProv = CloudSpeechProvider.from(providerType, prefs.aiCustomEndpoint)
+            val speechProv = CloudSpeechProvider.from(providerType, prefs.aiCustomEndpoint) ?: return false
             val mainKey = secureKeyStorage.readKey(providerType)
-            val dictKey = speechProv?.let { secureKeyStorage.readDictationKey(it.name) }.orEmpty()
+            val dictKey = secureKeyStorage.readDictationKey(speechProv.name)
             return SecureKeyStorage.isValidApiKey(mainKey) || SecureKeyStorage.isValidApiKey(dictKey)
         }
 
@@ -445,11 +760,7 @@ internal class VoiceSessionCoordinator(
 
         val sessionPlan = VoicePipelinePolicy.createPlan(
             VoicePolicyInput(
-                processingMode = if (sttMode == SttPipelineMode.LOCAL_ONLY) {
-                    VoiceProcessingMode.OFFLINE_ONLY
-                } else {
-                    prefs.voiceProcessingMode
-                },
+                processingMode = VoiceCoordinatorCore.resolveEffectiveProcessingMode(sttMode, prefs.voiceProcessingMode),
                 writingMode = prefs.voiceMode,
                 sttPipelineMode = sttMode,
                 legacyEngineMode = prefs.voiceEngine,
@@ -510,11 +821,7 @@ internal class VoiceSessionCoordinator(
         }
         val cloudCursorContextAllowed = sessionPlan.privacyPolicy.cloudCursorContextAllowed
         val capturedSelection = surroundingSnapshot?.selected.orEmpty()
-        val selectedTextForCloud = if (cloudCursorContextAllowed) {
-            capturedSelection.take(com.tapwing.keyboard.stt.DirectAudioProtocol.MAX_SELECTION_CHARS)
-        } else {
-            ""
-        }
+        val selectedTextForCloud = VoiceCoordinatorCore.resolveCloudCursorSelection(cloudCursorContextAllowed, capturedSelection)
         activeDirectAudioContext = DirectAudioSessionContext(
             editorGeneration = snapshot.generation,
             capturedSelection = capturedSelection,
@@ -559,18 +866,7 @@ internal class VoiceSessionCoordinator(
             }
             if (key.isBlank()) return null
             val effectiveModel = modelId.trim().ifEmpty { AiModelCatalog.defaultAudioModelFor(providerType) }
-            val customAudioUrl = if (providerType == AiProviderType.OPENAI_COMPATIBLE) {
-                val endpoint = prefs.aiCustomEndpoint.trim().trimEnd('/')
-                when {
-                    endpoint.isEmpty() -> ""
-                    endpoint.endsWith("/chat/completions") ->
-                        endpoint.removeSuffix("/chat/completions") + "/audio/transcriptions"
-                    endpoint.endsWith("/audio/transcriptions") -> endpoint
-                    else -> "$endpoint/audio/transcriptions"
-                }
-            } else {
-                ""
-            }
+            val customAudioUrl = VoiceCoordinatorCore.resolveCustomAudioUrl(providerType, prefs.aiCustomEndpoint)
             val uploadWorkDir = File(context.cacheDir, "stt_upload")
             return CloudDictation(
                 provider = speechProv,
@@ -597,22 +893,11 @@ internal class VoiceSessionCoordinator(
             )
         }
 
-        val cloud = if (sessionPlan.privacyPolicy.cloudAudioAllowed) {
-            val cloudProv = sessionPlan.preferredCloudAudioProvider
-            val cloudModel = sessionPlan.preferredCloudAudioModel.orEmpty()
-            if (cloudProv != null) {
-                buildCloudDictation(
-                    providerType = cloudProv,
-                    modelId = cloudModel,
-                    directAudio = sessionPlan.directAudioEnabled
-                )
-            } else null
-        } else null
+        val cloud = VoiceCoordinatorCore.resolveCloudUploadTarget(sessionPlan)
+            ?.let { (prov, model, direct) -> buildCloudDictation(prov, model, directAudio = direct) }
 
         val geminiConsent = CloudProviderPolicy.consentOrNull(prefs.consentedCloudProviders, AiProviderType.GEMINI_API)
-        val allowLiveInit = sessionPlan.previewEngine == com.tapwing.keyboard.voice.VoicePreviewEngine.GEMINI_LIVE_STREAM &&
-            sessionPlan.privacyPolicy.cloudAudioAllowed &&
-            sttMode == SttPipelineMode.TURBO_FREE_CASCADE
+        val allowLiveInit = VoiceCoordinatorCore.resolveAllowLiveInit(sessionPlan, sttMode)
         val geminiKey = if (allowLiveInit && geminiConsent != null) {
             secureKeyStorage.readKey(AiProviderType.GEMINI_API)
                 .ifBlank { secureKeyStorage.readDictationKey(CloudSpeechProvider.GEMINI.name) }
@@ -664,16 +949,14 @@ internal class VoiceSessionCoordinator(
 
         // Warm the TLS connection to the primary cloud host now that the
         // user actually started dictating (never on keyboard open).
-        when {
-            cloud != null -> ConnectionPreWarmer.warmForProvider(
-                provider = sessionPlan.preferredCloudAudioProvider ?: effectivePrimaryCloudProvider,
-                customEndpoint = prefs.aiCustomEndpoint
-            )
-            fallbackCloud != null -> ConnectionPreWarmer.warmForProvider(
-                provider = prefs.dictationFallbackProvider,
-                customEndpoint = prefs.aiCustomEndpoint
-            )
-            else -> Unit
+        VoiceCoordinatorCore.resolveCloudPreWarmProvider(
+            sessionPlan = sessionPlan,
+            effectivePrimaryCloudProvider = effectivePrimaryCloudProvider,
+            hasCloud = cloud != null,
+            hasFallbackCloud = fallbackCloud != null,
+            dictationFallbackProvider = prefs.dictationFallbackProvider
+        )?.let { provider ->
+            ConnectionPreWarmer.warmForProvider(provider = provider, customEndpoint = prefs.aiCustomEndpoint)
         }
 
         val caps = VoiceEngineTierSelector.queryCapabilities(
@@ -690,12 +973,14 @@ internal class VoiceSessionCoordinator(
             preferCloudWhenAuto = VoiceEngineTierSelector.shouldUseCloudAuto(prefs.voiceEngine)
         )
         voiceTierChain = tierChain
-        val selectedAudioLlm = sessionPlan.preferredAudioLlmModelId?.let {
-            modelManager.bestInstalledAudioLlmModel(it)
-        }
-        if ((prefs.voiceEngineTier == VoiceEngineTierPreference.GEMINI_NANO ||
-                prefs.voiceEngineTier == VoiceEngineTierPreference.AUTO) &&
-            !snapshot.privateEditor && !prefs.incognitoMode && !caps.isPowerSaveMode
+        val selectedAudioLlm = VoiceCoordinatorCore.resolveSelectedAudioLlmId(sessionPlan)
+            ?.let { modelManager.bestInstalledAudioLlmModel(it) }
+        if (VoiceCoordinatorCore.shouldWarmGeminiNano(
+                tier = prefs.voiceEngineTier,
+                privateEditor = snapshot.privateEditor,
+                incognitoMode = prefs.incognitoMode,
+                isPowerSaveMode = caps.isPowerSaveMode
+            )
         ) {
             scope.launch {
                 val available = GeminiNanoClient.checkPromptAvailability() == NanoAvailability.AVAILABLE
@@ -706,17 +991,10 @@ internal class VoiceSessionCoordinator(
             }
         }
         onCloudBadgeChange(
-            when {
-                sessionPlan.privacyPolicy.cloudAudioAllowed &&
-                    sessionPlan.previewEngine == com.tapwing.keyboard.voice.VoicePreviewEngine.GEMINI_LIVE_STREAM &&
-                    live != null ->
-                    CloudProviderPolicy.badgeLabelFor(AiProviderType.GEMINI_API, isLive = true)
-                sessionPlan.privacyPolicy.cloudAudioAllowed &&
-                    (sessionPlan.finalEngine == com.tapwing.keyboard.voice.VoiceFinalEngine.CLOUD_GEMINI_TRANSCRIBE ||
-                        sessionPlan.finalEngine == com.tapwing.keyboard.voice.VoiceFinalEngine.CLOUD_STT_HTTP) ->
-                    sessionPlan.preferredCloudAudioProvider?.let { CloudProviderPolicy.badgeLabelFor(it) }
-                else -> null
-            }
+            VoiceCoordinatorCore.resolveStartCloudBadge(
+                sessionPlan = sessionPlan,
+                hasLive = live != null
+            )
         )
         val recommendedStt = com.tapwing.keyboard.voice.DictationSetupAdvisor.recommendedLocalStt(
             locale = prefs.activeLocale,
@@ -744,9 +1022,7 @@ internal class VoiceSessionCoordinator(
             locale = prefs.activeLocale,
             strictLanguageLock = prefs.voiceStrictLanguageLock && !isMultilingual,
             engineMode = prefs.voiceEngine,
-            offlineOnly = prefs.incognitoMode ||
-                prefs.voiceProcessingMode == VoiceProcessingMode.OFFLINE_ONLY ||
-                sttMode == SttPipelineMode.LOCAL_ONLY,
+            offlineOnly = VoiceCoordinatorCore.resolveOfflineOnlyFlag(prefs.incognitoMode, prefs.voiceProcessingMode, sttMode),
             whisperModelId = prefs.selectedWhisperModelId,
             formatText = natural && prefs.voiceAutoPunctuate,
             cloud = cloud,
@@ -763,9 +1039,11 @@ internal class VoiceSessionCoordinator(
             sessionPlan = sessionPlan,
             missingModelNotice = honestyStatus.missingModelNotice,
             gesture = gesture,
-            allowRetryArtifact = !snapshot.privateEditor &&
-                !prefs.incognitoMode &&
-                !isSensitiveContextField
+            allowRetryArtifact = VoiceCoordinatorCore.resolveAllowRetryArtifact(
+                privateEditor = snapshot.privateEditor,
+                incognitoMode = prefs.incognitoMode,
+                isSensitiveContextField = isSensitiveContextField
+            )
         )
         activeSessionId = voiceController.currentSessionId()
     }
@@ -813,9 +1091,9 @@ internal class VoiceSessionCoordinator(
             streamingComposingActive = false
             activeComposingText = ""
             // Preserve dictated speech as a recoverable draft chip if keyboard closed mid-transcription.
-            val canRecover = plan?.privacyPolicy?.recoverableDraftAllowed
-                ?: (!snapshot.privateEditor && !prefs.incognitoMode)
-            if (canRecover && raw.isNotBlank()) {
+            if (VoiceCoordinatorCore.resolveRecoverableDraftAllowed(plan, snapshot.privateEditor, prefs.incognitoMode) &&
+                raw.isNotBlank()
+            ) {
                 val recovered = if (alreadyFormatted || prefs.voiceMode == VoiceDictationMode.VERBATIM) {
                     raw.trim()
                 } else {
@@ -858,46 +1136,14 @@ internal class VoiceSessionCoordinator(
         )
         val generation = voiceEditGeneration
         val appPkg = if (prefs.perAppLearningEnabled) snapshot.packageName else null
-        val sanitizedPrefs = prefs.copy(
-            aiProvider = WritingToolsCoordinator.sanitizeProviderForPrivacy(prefs.aiProvider, prefs, snapshot.privateEditor),
-            aiFallbackProvider = WritingToolsCoordinator.sanitizeProviderForPrivacy(prefs.aiFallbackProvider, prefs, snapshot.privateEditor),
-            cleanupProvider = WritingToolsCoordinator.sanitizeProviderForPrivacy(prefs.cleanupProvider, prefs, snapshot.privateEditor),
-            cleanupFallbackProvider = WritingToolsCoordinator.sanitizeProviderForPrivacy(prefs.cleanupFallbackProvider, prefs, snapshot.privateEditor)
-        )
+        val sanitizedPrefs = VoiceCoordinatorCore.sanitizePrefsForPrivacy(prefs, snapshot.privateEditor, includeCleanup = true)
         val hasInstalledLocalLlm = modelManager.bestInstalledLlmModel(prefs.selectedLlmModelId) != null
         val baseProcessingPrefs = applyVoiceTierToCleanupPrefs(
             prefs = sanitizedPrefs,
             tierChain = voiceTierChain,
             hasInstalledLocalLlm = hasInstalledLocalLlm
         )
-        val processingPrefs = if (plan != null) {
-            when (plan.cleanupEngine) {
-                VoiceCleanupEngine.NONE_VERBATIM,
-                VoiceCleanupEngine.LOCAL_RULES_ONLY -> baseProcessingPrefs.copy(
-                    voiceAiPolish = false,
-                    cleanupProvider = AiProviderType.LOCAL_RULES,
-                    cleanupFallbackProvider = AiProviderType.LOCAL_RULES
-                )
-                VoiceCleanupEngine.GEMINI_NANO -> baseProcessingPrefs.copy(
-                    voiceAiPolish = true,
-                    cleanupProvider = AiProviderType.GEMINI_NANO,
-                    cleanupFallbackProvider = if (hasInstalledLocalLlm) AiProviderType.LOCAL_LLM else AiProviderType.LOCAL_RULES
-                )
-                VoiceCleanupEngine.LOCAL_LLM -> baseProcessingPrefs.copy(
-                    voiceAiPolish = true,
-                    cleanupProvider = AiProviderType.LOCAL_LLM,
-                    cleanupFallbackProvider = AiProviderType.LOCAL_RULES
-                )
-                VoiceCleanupEngine.CLOUD_LLM -> baseProcessingPrefs.copy(
-                    voiceAiPolish = true,
-                    cleanupProvider = plan.preferredCloudCleanupProvider ?: baseProcessingPrefs.cleanupProvider,
-                    cleanupModel = plan.preferredCloudCleanupModel ?: baseProcessingPrefs.cleanupModel,
-                    cleanupFallbackProvider = if (hasInstalledLocalLlm) AiProviderType.LOCAL_LLM else AiProviderType.LOCAL_RULES
-                )
-            }
-        } else {
-            baseProcessingPrefs
-        }
+        val processingPrefs = VoiceCoordinatorCore.resolveTwoPassCleanupPrefs(baseProcessingPrefs, plan, hasInstalledLocalLlm)
 
         if (parsed !is VoiceCommandResult.Text) {
             clearLiveComposingText()
@@ -924,8 +1170,7 @@ internal class VoiceSessionCoordinator(
             VoiceCommandResult.SendAction -> {
                 val ic = connectionProvider() ?: return
                 val existing = ic.safeGetSurroundingSnapshot(beforeChars = 200, afterChars = 40)
-                val hasText = existing.before.isNotBlank() || existing.after.isNotBlank() || existing.selected.isNotBlank()
-                if (!hasText || fieldCategory.suppressAutoFormatting) {
+                if (!VoiceCoordinatorCore.resolveSendActionAllowed(existing.before, existing.after, existing.selected, fieldCategory.suppressAutoFormatting)) {
                     // Never accidentally submit an empty field or search/code box on a stray "senden"/"send".
                     return
                 }
@@ -946,8 +1191,7 @@ internal class VoiceSessionCoordinator(
                 } else {
                     parsed.emojis
                 }
-                val prefix = if (beforeFull.isNotEmpty() && !beforeFull.last().isWhitespace()) " " else ""
-                insertVoiceText("$prefix$emojis", prefs)
+                insertVoiceText("${VoiceCoordinatorCore.resolveAppendEmojiPrefix(beforeFull)}$emojis", prefs)
             }
             is VoiceCommandResult.RewriteAction -> {
                 val target = resolveEditTarget(useLastBlockFirst = true) ?: return
@@ -1001,26 +1245,13 @@ internal class VoiceSessionCoordinator(
                         parsed.cleanedText
                     }
                 }
-                val noAiCleanup = processingPrefs.cleanupProvider == AiProviderType.LOCAL_RULES &&
-                    processingPrefs.cleanupFallbackProvider == AiProviderType.LOCAL_RULES
-                val needsConciseAi = prefs.voiceMode == VoiceDictationMode.CONCISE && !noAiCleanup
-                if (!processingPrefs.voiceAiPolish ||
-                    noAiCleanup ||
-                    (alreadyFormatted && prefs.voiceMode != VoiceDictationMode.CONCISE) ||
-                    (!needsConciseAi && WritingToolsEngine.shouldSkipCloudPolish(raw, ruleCleaned, prefs.dialectProfile, prefs.voiceMode))
-                ) {
+                if (!VoiceCoordinatorCore.shouldRunAiCleanup(processingPrefs, alreadyFormatted, prefs.voiceMode, raw, ruleCleaned)) {
                     insertVoiceText(ruleCleaned, prefs, rawTranscript = raw)
                     return
                 }
                 // Cleanup stage 3 & 4: optional local/cloud model -> Fidelity Guard -> single atomic commit
-                val isLocalLlm = processingPrefs.cleanupProvider == AiProviderType.LOCAL_LLM
                 voiceController.beginExternalProcessing(
-                    when {
-                        isLocalLlm && de -> "Lokale KI bereinigt …"
-                        isLocalLlm -> "Local AI polishing…"
-                        de -> "Glätte Text …"
-                        else -> "Polishing text…"
-                    }
+                    VoiceCoordinatorCore.resolveCleanupProcessingLabel(processingPrefs.cleanupProvider == AiProviderType.LOCAL_LLM, de)
                 )
                 voiceEditJob = scope.launch {
                     try {
@@ -1041,7 +1272,7 @@ internal class VoiceSessionCoordinator(
                         if (generation == voiceEditGeneration) {
                             if (inputViewActiveProvider()) {
                                 insertVoiceText(safeFinal, prefs, rawTranscript = raw)
-                            } else if ((plan?.privacyPolicy?.recoverableDraftAllowed ?: (!snapshot.privateEditor && !prefs.incognitoMode)) &&
+                            } else if (VoiceCoordinatorCore.resolveRecoverableDraftAllowed(plan, snapshot.privateEditor, prefs.incognitoMode) &&
                                 safeFinal.isNotBlank()
                             ) {
                                 streamingComposingActive = false
@@ -1091,14 +1322,16 @@ internal class VoiceSessionCoordinator(
             )
             is DirectAudioEditPlan.ReplaceSelection -> {
                 val target = connection.readWritingTarget(useSelection = true)
-                val isSelectionTarget = target != null &&
-                    target.anchor.selected.isNotEmpty() &&
-                    target.beforeLength == 0 &&
-                    target.afterLength == 0
-                if (target == null || !isSelectionTarget || target.text != plan.originalSelection) {
+                val isSelectionTarget = target != null && VoiceCoordinatorCore.isExactSelectionTarget(
+                    selected = target.anchor.selected,
+                    beforeLength = target.beforeLength,
+                    afterLength = target.afterLength,
+                    targetText = target.text,
+                    expectedSelection = plan.originalSelection
+                )
+                if (target == null || !isSelectionTarget) {
                     voiceController.finishExternalProcessing(
-                        if (de) "Auswahl wurde geändert – Änderung abgebrochen."
-                        else "Selection changed — edit cancelled."
+                        VoiceCoordinatorCore.resolveDirectAudioSelectionErrorMessage(de)
                     )
                     return
                 }
@@ -1134,18 +1367,9 @@ internal class VoiceSessionCoordinator(
                 }
             }
             is DirectAudioEditPlan.Reject -> {
-                val msg = when (plan.messageKey) {
-                    DirectAudioEditPlan.RejectReason.STALE_TARGET ->
-                        if (de) "Textfeld gewechselt – Änderung abgebrochen."
-                        else "Text field changed — edit cancelled."
-                    DirectAudioEditPlan.RejectReason.SELECTION_MISMATCH ->
-                        if (de) "Auswahl wurde geändert – Änderung abgebrochen."
-                        else "Selection changed — edit cancelled."
-                    DirectAudioEditPlan.RejectReason.BEFORE_CURSOR_NOT_FOUND ->
-                        if (de) "Textstelle vor dem Cursor nicht gefunden."
-                        else "Target passage before the cursor not found."
-                }
-                voiceController.finishExternalProcessing(msg)
+                voiceController.finishExternalProcessing(
+                    VoiceCoordinatorCore.resolveDirectAudioRejectMessage(plan.messageKey, de)
+                )
             }
         }
     }
@@ -1235,31 +1459,33 @@ internal class VoiceSessionCoordinator(
                     dictionaryStore = dictionaryStore
                 )
                 if (exec.updatedText.isNotBlank()) {
-                    insertVoiceText(exec.updatedText, prefs, customUndoLabel = exec.changeSummary.takeIf { it.isNotBlank() }?.let {
-                        if (de) "$it · Rückgängig" else "$it · Undo"
-                    })
+                    insertVoiceText(
+                        exec.updatedText,
+                        prefs,
+                        customUndoLabel = exec.changeSummary.takeIf { it.isNotBlank() }?.let {
+                            VoiceCoordinatorCore.formatVoiceUndoLabel(it, de, "", "")
+                        }
+                    )
                 }
             }
             is VoicePlan.Edit -> {
                 val hasRestyle = plan.ops.any { it is VoiceEditOp.Restyle }
-                val noAiRewrite = processingPrefs.aiProvider == AiProviderType.LOCAL_RULES &&
-                    processingPrefs.aiFallbackProvider == AiProviderType.LOCAL_RULES
                 val target = resolveEditTarget(useLastBlockFirst = true) ?: return
                 val originalText = target.text
                 if (originalText.isBlank()) return
                 val connection = connectionProvider() ?: return
 
-                if (!hasRestyle || noAiRewrite) {
+                if (!VoiceCoordinatorCore.shouldUseVoiceAiRewrite(hasRestyle, processingPrefs)) {
                     val exec = VoiceEditExecutor.applyOps(
                         initialText = originalText,
                         ops = plan.ops,
                         locale = prefs.activeLocale,
                         dictionaryStore = dictionaryStore
                     )
-                    if (exec.failedTarget != null && exec.appliedOps == 0) {
+                    val failedTarget = exec.failedTarget
+                    if (failedTarget != null && exec.appliedOps == 0) {
                         voiceController.finishExternalProcessing(
-                            if (de) "„${exec.failedTarget}“ nicht im Text gefunden."
-                            else "\"${exec.failedTarget}\" not found in text."
+                            VoiceCoordinatorCore.resolveVoiceNotFoundMessage(failedTarget, de)
                         )
                         return
                     }
@@ -1267,9 +1493,12 @@ internal class VoiceSessionCoordinator(
                         if (lastDictatedBlockText == originalText) {
                             lastDictatedBlockText = exec.updatedText
                         }
-                        val label = exec.changeSummary.takeIf { it.isNotBlank() }
-                            ?.let { if (de) "$it · Rückgängig" else "$it · Undo" }
-                            ?: if (de) "Bearbeitung rückgängig" else "Undo edit"
+                        val label = VoiceCoordinatorCore.formatVoiceUndoLabel(
+                            exec.changeSummary,
+                            de,
+                            "Bearbeitung rückgängig",
+                            "Undo edit"
+                        )
                         onRecordEditorUndo(originalText, exec.updatedText, UndoReason.AI_REWRITE, label)
                         onRefreshContext()
                     }
@@ -1291,10 +1520,10 @@ internal class VoiceSessionCoordinator(
                                 }
                             } else {
                                 val step = VoiceEditExecutor.applyOps(current, listOf(op), prefs.activeLocale, dictionaryStore)
-                                if (step.failedTarget != null && step.appliedOps == 0) {
+                                val stepFailedTarget = step.failedTarget
+                                if (stepFailedTarget != null && step.appliedOps == 0) {
                                     voiceController.finishExternalProcessing(
-                                        if (de) "„${step.failedTarget}“ nicht im Text gefunden."
-                                        else "\"${step.failedTarget}\" not found in text."
+                                        VoiceCoordinatorCore.resolveVoiceNotFoundMessage(stepFailedTarget, de)
                                     )
                                     return@launch
                                 }
@@ -1309,9 +1538,12 @@ internal class VoiceSessionCoordinator(
                             if (lastDictatedBlockText == originalText) {
                                 lastDictatedBlockText = current
                             }
-                            val label = summaries.joinToString(" · ").takeIf { it.isNotBlank() }
-                                ?.let { if (de) "$it · Rückgängig" else "$it · Undo" }
-                                ?: if (de) "KI rückgängig" else "Undo AI edit"
+                            val label = VoiceCoordinatorCore.formatVoiceUndoLabel(
+                                summaries.joinToString(" · "),
+                                de,
+                                "KI rückgängig",
+                                "Undo AI edit"
+                            )
                             onRecordEditorUndo(originalText, current, UndoReason.AI_REWRITE, label)
                             onRefreshContext()
                         }
@@ -1332,10 +1564,15 @@ internal class VoiceSessionCoordinator(
      */
     private fun maybeLearnFromEditedVoiceBlock(prefs: TapwingPrefs) {
         val committed = lastDictatedBlockText
-        if (committed.isBlank()) return
-        if (!prefs.learningEnabled || prefs.incognitoMode) return
         val snapshot = editorSnapshotProvider()
-        if (snapshot.privateEditor || !snapshot.languageToolsAllowed) return
+        if (!VoiceCoordinatorCore.shouldLearnFromEditedBlock(
+                committed = committed,
+                learningEnabled = prefs.learningEnabled,
+                incognitoMode = prefs.incognitoMode,
+                privateEditor = snapshot.privateEditor,
+                languageToolsAllowed = snapshot.languageToolsAllowed
+            )
+        ) return
         val connection = connectionProvider() ?: return
         val before = connection.safeGetSurroundingSnapshot(beforeChars = 600, afterChars = 0).before
         val corrections = com.tapwing.keyboard.stt.AutoDiffLearner.correctionsFromEditedBlock(committed, before)
@@ -1399,20 +1636,17 @@ internal class VoiceSessionCoordinator(
             text
         }
         lastDictatedBlockText = committedText
-        val trimmedRaw = rawTranscript?.trim().orEmpty()
-        if (trimmedRaw.isNotEmpty() && trimmedRaw != committedText) {
-            lastRawTranscriptForUndo = trimmedRaw
-            onAttachRawTranscript(trimmedRaw)
+        val rawToAttach = VoiceCoordinatorCore.resolveRawTranscriptToAttach(rawTranscript, committedText)
+        if (rawToAttach != null) {
+            lastRawTranscriptForUndo = rawToAttach
+            onAttachRawTranscript(rawToAttach)
         } else {
             lastRawTranscriptForUndo = ""
         }
         voiceController.recordInsertionTiming()
         val snapshot = editorSnapshotProvider()
         statsStoreProvider().recordVoiceDictation(committedText.length, snapshot.privateEditor || prefs.incognitoMode)
-        lastVoiceInsertedWords = VOICE_WORD_REGEX
-            .findAll(committedText)
-            .map { it.value.lowercase() }
-            .toSet()
+        lastVoiceInsertedWords = VoiceCoordinatorCore.extractVoiceInsertedWords(committedText)
         if (snapshot.languageToolsAllowed) {
             dictionaryStoreProvider().recordTextBatch(
                 text = committedText,
@@ -1427,23 +1661,7 @@ internal class VoiceSessionCoordinator(
     private fun deletePreviousSentence(de: Boolean) {
         val ic = connectionProvider() ?: return
         val snapshot = ic.safeGetSurroundingSnapshot(beforeChars = 600, afterChars = 0)
-        if (snapshot.selected.isNotEmpty()) return
-        val before = snapshot.before
-        if (before.isBlank()) return
-        val trimmedEnd = before.trimEnd()
-        if (trimmedEnd.isEmpty()) return
-        val boundarySearchEnd = (trimmedEnd.length - 1).coerceAtLeast(0)
-        var cutIdx = -1
-        for (i in boundarySearchEnd downTo 0) {
-            val ch = trimmedEnd[i]
-            if (ch == '\n' || (ch in ".!?" && i < trimmedEnd.lastIndex && trimmedEnd[i + 1].isWhitespace())) {
-                cutIdx = i + 1
-                break
-            }
-        }
-        val deleteFrom = if (cutIdx >= 0) cutIdx else 0
-        val deleted = before.substring(deleteFrom)
-        if (deleted.isEmpty()) return
+        val deleted = VoiceCoordinatorCore.findPreviousSentenceDeleteText(snapshot.before, snapshot.selected) ?: return
         if (!ic.safeDeleteBeforeText(deleted)) return
         onRecordEditorUndo(
             deleted,
@@ -1463,9 +1681,7 @@ internal class VoiceSessionCoordinator(
             replacement = replacementText
         )
         if (updated == null) {
-            voiceController.finishExternalProcessing(
-                if (de) "„$targetText“ nicht im Text gefunden." else "\"$targetText\" not found in text."
-            )
+            voiceController.finishExternalProcessing(VoiceCoordinatorCore.resolveVoiceNotFoundMessage(targetText, de))
             return
         }
         if (target.replace(connection, updated)) {
