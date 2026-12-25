@@ -19,16 +19,16 @@ import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.data.VoiceDictationMode
 import com.tapwing.keyboard.data.VoiceEngineMode
 import com.tapwing.keyboard.data.VoiceProcessingMode
+import com.tapwing.keyboard.stt.SttPipelineMode
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * Rollout guard for the adaptive two-pass dictation pipeline.
- * Defaults to `false` so the existing single-pass runtime remains the immediate rollback path
- * until explicitly enabled via preferences or staged rollout.
+ * Feature-flag holder for the canonical two-pass dictation pipeline.
+ * Two-Pass is now the single canonical runtime pipeline across all dictation modes.
  */
 object VoicePipelineFeatureFlags {
-    const val DEFAULT_TWO_PASS_PIPELINE_ENABLED: Boolean = false
+    const val DEFAULT_TWO_PASS_PIPELINE_ENABLED: Boolean = true
 }
 
 enum class VoiceThermalState {
@@ -120,7 +120,10 @@ data class VoiceSessionPlan(
     val preferredCloudAudioModel: String? = null,
     val preferredCloudCleanupProvider: AiProviderType? = null,
     val preferredCloudCleanupModel: String? = null,
-    val diagnosticSummary: String
+    val diagnosticSummary: String,
+    val sttPipelineMode: SttPipelineMode = SttPipelineMode.TURBO_FREE_CASCADE,
+    val directAudioEnabled: Boolean = false,
+    val allowSystemSpeechFallback: Boolean = false
 )
 
 data class InstalledVoiceModels(
@@ -131,9 +134,11 @@ data class InstalledVoiceModels(
 )
 
 data class VoicePolicyInput(
-    val twoPassFlagEnabled: Boolean,
+    @Deprecated("Two-Pass is now the single canonical pipeline; this flag is ignored.")
+    val twoPassFlagEnabled: Boolean = VoicePipelineFeatureFlags.DEFAULT_TWO_PASS_PIPELINE_ENABLED,
     val processingMode: VoiceProcessingMode,
     val writingMode: VoiceDictationMode,
+    val sttPipelineMode: SttPipelineMode = SttPipelineMode.TURBO_FREE_CASCADE,
     val legacyEngineMode: VoiceEngineMode = VoiceEngineMode.AUTO_LOCAL_FIRST,
     val activeLocale: String = "de",
     val multilingualCodeSwitching: Boolean = true,
@@ -236,7 +241,8 @@ object VoicePipelinePolicy {
         // 1) Privacy & context policy
         val isPrivate = input.isPrivateEditor || input.isIncognitoMode
         val contextBlocked = isPrivate || input.isSensitiveContextField || !input.languageToolsAllowed
-        val isOfflineMode = input.processingMode == VoiceProcessingMode.OFFLINE_ONLY
+        val isOfflineMode = input.processingMode == VoiceProcessingMode.OFFLINE_ONLY ||
+            input.sttPipelineMode == SttPipelineMode.LOCAL_ONLY
 
         val effectiveCloudAudioProvider = resolveConsentedCloudAudioProvider(input)
         val effectiveCloudAudioModel = resolveCloudAudioModel(input, effectiveCloudAudioProvider)
@@ -318,6 +324,10 @@ object VoicePipelinePolicy {
         val cloudHttpReady = cloudAudioAllowed &&
             effectiveCloudAudioProvider != AiProviderType.GEMINI_API &&
             !isCoolingDown(ENGINE_KEY_CLOUD_STT)
+        val directAudioEnabled = input.sttPipelineMode == SttPipelineMode.RAMBLER_DIRECT_AUDIO &&
+            cloudGeminiReady
+        val customByokCloudFirst = input.sttPipelineMode == SttPipelineMode.CUSTOM_BYOK &&
+            cloudHttpReady
 
         val fallbackCloudReady = !isPrivate && !isOfflineMode && input.hasValidatedNetwork &&
             CloudProviderPolicy.isCloudProvider(input.fallbackCloudAudioProvider) &&
@@ -328,10 +338,12 @@ object VoicePipelinePolicy {
 
         // 4) Pass 1 Preview Engine selection
         val previewEngine: VoicePreviewEngine = when {
+            directAudioEnabled -> VoicePreviewEngine.NONE
             streamingSpec != null -> VoicePreviewEngine.SHERPA_STREAMING
             offlineSpeechSpec != null && !input.isPowerSaveMode && !lowRam -> VoicePreviewEngine.INCREMENTAL_LOCAL_STT
             !cloudAudioAllowed && androidOnDeviceReady -> VoicePreviewEngine.ANDROID_ON_DEVICE
-            input.processingMode == VoiceProcessingMode.BEST_QUALITY &&
+            input.sttPipelineMode == SttPipelineMode.TURBO_FREE_CASCADE &&
+                input.processingMode == VoiceProcessingMode.BEST_QUALITY &&
                 input.legacyEngineMode == VoiceEngineMode.GEMINI_LIVE &&
                 cloudGeminiReady && !isCoolingDown(ENGINE_KEY_GEMINI_LIVE) &&
                 GeminiTranscribeCapabilities.forModel(GeminiLiveDictation.MODEL).isLiveSessionModel ->
@@ -380,15 +392,25 @@ object VoicePipelinePolicy {
             }
         }
 
-        when (input.processingMode) {
-            VoiceProcessingMode.OFFLINE_ONLY -> {
+        when {
+            isOfflineMode -> {
                 addLocalFinalCandidates()
             }
-            VoiceProcessingMode.BEST_QUALITY -> {
+            directAudioEnabled -> {
+                reasons += "direct_audio"
                 addCloudFinalCandidates()
                 addLocalFinalCandidates()
             }
-            VoiceProcessingMode.AUTOMATIC -> {
+            customByokCloudFirst -> {
+                reasons += "custom_byok"
+                addCloudFinalCandidates()
+                addLocalFinalCandidates()
+            }
+            input.processingMode == VoiceProcessingMode.BEST_QUALITY -> {
+                addCloudFinalCandidates()
+                addLocalFinalCandidates()
+            }
+            else -> {
                 val localMatchesMultilingual = offlineSpeechSpec != null &&
                     (!input.multilingualCodeSwitching || offlineSpeechSpec.supportsMultilingualCodeSwitching)
                 val cloudBeneficial = cloudAudioAllowed && (
@@ -412,6 +434,15 @@ object VoicePipelinePolicy {
         val fallbackChain = chain.toList()
         val finalEngine = fallbackChain.firstOrNull() ?: VoiceFinalEngine.NONE
         reasons += "final:${finalEngine.name.lowercase()}"
+
+        val allowSystemSpeechFallback = finalEngine == VoiceFinalEngine.NONE &&
+            previewEngine == VoicePreviewEngine.NONE &&
+            !isOfflineMode &&
+            !isPrivate &&
+            input.androidSystemSpeechAvailable
+        if (allowSystemSpeechFallback) {
+            reasons += "system_speech_fallback"
+        }
 
         // 6) Cleanup Engine selection (strict order: raw -> rules -> optional model -> Fidelity Guard -> commit)
         val localLlmReady = input.installedModels.localLlmModel != null &&
@@ -466,7 +497,7 @@ object VoicePipelinePolicy {
         )
 
         return VoiceSessionPlan(
-            twoPassEnabled = input.twoPassFlagEnabled,
+            twoPassEnabled = true,
             processingMode = input.processingMode,
             writingMode = input.writingMode,
             captureConfig = captureConfig,
@@ -483,11 +514,28 @@ object VoicePipelinePolicy {
             preferredCloudAudioModel = effectiveCloudAudioModel.takeIf { cloudAudioAllowed },
             preferredCloudCleanupProvider = cloudCleanupProvider.takeIf { cloudCleanupAllowed },
             preferredCloudCleanupModel = input.cleanupModel.takeIf { cloudCleanupAllowed && it.isNotBlank() },
-            diagnosticSummary = reasons.joinToString(" | ")
+            diagnosticSummary = reasons.joinToString(" | "),
+            sttPipelineMode = input.sttPipelineMode,
+            directAudioEnabled = directAudioEnabled,
+            allowSystemSpeechFallback = allowSystemSpeechFallback
         )
     }
 
     private fun resolveConsentedCloudAudioProvider(input: VoicePolicyInput): AiProviderType? {
+        if (input.sttPipelineMode == SttPipelineMode.LOCAL_ONLY) return null
+        if (input.sttPipelineMode == SttPipelineMode.RAMBLER_DIRECT_AUDIO &&
+            input.hasGeminiApiKey &&
+            CloudProviderPolicy.hasConsent(input.consentedCloudProviders, AiProviderType.GEMINI_API)
+        ) {
+            return AiProviderType.GEMINI_API
+        }
+        if (input.sttPipelineMode == SttPipelineMode.CUSTOM_BYOK &&
+            input.primaryCloudAudioProvider == AiProviderType.OPENAI_COMPATIBLE &&
+            input.hasPrimaryCloudAudioKey &&
+            CloudProviderPolicy.hasConsent(input.consentedCloudProviders, AiProviderType.OPENAI_COMPATIBLE)
+        ) {
+            return AiProviderType.OPENAI_COMPATIBLE
+        }
         if (input.processingMode == VoiceProcessingMode.BEST_QUALITY &&
             input.hasGeminiApiKey &&
             CloudProviderPolicy.hasConsent(input.consentedCloudProviders, AiProviderType.GEMINI_API)
@@ -520,7 +568,9 @@ object VoicePipelinePolicy {
     ): String? {
         provider ?: return null
         return when {
-            provider == AiProviderType.GEMINI_API && input.processingMode == VoiceProcessingMode.BEST_QUALITY -> {
+            provider == AiProviderType.GEMINI_API &&
+                (input.processingMode == VoiceProcessingMode.BEST_QUALITY ||
+                    input.sttPipelineMode == SttPipelineMode.RAMBLER_DIRECT_AUDIO) -> {
                 val configured = input.primaryCloudAudioModel.trim()
                 val caps = GeminiTranscribeCapabilities.forModel(configured)
                 if (configured.isNotEmpty() && !caps.isLiveSessionModel) configured else CloudDictation.GEMINI_MODEL
@@ -582,18 +632,36 @@ object VoicePipelinePolicy {
     fun resolveInstalledVoiceModels(
         modelManager: LocalModelManager,
         prefs: TapwingPrefs
+    ): InstalledVoiceModels = resolveInstalledVoiceModels(
+        modelManager = modelManager,
+        locale = prefs.activeLocale,
+        preferredSpeechId = prefs.selectedWhisperModelId,
+        preferredLlmId = prefs.selectedLlmModelId,
+        preferredAudioLlmId = prefs.selectedAudioLlmModelId,
+        preferMultilingual = prefs.voiceMultilingualCodeSwitching
+    )
+
+    fun resolveInstalledVoiceModels(
+        modelManager: LocalModelManager,
+        locale: String,
+        preferredSpeechId: String,
+        preferredLlmId: String = "",
+        preferredAudioLlmId: String = "",
+        preferMultilingual: Boolean
     ): InstalledVoiceModels {
         val streaming = modelManager.bestInstalledStreamingModel(
-            locale = prefs.activeLocale,
-            preferMultilingual = prefs.voiceMultilingualCodeSwitching
+            locale = locale,
+            preferMultilingual = preferMultilingual
         )?.first
         val offline = modelManager.bestInstalledSpeechModel(
-            preferredId = prefs.selectedWhisperModelId,
-            locale = prefs.activeLocale,
-            preferMultilingual = prefs.voiceMultilingualCodeSwitching
+            preferredId = preferredSpeechId,
+            locale = locale,
+            preferMultilingual = preferMultilingual
         )?.first
-        val localLlm = modelManager.bestInstalledLlmModel(prefs.selectedLlmModelId)?.first
-        val audioLlm = modelManager.bestInstalledAudioLlmModel(prefs.selectedAudioLlmModelId)?.first
+        val localLlm = preferredLlmId.takeIf { it.isNotBlank() }
+            ?.let { modelManager.bestInstalledLlmModel(it)?.first }
+        val audioLlm = preferredAudioLlmId.takeIf { it.isNotBlank() }
+            ?.let { modelManager.bestInstalledAudioLlmModel(it)?.first }
         return InstalledVoiceModels(
             streamingModel = streaming,
             offlineSpeechModel = offline,
