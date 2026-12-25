@@ -19,6 +19,8 @@ import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InsertGesture
 import android.view.inputmethod.SelectGesture
 import androidx.annotation.RequiresApi
+import com.tapwing.keyboard.util.runCatchingCancellable
+import java.io.Closeable
 import kotlin.math.abs
 import kotlin.math.acos
 import kotlin.math.atan2
@@ -173,6 +175,64 @@ data class StylusGestureConfig(
             )
         }
     }
+}
+
+/**
+ * Availability state of a local on-device stylus ink recognition model.
+ */
+enum class StylusInkAvailability {
+    AVAILABLE,
+    DOWNLOADABLE,
+    UNSUPPORTED,
+    FAILED
+}
+
+/**
+ * Pure JVM outcome of recognizing one or more captured stylus ink strokes locally.
+ */
+sealed interface StylusInkRecognitionResult {
+    data class Recognized(
+        val text: String,
+        val candidates: List<String> = if (text.isNotEmpty()) listOf(text) else emptyList()
+    ) : StylusInkRecognitionResult
+    data object Empty : StylusInkRecognitionResult
+    data object Unavailable : StylusInkRecognitionResult
+    data object Unsupported : StylusInkRecognitionResult
+    data class Error(val message: String) : StylusInkRecognitionResult
+}
+
+/**
+ * Flavor-safe contract for on-device stylus ink recognition.
+ *
+ * Implementations must:
+ * - Run recognition strictly on-device with zero network/telemetry during typing.
+ * - Never auto-download models without explicit user action.
+ * - Avoid initializing heavy runtimes or native models during construction.
+ */
+interface StylusInkRecognizer : Closeable {
+    suspend fun checkAvailability(languageTag: String): StylusInkAvailability
+    suspend fun recognize(strokes: List<StylusStroke>, languageTag: String): StylusInkRecognitionResult
+    override fun close() {}
+}
+
+/**
+ * Graceful no-op recognizer used on the `foss` flavor and when ink recognition is disabled.
+ */
+object NoOpStylusInkRecognizer : StylusInkRecognizer {
+    override suspend fun checkAvailability(languageTag: String): StylusInkAvailability =
+        StylusInkAvailability.UNSUPPORTED
+
+    override suspend fun recognize(
+        strokes: List<StylusStroke>,
+        languageTag: String
+    ): StylusInkRecognitionResult = StylusInkRecognitionResult.Unsupported
+}
+
+/**
+ * Pure abstraction for committing recognized handwriting text into the active editor.
+ */
+interface StylusTextCommitter {
+    fun commitText(text: String): Boolean
 }
 
 /**
@@ -411,9 +471,12 @@ private fun perpendicularDistanceToSegment(
  * isolated to thin adapters.
  */
 class StylusHandwritingController(
-    private val config: StylusGestureConfig = StylusGestureConfig()
-) {
+    private val config: StylusGestureConfig = StylusGestureConfig(),
+    private val inkRecognizer: StylusInkRecognizer = MlKitDigitalInkRecognizer.create(),
+    private val defaultLanguageTag: String = DEFAULT_INK_LANGUAGE_TAG
+) : Closeable {
     private val activePoints = ArrayList<StylusPoint>(INITIAL_STROKE_CAPACITY)
+    private val sessionStrokes = ArrayList<StylusStroke>()
     private var inkOverlay: StylusInkOverlayView? = null
 
     var isSessionActive: Boolean = false
@@ -425,21 +488,83 @@ class StylusHandwritingController(
     var lastDispatchResult: StylusGestureResult = StylusGestureResult.NO_GESTURE
         private set
 
+    var lastInkRecognitionResult: StylusInkRecognitionResult = StylusInkRecognitionResult.Empty
+        private set
+
     fun startSession() {
         isSessionActive = true
         activePoints.clear()
+        sessionStrokes.clear()
         lastRecognizedGesture = StylusGesture.None
         lastDispatchResult = StylusGestureResult.NO_GESTURE
+        lastInkRecognitionResult = StylusInkRecognitionResult.Empty
         inkOverlay?.clear()
     }
 
     fun finishSession() {
         isSessionActive = false
         activePoints.clear()
+        sessionStrokes.clear()
         detachOverlay()
     }
 
+    override fun close() {
+        finishSession()
+        inkRecognizer.close()
+    }
+
     fun activeStrokePoints(): List<StylusPoint> = activePoints.toList()
+
+    fun pendingInkStrokes(): List<StylusStroke> = sessionStrokes.toList()
+
+    /**
+     * Checks local ink-model availability without triggering any download or warmup.
+     */
+    suspend fun checkInkAvailability(
+        languageTag: String = defaultLanguageTag
+    ): StylusInkAvailability = runCatchingCancellable {
+        inkRecognizer.checkAvailability(languageTag)
+    }.getOrDefault(StylusInkAvailability.FAILED)
+
+    /**
+     * Recognizes the non-gesture strokes buffered in this session using the configured
+     * local [inkRecognizer] and commits recognized text through [committer] when present.
+     */
+    suspend fun recognizePendingInk(
+        languageTag: String = defaultLanguageTag,
+        committer: StylusTextCommitter? = null
+    ): StylusInkRecognitionResult {
+        if (sessionStrokes.isEmpty()) {
+            lastInkRecognitionResult = StylusInkRecognitionResult.Empty
+            return StylusInkRecognitionResult.Empty
+        }
+        val snapshot = sessionStrokes.toList()
+        sessionStrokes.clear()
+        val result = runCatchingCancellable {
+            inkRecognizer.recognize(snapshot, languageTag)
+        }.getOrElse { error ->
+            StylusInkRecognitionResult.Error(
+                error.message?.takeIf { it.isNotBlank() } ?: error::class.simpleName.orEmpty()
+            )
+        }
+        lastInkRecognitionResult = result
+        if (result is StylusInkRecognitionResult.Recognized && result.text.isNotBlank()) {
+            committer?.commitText(result.text)
+        }
+        return result
+    }
+
+    /**
+     * Convenience overload that commits recognized handwriting text directly into an
+     * Android [InputConnection] when available.
+     */
+    suspend fun recognizePendingInk(
+        inputConnection: InputConnection?,
+        languageTag: String = defaultLanguageTag
+    ): StylusInkRecognitionResult = recognizePendingInk(
+        languageTag = languageTag,
+        committer = inputConnection?.let(::InputConnectionTextCommitter)
+    )
 
     fun onPointerEvent(
         action: StylusMotionAction,
@@ -463,10 +588,16 @@ class StylusHandwritingController(
                 if (activePoints.size < MAX_STROKE_POINTS) {
                     activePoints.add(point)
                 }
-                val gesture = StylusGestureRecognizer.classify(StylusStroke(activePoints.toList()), config)
+                val stroke = StylusStroke(activePoints.toList())
+                val gesture = StylusGestureRecognizer.classify(stroke, config)
                 lastRecognizedGesture = gesture
                 lastDispatchResult = when {
-                    gesture is StylusGesture.None -> StylusGestureResult.NO_GESTURE
+                    gesture is StylusGesture.None -> {
+                        if (!stroke.isEmpty && sessionStrokes.size < MAX_SESSION_STROKES) {
+                            sessionStrokes.add(stroke)
+                        }
+                        StylusGestureResult.NO_GESTURE
+                    }
                     dispatcher == null -> StylusGestureResult.NO_CONNECTION
                     else -> dispatchGesture(gesture, dispatcher)
                 }
@@ -604,9 +735,19 @@ class StylusHandwritingController(
     }
 
     companion object {
+        const val DEFAULT_INK_LANGUAGE_TAG = "en-US"
         private const val INITIAL_STROKE_CAPACITY = 64
         private const val MAX_STROKE_POINTS = 4096
+        private const val MAX_SESSION_STROKES = 64
     }
+}
+
+private class InputConnectionTextCommitter(
+    private val inputConnection: InputConnection
+) : StylusTextCommitter {
+    override fun commitText(text: String): Boolean = runCatching {
+        inputConnection.commitText(text, 1)
+    }.getOrDefault(false)
 }
 
 @RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
