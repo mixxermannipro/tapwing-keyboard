@@ -109,6 +109,13 @@ object OpenSourceLicensesCatalog {
                 copyrightOrAuthor = "Hermit Dave / OpenSubtitles2018 FrequencyWords, Tatoeba contributors, gambolputty/german-nouns (German Wiktionary contributors)",
                 url = "https://github.com/hermitdave/FrequencyWords",
                 note = "Top 40,000 entries each for Day-1 typing & casing. Frequencies from FrequencyWords (commit 525f9b56, CC-BY-SA-4.0); mid-sentence truecasing & English contractions from Tatoeba (2026-12-19 exports, CC-BY-2.0-FR); German noun casing fallback for words unseen in Tatoeba from gambolputty/german-nouns (commit da71a2bc, CC-BY-SA-4.0). Built reproducibly with scripts/build-dictionaries/generate_bundled_dictionaries.py."
+            ),
+            OpenSourceNotice(
+                name = "Bundled Starter Dictionaries — Global Locales (fr, es, it, pt, nl, pl, tr, ru, uk, ar, el)",
+                license = "CC-BY-SA-4.0 / CC-BY-2.0-FR",
+                copyrightOrAuthor = "Hermit Dave / OpenSubtitles2018 FrequencyWords & Tatoeba contributors",
+                url = "https://github.com/hermitdave/FrequencyWords",
+                note = "Top 20,000 entries each (1,298,419 bytes / 1,268.0 KB combined). Frequencies from FrequencyWords (commit 525f9b56, CC-BY-SA-4.0); non-sentence-start truecasing from Tatoeba 2026-12-19 exports (CC-BY-2.0-FR). Arabic harakat/tashkeel marks stripped and variant frequencies summed for unvocalized typing. Built reproducibly with scripts/build-dictionaries/generate_bundled_dictionaries.py; per-file SHA-256 checksums are documented in docs/provenance.md."
             )
         ) + OfflineDictionaryPackManager.availablePacks.map { pack ->
             OpenSourceNotice(
