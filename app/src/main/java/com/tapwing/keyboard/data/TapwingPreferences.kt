@@ -160,6 +160,10 @@ data class TapwingPrefs(
     val longPressDelayMs: Int = 280,
     val oneHandedMode: OneHandedMode = OneHandedMode.OFF,
     val splitKeyboardMode: SplitKeyboardMode = SplitKeyboardMode.AUTO,
+    val floatingKeyboardEnabled: Boolean = false,
+    val floatingKeyboardWidthPercent: Int = 80,
+    val floatingKeyboardOffsetXDp: Int = 0,
+    val floatingKeyboardOffsetYDp: Int = 0,
     val hapticFeedback: Boolean = true,
     val hapticIntensityPercent: Int = 100,
     val soundOnKeypress: Boolean = false,
@@ -305,6 +309,10 @@ class TapwingPreferencesRepository private constructor(
         val LONG_PRESS_DELAY_MS = intPreferencesKey("long_press_delay_ms")
         val ONE_HANDED_MODE = stringPreferencesKey("one_handed_mode")
         val SPLIT_KEYBOARD_MODE = stringPreferencesKey("split_keyboard_mode")
+        val FLOATING_KEYBOARD_ENABLED = booleanPreferencesKey("floating_keyboard_enabled")
+        val FLOATING_KEYBOARD_WIDTH_PERCENT = intPreferencesKey("floating_keyboard_width_percent")
+        val FLOATING_KEYBOARD_OFFSET_X_DP = intPreferencesKey("floating_keyboard_offset_x_dp")
+        val FLOATING_KEYBOARD_OFFSET_Y_DP = intPreferencesKey("floating_keyboard_offset_y_dp")
         val HAPTIC_FEEDBACK = booleanPreferencesKey("haptic_feedback")
         val HAPTIC_INTENSITY_PERCENT = intPreferencesKey("haptic_intensity_percent")
         val SOUND_ON_KEYPRESS = booleanPreferencesKey("sound_on_keypress")
@@ -545,6 +553,10 @@ class TapwingPreferencesRepository private constructor(
             longPressDelayMs = (p[Keys.LONG_PRESS_DELAY_MS] ?: 280).coerceIn(150, 500),
             oneHandedMode = parseEnum(p[Keys.ONE_HANDED_MODE], OneHandedMode.OFF),
             splitKeyboardMode = parseEnum(p[Keys.SPLIT_KEYBOARD_MODE], SplitKeyboardMode.AUTO),
+            floatingKeyboardEnabled = p[Keys.FLOATING_KEYBOARD_ENABLED] ?: false,
+            floatingKeyboardWidthPercent = (p[Keys.FLOATING_KEYBOARD_WIDTH_PERCENT] ?: 80).coerceIn(55, 100),
+            floatingKeyboardOffsetXDp = (p[Keys.FLOATING_KEYBOARD_OFFSET_X_DP] ?: 0).coerceIn(-600, 600),
+            floatingKeyboardOffsetYDp = (p[Keys.FLOATING_KEYBOARD_OFFSET_Y_DP] ?: 0).coerceIn(0, 480),
             hapticFeedback = p[Keys.HAPTIC_FEEDBACK] ?: true,
             hapticIntensityPercent = (p[Keys.HAPTIC_INTENSITY_PERCENT] ?: 100).coerceIn(10, 100),
             soundOnKeypress = p[Keys.SOUND_ON_KEYPRESS] ?: false,
@@ -726,6 +738,10 @@ class TapwingPreferencesRepository private constructor(
         mutable[Keys.LONG_PRESS_DELAY_MS] = next.longPressDelayMs.coerceIn(150, 500)
         mutable[Keys.ONE_HANDED_MODE] = next.oneHandedMode.name
         mutable[Keys.SPLIT_KEYBOARD_MODE] = next.splitKeyboardMode.name
+        mutable[Keys.FLOATING_KEYBOARD_ENABLED] = next.floatingKeyboardEnabled
+        mutable[Keys.FLOATING_KEYBOARD_WIDTH_PERCENT] = next.floatingKeyboardWidthPercent.coerceIn(55, 100)
+        mutable[Keys.FLOATING_KEYBOARD_OFFSET_X_DP] = next.floatingKeyboardOffsetXDp.coerceIn(-600, 600)
+        mutable[Keys.FLOATING_KEYBOARD_OFFSET_Y_DP] = next.floatingKeyboardOffsetYDp.coerceIn(0, 480)
         mutable[Keys.HAPTIC_FEEDBACK] = next.hapticFeedback
         mutable[Keys.HAPTIC_INTENSITY_PERCENT] = next.hapticIntensityPercent.coerceIn(10, 100)
         mutable[Keys.SOUND_ON_KEYPRESS] = next.soundOnKeypress
