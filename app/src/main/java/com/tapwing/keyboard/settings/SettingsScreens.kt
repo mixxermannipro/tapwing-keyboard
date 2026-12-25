@@ -5,6 +5,7 @@ package com.tapwing.keyboard.settings
 import android.content.Intent
 import android.provider.Settings
 import android.view.inputmethod.InputMethodManager
+import com.tapwing.keyboard.ime.AutofillEnvironmentState
 import com.tapwing.keyboard.ime.AutofillProviderInspector
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
@@ -22,10 +23,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -80,6 +83,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.DisposableEffect
@@ -154,6 +158,28 @@ enum class SettingsRoute {
     LICENSES,
     ABOUT
 }
+
+/**
+ * Material 3 window-width size classes for settings (Issue #356).
+ *
+ * Breakpoints follow Material 3: compact < 600dp, medium 600–839dp,
+ * expanded >= 840dp. The adaptive-layout artifact that ships
+ * `WindowSizeClass` is not a project dependency and adding one is outside
+ * this issue's file list, so the breakpoint decision is kept as a pure
+ * function here and fed with the real available width at runtime.
+ */
+internal enum class SettingsWindowSizeClass { COMPACT, MEDIUM, EXPANDED }
+
+internal fun settingsWindowSizeClassForWidthDp(widthDp: Int): SettingsWindowSizeClass = when {
+    widthDp >= 840 -> SettingsWindowSizeClass.EXPANDED
+    widthDp >= 600 -> SettingsWindowSizeClass.MEDIUM
+    else -> SettingsWindowSizeClass.COMPACT
+}
+
+/** Two-pane (list + detail) from medium (sw >= 600dp) upwards. */
+internal fun isTwoPaneSettingsLayout(widthDp: Int): Boolean =
+    settingsWindowSizeClassForWidthDp(widthDp) != SettingsWindowSizeClass.COMPACT
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TapwingSettingsApp(
@@ -278,7 +304,81 @@ fun TapwingSettingsApp(
         modifier = Modifier.fillMaxSize(),
         color = pixelCanvasColor()
     ) {
-        Box(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
+        BoxWithConstraints(Modifier.fillMaxSize()) {
+            // Issue #356: two-pane (list + detail) from sw >= 600dp (Material 3
+            // medium). Onboarding stays full-screen single-pane on every size.
+            val useTwoPaneSettings = prefs.initialOnboardingCompleted &&
+                isTwoPaneSettingsLayout(maxWidth.value.toInt())
+            Box(Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
+                if (useTwoPaneSettings) {
+                    Row(Modifier.fillMaxSize()) {
+                        Box(Modifier.width(320.dp).fillMaxHeight()) {
+                            HomeSettingsScreen(
+                                prefs = prefs,
+                                stats = liveStats,
+                                imeEnabled = imeEnabled,
+                                imeSelected = imeSelected,
+                                hasAutofillProvider = hasAutofillProvider,
+                                searchQuery = searchQuery,
+                                onSearchQueryChange = { searchQuery = it },
+                                testInputText = testInputText,
+                                onTestInputChange = { testInputText = it },
+                                onOpenImeSystemSettings = {
+                                    context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+                                },
+                                onShowImePicker = {
+                                    val imm = context.getSystemService(InputMethodManager::class.java)
+                                    imm?.showInputMethodPicker()
+                                },
+                                onNavigate = { navigateTo(it) }
+                            )
+                        }
+                        VerticalDivider()
+                        Box(Modifier.weight(1f).fillMaxHeight()) {
+                            if (route == SettingsRoute.HOME) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Keyboard,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(48.dp)
+                                    )
+                                }
+                            } else {
+                                stateHolder.SaveableStateProvider(route.name) {
+                                    SettingsDetailScreen(
+                                        activeRoute = route,
+                                        prefs = prefs,
+                                        secureKeyStorage = secureKeyStorage,
+                                        dictionaryStore = dictionaryStore,
+                                        modelManager = modelManager,
+                                        packManager = packManager,
+                                        statsStore = statsStore,
+                                        liveStats = liveStats,
+                                        hasAutofillProvider = hasAutofillProvider,
+                                        autofillEnv = autofillEnv,
+                                        dictRevision = dictRevision,
+                                        onDictionaryChanged = { dictRevision++ },
+                                        onBack = { navigateBack() },
+                                        onNavigate = { navigateTo(it) },
+                                        onOpenImeSystemSettings = {
+                                            context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+                                        },
+                                        onShowImePicker = {
+                                            val imm = context.getSystemService(InputMethodManager::class.java)
+                                            imm?.showInputMethodPicker()
+                                        },
+                                        onRestartOnboarding = {
+                                            onUpdatePrefs { it.copy(initialOnboardingCompleted = false) }
+                                            backStack = listOf(SettingsRoute.HOME)
+                                        },
+                                        onUpdatePrefs = onUpdatePrefs
+                                    )
+                                }
+                            }
+                        }
+                    }
+                } else {
             AnimatedContent(
                 modifier = Modifier
                     .fillMaxSize()
@@ -349,125 +449,165 @@ fun TapwingSettingsApp(
                             onNavigate = { navigateTo(it) }
                         )
                     } else {
-                        val subScrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
-                        Scaffold(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .nestedScroll(subScrollBehavior.nestedScrollConnection),
-                            containerColor = pixelCanvasColor(),
-                            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-                            topBar = {
-                                SettingsHeader(
-                                    route = activeRoute,
-                                    scrollBehavior = subScrollBehavior,
-                                    onBack = ::navigateBack
-                                )
-                            }
-                        ) { innerPadding ->
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(top = innerPadding.calculateTopPadding())
-                            ) {
-                                when (activeRoute) {
-                                    SettingsRoute.PREFERENCES -> PreferencesScreen(
-                                        prefs = prefs,
-                                        onOpenQuickBar = { navigateTo(SettingsRoute.QUICK_BAR) },
-                                        onUpdatePrefs = onUpdatePrefs
-                                    )
-                                    SettingsRoute.APPEARANCE -> AppearanceScreen(prefs, onUpdatePrefs)
-                                    SettingsRoute.GLIDE_TYPING -> GlideTypingScreen(prefs, onUpdatePrefs)
-                                    SettingsRoute.QUICK_BAR -> QuickBarSettingsScreen(prefs, onUpdatePrefs)
-                                    SettingsRoute.AUTOFILL -> AutofillSettingsScreen(
-                                        prefs = prefs,
-                                        hasAutofillProvider = hasAutofillProvider,
-                                        autofillEnv = autofillEnv,
-                                        dictionaryStore = dictionaryStore,
-                                        onUpdatePrefs = onUpdatePrefs
-                                    )
-                                    SettingsRoute.LANGUAGES -> LanguagesScreen(
-                                        prefs = prefs,
-                                        onOpenImeSystemSettings = {
-                                            context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
-                                        },
-                                        onShowImePicker = {
-                                            val imm = context.getSystemService(InputMethodManager::class.java)
-                                            imm?.showInputMethodPicker()
-                                        },
-                                        onUpdatePrefs = onUpdatePrefs
-                                    )
-                                    SettingsRoute.DICTIONARY -> DictionaryLearningScreen(
-                                        prefs = prefs,
-                                        dictionaryStore = dictionaryStore,
-                                        packManager = packManager,
-                                        externalRevision = dictRevision,
-                                        onDictionaryChanged = { dictRevision++ },
-                                        onUpdatePrefs = onUpdatePrefs
-                                    )
-                                    SettingsRoute.CORRECTIONS -> CorrectionsScreen(
-                                        prefs = prefs,
-                                        onOpenQuickBar = { navigateTo(SettingsRoute.QUICK_BAR) },
-                                        onUpdatePrefs = onUpdatePrefs
-                                    )
-                                    SettingsRoute.VOICE -> VoiceSettingsScreen(
-                                        prefs = prefs,
-                                        modelManager = modelManager,
-                                        secureKeyStorage = secureKeyStorage,
-                                        onOpenWritingTools = { navigateTo(SettingsRoute.WRITING_TOOLS) },
-                                        onOpenApiKeys = { navigateTo(SettingsRoute.API_KEYS) },
-                                        onOpenLanguages = { navigateTo(SettingsRoute.LANGUAGES) },
-                                        onOpenDictionary = { navigateTo(SettingsRoute.DICTIONARY) },
-                                        onUpdatePrefs = onUpdatePrefs
-                                    )
-                                    SettingsRoute.WRITING_TOOLS -> WritingToolsSettingsScreen(
-                                        prefs = prefs,
-                                        secureKeyStorage = secureKeyStorage,
-                                        modelManager = modelManager,
-                                        onOpenApiKeys = { navigateTo(SettingsRoute.API_KEYS) },
-                                        onUpdatePrefs = onUpdatePrefs
-                                    )
-                                    SettingsRoute.API_KEYS -> ApiKeysVaultScreen(
-                                        prefs = prefs,
-                                        secureKeyStorage = secureKeyStorage,
-                                        onUpdatePrefs = onUpdatePrefs
-                                    )
-                                    SettingsRoute.CLIPBOARD -> ClipboardSettingsScreen(prefs, onUpdatePrefs)
-                                    SettingsRoute.EMOJI -> EmojiSettingsScreen(prefs, onUpdatePrefs)
-                                    SettingsRoute.STATS -> TypingStatsScreen(
-                                        stats = liveStats,
-                                        onReset = { statsStore.reset() }
-                                    )
-                                    SettingsRoute.PRIVACY -> PrivacySettingsScreen(
-                                        prefs = prefs,
-                                        secureKeyStorage = secureKeyStorage,
-                                        dictionaryStore = dictionaryStore,
-                                        statsStore = statsStore,
-                                        onUpdatePrefs = onUpdatePrefs,
-                                        onOpenDictionary = { navigateTo(SettingsRoute.DICTIONARY) },
-                                        onOpenLicenses = { navigateTo(SettingsRoute.LICENSES) }
-                                    )
-                                    SettingsRoute.LICENSES -> LicensesScreen()
-                                    SettingsRoute.ABOUT -> AboutSettingsScreen(
-                                        onOpenImeSystemSettings = {
-                                            context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
-                                        },
-                                        onShowImePicker = {
-                                            val imm = context.getSystemService(InputMethodManager::class.java)
-                                            imm?.showInputMethodPicker()
-                                        },
-                                        onRestartOnboarding = {
-                                            onUpdatePrefs { it.copy(initialOnboardingCompleted = false) }
-                                            backStack = listOf(SettingsRoute.HOME)
-                                        },
-                                        onOpenPrivacy = { navigateTo(SettingsRoute.PRIVACY) },
-                                        onOpenLicenses = { navigateTo(SettingsRoute.LICENSES) }
-                                    )
-                                    SettingsRoute.HOME -> Unit
-                                }
-                            }
-                        }
+                        SettingsDetailScreen(
+                            activeRoute = activeRoute,
+                            prefs = prefs,
+                            secureKeyStorage = secureKeyStorage,
+                            dictionaryStore = dictionaryStore,
+                            modelManager = modelManager,
+                            packManager = packManager,
+                            statsStore = statsStore,
+                            liveStats = liveStats,
+                            hasAutofillProvider = hasAutofillProvider,
+                            autofillEnv = autofillEnv,
+                            dictRevision = dictRevision,
+                            onDictionaryChanged = { dictRevision++ },
+                            onBack = { navigateBack() },
+                            onNavigate = { navigateTo(it) },
+                            onOpenImeSystemSettings = {
+                                context.startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+                            },
+                            onShowImePicker = {
+                                val imm = context.getSystemService(InputMethodManager::class.java)
+                                imm?.showInputMethodPicker()
+                            },
+                            onRestartOnboarding = {
+                                onUpdatePrefs { it.copy(initialOnboardingCompleted = false) }
+                                backStack = listOf(SettingsRoute.HOME)
+                            },
+                            onUpdatePrefs = onUpdatePrefs
+                        )
                     }
                 }
+            }
+                }
+            }
+        }
+    }
+}
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SettingsDetailScreen(
+    activeRoute: SettingsRoute,
+    prefs: TapwingPrefs,
+    secureKeyStorage: SecureKeyStorage,
+    dictionaryStore: AdaptiveDictionaryStore,
+    modelManager: LocalModelManager,
+    packManager: OfflineDictionaryPackManager,
+    statsStore: TypingStatsStore,
+    liveStats: TypingStats,
+    hasAutofillProvider: Boolean,
+    autofillEnv: AutofillEnvironmentState,
+    dictRevision: Int,
+    onDictionaryChanged: () -> Unit,
+    onBack: () -> Unit,
+    onNavigate: (SettingsRoute) -> Unit,
+    onOpenImeSystemSettings: () -> Unit,
+    onShowImePicker: () -> Unit,
+    onRestartOnboarding: () -> Unit,
+    onUpdatePrefs: ((TapwingPrefs) -> TapwingPrefs) -> Unit
+) {
+    val subScrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    Scaffold(
+        modifier = Modifier
+            .fillMaxSize()
+            .nestedScroll(subScrollBehavior.nestedScrollConnection),
+        containerColor = pixelCanvasColor(),
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = {
+            SettingsHeader(
+                route = activeRoute,
+                scrollBehavior = subScrollBehavior,
+                onBack = onBack
+            )
+        }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = innerPadding.calculateTopPadding())
+        ) {
+            when (activeRoute) {
+                SettingsRoute.PREFERENCES -> PreferencesScreen(
+                    prefs = prefs,
+                    onOpenQuickBar = { onNavigate(SettingsRoute.QUICK_BAR) },
+                    onUpdatePrefs = onUpdatePrefs
+                )
+                SettingsRoute.APPEARANCE -> AppearanceScreen(prefs, onUpdatePrefs)
+                SettingsRoute.GLIDE_TYPING -> GlideTypingScreen(prefs, onUpdatePrefs)
+                SettingsRoute.QUICK_BAR -> QuickBarSettingsScreen(prefs, onUpdatePrefs)
+                SettingsRoute.AUTOFILL -> AutofillSettingsScreen(
+                    prefs = prefs,
+                    hasAutofillProvider = hasAutofillProvider,
+                    autofillEnv = autofillEnv,
+                    dictionaryStore = dictionaryStore,
+                    onUpdatePrefs = onUpdatePrefs
+                )
+                SettingsRoute.LANGUAGES -> LanguagesScreen(
+                    prefs = prefs,
+                    onOpenImeSystemSettings = onOpenImeSystemSettings,
+                    onShowImePicker = onShowImePicker,
+                    onUpdatePrefs = onUpdatePrefs
+                )
+                SettingsRoute.DICTIONARY -> DictionaryLearningScreen(
+                    prefs = prefs,
+                    dictionaryStore = dictionaryStore,
+                    packManager = packManager,
+                    externalRevision = dictRevision,
+                    onDictionaryChanged = onDictionaryChanged,
+                    onUpdatePrefs = onUpdatePrefs
+                )
+                SettingsRoute.CORRECTIONS -> CorrectionsScreen(
+                    prefs = prefs,
+                    onOpenQuickBar = { onNavigate(SettingsRoute.QUICK_BAR) },
+                    onUpdatePrefs = onUpdatePrefs
+                )
+                SettingsRoute.VOICE -> VoiceSettingsScreen(
+                    prefs = prefs,
+                    modelManager = modelManager,
+                    secureKeyStorage = secureKeyStorage,
+                    onOpenWritingTools = { onNavigate(SettingsRoute.WRITING_TOOLS) },
+                    onOpenApiKeys = { onNavigate(SettingsRoute.API_KEYS) },
+                    onOpenLanguages = { onNavigate(SettingsRoute.LANGUAGES) },
+                    onOpenDictionary = { onNavigate(SettingsRoute.DICTIONARY) },
+                    onUpdatePrefs = onUpdatePrefs
+                )
+                SettingsRoute.WRITING_TOOLS -> WritingToolsSettingsScreen(
+                    prefs = prefs,
+                    secureKeyStorage = secureKeyStorage,
+                    modelManager = modelManager,
+                    onOpenApiKeys = { onNavigate(SettingsRoute.API_KEYS) },
+                    onUpdatePrefs = onUpdatePrefs
+                )
+                SettingsRoute.API_KEYS -> ApiKeysVaultScreen(
+                    prefs = prefs,
+                    secureKeyStorage = secureKeyStorage,
+                    onUpdatePrefs = onUpdatePrefs
+                )
+                SettingsRoute.CLIPBOARD -> ClipboardSettingsScreen(prefs, onUpdatePrefs)
+                SettingsRoute.EMOJI -> EmojiSettingsScreen(prefs, onUpdatePrefs)
+                SettingsRoute.STATS -> TypingStatsScreen(
+                    stats = liveStats,
+                    onReset = { statsStore.reset() }
+                )
+                SettingsRoute.PRIVACY -> PrivacySettingsScreen(
+                    prefs = prefs,
+                    secureKeyStorage = secureKeyStorage,
+                    dictionaryStore = dictionaryStore,
+                    statsStore = statsStore,
+                    onUpdatePrefs = onUpdatePrefs,
+                    onOpenDictionary = { onNavigate(SettingsRoute.DICTIONARY) },
+                    onOpenLicenses = { onNavigate(SettingsRoute.LICENSES) }
+                )
+                SettingsRoute.LICENSES -> LicensesScreen()
+                SettingsRoute.ABOUT -> AboutSettingsScreen(
+                    onOpenImeSystemSettings = onOpenImeSystemSettings,
+                    onShowImePicker = onShowImePicker,
+                    onRestartOnboarding = onRestartOnboarding,
+                    onOpenPrivacy = { onNavigate(SettingsRoute.PRIVACY) },
+                    onOpenLicenses = { onNavigate(SettingsRoute.LICENSES) }
+                )
+                SettingsRoute.HOME -> Unit
             }
         }
     }
