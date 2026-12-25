@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.foundation.BorderStroke
@@ -71,6 +72,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -226,30 +228,36 @@ fun TapwingKeyboardRoot(
                     prefs.copy(splitKeyboardMode = effectiveSplitMode)
                 }
             }
-            var keysHeightPx by remember(orientation) { mutableIntStateOf(0) }
-            val panelHeight = if (keysHeightPx > 0) with(density) { keysHeightPx.toDp() } else 270.dp
+            val keysHeightPxState = remember(orientation) { mutableIntStateOf(0) }
             val isFloating = prefs.floatingKeyboardEnabled
-            var floatingOffsetXDp by remember(prefs.floatingKeyboardOffsetXDp) {
+            val floatingOffsetXDpState = remember(prefs.floatingKeyboardOffsetXDp) {
                 mutableFloatStateOf(prefs.floatingKeyboardOffsetXDp.toFloat())
             }
-            var floatingOffsetYDp by remember(prefs.floatingKeyboardOffsetYDp) {
+            val floatingOffsetYDpState = remember(prefs.floatingKeyboardOffsetYDp) {
                 mutableFloatStateOf(prefs.floatingKeyboardOffsetYDp.toFloat())
             }
             var floatingWidthPercent by remember(prefs.floatingKeyboardWidthPercent) {
                 mutableIntStateOf(clampFloatingWidthPercent(prefs.floatingKeyboardWidthPercent))
             }
-            val measuredKbHeightDp = if (keysHeightPx > 0) with(density) { keysHeightPx.toDp().value } else 270f
             val footerReserveDp = if (prefs.showBottomNavBar) KEYBOARD_FOOTER_HEIGHT_DP else 0f
+            val needsFloatingBounds = isFloating || panelMode == KeyboardPanelMode.RESIZE
+            val measuredKbHeightDp = if (needsFloatingBounds && keysHeightPxState.intValue > 0) {
+                with(density) { keysHeightPxState.intValue.toDp().value }
+            } else {
+                270f
+            }
             val floatingTotalHeightDp = measuredKbHeightDp + FLOATING_HANDLE_HEIGHT_DP + footerReserveDp + navBarBottom.value
             val screenWidthDp = configuration.screenWidthDp.toFloat()
             val screenHeightDp = configuration.screenHeightDp.toFloat()
+            // Read only width/max-offset bounds in Composition; live drag offsets
+            // are deferred into Layout/offset lambdas so dragging never recomposes root.
             val floatingBounds = computeFloatingKeyboardBounds(
                 screenWidthDp = screenWidthDp,
                 screenHeightDp = screenHeightDp,
                 keyboardHeightDp = floatingTotalHeightDp,
                 widthPercent = floatingWidthPercent,
-                offsetXDp = floatingOffsetXDp,
-                offsetYDp = floatingOffsetYDp
+                offsetXDp = 0f,
+                offsetYDp = 0f
             )
             val persistFloatingPrefs: ((TapwingPrefs) -> TapwingPrefs) -> Unit = remember(baseCtx, structuralScope) {
                 { transform ->
@@ -289,7 +297,26 @@ fun TapwingKeyboardRoot(
             val outerModifier = if (isFloating) {
                 Modifier
                     .fillMaxWidth()
-                    .padding(bottom = navBarBottom + floatingBounds.offsetYDp.dp)
+                    .padding(bottom = navBarBottom)
+                    .layout { measurable, constraints ->
+                        val liftPx = floatingOffsetYDpState.floatValue
+                            .coerceIn(0f, floatingBounds.maxOffsetYDp)
+                            .dp.roundToPx()
+                        val minH = (constraints.minHeight - liftPx).coerceAtLeast(0)
+                        val maxH = if (constraints.hasBoundedHeight) {
+                            (constraints.maxHeight - liftPx).coerceAtLeast(minH)
+                        } else {
+                            Constraints.Infinity
+                        }
+                        val placeable = measurable.measure(
+                            constraints.copy(minHeight = minH, maxHeight = maxH)
+                        )
+                        val height = (placeable.height + liftPx)
+                            .coerceIn(constraints.minHeight, constraints.maxHeight)
+                        layout(placeable.width, height) {
+                            placeable.placeRelative(0, 0)
+                        }
+                    }
             } else {
                 Modifier.fillMaxWidth()
             }
@@ -326,15 +353,17 @@ fun TapwingKeyboardRoot(
                         screenWidthDp = screenWidthDp,
                         screenHeightDp = screenHeightDp,
                         keyboardHeightDp = floatingTotalHeightDp,
-                        currentOffsetXDp = floatingBounds.offsetXDp,
-                        currentOffsetYDp = floatingBounds.offsetYDp,
+                        currentOffsetXDpProvider = { floatingOffsetXDpState.floatValue },
+                        currentOffsetYDpProvider = { floatingOffsetYDpState.floatValue },
+                        maxOffsetXDp = floatingBounds.maxOffsetXDp,
+                        maxOffsetYDp = floatingBounds.maxOffsetYDp,
                         onDragPreview = { nextX, nextY ->
-                            floatingOffsetXDp = nextX
-                            floatingOffsetYDp = nextY
+                            floatingOffsetXDpState.floatValue = nextX
+                            floatingOffsetYDpState.floatValue = nextY
                         },
                         onDragCommit = { finalX, finalY ->
-                            floatingOffsetXDp = finalX
-                            floatingOffsetYDp = finalY
+                            floatingOffsetXDpState.floatValue = finalX
+                            floatingOffsetYDpState.floatValue = finalY
                             persistFloatingPrefs {
                                 it.copy(
                                     floatingKeyboardOffsetXDp = clampFloatingOffsetXDp(finalX.roundToInt()),
@@ -350,10 +379,10 @@ fun TapwingKeyboardRoot(
                                 screenHeightDp = screenHeightDp,
                                 keyboardHeightDp = floatingTotalHeightDp,
                                 widthPercent = nextWidth,
-                                offsetXDp = floatingOffsetXDp,
-                                offsetYDp = floatingOffsetYDp
+                                offsetXDp = floatingOffsetXDpState.floatValue,
+                                offsetYDp = floatingOffsetYDpState.floatValue
                             )
-                            floatingOffsetXDp = recomputed.offsetXDp
+                            floatingOffsetXDpState.floatValue = recomputed.offsetXDp
                             persistFloatingPrefs {
                                 it.copy(
                                     floatingKeyboardWidthPercent = nextWidth,
@@ -397,6 +426,17 @@ fun TapwingKeyboardRoot(
                     },
                     label = "keyboardPanelTransition"
                 ) { mode ->
+                    val needsPanelHeight = mode != KeyboardPanelMode.KEYS &&
+                        mode != KeyboardPanelMode.VOICE_ONBOARDING &&
+                        mode != KeyboardPanelMode.WRITING_ONBOARDING &&
+                        mode != KeyboardPanelMode.RESIZE &&
+                        mode != KeyboardPanelMode.TRANSLATE
+                    val panelHeight = if (needsPanelHeight) {
+                        val measuredH = keysHeightPxState.intValue
+                        if (measuredH > 0) with(density) { measuredH.toDp() } else 270.dp
+                    } else {
+                        270.dp
+                    }
                     val lockedModifier = if (
                         mode == KeyboardPanelMode.KEYS ||
                         mode == KeyboardPanelMode.VOICE_ONBOARDING ||
@@ -555,10 +595,10 @@ fun TapwingKeyboardRoot(
                                                 screenHeightDp = screenHeightDp,
                                                 keyboardHeightDp = floatingTotalHeightDp,
                                                 widthPercent = nextWidth,
-                                                offsetXDp = floatingOffsetXDp,
-                                                offsetYDp = floatingOffsetYDp
+                                                offsetXDp = floatingOffsetXDpState.floatValue,
+                                                offsetYDp = floatingOffsetYDpState.floatValue
                                             )
-                                            floatingOffsetXDp = recomputed.offsetXDp
+                                            floatingOffsetXDpState.floatValue = recomputed.offsetXDp
                                             persistFloatingPrefs {
                                                 it.copy(
                                                     floatingKeyboardWidthPercent = nextWidth,
@@ -569,8 +609,8 @@ fun TapwingKeyboardRoot(
                                             }
                                         },
                                         onCenterReset = {
-                                            floatingOffsetXDp = 0f
-                                            floatingOffsetYDp = 0f
+                                            floatingOffsetXDpState.floatValue = 0f
+                                            floatingOffsetYDpState.floatValue = 0f
                                             floatingWidthPercent = FLOATING_WIDTH_DEFAULT_PERCENT
                                             persistFloatingPrefs {
                                                 it.copy(
@@ -644,7 +684,7 @@ fun TapwingKeyboardRoot(
                                         .fillMaxWidth()
                                         .onSizeChanged {
                                             if (!((voiceState.isListening || voiceState.isProcessing) && voiceState.isMinimized)) {
-                                                keysHeightPx = it.height
+                                                keysHeightPxState.intValue = it.height
                                             }
                                         }
                                 ) {
@@ -804,8 +844,10 @@ fun TapwingKeyboardRoot(
                         modifier = Modifier
                             .width(floatingBounds.widthDp.dp)
                             .offset {
+                                val clampedX = floatingOffsetXDpState.floatValue
+                                    .coerceIn(-floatingBounds.maxOffsetXDp, floatingBounds.maxOffsetXDp)
                                 IntOffset(
-                                    x = with(density) { floatingBounds.offsetXDp.dp.roundToPx() },
+                                    x = clampedX.dp.roundToPx(),
                                     y = 0
                                 )
                             }
@@ -827,8 +869,10 @@ private fun FloatingDragHandleBar(
     screenWidthDp: Float,
     screenHeightDp: Float,
     keyboardHeightDp: Float,
-    currentOffsetXDp: Float,
-    currentOffsetYDp: Float,
+    currentOffsetXDpProvider: () -> Float,
+    currentOffsetYDpProvider: () -> Float,
+    maxOffsetXDp: Float,
+    maxOffsetYDp: Float,
     onDragPreview: (Float, Float) -> Unit,
     onDragCommit: (Float, Float) -> Unit,
     onAdjustWidth: (Int) -> Unit,
@@ -841,8 +885,10 @@ private fun FloatingDragHandleBar(
     val latestScreenH by rememberUpdatedState(screenHeightDp)
     val latestKbH by rememberUpdatedState(keyboardHeightDp)
     val latestWidthPercent by rememberUpdatedState(widthPercent)
-    val latestOffsetX by rememberUpdatedState(currentOffsetXDp)
-    val latestOffsetY by rememberUpdatedState(currentOffsetYDp)
+    val latestOffsetXProvider by rememberUpdatedState(currentOffsetXDpProvider)
+    val latestOffsetYProvider by rememberUpdatedState(currentOffsetYDpProvider)
+    val latestMaxOffsetX by rememberUpdatedState(maxOffsetXDp)
+    val latestMaxOffsetY by rememberUpdatedState(maxOffsetYDp)
     val latestOnPreview by rememberUpdatedState(onDragPreview)
     val latestOnCommit by rememberUpdatedState(onDragCommit)
     val latestDensity by rememberUpdatedState(density)
@@ -886,8 +932,8 @@ private fun FloatingDragHandleBar(
                     var dragY = 0f
                     detectDragGestures(
                         onDragStart = {
-                            dragX = latestOffsetX
-                            dragY = latestOffsetY
+                            dragX = latestOffsetXProvider().coerceIn(-latestMaxOffsetX, latestMaxOffsetX)
+                            dragY = latestOffsetYProvider().coerceIn(0f, latestMaxOffsetY)
                         },
                         onDragEnd = {
                             latestOnCommit(dragX, dragY)
