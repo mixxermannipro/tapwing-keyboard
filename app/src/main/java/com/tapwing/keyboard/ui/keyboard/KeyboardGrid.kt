@@ -280,11 +280,11 @@ fun KeyboardGrid(
             modifier = Modifier
                 .weight(1f)
                 .onGloballyPositioned {
-                    gridGeometry.coords = it
                     val pos = it.positionInRoot()
-                    gridGeometry.leftRoot = pos.x
-                    gridGeometry.topRoot = pos.y
-                    gridGeometry.widthPx = it.size.width.toFloat()
+                    val width = it.size.width.toFloat()
+                    if (gridGeometry.leftRoot != pos.x) gridGeometry.leftRoot = pos.x
+                    if (gridGeometry.topRoot != pos.y) gridGeometry.topRoot = pos.y
+                    if (gridGeometry.widthPx != width) gridGeometry.widthPx = width
                 }
         ) {
             Column(
@@ -364,11 +364,16 @@ fun KeyboardGrid(
                                             reduceAnimations = reduceAnimations,
                                             onCenterMeasured = { cx, cy ->
                                                 if (isLetterCharKey) {
-                                                    keyCenterMap[keySpec.label] = KeyCenter(
-                                                        char = keySpec.label[0],
-                                                        x = cx - gridGeometry.leftRoot,
-                                                        y = cy - gridGeometry.topRoot
-                                                    )
+                                                    val localX = cx - gridGeometry.leftRoot
+                                                    val localY = cy - gridGeometry.topRoot
+                                                    val prev = keyCenterMap[keySpec.label]
+                                                    if (prev == null || prev.x != localX || prev.y != localY) {
+                                                        keyCenterMap[keySpec.label] = KeyCenter(
+                                                            char = keySpec.label[0],
+                                                            x = localX,
+                                                            y = localY
+                                                        )
+                                                    }
                                                 }
                                             },
                                             onKeySound = {

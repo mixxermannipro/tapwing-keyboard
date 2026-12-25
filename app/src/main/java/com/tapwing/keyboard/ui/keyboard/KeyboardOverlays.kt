@@ -63,6 +63,11 @@ import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 
+/**
+ * Non-snapshot geometry holder updated from `onGloballyPositioned` so layout
+ * callbacks never trigger backward snapshot writes or cascading recompositions.
+ * [coords] is retained for signature compatibility and intentionally left unset.
+ */
 internal class GridGeometry(
     var coords: LayoutCoordinates? = null,
     var leftRoot: Float = 0f,
