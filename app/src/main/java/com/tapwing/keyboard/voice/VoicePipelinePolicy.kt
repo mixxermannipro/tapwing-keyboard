@@ -10,9 +10,12 @@ import android.os.Build
 import android.os.PowerManager
 import com.tapwing.keyboard.ai.AiModelCatalog
 import com.tapwing.keyboard.ai.CloudProviderPolicy
+import com.tapwing.keyboard.ai.LocalInferenceEngine
+import com.tapwing.keyboard.ai.LocalModelCatalog
 import com.tapwing.keyboard.ai.LocalModelKind
 import com.tapwing.keyboard.ai.LocalModelManager
 import com.tapwing.keyboard.ai.LocalModelSpec
+import com.tapwing.keyboard.ai.MoonshineOnnxEngine
 import com.tapwing.keyboard.data.AiProviderType
 import com.tapwing.keyboard.data.KeyboardLocales
 import com.tapwing.keyboard.data.TapwingPrefs
@@ -47,6 +50,7 @@ enum class VoiceThermalState {
 
 enum class VoicePreviewEngine {
     SHERPA_STREAMING,
+    MOONSHINE_STREAMING,
     INCREMENTAL_LOCAL_STT,
     ANDROID_ON_DEVICE,
     GEMINI_LIVE_STREAM,
@@ -116,6 +120,7 @@ data class VoiceSessionPlan(
     val preferredStreamingModelId: String? = null,
     val preferredFinalLocalModelId: String? = null,
     val preferredAudioLlmModelId: String? = null,
+    val preferredMoonshineModelId: String? = null,
     val preferredCloudAudioProvider: AiProviderType? = null,
     val preferredCloudAudioModel: String? = null,
     val preferredCloudCleanupProvider: AiProviderType? = null,
@@ -131,7 +136,9 @@ data class InstalledVoiceModels(
     val streamingModel: LocalModelSpec? = null,
     val offlineSpeechModel: LocalModelSpec? = null,
     val localLlmModel: LocalModelSpec? = null,
-    val audioLlmModel: LocalModelSpec? = null
+    val audioLlmModel: LocalModelSpec? = null,
+    val moonshineModel: LocalModelCatalog.MoonshineModelSpec? = null,
+    val moonshineModelDir: File? = null
 )
 
 data class VoicePolicyInput(
@@ -171,7 +178,8 @@ data class VoicePolicyInput(
     val cleanupProvider: AiProviderType = AiProviderType.LOCAL_RULES,
     val cleanupModel: String = "",
     val hasCleanupCloudKey: Boolean = false,
-    val sessionEngineFailures: Map<String, Int> = emptyMap()
+    val sessionEngineFailures: Map<String, Int> = emptyMap(),
+    val moonshineRuntimeInfo: MoonshineOnnxEngine.MoonshineRuntimeInfo? = null
 )
 
 /**
@@ -227,6 +235,7 @@ class VoiceEngineFailureTracker(
 object VoicePipelinePolicy {
 
     const val ENGINE_KEY_SHERPA_STREAMING = "sherpa_streaming"
+    const val ENGINE_KEY_MOONSHINE_STREAMING = "moonshine_streaming"
     const val ENGINE_KEY_LOCAL_OFFLINE = "local_offline"
     const val ENGINE_KEY_LOCAL_AUDIO_LLM = "local_audio_llm"
     const val ENGINE_KEY_CLOUD_GEMINI = "cloud_gemini"
@@ -313,6 +322,17 @@ object VoicePipelinePolicy {
                 it.kind == LocalModelKind.SHERPA_STREAMING &&
                 modelSupportsSessionLanguage(it, input.activeLocale, input.multilingualCodeSwitching)
         }
+        val moonshineEligibility = evaluateMoonshineEligibility(
+            spec = input.installedModels.moonshineModel,
+            modelDir = input.installedModels.moonshineModelDir,
+            activeLocale = input.activeLocale,
+            isCoolingDown = isCoolingDown(ENGINE_KEY_MOONSHINE_STREAMING),
+            runtimeInfo = input.moonshineRuntimeInfo
+        )
+        val moonshineSpec = if (moonshineEligibility == null) input.installedModels.moonshineModel else null
+        if (input.installedModels.moonshineModel != null && moonshineEligibility != null) {
+            reasons += "moonshine_skipped:$moonshineEligibility"
+        }
         val offlineSpeechSpec = input.installedModels.offlineSpeechModel?.takeIf {
             !isCoolingDown(ENGINE_KEY_LOCAL_OFFLINE) &&
                 modelSupportsSessionLanguage(it, input.activeLocale, input.multilingualCodeSwitching)
@@ -348,6 +368,7 @@ object VoicePipelinePolicy {
         val previewEngine: VoicePreviewEngine = when {
             directAudioEnabled -> VoicePreviewEngine.NONE
             streamingSpec != null -> VoicePreviewEngine.SHERPA_STREAMING
+            moonshineSpec != null -> VoicePreviewEngine.MOONSHINE_STREAMING
             offlineSpeechSpec != null && !input.isPowerSaveMode && !lowRam -> VoicePreviewEngine.INCREMENTAL_LOCAL_STT
             !cloudAudioAllowed && androidOnDeviceReady -> VoicePreviewEngine.ANDROID_ON_DEVICE
             input.sttPipelineMode == SttPipelineMode.TURBO_FREE_CASCADE &&
@@ -364,19 +385,23 @@ object VoicePipelinePolicy {
         val chain = LinkedHashSet<VoiceFinalEngine>()
 
         fun addLocalFinalCandidates() {
-            if (previewEngine == VoicePreviewEngine.SHERPA_STREAMING && !allowSecondHeavyLocal) {
+            val isDedicatedStreamingPreview = previewEngine == VoicePreviewEngine.SHERPA_STREAMING ||
+                previewEngine == VoicePreviewEngine.MOONSHINE_STREAMING
+            if (isDedicatedStreamingPreview && !allowSecondHeavyLocal) {
                 chain += VoiceFinalEngine.REUSE_PREVIEW
             }
             if (audioLlmSpec != null && allowSecondHeavyLocal && input.writingMode != VoiceDictationMode.VERBATIM) {
                 chain += VoiceFinalEngine.LOCAL_AUDIO_LLM
             }
             if (offlineSpeechSpec != null) {
-                val distinctFromPreview = streamingSpec == null || offlineSpeechSpec.id != streamingSpec.id
-                if (allowSecondHeavyLocal || previewEngine != VoicePreviewEngine.SHERPA_STREAMING || !distinctFromPreview) {
+                val distinctFromPreview = previewEngine == VoicePreviewEngine.MOONSHINE_STREAMING ||
+                    streamingSpec == null ||
+                    offlineSpeechSpec.id != streamingSpec.id
+                if (allowSecondHeavyLocal || !isDedicatedStreamingPreview || !distinctFromPreview) {
                     chain += VoiceFinalEngine.LOCAL_OFFLINE_STT
                 }
             }
-            if (previewEngine == VoicePreviewEngine.SHERPA_STREAMING || previewEngine == VoicePreviewEngine.INCREMENTAL_LOCAL_STT) {
+            if (isDedicatedStreamingPreview || previewEngine == VoicePreviewEngine.INCREMENTAL_LOCAL_STT) {
                 chain += VoiceFinalEngine.REUSE_PREVIEW
             }
             if (androidOnDeviceReady) {
@@ -533,6 +558,7 @@ object VoicePipelinePolicy {
             preferredStreamingModelId = streamingSpec?.id,
             preferredFinalLocalModelId = offlineSpeechSpec?.id,
             preferredAudioLlmModelId = audioLlmSpec?.id,
+            preferredMoonshineModelId = moonshineSpec?.id,
             preferredCloudAudioProvider = effectiveCloudAudioProvider.takeIf { cloudAudioAllowed },
             preferredCloudAudioModel = effectiveCloudAudioModel.takeIf { cloudAudioAllowed },
             preferredCloudCleanupProvider = cloudCleanupProvider.takeIf { cloudCleanupAllowed },
@@ -605,6 +631,37 @@ object VoicePipelinePolicy {
                 input.fallbackCloudAudioModel.trim()
             else -> AiModelCatalog.defaultAudioModelFor(provider)
         }
+    }
+
+    /**
+     * Returns `null` when [spec] is eligible for Moonshine two-pass selection, or a concise
+     * fail-closed skip reason otherwise. Checks cooldown, catalogued locale routing, runtime
+     * layout compatibility, and strict [com.tapwing.keyboard.ai.DownloadIntegrityVerifier]
+     * verification via [LocalInferenceEngine.verifyMoonshineModel].
+     */
+    internal fun evaluateMoonshineEligibility(
+        spec: LocalModelCatalog.MoonshineModelSpec?,
+        modelDir: File?,
+        activeLocale: String,
+        isCoolingDown: Boolean,
+        runtimeInfo: MoonshineOnnxEngine.MoonshineRuntimeInfo? = null
+    ): String? {
+        spec ?: return "not_installed"
+        if (isCoolingDown) return "cooling_down"
+        if (modelDir == null) return "missing_dir"
+        if (LocalModelCatalog.moonshineModelsForLocale(activeLocale).isEmpty() || !spec.supportsLocale(activeLocale)) {
+            return "locale_unsupported"
+        }
+        val effectiveRuntime = runtimeInfo ?: MoonshineOnnxEngine.runtimeInfo()
+        val verification = LocalInferenceEngine.verifyMoonshineModel(spec, modelDir, effectiveRuntime)
+        if (verification.isFailure) {
+            return if (verification.exceptionOrNull() is UnsupportedOperationException) {
+                "incompatible"
+            } else {
+                "integrity_failed"
+            }
+        }
+        return null
     }
 
     private fun modelSupportsSessionLanguage(

@@ -118,6 +118,23 @@ object OpenSourceLicensesCatalog {
         }
     }
 
+    /**
+     * Pinned MIT-licensed Moonshine v2 streaming ASR models kept separate from
+     * [downloadableModels] so [LocalModelCatalog.allModels] parity in existing license tests
+     * stays intact until the streaming runner and downloader UI are integrated (#342, #343).
+     */
+    val moonshineModels: List<OpenSourceNotice> by lazy {
+        LocalModelCatalog.moonshineModels.map { spec ->
+            OpenSourceNotice(
+                name = spec.displayName,
+                license = spec.licenseName,
+                copyrightOrAuthor = spec.attributionNotice,
+                url = spec.licenseUrl.ifBlank { spec.repoUrl },
+                note = "${spec.commercialUseNote} Commit: ${spec.commitSha} (${spec.baseDirPath}, ${spec.files.size} files, ${spec.totalSizeBytes} bytes)."
+            )
+        }
+    }
+
     val dictionaryPacks: List<OpenSourceNotice> by lazy {
         listOf(
             OpenSourceNotice(

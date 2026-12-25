@@ -30,8 +30,9 @@ data class LocalSpeechTranslationOutput(
 )
 
 /**
- * Thread-safe on-device speech inference engine orchestrating both:
+ * Thread-safe on-device speech inference engine orchestrating:
  * - Sherpa-ONNX v2.0.3 (FastConformer, Kroko Live-Streaming, Parakeet Ultra 0.6B, Canary 180M Flash)
+ * - Moonshine v2 ONNX/ORT (via [MoonshineOnnxEngine], reusing Sherpa-ONNX's statically linked ORT)
  * - Llamatik whisper.cpp (GGML Whisper models for universal 99-language fallback)
  */
 object LocalInferenceEngine {
@@ -104,9 +105,49 @@ object LocalInferenceEngine {
         onEvictOtherSlots = {
             LocalLlmEngine.unloadAllBlocking()
             SherpaOnnxEngine.unloadAllBlocking()
+            MoonshineOnnxEngine.unloadAllBlocking()
             LocalAudioLlmEngine.unloadAllBlocking()
         }
     )
+
+    /**
+     * Checks runtime layout compatibility and verifies every pinned file of [spec] in [modelDir]
+     * via [DownloadIntegrityVerifier] (delegated through [MoonshineOnnxEngine]).
+     * Fails closed on unsupported layouts (e.g. 5-graph `.ort` packs), missing/tampered files,
+     * or path traversal.
+     */
+    fun verifyMoonshineModel(
+        spec: LocalModelCatalog.MoonshineModelSpec,
+        modelDir: File,
+        runtimeInfo: MoonshineOnnxEngine.MoonshineRuntimeInfo = MoonshineOnnxEngine.runtimeInfo()
+    ): Result<MoonshineOnnxEngine.MoonshineCompatibility.Supported> {
+        val compatibility = when (val result = MoonshineOnnxEngine.checkCompatibility(spec, runtimeInfo)) {
+            is MoonshineOnnxEngine.MoonshineCompatibility.Supported -> result
+            is MoonshineOnnxEngine.MoonshineCompatibility.Unsupported ->
+                return Result.failure(UnsupportedOperationException(result.reason))
+        }
+        return MoonshineOnnxEngine.verifyModelFiles(spec, modelDir).map { compatibility }
+    }
+
+    /**
+     * Lazily warms a verified Moonshine model. Call only on explicit user intent
+     * (e.g. microphone press), never from `TapwingInputMethodService`.
+     * Compatibility and [DownloadIntegrityVerifier] checks are enforced before native loading.
+     */
+    suspend fun warmMoonshineModel(
+        spec: LocalModelCatalog.MoonshineModelSpec,
+        modelDir: File
+    ): Result<Unit> = MoonshineOnnxEngine.warmModel(spec, modelDir)
+
+    /**
+     * Transcribes a WAV file with a verified Moonshine model.
+     * Compatibility and [DownloadIntegrityVerifier] checks are enforced before native loading.
+     */
+    suspend fun transcribeMoonshineWav(
+        wavPath: String,
+        spec: LocalModelCatalog.MoonshineModelSpec,
+        modelDir: File
+    ): Result<String> = MoonshineOnnxEngine.transcribeWav(wavPath, spec, modelDir)
 
     suspend fun transcribeWav(
         wavPath: String,
@@ -235,6 +276,7 @@ object LocalInferenceEngine {
     fun unloadAll() {
         unloadWhisper()
         SherpaOnnxEngine.unloadAll()
+        MoonshineOnnxEngine.unloadAll()
         LocalLlmEngine.unloadAll()
         LocalAudioLlmEngine.unloadAll()
         GeminiNanoClient.closePersistentClient()
@@ -243,6 +285,7 @@ object LocalInferenceEngine {
     suspend fun unloadAllBlocking() {
         unloadWhisperBlocking()
         SherpaOnnxEngine.unloadAllBlocking()
+        MoonshineOnnxEngine.unloadAllBlocking()
         LocalLlmEngine.unloadAllBlocking()
         LocalAudioLlmEngine.unloadAllBlocking()
         GeminiNanoClient.closePersistentClient()
