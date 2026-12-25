@@ -38,6 +38,7 @@ import com.tapwing.keyboard.data.SecureKeyStorage
 import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.data.VoiceDictationMode
 import com.tapwing.keyboard.data.VoiceEngineMode
+import com.tapwing.keyboard.data.VoiceProcessingMode
 import com.tapwing.keyboard.voice.DictationSetupRecommendation
 import java.io.File
 
@@ -82,6 +83,24 @@ internal fun SettingsDictationAdvancedSection(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val activeVoiceMode = DictationModeMapping.voiceModeFor(prefs)
+        val activeVoiceModeLabel = when (activeVoiceMode) {
+            SimpleVoiceMode.FAST_OFFLINE -> stringResource(R.string.voice_profile_no_ai_title)
+            SimpleVoiceMode.SMART_OFFLINE_AI -> stringResource(R.string.voice_profile_local_ai_title)
+            SimpleVoiceMode.CUSTOM_CLOUD_KEY -> stringResource(R.string.voice_tier_cloud_title)
+        }
+        val activeProcessingLabel = when (prefs.voiceProcessingMode) {
+            VoiceProcessingMode.OFFLINE_ONLY -> stringResource(R.string.voice_proc_offline_title)
+            VoiceProcessingMode.AUTOMATIC -> stringResource(R.string.voice_proc_auto_title)
+            VoiceProcessingMode.BEST_QUALITY -> stringResource(R.string.voice_proc_best_title)
+        }
+        AppleHairlineDivider(startIndent = 16.dp)
+        Column {
+            AppleSectionHeader(stringResource(R.string.voice_processing_header))
+            MinimalValueRow(stringResource(R.string.voice_profiles_header), activeVoiceModeLabel)
+            AppleHairlineDivider(startIndent = 16.dp)
+            MinimalValueRow(stringResource(R.string.voice_tier_title), activeProcessingLabel)
+        }
         AppleHairlineDivider(startIndent = 16.dp)
         Column {
             AppleSectionHeader(stringResource(R.string.voice_mode_title))

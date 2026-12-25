@@ -11,6 +11,8 @@ import com.tapwing.keyboard.data.KeyboardLocales
 import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.data.VoiceEngineMode
 import com.tapwing.keyboard.data.VoiceEngineTierPreference
+import com.tapwing.keyboard.data.VoiceProcessingMode
+import com.tapwing.keyboard.stt.SttPipelineMode
 
 /**
  * The four clear, free-tier-oriented dictation setups:
@@ -246,6 +248,9 @@ object DictationSetupAdvisor {
 
         return when (profile) {
             DictationSetupProfile.NO_AI_STANDARD -> prefs.copy(
+                voiceTwoPassPipelineEnabled = true,
+                voiceProcessingMode = VoiceProcessingMode.OFFLINE_ONLY,
+                sttPipelineMode = SttPipelineMode.LOCAL_ONLY,
                 voiceEngine = VoiceEngineMode.LOCAL_WHISPER,
                 voiceEngineTier = VoiceEngineTierPreference.LOCAL_BASIC,
                 voiceAiPolish = false,
@@ -262,6 +267,9 @@ object DictationSetupAdvisor {
                     VoiceEngineTierPreference.LOCAL_PLUS
                 }
                 prefs.copy(
+                    voiceTwoPassPipelineEnabled = true,
+                    voiceProcessingMode = VoiceProcessingMode.OFFLINE_ONLY,
+                    sttPipelineMode = SttPipelineMode.LOCAL_ONLY,
                     voiceEngine = VoiceEngineMode.LOCAL_WHISPER,
                     voiceEngineTier = tier,
                     voiceAiPolish = true,
@@ -281,7 +289,15 @@ object DictationSetupAdvisor {
                     AiProviderType.GROQ_API
                 }
                 val fallbackCleanup = if (hasInstalledLocalLlm) AiProviderType.LOCAL_LLM else AiProviderType.LOCAL_RULES
+                val nextPipeline = if (prefs.sttPipelineMode == SttPipelineMode.LOCAL_ONLY) {
+                    SttPipelineMode.TURBO_FREE_CASCADE
+                } else {
+                    prefs.sttPipelineMode
+                }
                 prefs.copy(
+                    voiceTwoPassPipelineEnabled = true,
+                    voiceProcessingMode = VoiceProcessingMode.BEST_QUALITY,
+                    sttPipelineMode = nextPipeline,
                     voiceEngine = VoiceEngineMode.CLOUD,
                     voiceEngineTier = VoiceEngineTierPreference.CLOUD,
                     dictationProvider = cloudAudioProvider,
@@ -304,6 +320,9 @@ object DictationSetupAdvisor {
                 }
                 val fallbackCleanup = if (hasInstalledLocalLlm) AiProviderType.LOCAL_LLM else AiProviderType.LOCAL_RULES
                 prefs.copy(
+                    voiceTwoPassPipelineEnabled = true,
+                    voiceProcessingMode = VoiceProcessingMode.AUTOMATIC,
+                    sttPipelineMode = SttPipelineMode.LOCAL_ONLY,
                     voiceEngine = VoiceEngineMode.LOCAL_WHISPER,
                     voiceEngineTier = VoiceEngineTierPreference.AUTO,
                     voiceAiPolish = true,
