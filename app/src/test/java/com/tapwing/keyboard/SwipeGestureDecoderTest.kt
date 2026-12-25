@@ -517,4 +517,104 @@ class SwipeGestureDecoderTest {
         assertTrue("Expected Turkish sentence-start 'İşlem', got $islemStart", islemStart.contains("İşlem"))
         assertTrue("Turkish must not emit ASCII 'Işlem': $islemStart", islemStart.none { it == "Işlem" })
     }
+
+    // Issue #306: bilingual swipe pool blending across primary/secondary locales.
+
+    @Test
+    fun bilingualContextGivesActiveSecondaryLanguageFullBigramAndPriorParity() {
+        val centers = qwertzCenters()
+        val dePack = OfflineDictionaryPackManager.parseFrequencyWordList(
+            langCode = "de",
+            lines = sequenceOf("mich\t80000", "nicht\t120000", "much\t2", "night\t2")
+        )
+
+        // With EN context ("very"), drifted 'm-u-c-h' path nudged toward 'i' must prefer EN 'much' over DE 'mich'.
+        val m = centers.first { it.char == 'm' }
+        val u = centers.first { it.char == 'u' }
+        val i = centers.first { it.char == 'i' }
+        val c = centers.first { it.char == 'c' }
+        val h = centers.first { it.char == 'h' }
+        val driftedMuch = listOf(
+            SwipePoint(m.x, m.y),
+            SwipePoint(u.x + (i.x - u.x) * 0.45f, u.y),
+            SwipePoint(c.x, c.y),
+            SwipePoint(h.x, h.y)
+        )
+        val afterVery = SwipeGestureDecoder.decodeSwipe(
+            points = driftedMuch,
+            keyCenters = centers,
+            locale = "de",
+            previousWord = "very",
+            secondaryLocales = listOf("en_US", "en_GB"),
+            offlinePack = dePack
+        )
+        assertEquals("Expected 'much' first after EN context 'very', got $afterVery", "much", afterVery.firstOrNull())
+
+        // With DE context ("ich"), the exact same drifted path must stay in German ('mich').
+        val afterIch = SwipeGestureDecoder.decodeSwipe(
+            points = driftedMuch,
+            keyCenters = centers,
+            locale = "de",
+            previousWord = "ich",
+            secondaryLocales = listOf("en"),
+            offlinePack = dePack
+        )
+        assertEquals("Expected 'mich' first after DE context 'ich', got $afterIch", "mich", afterIch.firstOrNull())
+
+        // With EN context ("good"), 'night' must win over DE 'nicht' even with rare DE pack entry.
+        val afterGood = SwipeGestureDecoder.decodeSwipe(
+            points = denseGesture("night", centers),
+            keyCenters = centers,
+            locale = "de",
+            previousWord = "good",
+            secondaryLocales = listOf("en"),
+            offlinePack = dePack
+        )
+        assertEquals("Expected 'night' first after EN context 'good', got $afterGood", "night", afterGood.firstOrNull())
+    }
+
+    @Test
+    fun monolingualModeExcludesSecondaryWordsAndBilingualSwissKeepsNoEszett() {
+        val centers = qwertzCenters()
+        // Without secondaryLocales, EN-only 'thanks' must not appear on DE.
+        val monoDe = SwipeGestureDecoder.decodeSwipe(
+            points = denseGesture("thanks", centers),
+            keyCenters = centers,
+            locale = "de",
+            secondaryLocales = emptyList()
+        )
+        assertTrue("Monolingual DE must not emit EN 'thanks': $monoDe", monoDe.none { it.equals("thanks", ignoreCase = true) })
+
+        // With secondaryLocales = listOf("en"), 'thanks' decodes first on DE QWERTZ.
+        val biDeEn = SwipeGestureDecoder.decodeSwipe(
+            points = denseGesture("thanks", centers),
+            keyCenters = centers,
+            locale = "de",
+            secondaryLocales = listOf("en")
+        )
+        assertEquals("Expected 'thanks' first on DE+EN layout, got $biDeEn", "thanks", biDeEn.firstOrNull())
+
+        // Reverse direction: DE 'danke' and 'wochenende' on EN QWERTY.
+        val qwerty = buildList {
+            "qwertyuiop".forEachIndexed { idx, ch -> add(KeyCenter(ch, 50f + idx * 100f, 50f)) }
+            "asdfghjkl".forEachIndexed { idx, ch -> add(KeyCenter(ch, 100f + idx * 100f, 150f)) }
+            "zxcvbnm".forEachIndexed { idx, ch -> add(KeyCenter(ch, 180f + idx * 100f, 250f)) }
+        }
+        val biEnDe = SwipeGestureDecoder.decodeSwipe(
+            points = denseGesture("danke", qwerty),
+            keyCenters = qwerty,
+            locale = "en",
+            secondaryLocales = listOf("de")
+        )
+        assertEquals("Expected 'danke' first on EN+DE layout, got $biEnDe", "danke", biEnDe.firstOrNull())
+
+        // Swiss German with secondary EN must never emit 'ß'.
+        val swissBi = SwipeGestureDecoder.decodeSwipe(
+            points = denseGesture("strase", centers),
+            keyCenters = centers,
+            locale = "de_CH",
+            secondaryLocales = listOf("en")
+        )
+        assertTrue("de_CH+EN swipe must never emit ß: $swissBi", swissBi.none { it.contains('ß') })
+    }
 }
