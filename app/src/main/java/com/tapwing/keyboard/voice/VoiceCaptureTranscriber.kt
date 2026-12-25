@@ -2,6 +2,9 @@
 
 package com.tapwing.keyboard.voice
 
+import com.tapwing.keyboard.ai.IsolatedAiClient
+import com.tapwing.keyboard.ai.IsolatedAiFallbackReason
+import com.tapwing.keyboard.ai.IsolatedAiOutcome
 import com.tapwing.keyboard.ai.LocalAudioLlmEngine
 import com.tapwing.keyboard.ai.LocalInferenceEngine
 import com.tapwing.keyboard.ai.LocalModelSpec
@@ -75,6 +78,30 @@ internal data class TwoPassFinalOutcome(
 internal object VoiceCaptureTranscriber {
     private const val SHERPA_CHUNK_SECONDS = 28
     private const val LOCAL_FALLBACK_CHUNK_SECONDS = 28
+
+    @Volatile
+    private var isolatedAiClient: IsolatedAiClient? = null
+
+    internal fun attachIsolatedAiClient(client: IsolatedAiClient?) {
+        isolatedAiClient = client
+    }
+
+    internal fun detachIsolatedAiClient(client: IsolatedAiClient) {
+        if (isolatedAiClient === client) {
+            isolatedAiClient = null
+        }
+    }
+
+    private fun formatIsolatedFallback(
+        label: String,
+        fallback: IsolatedAiOutcome.Fallback
+    ): String = when (fallback.reason) {
+        IsolatedAiFallbackReason.PROCESS_DIED -> "$label unavailable: isolated AI process died"
+        IsolatedAiFallbackReason.SERVICE_UNAVAILABLE -> "$label unavailable: isolated AI service unavailable"
+        IsolatedAiFallbackReason.REMOTE_ERROR,
+        IsolatedAiFallbackReason.INFERENCE_ERROR ->
+            fallback.detail.ifBlank { "$label failed in isolated AI process" }
+    }
 
     /**
      * Returns true when a WAV recording fits inside a single continuous local ASR decode window,
@@ -210,12 +237,11 @@ internal object VoiceCaptureTranscriber {
                 transcribeLocalWavSafely(request.wavFile, fallbackLocal, request.languageHint, request.vocabHint)
             }
             audioLlm != null -> {
-                val audioRes = LocalAudioLlmEngine.transcribeAudio(
-                    wavPath = request.wavFile.absolutePath,
-                    modelFile = audioLlm.second,
-                    spec = audioLlm.first,
-                    mode = request.voiceMode,
-                    languageCode = request.languageHint,
+                val audioRes = transcribeAudioLlmSafely(
+                    wavFile = request.wavFile,
+                    audioLlm = audioLlm,
+                    voiceMode = request.voiceMode,
+                    languageHint = request.languageHint,
                     customVocabulary = request.customVocabulary,
                     dialectProfile = request.dialectProfile,
                     cursorContext = request.cursorContext,
@@ -316,15 +342,15 @@ internal object VoiceCaptureTranscriber {
                         Result.failure(IllegalStateException("No local audio LLM installed"))
                     } else {
                         val res = withTimeoutOrNull(timeoutMs) {
-                            LocalAudioLlmEngine.transcribeAudio(
-                                wavPath = request.wavFile.absolutePath,
-                                modelFile = audioLlm.second,
-                                spec = audioLlm.first,
-                                mode = request.voiceMode,
-                                languageCode = request.languageHint,
+                            transcribeAudioLlmSafely(
+                                wavFile = request.wavFile,
+                                audioLlm = audioLlm,
+                                voiceMode = request.voiceMode,
+                                languageHint = request.languageHint,
                                 customVocabulary = request.customVocabulary,
                                 dialectProfile = request.dialectProfile,
-                                cursorContext = request.cursorContext
+                                cursorContext = request.cursorContext,
+                                onPartialToken = null
                             )
                         } ?: Result.failure(IllegalStateException("Local audio LLM timeout"))
                         if (res.isSuccess && res.getOrNull().orEmpty().isNotBlank()) {
@@ -403,23 +429,23 @@ internal object VoiceCaptureTranscriber {
             var lastError: Throwable? = null
             for (part in parts) {
                 val prompt = IncrementalWhisper.buildContextPrompt(vocabularyHint, stitched)
-                var res = LocalInferenceEngine.transcribeWav(
-                    wavPath = part.absolutePath,
+                var (res, retryable) = transcribeWavPart(
+                    wavFile = part,
                     spec = spec,
                     modelPath = path,
-                    languageCode = languageHint,
+                    languageHint = languageHint,
                     initialPrompt = prompt,
                     hotwords = hotwords
                 )
-                if (res.isFailure) {
-                    res = LocalInferenceEngine.transcribeWav(
-                        wavPath = part.absolutePath,
+                if (res.isFailure && retryable) {
+                    res = transcribeWavPart(
+                        wavFile = part,
                         spec = spec,
                         modelPath = path,
-                        languageCode = languageHint,
+                        languageHint = languageHint,
                         initialPrompt = prompt,
                         hotwords = hotwords
-                    )
+                    ).first
                 }
                 if (res.isFailure) {
                     lastError = res.exceptionOrNull()
@@ -441,5 +467,93 @@ internal object VoiceCaptureTranscriber {
                 tempParts.forEach { it.delete() }
             }
         }
+    }
+
+    private suspend fun transcribeAudioLlmSafely(
+        wavFile: File,
+        audioLlm: Pair<LocalModelSpec, File>,
+        voiceMode: VoiceDictationMode,
+        languageHint: String?,
+        customVocabulary: Set<String>,
+        dialectProfile: DialectProfile,
+        cursorContext: String,
+        onPartialToken: ((String) -> Unit)?
+    ): Result<String> {
+        val client = isolatedAiClient
+        if (client != null) {
+            // IAiInferenceService.transcribeAudioLlm returns the final transcript directly
+            // without streaming partial tokens over binder IPC. Never fall back in-process
+            // so a :ai OOM kill cannot pull a large Audio-LLM into the IME process.
+            return when (
+                val outcome = client.transcribeAudioLlm(
+                    wavPath = wavFile.absolutePath,
+                    modelId = audioLlm.first.id,
+                    modelPath = audioLlm.second.absolutePath,
+                    voiceModeName = voiceMode.name,
+                    languageCode = languageHint,
+                    customVocabulary = customVocabulary,
+                    dialectProfileName = dialectProfile.name,
+                    cursorContext = cursorContext
+                )
+            ) {
+                is IsolatedAiOutcome.Success -> Result.success(outcome.value)
+                is IsolatedAiOutcome.Fallback -> Result.failure(
+                    IllegalStateException(formatIsolatedFallback("Local audio LLM", outcome))
+                )
+            }
+        }
+        return LocalAudioLlmEngine.transcribeAudio(
+            wavPath = wavFile.absolutePath,
+            modelFile = audioLlm.second,
+            spec = audioLlm.first,
+            mode = voiceMode,
+            languageCode = languageHint,
+            customVocabulary = customVocabulary,
+            dialectProfile = dialectProfile,
+            cursorContext = cursorContext,
+            onPartialToken = onPartialToken
+        )
+    }
+
+    private suspend fun transcribeWavPart(
+        wavFile: File,
+        spec: LocalModelSpec,
+        modelPath: File,
+        languageHint: String?,
+        initialPrompt: String?,
+        hotwords: Set<String>
+    ): Pair<Result<String>, Boolean> {
+        val client = isolatedAiClient
+        if (client != null) {
+            // Never fall back in-process when :ai is unavailable or dead; only retry
+            // transient inference errors reported by a live :ai process.
+            return when (
+                val outcome = client.transcribeWav(
+                    wavPath = wavFile.absolutePath,
+                    modelId = spec.id,
+                    modelPath = modelPath.absolutePath,
+                    languageCode = languageHint,
+                    initialPrompt = initialPrompt,
+                    hotwords = hotwords
+                )
+            ) {
+                is IsolatedAiOutcome.Success -> Result.success(outcome.value) to false
+                is IsolatedAiOutcome.Fallback -> {
+                    val retryable = outcome.reason == IsolatedAiFallbackReason.INFERENCE_ERROR
+                    Result.failure<String>(
+                        IllegalStateException(formatIsolatedFallback("Local speech model", outcome))
+                    ) to retryable
+                }
+            }
+        }
+        val res = LocalInferenceEngine.transcribeWav(
+            wavPath = wavFile.absolutePath,
+            spec = spec,
+            modelPath = modelPath,
+            languageCode = languageHint,
+            initialPrompt = initialPrompt,
+            hotwords = hotwords
+        )
+        return res to res.isFailure
     }
 }
