@@ -61,8 +61,11 @@ class KeyboardLocalesTest {
     fun findSpecAndKnownRtlLanguageHelpersHandleKnownAndFutureLocales() {
         assertNotNull(KeyboardLocales.findSpec("de"))
         assertEquals("de_CH", KeyboardLocales.findSpec("de-CH")?.code)
-        assertNull(KeyboardLocales.findSpec("he"))
-        assertNull(KeyboardLocales.findSpec("fa"))
+        assertEquals("he", KeyboardLocales.findSpec("he")?.code)
+        assertTrue(KeyboardLocales.findSpec("he-IL")?.isRtl == true)
+        assertEquals("fa", KeyboardLocales.findSpec("fa")?.code)
+        assertTrue(KeyboardLocales.findSpec("fa-IR")?.isRtl == true)
+        assertNull(KeyboardLocales.findSpec("ur"))
 
         assertTrue(KeyboardLocales.isKnownRtlLanguage("ar"))
         assertTrue(KeyboardLocales.isKnownRtlLanguage("he-IL"))
@@ -101,10 +104,13 @@ class KeyboardLocalesTest {
         ).firstOrNull { it.isDirectory }
         assertNotNull("Expected assets/layouts directory", layoutsDir)
 
-        // Every #308 layout must be registered here; no JSON layout asset
+        // Every #308/#309 layout must be registered here; no JSON layout asset
         // may exist without a spec in KeyboardLocales.additionalLayoutLocales.
         assertEquals(
-            setOf("cs", "sk", "hu", "ro", "hr", "sr_Latn", "sv", "nb", "da", "fi", "colemak", "dvorak"),
+            setOf(
+                "cs", "sk", "hu", "ro", "hr", "sr_Latn", "sv", "nb", "da", "fi",
+                "colemak", "dvorak", "he", "fa", "vi", "id"
+            ),
             KeyboardLocales.additionalLayoutLocales.map { it.code }.toSet()
         )
 
@@ -120,7 +126,22 @@ class KeyboardLocalesTest {
             "sv" to listOf('å', 'ä', 'ö'),
             "nb" to listOf('æ', 'ø', 'å'),
             "da" to listOf('æ', 'ø', 'å'),
-            "fi" to listOf('å', 'ä', 'ö')
+            "fi" to listOf('å', 'ä', 'ö'),
+            "vi" to listOf(
+                'đ',
+                'à', 'á', 'ả', 'ã', 'ạ',
+                'ă', 'ằ', 'ắ', 'ẳ', 'ẵ', 'ặ',
+                'â', 'ầ', 'ấ', 'ẩ', 'ẫ', 'ậ',
+                'è', 'é', 'ẻ', 'ẽ', 'ẹ',
+                'ê', 'ề', 'ế', 'ể', 'ễ', 'ệ',
+                'ì', 'í', 'ỉ', 'ĩ', 'ị',
+                'ò', 'ó', 'ỏ', 'õ', 'ọ',
+                'ô', 'ồ', 'ố', 'ổ', 'ỗ', 'ộ',
+                'ơ', 'ờ', 'ớ', 'ở', 'ỡ', 'ợ',
+                'ù', 'ú', 'ủ', 'ũ', 'ụ',
+                'ư', 'ừ', 'ứ', 'ử', 'ữ', 'ự',
+                'ỳ', 'ý', 'ỷ', 'ỹ', 'ỵ'
+            )
         )
 
         try {
@@ -203,5 +224,66 @@ class KeyboardLocalesTest {
         // Both must differ from plain QWERTY order.
         assertFalse(firstRowLabels("colemak", 0) == firstRowLabels("colemak", 0).sorted())
         assertFalse(firstRowLabels("dvorak", 0).joinToString("") == "qwertyuiop")
+    }
+
+    @Test
+    fun rtlAndGlobalJsonLayoutsLoadValidateAndHaveExpectedCharacters() {
+        val layoutsDir = listOf(
+            File("src/main/assets/layouts"),
+            File("app/src/main/assets/layouts")
+        ).firstOrNull { it.isDirectory }
+            ?: error("Expected assets/layouts directory")
+
+        val dirResults = LayoutJsonLoader.loadFromDirectory(layoutsDir)
+        try {
+            assertTrue("Expected at least 31 JSON layout assets", dirResults.size >= 31)
+            for ((fileName, result) in dirResults) {
+                assertTrue(
+                    "Schema validation failed for $fileName: ${(result as? LayoutLoadResult.Failure)?.errors}",
+                    result is LayoutLoadResult.Success
+                )
+            }
+
+            val heSpec = (dirResults["he.json"] as LayoutLoadResult.Success).spec
+            assertTrue("he.json must have rtl=true", heSpec.rtl)
+            assertEquals("he-IL", heSpec.bcp47Tag)
+            assertEquals("₪", heSpec.currency)
+            val heChars = heSpec.rows.flatten().map { it.label }.toSet()
+            val requiredHebrew = listOf(
+                "א", "ב", "ג", "ד", "ה", "ו", "ז", "ח", "ט", "י",
+                "כ", "ך", "ל", "מ", "ם", "נ", "ן", "ס", "ע", "פ",
+                "ף", "צ", "ץ", "ק", "ר", "ש", "ת"
+            )
+            for (ch in requiredHebrew) {
+                assertTrue("he.json missing Hebrew letter $ch", ch in heChars)
+            }
+
+            val faSpec = (dirResults["fa.json"] as LayoutLoadResult.Success).spec
+            assertTrue("fa.json must have rtl=true", faSpec.rtl)
+            assertEquals("fa-IR", faSpec.bcp47Tag)
+            assertEquals("﷼", faSpec.currency)
+            val faChars = faSpec.rows.flatten().map { it.label }.toSet()
+            val requiredPersian = listOf(
+                "ا", "ب", "پ", "ت", "ث", "ج", "چ", "ح", "خ", "د",
+                "ذ", "ر", "ز", "ژ", "س", "ش", "ص", "ض", "ط", "ظ",
+                "ع", "غ", "ف", "ق", "ک", "گ", "ل", "م", "ن", "و",
+                "ه", "ی"
+            )
+            for (ch in requiredPersian) {
+                assertTrue("fa.json missing Persian letter $ch", ch in faChars)
+            }
+
+            val viSpec = (dirResults["vi.json"] as LayoutLoadResult.Success).spec
+            assertFalse("vi.json must have rtl=false", viSpec.rtl)
+            assertEquals("vi-VN", viSpec.bcp47Tag)
+            assertEquals("₫", viSpec.currency)
+
+            val idSpec = (dirResults["id.json"] as LayoutLoadResult.Success).spec
+            assertFalse("id.json must have rtl=false", idSpec.rtl)
+            assertEquals("id-ID", idSpec.bcp47Tag)
+            assertEquals("Rp", idSpec.currency)
+        } finally {
+            LayoutJsonLoader.clearRegistry()
+        }
     }
 }

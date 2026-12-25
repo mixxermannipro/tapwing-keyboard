@@ -1,0 +1,249 @@
+{
+  "schemaVersion": 1,
+  "code": "fa",
+  "variant": "persian",
+  "bcp47Tag": "fa-IR",
+  "nativeLabel": "فارسی",
+  "layoutLabel": "فارسی",
+  "spaceLabel": "فارسی",
+  "currency": "﷼",
+  "datePattern": "yyyy/MM/dd",
+  "usesCommaDecimal": false,
+  "rtl": true,
+  "domainAlternates": [
+    ".ir",
+    ".com",
+    ".net",
+    ".org"
+  ],
+  "commaKey": "،",
+  "periodAlternates": [
+    "؟",
+    "!",
+    "،",
+    "؛",
+    ":",
+    "-",
+    "'"
+  ],
+  "rows": [
+    [
+      {
+        "label": "ض",
+        "hint": "1",
+        "alternates": [
+          "1"
+        ]
+      },
+      {
+        "label": "ص",
+        "hint": "2",
+        "alternates": [
+          "2"
+        ]
+      },
+      {
+        "label": "ث",
+        "hint": "3",
+        "alternates": [
+          "3"
+        ]
+      },
+      {
+        "label": "ق",
+        "hint": "4",
+        "alternates": [
+          "4"
+        ]
+      },
+      {
+        "label": "ف",
+        "hint": "5",
+        "alternates": [
+          "5"
+        ]
+      },
+      {
+        "label": "غ",
+        "hint": "6",
+        "alternates": [
+          "6"
+        ]
+      },
+      {
+        "label": "ع",
+        "hint": "7",
+        "alternates": [
+          "7"
+        ]
+      },
+      {
+        "label": "ه",
+        "hint": "8",
+        "alternates": [
+          "8",
+          "ۀ",
+          "ة"
+        ]
+      },
+      {
+        "label": "خ",
+        "hint": "9",
+        "alternates": [
+          "9"
+        ]
+      },
+      {
+        "label": "ح",
+        "hint": "0",
+        "alternates": [
+          "0"
+        ]
+      },
+      {
+        "label": "ج"
+      },
+      {
+        "label": "چ"
+      }
+    ],
+    [
+      {
+        "label": "ش"
+      },
+      {
+        "label": "س"
+      },
+      {
+        "label": "ی",
+        "alternates": [
+          "ئ",
+          "ي"
+        ]
+      },
+      {
+        "label": "ب"
+      },
+      {
+        "label": "ل",
+        "alternates": [
+          "لا"
+        ]
+      },
+      {
+        "label": "ا",
+        "alternates": [
+          "آ",
+          "أ",
+          "إ",
+          "ء"
+        ]
+      },
+      {
+        "label": "ت",
+        "alternates": [
+          "ة"
+        ]
+      },
+      {
+        "label": "ن"
+      },
+      {
+        "label": "م"
+      },
+      {
+        "label": "ک",
+        "alternates": [
+          "ك"
+        ]
+      },
+      {
+        "label": "گ"
+      }
+    ],
+    [
+      {
+        "label": "⇧",
+        "weight": 1.35,
+        "type": "SHIFT"
+      },
+      {
+        "label": "ظ"
+      },
+      {
+        "label": "ط"
+      },
+      {
+        "label": "ژ"
+      },
+      {
+        "label": "ز"
+      },
+      {
+        "label": "ر"
+      },
+      {
+        "label": "ذ"
+      },
+      {
+        "label": "د"
+      },
+      {
+        "label": "پ"
+      },
+      {
+        "label": "و",
+        "alternates": [
+          "ؤ"
+        ]
+      },
+      {
+        "label": "⌫",
+        "weight": 1.35,
+        "type": "BACKSPACE"
+      }
+    ]
+  ],
+  "bottomRow": [
+    {
+      "label": "?123",
+      "weight": 1.42,
+      "type": "SYMBOLS_TOGGLE"
+    },
+    {
+      "label": "،",
+      "weight": 0.95,
+      "type": "COMMA"
+    },
+    {
+      "label": "☺",
+      "weight": 0.95,
+      "type": "EMOJI_PANEL"
+    },
+    {
+      "label": "فارسی",
+      "output": " ",
+      "weight": 4.18,
+      "type": "SPACE"
+    },
+    {
+      "label": ".",
+      "weight": 0.95,
+      "type": "PERIOD",
+      "alternates": [
+        "؟",
+        "!",
+        "،",
+        "؛",
+        ":",
+        "-",
+        "'"
+      ]
+    },
+    {
+      "label": "↵",
+      "weight": 1.55,
+      "type": "ENTER"
+    }
+  ]
+}
