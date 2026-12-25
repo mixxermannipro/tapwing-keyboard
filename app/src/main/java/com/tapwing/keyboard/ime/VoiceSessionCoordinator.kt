@@ -132,6 +132,204 @@ internal class SpeechTranslationUnavailableException(
     message: String
 ) : IllegalStateException(message)
 
+internal enum class SpeechTranslationSessionPhase {
+    IDLE,
+    RECORDING,
+    TRANSLATING,
+    PREVIEW_READY,
+    COMMITTED,
+    CANCELLED
+}
+
+internal data class SpeechTranslationCommitSnapshot(
+    val sourceText: String,
+    val translatedText: String,
+    val priorEditorText: String,
+    val usedRoute: SpeechTranslationRoute,
+    val isLocal: Boolean,
+    val usedCloudProvider: AiProviderType? = null,
+    val undoLabel: String = ""
+)
+
+internal data class SpeechTranslationSessionState(
+    val phase: SpeechTranslationSessionPhase = SpeechTranslationSessionPhase.IDLE,
+    val sourceText: String = "",
+    val translatedText: String = "",
+    val usedRoute: SpeechTranslationRoute? = null,
+    val isLocal: Boolean = true,
+    val usedCloudProvider: AiProviderType? = null,
+    val fallbackUsed: Boolean = false,
+    val pendingCommit: SpeechTranslationCommitSnapshot? = null,
+    val lastCommitSnapshot: SpeechTranslationCommitSnapshot? = null,
+    val errorMessage: String? = null
+) {
+    val hasPendingPreview: Boolean
+        get() = phase == SpeechTranslationSessionPhase.PREVIEW_READY &&
+            translatedText.isNotBlank()
+    val canUndo: Boolean
+        get() = lastCommitSnapshot != null
+}
+
+/**
+ * Pure-JVM state machine for previewing, committing, cancelling, and undoing
+ * speech-translated text (Issue #352).
+ *
+ * Guarantees:
+ * - A preview always carries the source text alongside the translated output before commit.
+ * - Committing records the exact prior text snapshot so 1-tap Undo restores it verbatim.
+ * - Cancelling inserts nothing and clears every pending preview field cleanly.
+ */
+internal object SpeechTranslationCommitStateMachine {
+
+    fun beginRecording(
+        current: SpeechTranslationSessionState = SpeechTranslationSessionState()
+    ): SpeechTranslationSessionState = SpeechTranslationSessionState(
+        phase = SpeechTranslationSessionPhase.RECORDING,
+        lastCommitSnapshot = current.lastCommitSnapshot
+    )
+
+    fun updateSourceTranscript(
+        current: SpeechTranslationSessionState,
+        transcript: String
+    ): SpeechTranslationSessionState {
+        val clean = transcript.trim()
+        return current.copy(
+            sourceText = clean,
+            translatedText = "",
+            pendingCommit = null,
+            errorMessage = null
+        )
+    }
+
+    fun beginTranslating(
+        current: SpeechTranslationSessionState,
+        sourceText: String = current.sourceText
+    ): SpeechTranslationSessionState {
+        val clean = sourceText.trim()
+        if (clean.isEmpty()) {
+            return cancel(current)
+        }
+        return current.copy(
+            phase = SpeechTranslationSessionPhase.TRANSLATING,
+            sourceText = clean,
+            translatedText = "",
+            pendingCommit = null,
+            errorMessage = null
+        )
+    }
+
+    fun onTranslationResult(
+        current: SpeechTranslationSessionState,
+        sourceText: String,
+        result: SpeechTranslationExecutionResult,
+        priorEditorText: String,
+        de: Boolean = true
+    ): SpeechTranslationSessionState {
+        val cleanSource = sourceText.trim()
+        val cleanTranslated = result.translatedText.trim()
+        if (cleanTranslated.isEmpty()) {
+            return current.copy(
+                phase = SpeechTranslationSessionPhase.IDLE,
+                sourceText = cleanSource,
+                translatedText = "",
+                pendingCommit = null,
+                usedRoute = result.usedRoute,
+                isLocal = result.isLocal,
+                usedCloudProvider = result.usedCloudProvider,
+                fallbackUsed = result.fallbackUsed
+            )
+        }
+        val undoLabel = if (de) "Übersetzung rückgängig" else "Undo translation"
+        val snapshot = SpeechTranslationCommitSnapshot(
+            sourceText = cleanSource,
+            translatedText = cleanTranslated,
+            priorEditorText = priorEditorText,
+            usedRoute = result.usedRoute,
+            isLocal = result.isLocal,
+            usedCloudProvider = result.usedCloudProvider,
+            undoLabel = undoLabel
+        )
+        return current.copy(
+            phase = SpeechTranslationSessionPhase.PREVIEW_READY,
+            sourceText = cleanSource,
+            translatedText = cleanTranslated,
+            usedRoute = result.usedRoute,
+            isLocal = result.isLocal,
+            usedCloudProvider = result.usedCloudProvider,
+            fallbackUsed = result.fallbackUsed,
+            pendingCommit = snapshot,
+            errorMessage = null
+        )
+    }
+
+    fun onTranslationError(
+        current: SpeechTranslationSessionState,
+        message: String
+    ): SpeechTranslationSessionState = current.copy(
+        phase = SpeechTranslationSessionPhase.IDLE,
+        translatedText = "",
+        pendingCommit = null,
+        errorMessage = message
+    )
+
+    fun commit(
+        current: SpeechTranslationSessionState,
+        priorEditorTextOverride: String? = null
+    ): Pair<SpeechTranslationSessionState, SpeechTranslationCommitSnapshot?> {
+        val pending = current.pendingCommit
+        val translated = pending?.translatedText?.trim().orEmpty()
+        if (pending == null || current.phase != SpeechTranslationSessionPhase.PREVIEW_READY || translated.isEmpty()) {
+            return current to null
+        }
+        val finalSnapshot = if (priorEditorTextOverride != null) {
+            pending.copy(priorEditorText = priorEditorTextOverride)
+        } else {
+            pending
+        }
+        val next = SpeechTranslationSessionState(
+            phase = SpeechTranslationSessionPhase.COMMITTED,
+            sourceText = finalSnapshot.sourceText,
+            translatedText = finalSnapshot.translatedText,
+            usedRoute = finalSnapshot.usedRoute,
+            isLocal = finalSnapshot.isLocal,
+            usedCloudProvider = finalSnapshot.usedCloudProvider,
+            fallbackUsed = current.fallbackUsed,
+            pendingCommit = null,
+            lastCommitSnapshot = finalSnapshot
+        )
+        return next to finalSnapshot
+    }
+
+    fun undo(
+        current: SpeechTranslationSessionState
+    ): Pair<SpeechTranslationSessionState, String?> {
+        val committed = current.lastCommitSnapshot ?: return current to null
+        val next = SpeechTranslationSessionState(
+            phase = SpeechTranslationSessionPhase.IDLE,
+            sourceText = "",
+            translatedText = "",
+            pendingCommit = null,
+            lastCommitSnapshot = null
+        )
+        return next to committed.priorEditorText
+    }
+
+    fun cancel(
+        current: SpeechTranslationSessionState
+    ): SpeechTranslationSessionState = SpeechTranslationSessionState(
+        phase = SpeechTranslationSessionPhase.CANCELLED,
+        sourceText = "",
+        translatedText = "",
+        usedRoute = null,
+        isLocal = true,
+        usedCloudProvider = null,
+        fallbackUsed = false,
+        pendingCommit = null,
+        lastCommitSnapshot = current.lastCommitSnapshot,
+        errorMessage = null
+    )
+}
+
 /**
  * Pure-JVM local-first routing and execution policy for Speech-to-Text translation (Issue #351).
  *
@@ -850,6 +1048,7 @@ internal class VoiceSessionCoordinator(
         private set
 
     private var lastRawTranscriptForUndo: String = ""
+    private var speechTranslationState: SpeechTranslationSessionState = SpeechTranslationSessionState()
 
     private var voicePrefs: TapwingPrefs? = null
     private var voiceTierChain: List<ResolvedVoiceTier> = listOf(ResolvedVoiceTier.LOCAL_BASIC)
@@ -1109,6 +1308,121 @@ internal class VoiceSessionCoordinator(
                 }
             }
         )
+    }
+
+    fun currentSpeechTranslationState(): SpeechTranslationSessionState = speechTranslationState
+
+    /**
+     * Produces a pending speech-translation preview carrying both the source utterance
+     * and the translated text before anything is inserted into the editor (Issue #352).
+     * Never reads surrounding text in `privateEditor`, `incognitoMode`, or
+     * `IME_FLAG_NO_PERSONALIZED_LEARNING` fields.
+     */
+    suspend fun previewSpeechTranslation(
+        transcript: String,
+        sourceLanguage: String,
+        targetLanguage: String,
+        mlKitGenAiSpeechTranslationAvailable: Boolean = false,
+        onMlKitGenAi: (suspend () -> Result<String>)? = null
+    ): Result<SpeechTranslationSessionState> {
+        val prefs = prefsProvider()
+        val snapshot = editorSnapshotProvider()
+        val de = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
+        val cleanSource = transcript.trim()
+        speechTranslationState = SpeechTranslationCommitStateMachine.beginTranslating(
+            current = speechTranslationState,
+            sourceText = cleanSource
+        )
+        if (cleanSource.isEmpty()) {
+            return Result.success(speechTranslationState)
+        }
+        val priorEditorText = if (!snapshot.privateEditor && !prefs.incognitoMode && snapshot.languageToolsAllowed) {
+            connectionProvider()?.safeGetSurroundingSnapshot(beforeChars = 500, afterChars = 500)?.let {
+                it.before + it.selected + it.after
+            }.orEmpty()
+        } else {
+            ""
+        }
+        val result = translateSpeechTranscript(
+            transcript = cleanSource,
+            sourceLanguage = sourceLanguage,
+            targetLanguage = targetLanguage,
+            mlKitGenAiSpeechTranslationAvailable = mlKitGenAiSpeechTranslationAvailable,
+            onMlKitGenAi = onMlKitGenAi
+        )
+        return result.fold(
+            onSuccess = { execution ->
+                speechTranslationState = SpeechTranslationCommitStateMachine.onTranslationResult(
+                    current = speechTranslationState,
+                    sourceText = cleanSource,
+                    result = execution,
+                    priorEditorText = priorEditorText,
+                    de = de
+                )
+                Result.success(speechTranslationState)
+            },
+            onFailure = { error ->
+                speechTranslationState = SpeechTranslationCommitStateMachine.onTranslationError(
+                    current = speechTranslationState,
+                    message = error.message ?: "Speech translation failed"
+                )
+                Result.failure(error)
+            }
+        )
+    }
+
+    /**
+     * Commits the pending translated preview into the editor with an undo snapshot
+     * and preserves the source utterance as the raw transcript (Issue #352).
+     */
+    fun commitPendingSpeechTranslation(): Boolean {
+        val snapshot = editorSnapshotProvider()
+        if (snapshot.privateEditor || !snapshot.interactiveTypingAllowed) {
+            return false
+        }
+        val (next, commitSnapshot) = SpeechTranslationCommitStateMachine.commit(speechTranslationState)
+        if (commitSnapshot == null) return false
+        val committed = onCommitTextWithUndo(
+            commitSnapshot.translatedText,
+            UndoReason.VOICE_INSERT,
+            commitSnapshot.undoLabel
+        )
+        if (!committed) return false
+        speechTranslationState = next
+        lastDictatedBlockText = commitSnapshot.translatedText
+        val rawToAttach = VoiceCoordinatorCore.resolveRawTranscriptToAttach(
+            rawTranscript = commitSnapshot.sourceText,
+            committedText = commitSnapshot.translatedText
+        )
+        if (rawToAttach != null) {
+            lastRawTranscriptForUndo = rawToAttach
+            onAttachRawTranscript(rawToAttach)
+        }
+        onRefreshContext()
+        return true
+    }
+
+    /**
+     * Discards any pending speech-translation preview cleanly without inserting text (Issue #352).
+     */
+    fun cancelPendingSpeechTranslation() {
+        speechTranslationState = SpeechTranslationCommitStateMachine.cancel(speechTranslationState)
+    }
+
+    /**
+     * Performs 1-tap Undo of the most recently committed speech translation (Issue #352).
+     */
+    fun undoLastSpeechTranslation(): Boolean {
+        val (next, restoredSnapshot) = SpeechTranslationCommitStateMachine.undo(speechTranslationState)
+        if (restoredSnapshot == null) return false
+        val undone = onPerformUndo()
+        if (undone) {
+            speechTranslationState = next
+            lastDictatedBlockText = ""
+            lastRawTranscriptForUndo = ""
+            onRefreshContext()
+        }
+        return undone
     }
 
     fun toggleMultilingual() {
