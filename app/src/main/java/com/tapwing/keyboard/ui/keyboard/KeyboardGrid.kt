@@ -57,6 +57,19 @@ import com.tapwing.keyboard.ui.theme.TapwingKeyboardColors
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlin.math.hypot
 
+/**
+ * Renders the interactive key grid and isolated touch/preview overlays.
+ *
+ * Stability contract (audited under Kotlin 2.5 Strong Skipping Mode, Issue #363):
+ * - No `@Immutable`/`@Stable` types are declared in this file.
+ * - `rows` is cached via `remember` on scalar/enum keys so each `KeySpec` (`@Immutable`,
+ *   small bounded `alternates: List<String>`) keeps instance identity across recompositions
+ *   and short-circuits `data class.equals()` at `this === other`.
+ * - `nextCharWeightsProvider` is read only on pointer down, and `swipeTrail` /
+ *   `activePreviews` are snapshot collections read inside isolated overlay scopes.
+ * - `TapwingPrefs` is `@Immutable` externally (bounded collections); do not pass larger
+ *   unbounded collections via `@Immutable` wrappers here.
+ */
 @Composable
 fun KeyboardGrid(
     prefs: TapwingPrefs,

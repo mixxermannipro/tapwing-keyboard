@@ -114,6 +114,19 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
+/**
+ * Root IME keyboard composable.
+ *
+ * Stability contract (audited under Kotlin 2.5 Strong Skipping Mode, Issue #363):
+ * - No `@Immutable`/`@Stable` types are declared in this file.
+ * - Collection parameters (`suggestions`, `snippets`, `recentEmojis`, `emojiSkinTones`)
+ *   and flows (`voiceStateFlow`, `clipsFlow`, `modelInstallStatesFlow`) are intentionally
+ *   left unannotated so Strong Skipping compares them by reference (`===`) instead of
+ *   running deep `.equals()` scans; do not wrap them in `@Immutable` raw-collection holders.
+ * - Callback bundles (`*Callbacks`) hold function references only and remain `@Immutable`.
+ * - External `@Immutable` models passed through this root (`TapwingPrefs`,
+ *   `InlineAutofillStripState`) are audited in the PR report as out-of-scope follow-ups.
+ */
 @Composable
 fun TapwingKeyboardRoot(
     prefs: TapwingPrefs,
