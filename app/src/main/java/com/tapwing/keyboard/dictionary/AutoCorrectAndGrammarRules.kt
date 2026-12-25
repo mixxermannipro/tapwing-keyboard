@@ -18,6 +18,8 @@ internal object AutoCorrectAndGrammarRules {
     private val germanDassPronounRegex = Regex("""(,\s+)das(\s+(?:ich|du|er|sie|es|wir|ihr|man|nicht|alles))\s*$""", RegexOption.IGNORE_CASE)
     private val germanVerbDasRegex = Regex("""\b(glaube|hoffe|denke|weiß|weiss|finde|schade|gut|toll|super)\s+das\s*$""", RegexOption.IGNORE_CASE)
     private val englishArticleRegex = Regex("""\b(a|an)\s+(\p{L}{2,})\s*$""", RegexOption.IGNORE_CASE)
+    private val trailingBigramThreeRegex = Regex("""(?<![\p{L}'’-])(\p{L}[\p{L}'’-]*)[ \t]+(\p{L}[\p{L}'’-]*)[ \t]+(\p{L}[\p{L}'’-]*)[ \t]*$""")
+    private val trailingBigramTwoRegex = Regex("""(?<![\p{L}'’-])(\p{L}[\p{L}'’-]*)[ \t]+(\p{L}[\p{L}'’-]*)[ \t]*$""")
 
     private val ENGLISH_AN_EXCEPTIONS = setOf("hour", "hours", "honest", "honor", "honour", "heir", "herb")
     private val ENGLISH_A_EXCEPTIONS = setOf(
@@ -534,7 +536,9 @@ internal object AutoCorrectAndGrammarRules {
         secondaryOfflinePacks: Map<String, LoadedDictionaryPack> = emptyMap(),
         blockOffensiveWords: Boolean = true,
         liveKeyCenters: List<KeyCenter> = emptyList(),
-        bavarianEnabled: Boolean = false
+        bavarianEnabled: Boolean = false,
+        staticNgramTable: StaticNgramTable? = null,
+        nextWord: String? = null
     ): String? {
         val baseLocale = KeyboardLocales.baseLang(locale)
         val hasEnglishSecondary = secondaryLocales.any { KeyboardLocales.baseLang(it) == "en" }
@@ -577,7 +581,9 @@ internal object AutoCorrectAndGrammarRules {
                         secondaryOfflinePacks = secondaryOfflinePacks,
                         blockOffensiveWords = blockOffensiveWords,
                         liveKeyCenters = liveKeyCenters,
-                        bavarianEnabled = bavarianEnabled
+                        bavarianEnabled = bavarianEnabled,
+                        staticNgramTable = staticNgramTable,
+                        nextWord = nextWord
                     )
                     if (fixedRemainder != null && fixedRemainder != remainder) {
                         return finalizeCandidate(prefix + fixedRemainder)
@@ -635,6 +641,9 @@ internal object AutoCorrectAndGrammarRules {
                 dictionaryStore = dictionaryStore
             )
         )
+        val staticTableMatchesSentence = staticNgramTable != null &&
+            !staticNgramTable.isEmpty &&
+            KeyboardLocales.baseLang(staticNgramTable.langCode) == activeSentenceBase
         if (activeSentenceBase == "en") {
             val contraction = englishContractionFixes[lower]
             if (contraction != null && !(lower == "im" && baseLocale != "en")) {
@@ -696,6 +705,28 @@ internal object AutoCorrectAndGrammarRules {
                 }
             if (capitalNoun != null) {
                 return finalizeCandidate(capitalNoun)
+            }
+        }
+
+        if (CandidateRanker.realWordConfusionPartner(word, activeSentenceBase) != null) {
+            if (staticTableMatchesSentence && (prevLower.isNotEmpty() || !nextWord.isNullOrBlank())) {
+                val realWordFix = CandidateRanker.resolveRealWordConfusion(
+                    word = word,
+                    locale = activeSentenceBase,
+                    staticNgramTable = staticNgramTable,
+                    previousWord = prevLower.takeIf { it.isNotEmpty() },
+                    nextWord = nextWord
+                )
+                if (realWordFix != null) {
+                    return finalizeCandidate(CandidateRanker.preserveLeadingCase(word, realWordFix))
+                }
+            }
+            // Real-word confusion tokens (e.g. DE "seid"/"seit", EN "its"/"it's") must never
+            // be force-corrected by edit-distance fallback when context is absent or ambiguous.
+            return if (LanguageVocabularies.isSwissGerman(locale) && word.contains('ß')) {
+                finalizeCandidate(word)
+            } else {
+                null
             }
         }
 
@@ -870,7 +901,12 @@ internal object AutoCorrectAndGrammarRules {
                     (stockRank != null && stockRank < 1_500) || packFreq >= 100 || personalScore >= 15 -> 0.16
                     else -> 0.0
                 }
-                val ctxBonus = if (inContext) 0.22 else 0.0
+                val bigramBonus = if (staticTableMatchesSentence) {
+                    CandidateRanker.bigramContextBonus(prevLower, cl, staticNgramTable)
+                } else {
+                    0.0
+                }
+                val ctxBonus = if (inContext) 0.22 + (bigramBonus * 0.5) else bigramBonus
                 val effectiveScore = (rawDist - ctxBonus - freqBonus).coerceAtLeast(0.01)
                 if (effectiveScore < bestScore) {
                     secondScore = bestScore
@@ -888,7 +924,11 @@ internal object AutoCorrectAndGrammarRules {
         return null
     }
 
-    fun detectGrammarHint(textBeforeCursor: String, locale: String): GrammarHint? {
+    fun detectGrammarHint(
+        textBeforeCursor: String,
+        locale: String,
+        staticNgramTable: StaticNgramTable? = null
+    ): GrammarHint? {
         if (textBeforeCursor.length < 3) return null
         val base = KeyboardLocales.baseLang(locale)
         val window = if (textBeforeCursor.length > 64) textBeforeCursor.substring(textBeforeCursor.length - 64) else textBeforeCursor
@@ -981,6 +1021,82 @@ internal object AutoCorrectAndGrammarRules {
                         replaceCharCount = artMatch.value.length,
                         replacement = "$fixedArt $nextW"
                     )
+                }
+            }
+        }
+
+        if (staticNgramTable != null &&
+            !staticNgramTable.isEmpty &&
+            KeyboardLocales.baseLang(staticNgramTable.langCode) == base
+        ) {
+            detectRealWordBigramHint(window, base, staticNgramTable)?.let { return it }
+        }
+
+        return null
+    }
+
+    private fun detectRealWordBigramHint(
+        window: String,
+        base: String,
+        staticNgramTable: StaticNgramTable
+    ): GrammarHint? {
+        fun buildHint(group: MatchGroup, replacementWord: String): GrammarHint {
+            val cased = CandidateRanker.preserveLeadingCase(group.value, replacementWord)
+            val suffix = window.substring(group.range.last + 1)
+            return GrammarHint(
+                description = if (base == "de") {
+                    "„${cased.lowercase()}“ statt „${group.value.lowercase()}“"
+                } else {
+                    "Use '$cased'"
+                },
+                replaceCharCount = window.length - group.range.first,
+                replacement = cased + suffix
+            )
+        }
+
+        val threeMatch = trailingBigramThreeRegex.find(window)
+        if (threeMatch != null) {
+            val prev = threeMatch.groups[1]
+            val middle = threeMatch.groups[2]
+            val next = threeMatch.groups[3]
+            if (prev != null && middle != null && next != null) {
+                val fixed = CandidateRanker.resolveRealWordConfusion(
+                    word = middle.value,
+                    locale = base,
+                    staticNgramTable = staticNgramTable,
+                    previousWord = prev.value,
+                    nextWord = next.value
+                )
+                if (fixed != null) {
+                    return buildHint(middle, fixed)
+                }
+            }
+        }
+
+        val twoMatch = trailingBigramTwoRegex.find(window)
+        if (twoMatch != null) {
+            val first = twoMatch.groups[1]
+            val second = twoMatch.groups[2]
+            if (first != null && second != null) {
+                val fixedSecond = CandidateRanker.resolveRealWordConfusion(
+                    word = second.value,
+                    locale = base,
+                    staticNgramTable = staticNgramTable,
+                    previousWord = first.value,
+                    nextWord = null
+                )
+                if (fixedSecond != null) {
+                    return buildHint(second, fixedSecond)
+                }
+                val fixedFirst = CandidateRanker.resolveRealWordConfusion(
+                    word = first.value,
+                    locale = base,
+                    staticNgramTable = staticNgramTable,
+                    previousWord = null,
+                    nextWord = second.value
+                )
+                if (fixedFirst != null) {
+                    return buildHint(first, fixedFirst)
                 }
             }
         }

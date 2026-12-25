@@ -175,6 +175,110 @@ internal object CandidateRanker {
     private const val STATIC_TENTATIVE_TIE_BREAK_WEIGHT = 0.0005
     private const val STATIC_CONTEXT_TIE_BREAK_WEIGHT = 0.0002
 
+    // Bigram-assisted autocorrect tie-breaking and real-word confusion thresholds (#303).
+    // Matches AutoCorrectAndGrammarRules' existing 0.22 context discount scale.
+    private const val BIGRAM_AUTOCORRECT_MAX_BONUS = 0.22
+    private const val BIGRAM_REAL_WORD_MIN_WIN_SCORE = 35
+    private const val BIGRAM_REAL_WORD_MIN_MARGIN = 25
+    private const val BIGRAM_REAL_WORD_MIN_RATIO = 2.0
+
+    private val REAL_WORD_CONFUSION_PARTNERS: Map<String, Map<String, String>> = mapOf(
+        "de" to mapOf(
+            "das" to "dass",
+            "dass" to "das",
+            "seid" to "seit",
+            "seit" to "seid"
+        ),
+        "en" to mapOf(
+            "their" to "there",
+            "there" to "their",
+            "its" to "it's",
+            "it's" to "its"
+        )
+    )
+
+    /**
+     * Returns the canonical real-word confusion partner for [word] in [locale]
+     * (`das`/`dass`, `seid`/`seit`, `their`/`there`, `its`/`it's`), or `null` if [word]
+     * is not part of a tracked pair.
+     */
+    internal fun realWordConfusionPartner(word: String, locale: String): String? {
+        val baseLang = KeyboardLocales.baseLang(locale)
+        val normalized = StaticNgramStore.normalizeKey(word, baseLang)
+        return REAL_WORD_CONFUSION_PARTNERS[baseLang]?.get(normalized)
+    }
+
+    /**
+     * Returns a normalized autocorrect tie-breaking bonus in `0.0..0.22` derived from
+     * [staticNgramTable] for `(previousWord, candidate)`. Always returns `0.0` when the
+     * table is absent/empty, [previousWord] is blank, or the bigram is unknown.
+     */
+    internal fun bigramContextBonus(
+        previousWord: String?,
+        candidate: String,
+        staticNgramTable: StaticNgramTable?
+    ): Double {
+        if (staticNgramTable == null || staticNgramTable.isEmpty) return 0.0
+        val prev = previousWord?.trim().orEmpty()
+        if (prev.isEmpty() || candidate.isBlank()) return 0.0
+        val rawScore = staticNgramTable.bigramScore(prev, candidate)
+        if (rawScore <= 0) return 0.0
+        val clamped = rawScore.coerceIn(StaticNgramStore.MIN_SCORE, StaticNgramStore.MAX_SCORE)
+        return (clamped.toDouble() / StaticNgramStore.MAX_SCORE) * BIGRAM_AUTOCORRECT_MAX_BONUS
+    }
+
+    /**
+     * Uses read-only bigram evidence from [staticNgramTable] to decide whether a real-word
+     * confusion token ([word]) should be replaced with its partner (`das`/`dass`, `seid`/`seit`,
+     * `their`/`there`, `its`/`it's`).
+     *
+     * Returns `null` whenever context is absent, the table is missing/empty, or the evidence
+     * does not decisively favor the partner over the typed word.
+     */
+    internal fun resolveRealWordConfusion(
+        word: String,
+        locale: String,
+        staticNgramTable: StaticNgramTable?,
+        previousWord: String? = null,
+        nextWord: String? = null,
+        minWinScore: Int = BIGRAM_REAL_WORD_MIN_WIN_SCORE,
+        minMargin: Int = BIGRAM_REAL_WORD_MIN_MARGIN,
+        minRatio: Double = BIGRAM_REAL_WORD_MIN_RATIO
+    ): String? {
+        if (staticNgramTable == null || staticNgramTable.isEmpty) return null
+        val baseLang = KeyboardLocales.baseLang(locale)
+        val typedKey = StaticNgramStore.normalizeKey(word, baseLang)
+        val partner = REAL_WORD_CONFUSION_PARTNERS[baseLang]?.get(typedKey) ?: return null
+
+        val prevKey = previousWord
+            ?.let { StaticNgramStore.normalizeKey(it, baseLang) }
+            ?.takeIf { it.isNotEmpty() }
+        val nextKey = nextWord
+            ?.let { StaticNgramStore.normalizeKey(it, baseLang) }
+            ?.takeIf { it.isNotEmpty() }
+        if (prevKey == null && nextKey == null) return null
+
+        val typedLeft = if (prevKey != null) staticNgramTable.bigramScore(prevKey, typedKey) else 0
+        val partnerLeft = if (prevKey != null) staticNgramTable.bigramScore(prevKey, partner) else 0
+        val typedRight = if (nextKey != null) staticNgramTable.bigramScore(typedKey, nextKey) else 0
+        val partnerRight = if (nextKey != null) staticNgramTable.bigramScore(partner, nextKey) else 0
+
+        // Avoid flipping German "das" -> "dass" solely on right-side pronoun frequency when
+        // left context is absent (e.g., relative clause after a noun or sentence start).
+        if (baseLang == "de" && typedKey == "das" && partner == "dass" &&
+            prevKey == null && typedRight > 0
+        ) {
+            return null
+        }
+
+        val typedTotal = typedLeft + typedRight
+        val partnerTotal = partnerLeft + partnerRight
+        if (partnerTotal < minWinScore) return null
+        if (partnerTotal - typedTotal < minMargin) return null
+        if (typedTotal > 0 && partnerTotal.toDouble() < typedTotal.toDouble() * minRatio) return null
+        return partner
+    }
+
     /**
      * Blends personal learned next-word scores from [AdaptiveDictionaryStore], quantized static
      * bigram scores (`1..255`) from [StaticNgramTable], and handwritten contextual fallbacks.
