@@ -138,6 +138,28 @@ class SettingsNavigationTest {
     }
 
     @Test
+    fun settingsBelow600dpStaySinglePane() {
+        // Fake window widths below the Material 3 medium breakpoint.
+        listOf(0, 320, 411, 599).forEach { widthDp ->
+            assertEquals(SettingsWindowSizeClass.COMPACT, settingsWindowSizeClassForWidthDp(widthDp))
+            assertEquals(false, isTwoPaneSettingsLayout(widthDp))
+        }
+    }
+
+    @Test
+    fun settingsAt600dpAndAboveUseTwoPane() {
+        // Fake window widths from sw >= 600dp (medium) upwards.
+        listOf(600, 839).forEach { widthDp ->
+            assertEquals(SettingsWindowSizeClass.MEDIUM, settingsWindowSizeClassForWidthDp(widthDp))
+            assertEquals(true, isTwoPaneSettingsLayout(widthDp))
+        }
+        listOf(840, 1280).forEach { widthDp ->
+            assertEquals(SettingsWindowSizeClass.EXPANDED, settingsWindowSizeClassForWidthDp(widthDp))
+            assertEquals(true, isTwoPaneSettingsLayout(widthDp))
+        }
+    }
+
+    @Test
     fun defaultActiveLocaleFollowsSupportedSystemLanguage() {
         assertEquals("fr", com.tapwing.keyboard.data.defaultActiveLocale("fr"))
         assertEquals("es", com.tapwing.keyboard.data.defaultActiveLocale("es"))
