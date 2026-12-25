@@ -159,6 +159,7 @@ data class VoicePolicyInput(
     val androidSystemSpeechAvailable: Boolean = false,
     val mlKitGenAiSpeechAvailable: Boolean = false,
     val geminiNanoAvailable: Boolean = false,
+    val geminiNanoCooldownActive: Boolean = false,
     val consentedCloudProviders: Set<String> = emptySet(),
     val primaryCloudAudioProvider: AiProviderType = AiProviderType.GEMINI_API,
     val primaryCloudAudioModel: String = CloudDictation.GEMINI_MODEL,
@@ -233,6 +234,7 @@ object VoicePipelinePolicy {
     const val ENGINE_KEY_GEMINI_LIVE = "gemini_live"
     const val ENGINE_KEY_ANDROID_ON_DEVICE = "android_on_device"
     const val ENGINE_KEY_MLKIT_GENAI_SPEECH = "mlkit_genai_speech"
+    const val ENGINE_KEY_GEMINI_NANO = "gemini_nano"
     const val ENGINE_KEY_LOCAL_LLM = "local_llm"
     const val ENGINE_KEY_CLOUD_CLEANUP = "cloud_cleanup"
 
@@ -463,10 +465,16 @@ object VoicePipelinePolicy {
         val localLlmReady = input.installedModels.localLlmModel != null &&
             allowLocalLlmCleanup &&
             !isCoolingDown(ENGINE_KEY_LOCAL_LLM)
+        val geminiNanoCoolingDown = input.geminiNanoCooldownActive ||
+            isCoolingDown(ENGINE_KEY_GEMINI_NANO)
         val geminiNanoReady = input.geminiNanoAvailable &&
+            !geminiNanoCoolingDown &&
             !isPrivate &&
             !input.isPowerSaveMode &&
             !input.thermalState.restrictsHeavyLocalModels
+        if (input.geminiNanoAvailable && geminiNanoCoolingDown) {
+            reasons += "gemini_nano_cooldown_local_fallback"
+        }
         val cloudCleanupReady = cloudCleanupAllowed && !isCoolingDown(ENGINE_KEY_CLOUD_CLEANUP)
 
         val cleanupEngine = when {
