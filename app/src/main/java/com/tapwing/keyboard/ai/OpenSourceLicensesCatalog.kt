@@ -102,7 +102,15 @@ object OpenSourceLicensesCatalog {
     }
 
     val dictionaryPacks: List<OpenSourceNotice> by lazy {
-        OfflineDictionaryPackManager.availablePacks.map { pack ->
+        listOf(
+            OpenSourceNotice(
+                name = "Bundled Starter Dictionaries — Deutsch & English (de.tsv.gz, en.tsv.gz)",
+                license = "CC-BY-SA-4.0 / CC-BY-2.0-FR",
+                copyrightOrAuthor = "Hermit Dave / OpenSubtitles2018 FrequencyWords, Tatoeba contributors, gambolputty/german-nouns (German Wiktionary contributors)",
+                url = "https://github.com/hermitdave/FrequencyWords",
+                note = "Top 40,000 entries each for Day-1 typing & casing. Frequencies from FrequencyWords (commit 525f9b56, CC-BY-SA-4.0); mid-sentence truecasing & English contractions from Tatoeba (2026-12-19 exports, CC-BY-2.0-FR); German noun casing fallback for words unseen in Tatoeba from gambolputty/german-nouns (commit da71a2bc, CC-BY-SA-4.0). Built reproducibly with scripts/build-dictionaries/generate_bundled_dictionaries.py."
+            )
+        ) + OfflineDictionaryPackManager.availablePacks.map { pack ->
             OpenSourceNotice(
                 name = "FrequencyWords — ${pack.displayName}",
                 license = pack.licenseName,
