@@ -26,8 +26,15 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Iterable
 
-TOKEN_RE = re.compile(r"[A-Za-zÀ-ÖØ-öø-ÿĀ-žẞß]+(?:['’-][A-Za-zÀ-ÖØ-öø-ÿĀ-žẞß]+)*")
-SENT_START_PREV_RE = re.compile(r"[.!?…:\n\"„“‚‘«»(\[]\s*$")
+ARABIC_HARAKAT_RE = re.compile(r"[\u064B-\u065F\u0670]")
+LETTER_CLASS = (
+    r"A-Za-z\u00C0-\u00D6\u00D8-\u00F6\u00F8-\u024F\u1E00-\u1EFF"
+    r"\u0370-\u03FF\u1F00-\u1FFF"
+    r"\u0400-\u04FF\u0500-\u052F"
+    r"\u0621-\u064A\u066E-\u06D3\u06FA-\u06FF"
+)
+TOKEN_RE = re.compile(rf"[{LETTER_CLASS}]+(?:['’ʼ-][{LETTER_CLASS}]+)*")
+SENT_START_PREV_RE = re.compile(r"[.!?…:\n\"„“‚‘«»(\[¿¡]\s*$")
 GERMAN_NOUN_SKIP_POS = ("Abkürzung", "Buchstabe", "Affix", "Gebundenes", "Suffix", "Symbol")
 ENGLISH_CONTRACTION_SUFFIXES = ("n't", "'m", "'ve", "'ll", "'re", "'d")
 ENGLISH_SPLIT_CONTRACTION_STUBS = frozenset({
@@ -87,8 +94,17 @@ def normalize_lang(lang_code: str) -> str:
     return base
 
 
-def normalize_key(word: str, lang: str) -> str:
+def normalize_word_for_lang(word: str, lang: str) -> str:
     normalized = unicodedata.normalize("NFC", word)
+    if lang == "ar":
+        # Strip Arabic harakat/tashkeel combining marks (Mn) so entries match unvocalized
+        # keyboard input and pass BundledDictionaryLoader.isValidWord (Char.isLetter()).
+        normalized = ARABIC_HARAKAT_RE.sub("", normalized)
+    return normalized
+
+
+def normalize_key(word: str, lang: str) -> str:
+    normalized = normalize_word_for_lang(word, lang)
     if lang == "tr":
         return normalized.replace("İ", "i").replace("I", "ı").lower()
     return normalized.lower()
@@ -131,13 +147,18 @@ def parse_entries(lines: Iterable[str], lang: str) -> list[tuple[str, int]]:
         if freq <= 0:
             continue
 
-        canonical = unicodedata.normalize("NFC", word_raw)
+        canonical = normalize_word_for_lang(word_raw, lang)
         if not is_valid_word(canonical):
             continue
 
         lower = normalize_key(canonical, lang)
         existing = dedup.get(lower)
-        if existing is None or freq > existing[1]:
+        if existing is None:
+            dedup[lower] = (canonical, freq)
+        elif lang == "ar":
+            # Sum frequencies when vocalized variants collapse to the same base form.
+            dedup[lower] = (existing[0], existing[1] + freq)
+        elif freq > existing[1]:
             dedup[lower] = (canonical, freq)
 
     sorted_items = sorted(
@@ -194,8 +215,8 @@ def load_tatoeba_truecase(
                 continue
             text = parts[2]
             for match in TOKEN_RE.finditer(text):
-                raw = match.group(0).replace("’", "'")
-                canonical = unicodedata.normalize("NFC", raw)
+                raw = match.group(0).replace("’", "'").replace("ʼ", "'")
+                canonical = normalize_word_for_lang(raw, lang)
                 if not is_valid_word(canonical):
                     continue
                 key = normalize_key(canonical, lang)

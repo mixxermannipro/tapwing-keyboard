@@ -210,6 +210,56 @@ class OfflineDictionaryPackManagerTest {
         assertNull(enPack.canonicalOf("didn"))
     }
 
+    @Test
+    fun bundledGlobalStarterPacksLoadCleanlyAcrossScriptsAndKeepMemoryCap() {
+        val locales = listOf("fr", "es", "it", "pt", "nl", "pl", "tr", "ru", "uk", "ar", "el")
+        var totalBytes = 0L
+        val loadedByLang = LinkedHashMap<String, BundledDictionaryPack>()
+
+        for (lang in locales) {
+            val file = locateRepoFile("app/src/main/assets/dictionaries/$lang.tsv.gz")
+            totalBytes += file.length()
+            assertTrue(
+                "$lang.tsv.gz must stay compact (<= 200 KB, was ${file.length()} bytes)",
+                file.length() <= 200L * 1024L
+            )
+            val pack = file.inputStream().use { BundledDictionaryLoader.loadGzip(lang, it) }
+            assertEquals("Expected 20,000 valid entries in $lang.tsv.gz", 20_000, pack.size)
+            loadedByLang[lang] = pack
+        }
+
+        assertTrue(
+            "Combined 11 global starter packs must be <= 1.5 MB (was $totalBytes bytes)",
+            totalBytes <= 1_536L * 1024L
+        )
+
+        // Spot-check diacritics, truecasing, Turkish dotted/dotless I, Cyrillic, Arabic, Greek
+        assertEquals("France", loadedByLang.getValue("fr").canonicalOf("france"))
+        assertEquals("Paris", loadedByLang.getValue("fr").canonicalOf("paris"))
+        assertEquals("España", loadedByLang.getValue("es").canonicalOf("españa"))
+        assertEquals("cómo", loadedByLang.getValue("es").canonicalOf("cómo"))
+        assertEquals("Italia", loadedByLang.getValue("it").canonicalOf("italia"))
+        assertEquals("Brasil", loadedByLang.getValue("pt").canonicalOf("brasil"))
+        assertEquals("Nederland", loadedByLang.getValue("nl").canonicalOf("nederland"))
+        assertEquals("poniedziałek", loadedByLang.getValue("pl").canonicalOf("poniedziałek"))
+        assertEquals("iyi", loadedByLang.getValue("tr").canonicalOf("İyi"))
+        assertEquals("İstanbul", loadedByLang.getValue("tr").canonicalOf("istanbul"))
+        assertEquals("Türkiye", loadedByLang.getValue("tr").canonicalOf("türkiye"))
+        assertEquals("Türkçe", loadedByLang.getValue("tr").canonicalOf("türkçe"))
+        assertEquals("Россия", loadedByLang.getValue("ru").canonicalOf("россия"))
+        assertEquals("Москва", loadedByLang.getValue("ru").canonicalOf("москва"))
+        assertEquals("понеділок", loadedByLang.getValue("uk").canonicalOf("понеділок"))
+        assertEquals("شكرا", loadedByLang.getValue("ar").canonicalOf("شكرا"))
+        assertEquals("مرحبا", loadedByLang.getValue("ar").canonicalOf("مرحبا"))
+        assertEquals("Ελλάδα", loadedByLang.getValue("el").canonicalOf("ελλάδα"))
+        assertEquals("Αθήνα", loadedByLang.getValue("el").canonicalOf("αθήνα"))
+
+        // Verify OfflineDictionaryPackManager memory cap stays bounded at MAX_LOADED_PACKS = 2
+        val maxLoadedField = OfflineDictionaryPackManager::class.java.getDeclaredField("MAX_LOADED_PACKS")
+        maxLoadedField.isAccessible = true
+        assertEquals(2, maxLoadedField.getInt(null))
+    }
+
     private fun locateRepoFile(relativePath: String): File {
         val candidates = listOf(
             File(relativePath),
