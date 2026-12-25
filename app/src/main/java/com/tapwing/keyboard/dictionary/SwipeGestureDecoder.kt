@@ -81,6 +81,133 @@ object SwipeGestureDecoder {
         offlinePack: LoadedDictionaryPack? = null,
         previousTwoWord: String? = null,
         appPackage: String? = null,
+        blockOffensiveWords: Boolean = true,
+        neuralBackend: SwipeDecoderBackend? = null
+    ): List<String> = decodeSwipeWithOutcome(
+        points = points,
+        keyCenters = keyCenters,
+        locale = locale,
+        previousWord = previousWord,
+        dictionaryStore = dictionaryStore,
+        secondaryLocales = secondaryLocales,
+        atSentenceStart = atSentenceStart,
+        offlinePack = offlinePack,
+        previousTwoWord = previousTwoWord,
+        appPackage = appPackage,
+        blockOffensiveWords = blockOffensiveWords,
+        neuralBackend = neuralBackend
+    ).candidates
+
+    /**
+     * Decodes a swipe gesture using [neuralBackend] when available and supported for [locale],
+     * falling back immediately to the geometric DTW decoder whenever the neural backend is
+     * missing, unavailable, unsupported, returns empty candidates, or fails.
+     *
+     * [kotlinx.coroutines.CancellationException] is always propagated. No swipe points or
+     * context are ever logged, persisted, or transmitted.
+     */
+    fun decodeSwipeWithOutcome(
+        points: List<SwipePoint>,
+        keyCenters: List<KeyCenter>,
+        locale: String,
+        previousWord: String? = null,
+        dictionaryStore: AdaptiveDictionaryStore? = null,
+        secondaryLocales: List<String> = emptyList(),
+        atSentenceStart: Boolean = false,
+        offlinePack: LoadedDictionaryPack? = null,
+        previousTwoWord: String? = null,
+        appPackage: String? = null,
+        blockOffensiveWords: Boolean = true,
+        neuralBackend: SwipeDecoderBackend? = null
+    ): SwipeDecodeOutcome {
+        if (neuralBackend == null) {
+            return SwipeDecodeOutcome(
+                candidates = decodeSwipeDtw(
+                    points = points,
+                    keyCenters = keyCenters,
+                    locale = locale,
+                    previousWord = previousWord,
+                    dictionaryStore = dictionaryStore,
+                    secondaryLocales = secondaryLocales,
+                    atSentenceStart = atSentenceStart,
+                    offlinePack = offlinePack,
+                    previousTwoWord = previousTwoWord,
+                    appPackage = appPackage,
+                    blockOffensiveWords = blockOffensiveWords
+                ),
+                source = SwipeDecodeSource.DTW_FALLBACK,
+                fallbackReason = SwipeFallbackReason.NO_NEURAL_BACKEND,
+                backendName = CompositeSwipeDecoder.DTW_BACKEND_NAME
+            )
+        }
+
+        val baseLang = KeyboardLocales.baseLang(locale)
+        val filteredBackend = if (dictionaryStore == null && !blockOffensiveWords) {
+            neuralBackend
+        } else {
+            object : SwipeDecoderBackend {
+                override val backendName: String
+                    get() = neuralBackend.backendName
+                override val supportedLocales: Set<String>
+                    get() = neuralBackend.supportedLocales
+                override val isAvailable: Boolean
+                    get() = neuralBackend.isAvailable
+
+                override fun supportsLocale(locale: String): Boolean =
+                    neuralBackend.supportsLocale(locale)
+
+                override fun decode(request: SwipeDecodeRequest): List<String> =
+                    neuralBackend.decode(request).filter { word ->
+                        val lower = lowercaseForLang(word.trim(), baseLang)
+                        lower.isNotEmpty() &&
+                            dictionaryStore?.isBlockedWord(lower) != true &&
+                            (!blockOffensiveWords || !LanguageVocabularies.isOffensiveWord(lower))
+                    }
+            }
+        }
+
+        val composite = CompositeSwipeDecoder(
+            neuralBackend = filteredBackend,
+            dtwFallback = { request ->
+                decodeSwipeDtw(
+                    points = request.points,
+                    keyCenters = request.keyCenters,
+                    locale = request.locale,
+                    previousWord = request.previousWord,
+                    dictionaryStore = dictionaryStore,
+                    secondaryLocales = secondaryLocales,
+                    atSentenceStart = request.atSentenceStart,
+                    offlinePack = offlinePack,
+                    previousTwoWord = previousTwoWord,
+                    appPackage = appPackage,
+                    blockOffensiveWords = request.blockOffensiveWords
+                )
+            }
+        )
+        return composite.decodeWithFallback(
+            SwipeDecodeRequest(
+                points = points,
+                keyCenters = keyCenters,
+                locale = locale,
+                maxResults = SwipeDecodeRequest.DEFAULT_MAX_RESULTS,
+                atSentenceStart = atSentenceStart,
+                previousWord = previousWord,
+                blockOffensiveWords = blockOffensiveWords
+            )
+        )
+    }
+
+    internal fun decodeSwipeDtw(
+        points: List<SwipePoint>,
+        keyCenters: List<KeyCenter>,
+        locale: String,
+        previousWord: String? = null,
+        dictionaryStore: AdaptiveDictionaryStore? = null,
+        secondaryLocales: List<String> = emptyList(),
+        atSentenceStart: Boolean = false,
+        offlinePack: LoadedDictionaryPack? = null,
+        previousTwoWord: String? = null,
+        appPackage: String? = null,
         blockOffensiveWords: Boolean = true
     ): List<String> {
         if (points.size < 2 || keyCenters.isEmpty()) return emptyList()

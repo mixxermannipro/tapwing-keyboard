@@ -3,6 +3,7 @@
 package com.tapwing.keyboard.dictionary
 
 import com.tapwing.keyboard.data.KeyboardLocales
+import com.tapwing.keyboard.util.runCatchingCancellable
 import java.util.Locale
 import kotlin.math.exp
 import kotlin.math.ln
@@ -424,5 +425,152 @@ class NeuralSwipeDecoder(
             val diff = lo - hi
             return if (diff < -60.0) hi else hi + ln(1.0 + exp(diff))
         }
+    }
+}
+
+/**
+ * Identifies which decoder path produced a swipe decode result.
+ */
+enum class SwipeDecodeSource {
+    NEURAL,
+    DTW_FALLBACK
+}
+
+/**
+ * Diagnostic reason explaining why decoding fell back to geometric DTW.
+ * Contains no gesture coordinates, text, or personal data.
+ */
+enum class SwipeFallbackReason {
+    NO_NEURAL_BACKEND,
+    BACKEND_UNAVAILABLE,
+    LOCALE_UNSUPPORTED,
+    EMPTY_RESULT,
+    BACKEND_ERROR
+}
+
+/**
+ * Result of a composite swipe decode including the winning candidates and source metadata.
+ */
+data class SwipeDecodeOutcome(
+    val candidates: List<String>,
+    val source: SwipeDecodeSource,
+    val fallbackReason: SwipeFallbackReason? = null,
+    val backendName: String? = null
+)
+
+/**
+ * Composite swipe decoder that prefers [neuralBackend] when available and supported for the
+ * requested locale, falling back immediately and silently to geometric DTW ([dtwFallback]) on
+ * unavailability, unsupported locale, empty output, or non-cancellation errors.
+ *
+ * Guarantees:
+ * - Zero network calls, zero telemetry, zero persistent logging of swipe paths or context.
+ * - Safe in `privateEditor`, `incognitoMode`, and `IME_FLAG_NO_PERSONALIZED_LEARNING`.
+ * - Always propagates [kotlinx.coroutines.CancellationException].
+ */
+class CompositeSwipeDecoder(
+    private val neuralBackend: SwipeDecoderBackend? = null,
+    private val dtwFallback: (SwipeDecodeRequest) -> List<String> = { request ->
+        SwipeGestureDecoder.decodeSwipeDtw(
+            points = request.points,
+            keyCenters = request.keyCenters,
+            locale = request.locale,
+            previousWord = request.previousWord,
+            atSentenceStart = request.atSentenceStart,
+            blockOffensiveWords = request.blockOffensiveWords
+        )
+    }
+) : SwipeDecoderBackend {
+    override val backendName: String
+        get() = neuralBackend?.backendName ?: DTW_BACKEND_NAME
+
+    override val supportedLocales: Set<String>
+        get() = emptySet()
+
+    override val isAvailable: Boolean
+        get() = true
+
+    override fun decode(request: SwipeDecodeRequest): List<String> =
+        decodeWithFallback(request).candidates
+
+    fun decodeWithFallback(request: SwipeDecodeRequest): SwipeDecodeOutcome {
+        val maxResults = request.maxResults.coerceAtLeast(0)
+        if (maxResults == 0 || request.points.size < 2 || request.keyCenters.isEmpty()) {
+            return SwipeDecodeOutcome(
+                candidates = emptyList(),
+                source = SwipeDecodeSource.DTW_FALLBACK,
+                fallbackReason = null,
+                backendName = DTW_BACKEND_NAME
+            )
+        }
+
+        val backend = neuralBackend
+        val fallbackReason: SwipeFallbackReason = if (backend == null) {
+            SwipeFallbackReason.NO_NEURAL_BACKEND
+        } else {
+            val isAvailable = runCatchingCancellable { backend.isAvailable }
+                .getOrElse {
+                    return fallbackOutcome(request, SwipeFallbackReason.BACKEND_ERROR, maxResults)
+                }
+            if (!isAvailable) {
+                SwipeFallbackReason.BACKEND_UNAVAILABLE
+            } else {
+                val isLocaleSupported = runCatchingCancellable { backend.supportsLocale(request.locale) }
+                    .getOrElse {
+                        return fallbackOutcome(request, SwipeFallbackReason.BACKEND_ERROR, maxResults)
+                    }
+                if (!isLocaleSupported) {
+                    SwipeFallbackReason.LOCALE_UNSUPPORTED
+                } else {
+                    val rawCandidates = runCatchingCancellable { backend.decode(request) }
+                        .getOrElse {
+                            return fallbackOutcome(request, SwipeFallbackReason.BACKEND_ERROR, maxResults)
+                        }
+                    val cleaned = rawCandidates
+                        .asSequence()
+                        .map { it.trim() }
+                        .filter { it.isNotEmpty() }
+                        .distinct()
+                        .take(maxResults)
+                        .toList()
+                    if (cleaned.isNotEmpty()) {
+                        return SwipeDecodeOutcome(
+                            candidates = cleaned,
+                            source = SwipeDecodeSource.NEURAL,
+                            fallbackReason = null,
+                            backendName = backend.backendName
+                        )
+                    }
+                    SwipeFallbackReason.EMPTY_RESULT
+                }
+            }
+        }
+
+        return fallbackOutcome(request, fallbackReason, maxResults)
+    }
+
+    private fun fallbackOutcome(
+        request: SwipeDecodeRequest,
+        reason: SwipeFallbackReason,
+        maxResults: Int
+    ): SwipeDecodeOutcome {
+        val dtwCandidates = runCatchingCancellable { dtwFallback(request) }
+            .getOrDefault(emptyList())
+            .asSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .take(maxResults)
+            .toList()
+        return SwipeDecodeOutcome(
+            candidates = dtwCandidates,
+            source = SwipeDecodeSource.DTW_FALLBACK,
+            fallbackReason = reason,
+            backendName = DTW_BACKEND_NAME
+        )
+    }
+
+    companion object {
+        const val DTW_BACKEND_NAME = "geometric-dtw"
     }
 }
