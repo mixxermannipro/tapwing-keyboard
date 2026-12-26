@@ -4,6 +4,8 @@ All notable changes to Tapwing are documented in this file.
 
 ## [Unreleased]
 
+## [2.11.2] — `versionCode = 32` (2026-12-26)
+
 ## [2.11.1] — `versionCode = 31` (2026-12-21)
 
 ### Stabiler Wechsel auf die Symbol-Tastatur (`?123`)
