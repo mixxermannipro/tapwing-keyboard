@@ -128,15 +128,17 @@ private fun LiquidGlassPopupSurface(
             crossWindowBlurEnabled = kbColors.windowBlurRadiusDp > 0f
         )
     }
+    val popupSurfaceColor = fallbackColor.copy(alpha = maxOf(fallbackColor.alpha, 0.97f))
     Surface(
         shape = shape,
-        color = if (blurState.hardwareBlurEnabled) Color.Transparent else fallbackColor,
+        color = if (blurState.hardwareBlurEnabled) Color.Transparent else popupSurfaceColor,
         shadowElevation = shadowElevation,
         border = if (blurState.hardwareBlurEnabled) BorderStroke(0.8.dp, kbColors.keyBorder) else null
     ) {
         if (blurState.hardwareBlurEnabled) {
             Box {
                 // Blur only the translucent glass backdrop layer so glyphs remain sharp.
+                // Keep high opacity because a Popup layer cannot blur underlying keyboard keys.
                 Box(
                     modifier = Modifier
                         .matchParentSize()
@@ -144,8 +146,8 @@ private fun LiquidGlassPopupSurface(
                         .background(
                             Brush.verticalGradient(
                                 listOf(
-                                    fallbackColor.copy(alpha = (fallbackColor.alpha * 0.92f).coerceIn(0f, 1f)),
-                                    fallbackColor
+                                    popupSurfaceColor.copy(alpha = 0.96f),
+                                    popupSurfaceColor
                                 )
                             )
                         )

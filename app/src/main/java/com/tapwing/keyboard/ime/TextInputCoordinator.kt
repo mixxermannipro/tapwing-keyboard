@@ -1741,11 +1741,18 @@ class TextInputCoordinator(
 
     internal fun performTextEditAction(host: TextInputHost, target: TextTarget, action: TextEditAction) {
         finishComposing(target)
-        val metaShift = if (host.uiState.textEditSelectionActive) KeyEvent.META_SHIFT_ON else 0
+        val selecting = host.uiState.textEditSelectionActive
+        val metaShift = if (selecting) KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON else 0
         fun sendNav(code: Int, meta: Int = metaShift) {
             val now = uptimeMsProvider()
+            if (selecting) {
+                target.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SHIFT_LEFT, 0, meta, -1, 0, SOFT_KEY_FLAGS))
+            }
             target.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, code, 0, meta, -1, 0, SOFT_KEY_FLAGS))
             target.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, code, 0, meta, -1, 0, SOFT_KEY_FLAGS))
+            if (selecting) {
+                target.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SHIFT_LEFT, 0, 0, -1, 0, SOFT_KEY_FLAGS))
+            }
         }
 
         when (action) {
@@ -2141,6 +2148,14 @@ class TextInputCoordinator(
         return true
     }
 
+    private fun isExpectedBackspaceSwipeSelectionUpdate(newSelStart: Int, newSelEnd: Int): Boolean {
+        val anchor = swipeSelectionAnchorEnd
+        if (anchor < 0) return false
+        val normStart = minOf(newSelStart, newSelEnd)
+        val normEnd = maxOf(newSelStart, newSelEnd)
+        return normEnd == anchor && normStart in swipeSelectionStarts
+    }
+
     internal fun onSelectionChanged(
         host: TextInputHost,
         target: TextTarget?,
@@ -2189,9 +2204,10 @@ class TextInputCoordinator(
         val expectedSelf = pendingSelfSelectionTarget
         val withinSelfWindow = pendingSelfSelectionUptimeMs > 0L &&
             (uptimeMsProvider() - pendingSelfSelectionUptimeMs) in 0L..250L
-        val isSelfSelectionUpdate = withinSelfWindow &&
+        val isSwipeSelectionUpdate = isExpectedBackspaceSwipeSelectionUpdate(newSelStart, newSelEnd)
+        val isSelfSelectionUpdate = (withinSelfWindow &&
             newSelStart == newSelEnd &&
-            (expectedSelf == null || newSelStart == expectedSelf)
+            (expectedSelf == null || newSelStart == expectedSelf)) || isSwipeSelectionUpdate
         pendingSelfSelectionTarget = null
         pendingSelfSelectionUptimeMs = 0L
         if (!isSelfSelectionUpdate) {

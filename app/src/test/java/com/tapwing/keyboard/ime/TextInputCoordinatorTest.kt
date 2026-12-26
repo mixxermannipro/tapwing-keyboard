@@ -649,6 +649,54 @@ class TextInputCoordinatorTest {
     }
 
     @Test
+    fun backspaceSwipeSelectionSurvivesAsyncOnSelectionUpdatedAndCancelsOnExternalMove() {
+        val host = FakeTextInputHost()
+        val coord = TextInputCoordinator()
+        val target = FakeTextTarget("Hello te")
+
+        try {
+            // Simulate Android's async onUpdateSelection firing right after each setSelection call.
+            coord.adjustBackspaceSwipeSelection(target, deltaWords = -1)
+            assertEquals(" te", target.getSelectedText())
+            coord.onSelectionChanged(host, target, 8, 8, 5, 8, -1, -1)
+
+            // Releasing after self-initiated onUpdateSelection must still delete the highlighted word.
+            coord.commitBackspaceSwipeSelection(host, target)
+            assertEquals("Hello", target.text)
+
+            // External cursor move outside the active swipe selection must still clear it safely.
+            val target2 = FakeTextTarget("one two three")
+            coord.adjustBackspaceSwipeSelection(target2, deltaWords = -1)
+            assertEquals(" three", target2.getSelectedText())
+            coord.onSelectionChanged(host, target2, 7, 13, 1, 1, -1, -1)
+            coord.commitBackspaceSwipeSelection(host, target2)
+            assertEquals("one two three", target2.text)
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun textEditSelectionWrapsNavigationKeyWithShiftKeyEvents() {
+        val host = FakeTextInputHost()
+        host.updateUiState { it.copy(textEditSelectionActive = true) }
+        val coord = TextInputCoordinator()
+        val target = FakeTextTarget("abcdef")
+
+        try {
+            coord.performTextEditAction(host, target, TextEditAction.RIGHT)
+            assertEquals(4, target.sentKeyEvents.size)
+
+            host.updateUiState { it.copy(textEditSelectionActive = false) }
+            target.sentKeyEvents.clear()
+            coord.performTextEditAction(host, target, TextEditAction.RIGHT)
+            assertEquals(2, target.sentKeyEvents.size)
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
     fun coalescedHoldBackspaceCombinesIntoSingleUndoStep() {
         val host = FakeTextInputHost()
         val coord = TextInputCoordinator()
