@@ -130,6 +130,28 @@ jobs:
       - name: Verify docs version consistency
         run: ./scripts/check-docs-version.sh
 
+      - name: Ensure Fastlane changelog exists for bumped versionCode
+        env:
+          INPUT_RELEASE_NOTES: ${{ inputs.release_notes }}
+          NEW_CODE: ${{ steps.version.outputs.version_code }}
+          NEW_NAME: ${{ steps.version.outputs.version_name }}
+        run: |
+          set -euo pipefail
+          for locale in de-DE en-US; do
+            cl_dir="fastlane/metadata/android/${locale}/changelogs"
+            cl_file="${cl_dir}/${NEW_CODE}.txt"
+            if [ ! -f "$cl_file" ]; then
+              mkdir -p "$cl_dir"
+              if [ -n "${INPUT_RELEASE_NOTES// }" ]; then
+                printf '%s\n' "$INPUT_RELEASE_NOTES" > "$cl_file"
+              elif [ "$locale" = "de-DE" ]; then
+                printf 'Tapwing %s: Fehlerbehebungen, Tipp-Verbesserungen und QA-Feinschliff.\n' "$NEW_NAME" > "$cl_file"
+              else
+                printf 'Tapwing %s: bug fixes, typing improvements, and QA polish.\n' "$NEW_NAME" > "$cl_file"
+              fi
+            fi
+          done
+
       - name: Materialize temporary signing & Play credentials
         env:
           SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
@@ -268,7 +290,9 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add version.properties README.md docs/README.en.md CHANGELOG.md \
             PLAY_STORE_GUIDE.md docs/play-store/DATA_SAFETY_AND_REVIEW.md \
-            site/public/js/site-config.js site/public/index.html site/public/en/index.html site/public/privacy.html
+            site/public/js/site-config.js site/public/index.html site/public/en/index.html site/public/privacy.html \
+            "fastlane/metadata/android/de-DE/changelogs/${NEW_CODE}.txt" \
+            "fastlane/metadata/android/en-US/changelogs/${NEW_CODE}.txt"
           git commit -s -m "chore(release): bump version to v${NEW_NAME} (code ${NEW_CODE})"
           if ! git push origin HEAD:main; then
             echo "Direct push to main blocked by branch protection; creating and merging release PR..."
