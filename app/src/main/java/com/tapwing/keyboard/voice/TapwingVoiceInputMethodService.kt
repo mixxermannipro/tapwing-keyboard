@@ -35,6 +35,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -47,6 +48,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -61,6 +63,7 @@ import com.tapwing.keyboard.data.TapwingPreferencesRepository
 import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.ime.SensitiveEditorGuard
 import com.tapwing.keyboard.ime.attachViewTreeOwners
+import com.tapwing.keyboard.ime.isDarkThemeForNavBar
 import com.tapwing.keyboard.settings.SettingsActivity
 import com.tapwing.keyboard.settings.SettingsRoute
 import com.tapwing.keyboard.ui.theme.TapwingTheme
@@ -170,6 +173,14 @@ class TapwingVoiceInputMethodService :
                 val state by voiceUiState.collectAsState()
                 val prefs by prefsRepo.prefsFlow.collectAsState(initial = TapwingPrefs())
                 val baseCtx = LocalContext.current
+                val systemNight = (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                    android.content.res.Configuration.UI_MODE_NIGHT_YES
+                val isDark = isDarkThemeForNavBar(prefs, systemNight)
+                LaunchedEffect(isDark) {
+                    window?.window?.let { win ->
+                        WindowInsetsControllerCompat(win, win.decorView).isAppearanceLightNavigationBars = !isDark
+                    }
+                }
                 val localizedCtx = remember(baseCtx, prefs.appUiLocale) {
                     KeyboardLocales.localizedContext(baseCtx, prefs.appUiLocale)
                 }

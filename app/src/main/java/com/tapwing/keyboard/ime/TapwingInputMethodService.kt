@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -1081,7 +1082,7 @@ class TapwingInputMethodService :
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(kbColors.boardBackground)
-                            .padding(bottom = navBarBottom)
+                            .padding(bottom = navBarBottom + 20.dp)
                     ) {
                         HardwareKeyboardCompanionBar(
                             prefs = currentPrefs,

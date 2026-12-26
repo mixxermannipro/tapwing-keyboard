@@ -363,7 +363,7 @@ fun TapwingKeyboardRoot(
                     modifier = Modifier
                         .fillMaxWidth()
                         .then(backgroundModifier)
-                        .padding(bottom = if (isFloating) 0.dp else navBarBottom)
+                        .padding(bottom = navBarBottom)
                 ) {
                 if (isFloating) {
                     FloatingDragHandleBar(

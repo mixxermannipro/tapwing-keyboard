@@ -58,6 +58,7 @@ class Wave11QaFixesTest {
         ).readText()
 
         assertTrue("Voice IME must read WindowInsets.navigationBars", "WindowInsets.navigationBars" in src)
+        assertTrue("Voice IME must set light/dark nav bar icon contrast", "isAppearanceLightNavigationBars = !isDark" in src)
         assertTrue("Voice IME must pass user theme preferences into TapwingTheme", "appleModeEnabled = prefs.appleModeEnabled" in src)
         assertTrue("Voice IME must apply appUiLocale via localizedContext", "KeyboardLocales.localizedContext(baseCtx, prefs.appUiLocale)" in src)
         assertTrue("Voice IME must hide stop indicator dot at 0f", "drawStopIndicator = {}" in src)
