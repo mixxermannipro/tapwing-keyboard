@@ -1380,6 +1380,84 @@ internal object VoiceCoordinatorCore {
 }
 
 /**
+ * Pure-JVM session tracker for detached (non-composing) dictation capture used by inline panels
+ * such as `TranslatePanel`. Ensures partial and final transcripts never leak into the host editor,
+ * are delivered at most once, and are dropped immediately on editor switch, privacy lock, or cancel.
+ */
+internal class DetachedDictationSession {
+    data class Target(
+        val editorGeneration: Long,
+        val onTranscript: (String) -> Unit,
+        val onError: (String?) -> Unit
+    )
+
+    @Volatile
+    private var activeTarget: Target? = null
+
+    val isActive: Boolean
+        get() = activeTarget != null
+
+    fun start(
+        editorGeneration: Long,
+        onTranscript: (String) -> Unit,
+        onError: (String?) -> Unit
+    ) {
+        activeTarget = Target(
+            editorGeneration = editorGeneration,
+            onTranscript = onTranscript,
+            onError = onError
+        )
+    }
+
+    fun deliverPartial(
+        partial: String,
+        currentEditorGeneration: Long,
+        privateEditor: Boolean,
+        interactiveTypingAllowed: Boolean
+    ): Boolean {
+        val target = activeTarget ?: return false
+        if (privateEditor || !interactiveTypingAllowed || target.editorGeneration != currentEditorGeneration) {
+            activeTarget = null
+            return false
+        }
+        val clean = partial.trim()
+        if (clean.isNotEmpty()) {
+            target.onTranscript(clean)
+        }
+        return true
+    }
+
+    fun consumeFinal(
+        raw: String,
+        currentEditorGeneration: Long,
+        privateEditor: Boolean,
+        interactiveTypingAllowed: Boolean
+    ): Boolean {
+        val target = activeTarget ?: return false
+        activeTarget = null
+        if (privateEditor || !interactiveTypingAllowed || target.editorGeneration != currentEditorGeneration) {
+            return true // Consumed and dropped so it never leaks to the host editor.
+        }
+        val clean = raw.trim()
+        if (clean.isNotEmpty()) {
+            target.onTranscript(clean)
+        }
+        return true
+    }
+
+    fun consumeError(message: String?): Boolean {
+        val target = activeTarget ?: return false
+        activeTarget = null
+        target.onError(message?.takeIf { it.isNotBlank() })
+        return true
+    }
+
+    fun clear() {
+        activeTarget = null
+    }
+}
+
+/**
  * Coordinates voice dictation lifecycle, cloud/local provider setup, multilingual switching,
  * voice commands, and quick AI voice polish actions.
  */
@@ -1433,6 +1511,8 @@ internal class VoiceSessionCoordinator(
         private set
 
     internal val voiceCommitDiffTracker = VoiceCommitDiffTracker()
+    internal val detachedDictation = DetachedDictationSession()
+    private var detachedErrorJob: Job? = null
 
     private var lastRawTranscriptForUndo: String = ""
     private var speechTranslationState: SpeechTranslationSessionState = SpeechTranslationSessionState()
@@ -1445,13 +1525,24 @@ internal class VoiceSessionCoordinator(
     private var cachedNanoPromptAvailable: Boolean = false
 
     private fun updateLiveComposingText(partial: String) {
+        val snapshot = editorSnapshotProvider()
+        val prefs = prefsProvider()
+        if (detachedDictation.isActive) {
+            if (partial.isNotEmpty()) {
+                detachedDictation.deliverPartial(
+                    partial = partial,
+                    currentEditorGeneration = snapshot.generation,
+                    privateEditor = snapshot.privateEditor,
+                    interactiveTypingAllowed = snapshot.interactiveTypingAllowed
+                )
+            }
+            return
+        }
         val ic = connectionProvider() ?: run {
             streamingComposingActive = false
             activeComposingText = ""
             return
         }
-        val snapshot = editorSnapshotProvider()
-        val prefs = prefsProvider()
         if (partial.isEmpty()) {
             clearLiveComposingText()
             return
@@ -1899,7 +1990,76 @@ internal class VoiceSessionCoordinator(
         }
     }
 
-    fun startVoice(gesture: SttGesture = SttGesture.TAP) {
+    fun startDetachedDictation(
+        onTranscript: (String) -> Unit,
+        onError: (String?) -> Unit
+    ): Boolean {
+        val snapshot = editorSnapshotProvider()
+        if (!VoiceCoordinatorCore.canStartVoice(snapshot.privateEditor, snapshot.interactiveTypingAllowed)) {
+            onError(null)
+            return false
+        }
+        holdGestureTracker.cancel()
+        clearLiveComposingText()
+        detachedErrorJob?.cancel()
+        voiceController.clearError()
+        detachedDictation.start(
+            editorGeneration = snapshot.generation,
+            onTranscript = onTranscript,
+            onError = onError
+        )
+        detachedErrorJob = scope.launch {
+            voiceController.state.collect { state ->
+                val error = state.errorMessage
+                if (!error.isNullOrBlank() && detachedDictation.consumeError(error)) {
+                    detachedErrorJob?.cancel()
+                    detachedErrorJob = null
+                }
+            }
+        }
+        startVoice(gesture = SttGesture.TAP, detached = true)
+        return true
+    }
+
+    fun stopDetachedDictation() {
+        if (!detachedDictation.isActive) return
+        holdGestureTracker.cancel()
+        voiceController.finishAndCommit()
+    }
+
+    fun cancelDetachedDictation() {
+        val wasActive = detachedDictation.isActive
+        detachedErrorJob?.cancel()
+        detachedErrorJob = null
+        detachedDictation.clear()
+        if (wasActive) {
+            cancel()
+        }
+    }
+
+    fun dispatchDetachedTranscript(raw: String): Boolean {
+        if (!detachedDictation.isActive) return false
+        val sessionId = activeSessionId
+        if (sessionId > 0L && !voiceController.tryMarkSessionCommitted(sessionId)) {
+            return true
+        }
+        val snapshot = editorSnapshotProvider()
+        onCloudBadgeChange(null)
+        detachedErrorJob?.cancel()
+        detachedErrorJob = null
+        activeDirectAudioContext = null
+        activeSessionPlan = null
+        activeSessionId = 0L
+        voicePrefs = null
+        return detachedDictation.consumeFinal(
+            raw = raw,
+            currentEditorGeneration = snapshot.generation,
+            privateEditor = snapshot.privateEditor,
+            interactiveTypingAllowed = snapshot.interactiveTypingAllowed
+        )
+    }
+
+    fun startVoice(gesture: SttGesture = SttGesture.TAP, detached: Boolean = false) {
         val snapshot = editorSnapshotProvider()
         if (!VoiceCoordinatorCore.canStartVoice(snapshot.privateEditor, snapshot.interactiveTypingAllowed)) return
         val prefs = prefsProvider()
@@ -1982,24 +2142,28 @@ internal class VoiceSessionCoordinator(
         } else {
             emptySet()
         }
-        val surroundingSnapshot = if (!snapshot.privateEditor && !prefs.incognitoMode && snapshot.languageToolsAllowed) {
+        val surroundingSnapshot = if (!detached && !snapshot.privateEditor && !prefs.incognitoMode && snapshot.languageToolsAllowed) {
             connectionProvider()?.safeGetSurroundingSnapshot(beforeChars = 240, afterChars = 0)
         } else {
             null
         }
-        val rawBeforeCursor = if (sessionPlan.privacyPolicy.localCursorContextAllowed) {
+        val rawBeforeCursor = if (!detached && sessionPlan.privacyPolicy.localCursorContextAllowed) {
             surroundingSnapshot?.before.orEmpty()
         } else {
             ""
         }
-        val cloudCursorContextAllowed = sessionPlan.privacyPolicy.cloudCursorContextAllowed
+        val cloudCursorContextAllowed = !detached && sessionPlan.privacyPolicy.cloudCursorContextAllowed
         val capturedSelection = surroundingSnapshot?.selected.orEmpty()
         val selectedTextForCloud = VoiceCoordinatorCore.resolveCloudCursorSelection(cloudCursorContextAllowed, capturedSelection)
-        activeDirectAudioContext = DirectAudioSessionContext(
-            editorGeneration = snapshot.generation,
-            capturedSelection = capturedSelection,
-            cloudContextAllowed = cloudCursorContextAllowed
-        )
+        activeDirectAudioContext = if (detached) {
+            null
+        } else {
+            DirectAudioSessionContext(
+                editorGeneration = snapshot.generation,
+                capturedSelection = capturedSelection,
+                cloudContextAllowed = cloudCursorContextAllowed
+            )
+        }
         val contextBundle = DictationContextPolicy.buildContextBundle(
             snapshot = snapshot,
             prefs = prefs,
@@ -2212,7 +2376,7 @@ internal class VoiceSessionCoordinator(
             sessionPlan = sessionPlan,
             missingModelNotice = honestyStatus.missingModelNotice,
             gesture = gesture,
-            allowRetryArtifact = VoiceCoordinatorCore.resolveAllowRetryArtifact(
+            allowRetryArtifact = !detached && VoiceCoordinatorCore.resolveAllowRetryArtifact(
                 privateEditor = snapshot.privateEditor,
                 incognitoMode = prefs.incognitoMode,
                 isSensitiveContextField = isSensitiveContextField
@@ -2237,6 +2401,9 @@ internal class VoiceSessionCoordinator(
         holdGestureTracker.cancel()
         lastRawTranscriptForUndo = ""
         clearLiveComposingText()
+        detachedErrorJob?.cancel()
+        detachedErrorJob = null
+        detachedDictation.clear()
         voiceEditGeneration++
         voiceEditJob?.cancel()
         voiceEditJob = null
@@ -2468,6 +2635,10 @@ internal class VoiceSessionCoordinator(
      * pass), edits go through the existing deterministic replacement path.
      */
     fun handleDirectAudio(direct: com.tapwing.keyboard.stt.DirectTranscription) {
+        if (detachedDictation.isActive) {
+            dispatchDetachedTranscript(direct.text)
+            return
+        }
         val prefs = voicePrefs ?: return
         val sessionId = activeSessionId
         if (sessionId > 0L && !voiceController.tryMarkSessionCommitted(sessionId)) {

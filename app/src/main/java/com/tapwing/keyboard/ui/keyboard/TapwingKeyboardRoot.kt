@@ -124,8 +124,8 @@ import kotlinx.coroutines.flow.stateIn
  *   left unannotated so Strong Skipping compares them by reference (`===`) instead of
  *   running deep `.equals()` scans; do not wrap them in `@Immutable` raw-collection holders.
  * - Callback bundles (`*Callbacks`) hold function references only and remain `@Immutable`.
- * - External `@Immutable` models passed through this root (`TapwingPrefs`,
- *   `InlineAutofillStripState`) are audited in the PR report as out-of-scope follow-ups.
+ * - External `@Immutable` models passed through this root (`TapwingPrefs`) are audited
+ *   separately from this file; `InlineAutofillStripState` is intentionally unannotated.
  */
 @Composable
 fun TapwingKeyboardRoot(
