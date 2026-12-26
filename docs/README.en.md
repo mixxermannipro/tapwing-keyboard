@@ -6,7 +6,7 @@
 
 **Fast, privacy-first Android keyboard with 15 layouts (incl. RTL/Arabic, Cyrillic & Greek), intent-based offline dictation, free-form voice editing, inline autofill/passkeys, on-device Audio-LLM, text OCR — and zero tracking.**
 
-![Version 2.11.1](https://img.shields.io/badge/Version-2.11.1-6750A4?style=flat-square)
+![Version 2.11.2](https://img.shields.io/badge/Version-2.11.2-6750A4?style=flat-square)
 ![Android 10+](https://img.shields.io/badge/Android-10%2B-307D5D?style=flat-square&logo=android&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7451BD?style=flat-square&logo=kotlin&logoColor=white)
 ![License Open Source (GPL-3.0-or-later)](https://img.shields.io/badge/License-Open%20Source%20(GPL--3.0--or--later)-307D5D?style=flat-square)
@@ -21,12 +21,12 @@
 
 </div>
 
-Tapwing `2.11.1` (`versionCode = 31`) supports Android 10–17 (`arm64-v8a`) with verified 16 KB ELF page alignment, focusing on private on-device dictation, reliable DE/EN typing, modern Inline Autofill & Passkeys, local AI writing tools, and strict data isolation. Tapwing is free and open-source software (GPL-3.0-or-later); see [licensing](licensing.md).
+Tapwing `2.11.2` (`versionCode = 32`) supports Android 10–17 (`arm64-v8a`) with verified 16 KB ELF page alignment, focusing on private on-device dictation, reliable DE/EN typing, modern Inline Autofill & Passkeys, local AI writing tools, and strict data isolation. Tapwing is free and open-source software (GPL-3.0-or-later); see [licensing](licensing.md).
 
 <!-- auto:latest-changes:start -->
 ### Latest Changes
 
-**2.11.1** · 2026-12-21 · [Full changelog](../CHANGELOG.md)
+**2.11.2** · 2026-12-26 · [Full changelog](../CHANGELOG.md)
 <!-- auto:latest-changes:end -->
 
 ## What You Can Do
