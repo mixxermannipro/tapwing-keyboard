@@ -169,8 +169,9 @@ jobs:
           # The bump commit pushed afterwards carries no [skip ci], so the
           # resulting main commit also gets its own CI run.
           echo "Release source commit: $(git rev-parse HEAD) (+ local version bump, uncommitted)"
-          ./gradlew :app:assemblePlayDebug :app:assembleFossDebug :app:testPlayDebugUnitTest :app:testFossDebugUnitTest :app:lintPlayDebug :app:lintFossDebug :app:lintPlayRelease :app:lintFossRelease :app:assemblePlayDebugAndroidTest :app:koverXmlReport :app:koverVerify --no-daemon
-          ./gradlew :app:bundlePlayRelease :app:assemblePlayRelease :app:assembleFossRelease --no-daemon
+          ./gradlew :app:assemblePlayDebug :app:assembleFossDebug :app:testPlayDebugUnitTest :app:testFossDebugUnitTest :app:assemblePlayDebugAndroidTest :app:koverXmlReport :app:koverVerify --max-workers=2 --no-daemon -Dorg.gradle.jvmargs="-Xmx4096m -XX:+UseParallelGC -Dfile.encoding=UTF-8"
+          ./gradlew :app:lintPlayDebug :app:lintFossDebug :app:lintPlayRelease :app:lintFossRelease --max-workers=2 --no-daemon -Dorg.gradle.jvmargs="-Xmx4096m -XX:+UseParallelGC -Dfile.encoding=UTF-8"
+          ./gradlew :app:bundlePlayRelease :app:assemblePlayRelease :app:assembleFossRelease --max-workers=2 --no-daemon -Dorg.gradle.jvmargs="-Xmx4096m -XX:+UseParallelGC -Dfile.encoding=UTF-8"
           mkdir -p "$RUNNER_TEMP/release-assets"
           cp app/build/outputs/apk/play/release/app-play-release.apk "$RUNNER_TEMP/release-assets/Tapwing-v${NEW_NAME}-release.apk"
           cp app/build/outputs/apk/foss/release/app-foss-release.apk "$RUNNER_TEMP/release-assets/Tapwing-v${NEW_NAME}-foss-release.apk"
