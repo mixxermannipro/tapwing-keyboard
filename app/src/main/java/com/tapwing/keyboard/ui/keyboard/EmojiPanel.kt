@@ -257,7 +257,13 @@ fun EmojiPanel(
     val kbColors = LocalTapwingKeyboardColors.current
     val view = LocalView.current
     val scope = rememberCoroutineScope()
-    val isDe = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
+    val isDe = KeyboardLocales.baseLang(
+        if (prefs.appUiLocale.isBlank() || prefs.appUiLocale == "system") {
+            androidx.compose.ui.platform.LocalLocale.current.platformLocale.language
+        } else {
+            prefs.appUiLocale
+        }
+    ) == "de"
 
     var activeTab by remember { mutableStateOf(EmojiPanelTab.EMOJI) }
     var selectedStickerPack by remember { mutableStateOf<StickerPackCategory?>(null) }
@@ -1432,7 +1438,7 @@ private fun StickerTileCard(
             Box {
                 Image(
                     bitmap = loadedCustomBitmap,
-                    contentDescription = sticker.titleDe,
+                    contentDescription = if (isDe) sticker.titleDe else sticker.titleEn,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxWidth().height(cardHeight)
                 )
@@ -1444,7 +1450,7 @@ private fun StickerTileCard(
                         .padding(4.dp)
                 ) {
                     Text(
-                        text = sticker.badgeText,
+                        text = sticker.localizedBadge(isDe),
                         color = Color.White,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
@@ -1472,7 +1478,7 @@ private fun StickerTileCard(
                     color = accent
                 ) {
                     Text(
-                        text = sticker.badgeText,
+                        text = sticker.localizedBadge(isDe),
                         color = Color(0xFF14151B),
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.ExtraBold,

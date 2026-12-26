@@ -119,7 +119,7 @@ internal fun AboutSettingsScreen(
                     AppleHairlineDivider(startIndent = 16.dp)
                     MinimalValueRow(
                         stringResource(R.string.about_license),
-                        "Free and open-source software (GPL-3.0-or-later)"
+                        "GPL-3.0-or-later"
                     )
                 }
             }
@@ -388,11 +388,22 @@ internal fun TypingStatsScreen(
         }
 
         item {
+            val hasAnyStats = stats.charactersTyped > 0L ||
+                stats.wordsTyped > 0L ||
+                stats.suggestionsAccepted > 0L ||
+                stats.autocorrectionsApplied > 0L ||
+                stats.swipesDecoded > 0L ||
+                stats.voiceDictations > 0L ||
+                stats.snippetsInserted > 0L
             AppleGroupedSurface {
                 MinimalActionRow(
                     title = stringResource(R.string.stats_reset),
-                    textColor = MaterialTheme.colorScheme.error,
-                    onClick = { showResetDialog = true }
+                    textColor = if (hasAnyStats) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                    },
+                    onClick = { if (hasAnyStats) showResetDialog = true }
                 )
             }
         }

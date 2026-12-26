@@ -140,7 +140,8 @@ internal fun PreferencesScreen(
                         onClick = onOpenQuickBar
                     )
                 }
-                AppleSectionFooter(stringResource(R.string.basics_bottom_bar_footer) + " " + stringResource(R.string.basics_enter_footer))
+                AppleSectionFooter(stringResource(R.string.basics_bottom_bar_footer))
+                AppleSectionFooter(stringResource(R.string.basics_enter_footer))
             }
         }
 

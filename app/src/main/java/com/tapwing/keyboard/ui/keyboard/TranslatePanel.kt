@@ -358,7 +358,13 @@ fun TranslatePanel(
     val kbColors = LocalTapwingKeyboardColors.current
     val view = LocalView.current
     val scope = rememberCoroutineScope()
-    val isDe = KeyboardLocales.baseLang(prefs.activeLocale) == "de"
+    val isDe = KeyboardLocales.baseLang(
+        if (prefs.appUiLocale.isBlank() || prefs.appUiLocale == "system") {
+            androidx.compose.ui.platform.LocalLocale.current.platformLocale.language
+        } else {
+            prefs.appUiLocale
+        }
+    ) == "de"
     val autoDetectLabel = stringResource(R.string.translate_detect_language)
 
     var sourceLang by remember { mutableStateOf("auto") }
@@ -635,7 +641,7 @@ fun TranslatePanel(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = translateLanguageDisplayName(sourceLang, isDe, autoDetectLabel),
+                        text = if (sourceLang == "auto") "Auto" else translateLanguageDisplayName(sourceLang, isDe, autoDetectLabel),
                         color = if (pickerSide == TranslatePickerSide.SOURCE) kbColors.actionText else kbColors.keyText,
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Medium,

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -58,20 +59,26 @@ internal fun VoiceReadinessCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            val missingLocalModel = micGranted && !cloudNeedsKey && bestInstalledSpec == null && !usesCloudAudio
+            val showGreenReady = dictationReady && !missingLocalModel
             Box(
                 modifier = Modifier
                     .size(38.dp)
                     .clip(CircleShape)
                     .background(
-                        if (dictationReady) Color(0xFF34C759).copy(alpha = 0.16f)
+                        if (showGreenReady) Color(0xFF34C759).copy(alpha = 0.16f)
                         else MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                     ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = if (dictationReady) Icons.Rounded.Check else Icons.Rounded.Mic,
+                    imageVector = when {
+                        showGreenReady -> Icons.Rounded.Check
+                        missingLocalModel -> Icons.Rounded.Download
+                        else -> Icons.Rounded.Mic
+                    },
                     contentDescription = null,
-                    tint = if (dictationReady) Color(0xFF34C759) else MaterialTheme.colorScheme.primary,
+                    tint = if (showGreenReady) Color(0xFF34C759) else MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(20.dp)
                 )
             }

@@ -487,8 +487,11 @@ internal fun OnboardingWizardScreen(
                 }
                 Spacer(modifier = Modifier.weight(1f))
                 if (step < OnboardingFlow.TOTAL_STEPS - 1) {
-                    TextButton(onClick = { step++ }) {
-                        Text(stringResource(R.string.onboarding_skip_step))
+                    val stepSatisfied = (step == 0 && imeEnabled) || (step == 1 && imeSelected)
+                    if (!stepSatisfied) {
+                        TextButton(onClick = { step++ }) {
+                            Text(stringResource(R.string.onboarding_skip_step))
+                        }
                     }
                     Button(
                         onClick = { step++ },
@@ -566,7 +569,6 @@ private fun WizardEnableKeyboardStep(
             onClick = onEnableClick
         )
     }
-    AppleSectionFooter(stringResource(R.string.onboarding_step1_privacy_note))
 
     if (showPrivacyExplainer) {
         PreWarningPrivacyExplainerDialog(
