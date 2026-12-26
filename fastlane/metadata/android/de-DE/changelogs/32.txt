@@ -1,0 +1,5 @@
+Neu in Tapwing 2.11.2:
+• Swipe-Links auf Backspace & Text-Edit-Auswahl (SEL) repariert
+• Floating- & Hardware-Tastatur-Leiste, klarere Long-Press-Popups
+• Schnelleres Autokorrektur-Lookup, 11-Sprachen-Emoji-Suche, LRA-Haptik & verschlüsseltes Voll-Backup
+• Sprach-Diktat im Übersetzungs-Panel, Android-17-Ziel (targetSdk 37) & Emulator-QA-Fixes

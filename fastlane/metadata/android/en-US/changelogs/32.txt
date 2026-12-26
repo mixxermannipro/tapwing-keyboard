@@ -1,0 +1,5 @@
+New in Tapwing 2.11.2:
+• Fixed swipe-left Backspace word delete & Text Edit selection (SEL)
+• Floating & hardware keyboard companion bar, clearer long-press popups
+• Faster autocorrect lookup, 11-language emoji search, LRA haptics & encrypted full backup
+• Voice dictation in Translate panel, targetSdk 37 (Android 17) & emulator QA fixes
