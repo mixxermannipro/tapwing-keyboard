@@ -1011,8 +1011,22 @@ internal fun createKeyboardComposeView(
                 }
             }
         }
+        val onStartVoiceDictation: ((onTranscript: (String) -> Unit, onError: (String?) -> Unit) -> Unit) = remember(bridge) {
+            { onTranscript, onError ->
+                bridge.voiceCoordinator.startDetachedDictation(
+                    onTranscript = onTranscript,
+                    onError = onError
+                )
+            }
+        }
+        val onStopVoiceDictation: () -> Unit = remember(bridge) {
+            { bridge.voiceCoordinator.stopDetachedDictation() }
+        }
         val onCancelVoiceDictation: () -> Unit = remember(bridge) {
-            { bridge.voiceCoordinator.cancelPendingSpeechTranslation() }
+            {
+                bridge.voiceCoordinator.cancelDetachedDictation()
+                bridge.voiceCoordinator.cancelPendingSpeechTranslation()
+            }
         }
         val onCommitTranslatedWithUndo: (String, String) -> Unit = remember(bridge) {
             { translatedText, _ ->
@@ -1112,11 +1126,8 @@ internal fun createKeyboardComposeView(
             inlineTranslateLoading = ui.inlineTranslateLoading,
             editorGeneration = ui.editorGeneration,
             onTranslateSpeech = onTranslateSpeech,
-            // VoiceSessionCoordinator currently has no non-composing dictation capture API
-            // separate from host-editor handleTranscript/setComposingText; leave mic capture
-            // unwired here rather than leaking partial text into the host editor.
-            onStartVoiceDictation = null,
-            onStopVoiceDictation = {},
+            onStartVoiceDictation = onStartVoiceDictation,
+            onStopVoiceDictation = onStopVoiceDictation,
             onCancelVoiceDictation = onCancelVoiceDictation,
             onCommitTranslatedWithUndo = onCommitTranslatedWithUndo,
             onUndoCommittedTranslation = onUndoCommittedTranslation,

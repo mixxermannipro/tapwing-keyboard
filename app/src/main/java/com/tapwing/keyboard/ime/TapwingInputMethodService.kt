@@ -75,6 +75,7 @@ import com.tapwing.keyboard.data.TypingStatsStore
 import com.tapwing.keyboard.dictionary.AdaptiveDictionaryStore
 import com.tapwing.keyboard.dictionary.LoadedDictionaryPack
 import com.tapwing.keyboard.dictionary.OfflineDictionaryPackManager
+import com.tapwing.keyboard.dictionary.StaticNgramStore
 import com.tapwing.keyboard.ui.keyboard.HardwareKeyboardCompanionBar
 import com.tapwing.keyboard.ui.keyboard.KeyboardPanelMode
 import com.tapwing.keyboard.ui.keyboard.ShiftState
@@ -117,6 +118,7 @@ class TapwingInputMethodService :
     @Volatile
     private var dictionaryStore: AdaptiveDictionaryStore? = null
     private lateinit var offlinePackManager: OfflineDictionaryPackManager
+    private lateinit var staticNgramStore: StaticNgramStore
     @Volatile
     private var statsStore: TypingStatsStore? = null
     private lateinit var modelManager: LocalModelManager
@@ -138,6 +140,13 @@ class TapwingInputMethodService :
         onVoiceCommitDiff = { event ->
             if (::voiceCoordinator.isInitialized) {
                 voiceCoordinator.handleVoiceCommitDiff(event)
+            }
+        },
+        staticNgramTableProvider = { locale ->
+            if (::staticNgramStore.isInitialized) {
+                staticNgramStore.getIfLoaded(locale).takeUnless { it.isEmpty }
+            } else {
+                null
             }
         }
     )
@@ -296,6 +305,7 @@ class TapwingInputMethodService :
         secureKeyStorage = SecureKeyStorage.getInstance(this)
         com.tapwing.keyboard.data.CloudTransparencyLog.init(this)
         offlinePackManager = OfflineDictionaryPackManager(this)
+        staticNgramStore = StaticNgramStore(this)
         stylusController = StylusHandwritingController(
             config = StylusGestureConfig.fromDensity(resources.displayMetrics.density),
             inkRecognizer = MlKitDigitalInkRecognizer.create()
@@ -370,7 +380,11 @@ class TapwingInputMethodService :
             onRefreshContext = { textCoordinator.refreshContextAndSuggestions(textInputHost, currentTarget()) },
             onSavePendingVoiceDraft = { draft -> uiState = uiState.copy(pendingVoiceDraft = draft) },
             onAttachRawTranscript = { raw -> textCoordinator.attachRawTranscript(textInputHost, raw) },
-            onTranscriptReady = { raw, formatted -> voiceCoordinator.handleTranscript(raw, formatted) }
+            onTranscriptReady = { raw, formatted ->
+                if (!voiceCoordinator.dispatchDetachedTranscript(raw)) {
+                    voiceCoordinator.handleTranscript(raw, formatted)
+                }
+            }
         )
 
         collectPreferences()
@@ -430,7 +444,10 @@ class TapwingInputMethodService :
                 if (inputViewActive) textCoordinator.refreshContextAndSuggestions(textInputHost, currentTarget())
                 if (!nextPrefs.inlineAutofillEnabled) autofillCoordinator.clear()
                 val languageChanged = !hadPrefs || previous.activeLocale != nextPrefs.activeLocale
-                if (languageChanged) offlinePackManager.preloadLocaleAsync(nextPrefs.activeLocale)
+                if (languageChanged) {
+                    offlinePackManager.preloadLocaleAsync(nextPrefs.activeLocale)
+                    preloadStaticNgramsAsync(nextPrefs.activeLocale)
+                }
                 if (!hadPrefs || previous.clipboardRetention != nextPrefs.clipboardRetention ||
                     previous.clipboardMaxItems != nextPrefs.clipboardMaxItems
                 ) {
@@ -719,6 +736,7 @@ class TapwingInputMethodService :
             updatePref { it.copy(activeLocale = rememberedLocale) }
         }
         offlinePackManager.preloadLocaleAsync(rememberedLocale ?: prefs.activeLocale)
+        preloadStaticNgramsAsync(rememberedLocale ?: prefs.activeLocale)
         inputViewActive = true
         clipboardController.pruneIfReady(prefs)
         syncClipboard(updateStrip = true)
@@ -900,6 +918,7 @@ class TapwingInputMethodService :
             LocalAudioLlmEngine.unloadAll()
             SherpaOnnxEngine.unloadAll()
             if (::offlinePackManager.isInitialized) offlinePackManager.clearMemoryCache()
+            if (::staticNgramStore.isInitialized) staticNgramStore.clear()
         } else if (level >= TRIM_MEMORY_UI_HIDDEN || level >= TRIM_MEMORY_RUNNING_LOW) {
             if (::voiceCoordinator.isInitialized) voiceCoordinator.clearPendingRetryAudio()
             if (::isolatedAiClient.isInitialized) isolatedAiClient.unloadAll()
@@ -939,6 +958,7 @@ class TapwingInputMethodService :
         statsStore?.flush()
         clipboardController.flushIfReady()
         if (::offlinePackManager.isInitialized) offlinePackManager.close()
+        if (::staticNgramStore.isInitialized) staticNgramStore.clear()
         runCatching { getSystemService(ClipboardManager::class.java)?.removePrimaryClipChangedListener(clipboardListener) }
         userUnlockedReceiver?.let { receiver ->
             runCatching { unregisterReceiver(receiver) }
@@ -1110,6 +1130,14 @@ class TapwingInputMethodService :
                     }
                 }
             }
+        }
+    }
+
+    private fun preloadStaticNgramsAsync(locale: String) {
+        if (!::staticNgramStore.isInitialized) return
+        val baseLang = KeyboardLocales.baseLang(locale)
+        serviceScope.launch(Dispatchers.IO) {
+            staticNgramStore.load(baseLang)
         }
     }
 
