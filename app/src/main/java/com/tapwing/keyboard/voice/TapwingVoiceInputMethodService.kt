@@ -18,8 +18,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,11 +34,14 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,8 +56,9 @@ import androidx.savedstate.SavedStateRegistry
 import androidx.savedstate.SavedStateRegistryController
 import androidx.savedstate.SavedStateRegistryOwner
 import com.tapwing.keyboard.R
-import com.tapwing.keyboard.data.DarkModePreference
+import com.tapwing.keyboard.data.KeyboardLocales
 import com.tapwing.keyboard.data.TapwingPreferencesRepository
+import com.tapwing.keyboard.data.TapwingPrefs
 import com.tapwing.keyboard.ime.SensitiveEditorGuard
 import com.tapwing.keyboard.ime.attachViewTreeOwners
 import com.tapwing.keyboard.settings.SettingsActivity
@@ -161,13 +168,21 @@ class TapwingVoiceInputMethodService :
             attachViewTreeOwners(this, this@TapwingVoiceInputMethodService, this@TapwingVoiceInputMethodService, this@TapwingVoiceInputMethodService)
             setContent {
                 val state by voiceUiState.collectAsState()
-                VoiceImeContent(
-                    state = state,
-                    onToggleCapture = { toggleCapture() },
-                    onSwitchKeyboard = { switchBackToKeyboard() },
-                    onBackspace = { currentInputConnection?.deleteSurroundingText(1, 0) },
-                    onOpenSettings = { openVoiceSettings() }
-                )
+                val prefs by prefsRepo.prefsFlow.collectAsState(initial = TapwingPrefs())
+                val baseCtx = LocalContext.current
+                val localizedCtx = remember(baseCtx, prefs.appUiLocale) {
+                    KeyboardLocales.localizedContext(baseCtx, prefs.appUiLocale)
+                }
+                CompositionLocalProvider(LocalContext provides localizedCtx) {
+                    VoiceImeContent(
+                        state = state,
+                        prefs = prefs,
+                        onToggleCapture = { toggleCapture() },
+                        onSwitchKeyboard = { switchBackToKeyboard() },
+                        onBackspace = { currentInputConnection?.deleteSurroundingText(1, 0) },
+                        onOpenSettings = { openVoiceSettings() }
+                    )
+                }
             }
         }
     }
@@ -352,22 +367,29 @@ class TapwingVoiceInputMethodService :
 @Composable
 private fun VoiceImeContent(
     state: VoiceImeUiState,
+    prefs: TapwingPrefs,
     onToggleCapture: () -> Unit,
     onSwitchKeyboard: () -> Unit,
     onBackspace: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
-    TapwingTheme(darkModePreference = DarkModePreference.SYSTEM) {
+    TapwingTheme(
+        themeMode = prefs.themeMode,
+        darkModePreference = prefs.darkMode,
+        appleModeEnabled = prefs.appleModeEnabled,
+        highContrast = prefs.highContrastKeys
+    ) {
         val animatedLevel by animateFloatAsState(
             targetValue = state.levelFraction,
             animationSpec = tween(durationMillis = 120),
             label = "voiceLevel"
         )
+        val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         Surface(color = MaterialTheme.colorScheme.background) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 20.dp)
+                    .padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 20.dp + navBarBottom)
             ) {
                 Surface(
                     shape = RoundedCornerShape(20.dp),
@@ -393,6 +415,7 @@ private fun VoiceImeContent(
                         }
                         LinearProgressIndicator(
                             progress = { animatedLevel },
+                            drawStopIndicator = {},
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 10.dp, bottom = 12.dp)

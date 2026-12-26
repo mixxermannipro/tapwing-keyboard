@@ -174,7 +174,7 @@
     <string name="qb_title_one_handed">One-handed mode</string>
     <string name="qb_title_incognito">Incognito mode</string>
     <string name="qb_title_quick_search">Quick web search</string>
-    <string name="qb_title_glass_mode">Glass Mode (Translucent)</string>
+    <string name="qb_title_glass_mode">Glass Mode</string>
     <string name="qb_title_language">Switch language</string>
     <string name="qb_title_undo">Undo last change</string>
     <string name="qb_title_snippets">Multi-line text snippets</string>
@@ -297,7 +297,7 @@
     <string name="appearance_key_style">Key style &amp; contrast</string>
     <string name="appearance_key_borders">Key borders</string>
     <string name="appearance_pill_keys">Expressive pill keycaps</string>
-    <string name="appearance_high_contrast">High-contrast keys (WCAG AAA)</string>
+    <string name="appearance_high_contrast">High-contrast keys</string>
     <string name="appearance_large_labels">Large key labels</string>
     <string name="appearance_footer">Glass mode enables translucent glass keycaps. High contrast &amp; large labels improve outdoor and low-vision readability.</string>
     <string name="clip_copied_notice">Copied to clipboard: %1$s</string>
@@ -325,7 +325,7 @@
     <string name="privacy_export_failed">Export failed.</string>
     <string name="privacy_restore_ok">Settings restored successfully.</string>
     <string name="privacy_restore_invalid">Invalid backup file.</string>
-    <string name="privacy_full_backup_export">Export full backup (settings, dictionary, snippets, pinned clips)</string>
+    <string name="privacy_full_backup_export">Export full backup</string>
     <string name="privacy_full_backup_import">Import full backup</string>
     <string name="privacy_full_backup_ok">Full backup exported.</string>
     <string name="privacy_full_backup_restored">Full backup restored (settings, dictionary, snippets, pinned clips).</string>

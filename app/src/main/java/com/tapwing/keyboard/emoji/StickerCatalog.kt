@@ -26,6 +26,31 @@ data class LocalSticker(
     val keywords: List<String>,
     val customImagePath: String? = null,
     val mimeType: String = "image/png"
+) {
+    fun localizedBadge(isGerman: Boolean): String =
+        if (isGerman) badgeText else ENGLISH_BADGE_MAP[badgeText] ?: badgeText
+}
+
+private val ENGLISH_BADGE_MAP: Map<String, String> = mapOf(
+    "DANKE!" to "THANKS!",
+    "DRÜCK DICH" to "BIG HUG",
+    "MORGEN!" to "MORNING!",
+    "GUTE NACHT" to "GOOD NIGHT",
+    "KAFFEE!" to "COFFEE!",
+    "BIN UNTERWEGS" to "ON MY WAY",
+    "ESSEN?" to "FOOD?",
+    "BIS SPÄTER" to "SEE YOU!",
+    "ZUHAUSE" to "HOME",
+    "ERLEDIGT ✓" to "DONE ✓",
+    "GUTE IDEE!" to "GOOD IDEA!",
+    "IM TERMIN" to "IN A MEETING",
+    "FOKUS" to "FOCUS",
+    "ABFAHRT!" to "LET'S GO!",
+    "KURZ PAUSE" to "BREAK",
+    "GLÜCKWUNSCH!" to "CONGRATS!",
+    "ALLES GUTE!" to "HAPPY BDAY!",
+    "PROST!" to "CHEERS!",
+    "URLAUB!" to "VACATION!"
 )
 
 /**

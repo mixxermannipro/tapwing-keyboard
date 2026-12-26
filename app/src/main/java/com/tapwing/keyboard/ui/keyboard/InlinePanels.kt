@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.EmojiEmotions
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Keyboard
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Mic
@@ -556,6 +557,7 @@ fun HardwareKeyboardCompanionBar(
     onDismissClipboard: (Long) -> Unit,
     onOpenClipboard: () -> Unit,
     onOpenEmoji: () -> Unit,
+    onExpandSoftKeys: () -> Unit = {},
     onStartVoice: () -> Unit,
     onHoldStartVoice: () -> Boolean,
     onHoldReleaseVoice: () -> Unit,
@@ -695,6 +697,12 @@ fun HardwareKeyboardCompanionBar(
                             else -> Unit
                         }
                     }
+                    CompanionIconButton(
+                        icon = Icons.Rounded.Keyboard,
+                        contentDescription = stringResource(R.string.voice_ime_switch_keyboard),
+                        hapticEnabled = prefs.hapticFeedback,
+                        onClick = onExpandSoftKeys
+                    )
                 }
             }
 

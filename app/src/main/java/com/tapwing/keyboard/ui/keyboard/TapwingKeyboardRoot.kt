@@ -821,7 +821,7 @@ fun TapwingKeyboardRoot(
                     )
                 }
 
-                if (prefs.showBottomNavBar) {
+                if (prefs.showBottomNavBar && panelMode == KeyboardPanelMode.KEYS) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()

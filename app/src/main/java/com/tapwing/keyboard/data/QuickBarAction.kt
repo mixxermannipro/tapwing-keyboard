@@ -113,13 +113,14 @@ enum class QuickBarAction {
  */
 data class HardwareKeyboardCompactState(
     val hardwareKeyboardActive: Boolean,
-    val softKeysExpanded: Boolean = false
+    val softKeysExpanded: Boolean = false,
+    val showImeWithHardKeyboard: Boolean = false
 ) {
     val showCompanionBar: Boolean
-        get() = hardwareKeyboardActive && !softKeysExpanded
+        get() = hardwareKeyboardActive && !softKeysExpanded && !showImeWithHardKeyboard
 
     val showSoftKeys: Boolean
-        get() = !hardwareKeyboardActive || softKeysExpanded
+        get() = !hardwareKeyboardActive || softKeysExpanded || showImeWithHardKeyboard
 
     companion object {
         const val COMPANION_BAR_HEIGHT_DP: Int = 44
@@ -151,10 +152,12 @@ data class HardwareKeyboardCompactState(
             hardKeyboardHidden: Int,
             keyboardType: Int,
             softKeysExpanded: Boolean = false,
-            panelOpen: Boolean = false
+            panelOpen: Boolean = false,
+            showImeWithHardKeyboard: Boolean = false
         ): HardwareKeyboardCompactState = HardwareKeyboardCompactState(
             hardwareKeyboardActive = isHardwareKeyboardActive(hardKeyboardHidden, keyboardType),
-            softKeysExpanded = softKeysExpanded || panelOpen
+            softKeysExpanded = softKeysExpanded || panelOpen,
+            showImeWithHardKeyboard = showImeWithHardKeyboard
         )
 
         /**

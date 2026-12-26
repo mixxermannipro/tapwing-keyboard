@@ -682,17 +682,11 @@ private fun CreatorRecommendationCard() {
                         modifier = Modifier.size(18.dp)
                     )
                     Text(
-                        text = stringResource(R.string.voice_creator_pick_title),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        text = stringResource(R.string.voice_creator_pick_offline),
+                        fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                 }
-                Text(
-                    text = stringResource(R.string.voice_creator_pick_offline),
-                    fontSize = 13.sp,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
                 Text(
                     text = stringResource(R.string.voice_creator_pick_cleanup),
                     fontSize = 12.sp,

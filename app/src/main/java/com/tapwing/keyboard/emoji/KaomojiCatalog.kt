@@ -27,7 +27,7 @@ object KaomojiCatalog {
             titleDe = "Klassiker",
             titleEn = "Classic",
             items = listOf(
-                ":-)", ":-)", "^_^", "^-^",
+                ":-)", ":-)", "^_^", "\\o/",
                 ";-)", "8-)", "B-)", "o:-)",
                 ":-D", "}:-)", ";-*", ":-P",
                 ":-*", ":-/", ":-\\", ":-$",
@@ -151,7 +151,7 @@ object KaomojiCatalog {
         EmojiCombo("fire", "🔥💯🚀", "feuer krass lit fire rocket"),
         EmojiCombo("laugh", "😂🤣💀", "lachen funny lol haha"),
         EmojiCombo("coffee", "☕🥐☀️", "kaffee frühstück morgen coffee morning"),
-        EmojiCombo("xmas", "🎄🎅🎁❄️", "weihnachten christmas advent"),
+        EmojiCombo("xmas", "🎄🎅🎁", "weihnachten christmas advent"),
         EmojiCombo("thanks", "🙏💐❤️", "danke thanks blumen"),
         EmojiCombo("ok", "👍✅🎯", "ok perfekt erledigt done"),
         EmojiCombo("sleep", "🌙😴💤", "gute nacht schlafen sleep night"),

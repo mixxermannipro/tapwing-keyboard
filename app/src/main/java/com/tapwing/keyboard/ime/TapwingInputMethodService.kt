@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.PowerManager
 import android.os.SystemClock
+import android.provider.Settings
 import android.text.InputType
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -159,6 +160,8 @@ class TapwingInputMethodService :
     private var prefs by mutableStateOf(TapwingPrefs())
     private var uiState by mutableStateOf(ImeUiState())
     private var hardwareKeyboardActive by mutableStateOf(false)
+    private var hardwareSoftKeysExpanded by mutableStateOf(false)
+    private var showImeWithHardKeyboard by mutableStateOf(false)
     private var inputViewActive: Boolean = false
     private var inputRootContainer: FrameLayout? = null
     private var fullKeyboardView: ComposeView? = null
@@ -350,6 +353,7 @@ class TapwingInputMethodService :
         registerCrossWindowBlurListenerIfNeeded()
         uiState = uiState.copy(isPowerSaveMode = isDevicePowerSaveMode())
         hardwareKeyboardActive = isHardwareKeyboardActive(resources.configuration)
+        showImeWithHardKeyboard = queryShowImeWithHardKeyboard()
 
         voiceCoordinator = VoiceSessionCoordinator(
             context = this,
@@ -623,6 +627,7 @@ class TapwingInputMethodService :
     override fun onStartInput(info: EditorInfo?, restarting: Boolean) {
         super.onStartInput(info, restarting)
         hardwareKeyboardActive = isHardwareKeyboardActive(resources.configuration)
+        showImeWithHardKeyboard = queryShowImeWithHardKeyboard()
         val changedEditor = editorController.onStartEditor(info, prefs.enterKeyAlwaysNewline, restarting)
         if (changedEditor) {
             textCoordinator.commitPendingProfileSnapshot(textInputHost)
@@ -742,6 +747,7 @@ class TapwingInputMethodService :
         syncClipboard(updateStrip = true)
 
         hardwareKeyboardActive = isHardwareKeyboardActive(resources.configuration)
+        showImeWithHardKeyboard = queryShowImeWithHardKeyboard()
         uiState = uiState.copy(
             panelMode = KeyboardPanelMode.KEYS,
             layoutPage = SmartLayoutBehavior.initialPageForInputType(info?.inputType ?: InputType.TYPE_CLASS_TEXT),
@@ -867,6 +873,7 @@ class TapwingInputMethodService :
         val hwActive = isHardwareKeyboardActive(newConfig)
         if (hardwareKeyboardActive != hwActive) {
             hardwareKeyboardActive = hwActive
+            if (!hwActive) hardwareSoftKeysExpanded = false
             syncInputRootView()
             runCatching { updateInputViewShown() }
         }
@@ -1008,11 +1015,17 @@ class TapwingInputMethodService :
         }
     }
 
+    private fun queryShowImeWithHardKeyboard(): Boolean =
+        runCatching {
+            Settings.Secure.getInt(contentResolver, "show_ime_with_hard_keyboard", 0) == 1
+        }.getOrDefault(false)
+
     private fun syncInputRootView(force: Boolean = false) {
         val container = inputRootContainer ?: return
         val compactState = HardwareKeyboardCompactState(
             hardwareKeyboardActive = hardwareKeyboardActive,
-            softKeysExpanded = uiState.panelMode != KeyboardPanelMode.KEYS
+            softKeysExpanded = hardwareSoftKeysExpanded || uiState.panelMode != KeyboardPanelMode.KEYS,
+            showImeWithHardKeyboard = showImeWithHardKeyboard
         )
         val showCompanion = compactState.showCompanionBar
         if (!force && showingCompanionBar == showCompanion && container.childCount > 0) return
@@ -1121,6 +1134,10 @@ class TapwingInputMethodService :
                             onOpenEmoji = {
                                 updateUiStateAndSync { it.copy(panelMode = KeyboardPanelMode.EMOJI) }
                             },
+                            onExpandSoftKeys = {
+                                hardwareSoftKeysExpanded = true
+                                syncInputRootView()
+                            },
                             onStartVoice = voiceCoordinator::handleMicClicked,
                             onHoldStartVoice = voiceCoordinator::handleMicHoldStart,
                             onHoldReleaseVoice = voiceCoordinator::handleMicHoldRelease,
@@ -1209,10 +1226,13 @@ internal fun shouldShowInputViewForHardwareKeyboard(
 
 internal fun resolveHardwareKeyboardCompactState(
     config: Configuration?,
-    panelMode: KeyboardPanelMode
+    panelMode: KeyboardPanelMode,
+    softKeysExpanded: Boolean = false,
+    showImeWithHardKeyboard: Boolean = false
 ): HardwareKeyboardCompactState = HardwareKeyboardCompactState(
     hardwareKeyboardActive = isHardwareKeyboardActive(config),
-    softKeysExpanded = panelMode != KeyboardPanelMode.KEYS
+    softKeysExpanded = softKeysExpanded || panelMode != KeyboardPanelMode.KEYS,
+    showImeWithHardKeyboard = showImeWithHardKeyboard
 )
 
 internal fun shouldInterceptBackForPanel(panelMode: KeyboardPanelMode): Boolean =
