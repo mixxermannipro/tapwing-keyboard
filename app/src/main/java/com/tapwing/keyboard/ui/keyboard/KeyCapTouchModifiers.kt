@@ -18,6 +18,7 @@ import kotlin.math.abs
 
 internal fun Modifier.spacebarTouchModifier(
     keyIdentity: String,
+    scope: CoroutineScope,
     cursorStepXPx: Float,
     cursorStepYPx: Float,
     cursorSlopPx: Float,
@@ -50,8 +51,17 @@ internal fun Modifier.spacebarTouchModifier(
         var announcedCursorMode = false
         var cancelled = false
 
-        // Holding the spacebar never switches language (that only happens in Settings / via
-        // the globe key). Sliding left/right moves the cursor; a plain tap inserts a space.
+        // 260 ms stationary hold unlocks full 2D cursor trackpad; quick horizontal swipe stays 1D.
+        val hold2DJob: Job = scope.launch {
+            delay(SpacebarTrackpadTracker.HOLD_2D_ACTIVATION_MS)
+            if (!cancelled && !tracker.isQuickHorizontalSwiping && !tracker.is2DTrackpadActive) {
+                tracker.activate2DTrackpad(allowVertical = true)
+                announcedCursorMode = true
+                currentOnTrackpadModeChanged.value(true)
+                RichHapticsPlayer.play(view, RichHapticsEngine.Kind.TRACKPAD_TICK, currentPrefs.value)
+            }
+        }
+
         try {
             while (true) {
                 val event = awaitPointerEvent()
@@ -60,7 +70,7 @@ internal fun Modifier.spacebarTouchModifier(
                     cancelled = true
                     break
                 }
-                if (change.isConsumed && !tracker.isQuickHorizontalSwiping) {
+                if (change.isConsumed && !tracker.isQuickHorizontalSwiping && !tracker.is2DTrackpadActive) {
                     cancelled = true
                     break
                 }
@@ -72,28 +82,32 @@ internal fun Modifier.spacebarTouchModifier(
                 lastY = change.position.y
                 lastTimeMs = change.uptimeMillis
 
-                if (!tracker.isQuickHorizontalSwiping && abs(change.position.y - down.position.y) > cursorStepYPx * 2.5f) {
+                if (!tracker.isQuickHorizontalSwiping && !tracker.is2DTrackpadActive &&
+                    abs(change.position.y - down.position.y) > cursorStepYPx * 2.5f
+                ) {
                     cancelled = true
                     break
                 }
 
                 val step = tracker.onDragDelta(dx, dy, dtMs = dtMs)
                 if (tracker.isQuickHorizontalSwiping && !announcedCursorMode) {
+                    hold2DJob.cancel()
                     announcedCursorMode = true
                     currentOnTrackpadModeChanged.value(true)
                 }
                 if (step.hasMovement) {
-                    currentOnCursorMove.value(step.dx, 0)
+                    currentOnCursorMove.value(step.dx, step.dy)
                     RichHapticsPlayer.play(view, RichHapticsEngine.Kind.TRACKPAD_TICK, currentPrefs.value)
                 }
-                if (tracker.isQuickHorizontalSwiping) {
+                if (tracker.isQuickHorizontalSwiping || tracker.is2DTrackpadActive) {
                     change.consume()
                 }
             }
-            if (!cancelled && !tracker.isQuickHorizontalSwiping) {
+            if (!cancelled && !tracker.isQuickHorizontalSwiping && !tracker.is2DTrackpadActive) {
                 currentOnPress.value(" ")
             }
         } finally {
+            hold2DJob.cancel()
             if (announcedCursorMode) {
                 currentOnTrackpadModeChanged.value(false)
             }

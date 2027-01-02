@@ -205,7 +205,7 @@ internal fun TextInputCoordinator.maybeAutoCorrectTrailingWordImpl(
         emptyList()
     }
     val offsetsSnapshot = if (allowPersonalizedOffsets && tapSnapshot.isNotEmpty()) {
-        touchOffsetStoreProvider?.invoke()?.offsetsSnapshot().orEmpty()
+        touchOffsetStoreProvider?.invoke()?.offsetsSnapshot(prefs.oneHandedMode).orEmpty()
     } else {
         emptyMap()
     }
@@ -229,7 +229,12 @@ internal fun TextInputCoordinator.maybeAutoCorrectTrailingWordImpl(
         autoCorrectStrength = prefs.autoCorrectStrength
     )
     if (correction != null && correction != trailing &&
-        (trailing.lowercase() to correction.lowercase()) !in sessionRejectedCorrections &&
+        com.tapwing.keyboard.dictionary.AutoCorrectConfidencePolicy.shouldAllowSilentAutoCorrect(
+            typed = trailing,
+            candidate = correction,
+            atSentenceStart = atStart,
+            rejectedPairs = sessionRejectedCorrections
+        ) &&
         target.getSelectedText().isEmpty() &&
         target.replaceTextWithSuggestionSpan(trailing.length, 0, trailing, correction, prefs.activeLocale)
     ) {

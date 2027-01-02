@@ -12,14 +12,14 @@ data class CursorStepDelta(
 }
 
 /**
- * Pure, density-independent tracker for horizontal spacebar cursor control:
- * - Quick horizontal swipe or long-press + swipe left/right moves the cursor smoothly
- *   within the current line with gentle velocity acceleration.
- * - Vertical drift is always ignored (`dy == 0`) so cursor movement never jumps lines accidentally.
+ * Pure, density-independent tracker for spacebar cursor control:
+ * - Quick horizontal swipe moves the cursor smoothly within the current line (`dy == 0`).
+ * - Long-press (260 ms) + drag with `allowVertical = true` enables full 2D cursor trackpad
+ *   navigation with drift dampening and gentle velocity acceleration.
  */
 class SpacebarTrackpadTracker(
     private val horizontalStepPx: Float,
-    @Suppress("UNUSED_PARAMETER") verticalStepPx: Float,
+    private val verticalStepPx: Float,
     private val activationSlopPx: Float,
     private val fastVelocityPxPerMove: Float = horizontalStepPx * 1.8f,
     private val requireHorizontalDominance: Boolean = false
@@ -30,21 +30,27 @@ class SpacebarTrackpadTracker(
     var isQuickHorizontalSwiping: Boolean = false
         private set
 
+    private var verticalEnabled: Boolean = false
     private var accumX: Float = 0f
+    private var accumY: Float = 0f
     private var totalDxFromDown: Float = 0f
     private var totalDyFromDown: Float = 0f
 
-    fun activate2DTrackpad() {
+    fun activate2DTrackpad(allowVertical: Boolean = false) {
         is2DTrackpadActive = true
+        verticalEnabled = allowVertical
         isQuickHorizontalSwiping = false
         accumX = 0f
+        accumY = 0f
         totalDyFromDown = 0f
     }
 
     fun reset() {
         is2DTrackpadActive = false
+        verticalEnabled = false
         isQuickHorizontalSwiping = false
         accumX = 0f
+        accumY = 0f
         totalDxFromDown = 0f
         totalDyFromDown = 0f
     }
@@ -76,7 +82,27 @@ class SpacebarTrackpadTracker(
             stepsX--
             accumX += horizontalStepPx
         }
-        return CursorStepDelta(dx = stepsX, dy = 0)
+
+        var stepsY = 0
+        if (is2DTrackpadActive && verticalEnabled && verticalStepPx > 0f) {
+            val deliberateVertical = abs(dy) >= abs(dx) * 0.6f || abs(accumY) >= verticalStepPx * 0.7f
+            if (deliberateVertical) {
+                accumY += dy
+                while (accumY >= verticalStepPx) {
+                    stepsY++
+                    accumY -= verticalStepPx
+                }
+                while (accumY <= -verticalStepPx) {
+                    stepsY--
+                    accumY += verticalStepPx
+                }
+            }
+        }
+        return CursorStepDelta(dx = stepsX, dy = stepsY)
+    }
+
+    companion object {
+        const val HOLD_2D_ACTIVATION_MS = 260L
     }
 
     private fun applyAcceleration(delta: Float, fastThreshold: Float, dtMs: Long): Float {

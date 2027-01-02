@@ -61,7 +61,8 @@ internal fun TextInputCoordinator.handleKeyPressImpl(
                         key = ch,
                         dx = tapX - kc.x,
                         dy = tapY - kc.y,
-                        allowed = true
+                        allowed = true,
+                        handMode = prefs.oneHandedMode
                     )
                 }
             }

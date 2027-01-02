@@ -139,7 +139,10 @@ class CompositeSwipeDecoder(
     override fun decode(request: SwipeDecodeRequest): List<String> =
         decodeWithFallback(request).candidates
 
-    fun decodeWithFallback(request: SwipeDecodeRequest): SwipeDecodeOutcome {
+    fun decodeWithFallback(
+        request: SwipeDecodeRequest,
+        rerankContext: SwipeRerankContext? = null
+    ): SwipeDecodeOutcome {
         val maxResults = request.maxResults.coerceAtLeast(0)
         if (maxResults == 0 || request.points.size < 2 || request.keyCenters.isEmpty()) {
             return SwipeDecodeOutcome(
@@ -156,32 +159,33 @@ class CompositeSwipeDecoder(
         } else {
             val isAvailable = runCatchingCancellable { backend.isAvailable }
                 .getOrElse {
-                    return fallbackOutcome(request, SwipeFallbackReason.BACKEND_ERROR, maxResults)
+                    return fallbackOutcome(request, SwipeFallbackReason.BACKEND_ERROR, maxResults, rerankContext)
                 }
             if (!isAvailable) {
                 SwipeFallbackReason.BACKEND_UNAVAILABLE
             } else {
                 val isLocaleSupported = runCatchingCancellable { backend.supportsLocale(request.locale) }
                     .getOrElse {
-                        return fallbackOutcome(request, SwipeFallbackReason.BACKEND_ERROR, maxResults)
+                        return fallbackOutcome(request, SwipeFallbackReason.BACKEND_ERROR, maxResults, rerankContext)
                     }
                 if (!isLocaleSupported) {
                     SwipeFallbackReason.LOCALE_UNSUPPORTED
                 } else {
                     val rawCandidates = runCatchingCancellable { backend.decode(request) }
                         .getOrElse {
-                            return fallbackOutcome(request, SwipeFallbackReason.BACKEND_ERROR, maxResults)
+                            return fallbackOutcome(request, SwipeFallbackReason.BACKEND_ERROR, maxResults, rerankContext)
                         }
                     val cleaned = rawCandidates
                         .asSequence()
                         .map { it.trim() }
                         .filter { it.isNotEmpty() }
                         .distinct()
-                        .take(maxResults)
+                        .take(SwipeContextLmReranker.MAX_POOL_SIZE)
                         .toList()
                     if (cleaned.isNotEmpty()) {
+                        val finalCandidates = applyOptionalRerank(cleaned, rerankContext, maxResults)
                         return SwipeDecodeOutcome(
-                            candidates = cleaned,
+                            candidates = finalCandidates,
                             source = SwipeDecodeSource.NEURAL,
                             fallbackReason = null,
                             backendName = backend.backendName
@@ -192,7 +196,7 @@ class CompositeSwipeDecoder(
             }
         }
 
-        return fallbackOutcome(request, fallbackReason, maxResults)
+        return fallbackOutcome(request, fallbackReason, maxResults, rerankContext)
     }
 
     /**
@@ -292,10 +296,25 @@ class CompositeSwipeDecoder(
         }
     }
 
+    private fun applyOptionalRerank(
+        cleaned: List<String>,
+        rerankContext: SwipeRerankContext?,
+        maxResults: Int
+    ): List<String> {
+        if (rerankContext == null || cleaned.size <= 1) {
+            return cleaned.take(maxResults)
+        }
+        val scored = cleaned.mapIndexed { idx, word ->
+            ScoredSwipeCandidate(word = word, baseScore = (cleaned.size - idx).toFloat() / cleaned.size.toFloat())
+        }
+        return SwipeContextLmReranker.rerank(scored, rerankContext, maxResults = maxResults)
+    }
+
     private fun fallbackOutcome(
         request: SwipeDecodeRequest,
         reason: SwipeFallbackReason,
-        maxResults: Int
+        maxResults: Int,
+        rerankContext: SwipeRerankContext? = null
     ): SwipeDecodeOutcome {
         val dtwCandidates = runCatchingCancellable { dtwFallback(request) }
             .getOrDefault(emptyList())
@@ -303,10 +322,10 @@ class CompositeSwipeDecoder(
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .distinct()
-            .take(maxResults)
+            .take(SwipeContextLmReranker.MAX_POOL_SIZE)
             .toList()
         return SwipeDecodeOutcome(
-            candidates = dtwCandidates,
+            candidates = applyOptionalRerank(dtwCandidates, rerankContext, maxResults),
             source = SwipeDecodeSource.DTW_FALLBACK,
             fallbackReason = reason,
             backendName = DTW_BACKEND_NAME

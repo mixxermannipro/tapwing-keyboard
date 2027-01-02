@@ -14,7 +14,7 @@ package com.tapwing.keyboard.ui.keyboard
  */
 object RichHapticsEngine {
 
-    enum class Kind { LETTER, CONFIRM, SOFT, TRACKPAD_TICK }
+    enum class Kind { LETTER, MODIFIER, DELETE, CONFIRM, SOFT, TRACKPAD_TICK }
 
     // Mirror of VibrationEffect.PRIMITIVE_* values (kept as plain Ints so the
     // decision stays JVM-testable without Android classes).
@@ -37,6 +37,8 @@ object RichHapticsEngine {
 
     fun primitiveFor(kind: Kind): Int = when (kind) {
         Kind.LETTER -> PRIMITIVE_LOW_TICK
+        Kind.MODIFIER -> PRIMITIVE_TICK
+        Kind.DELETE -> PRIMITIVE_THUD
         Kind.CONFIRM -> PRIMITIVE_CLICK
         Kind.SOFT -> PRIMITIVE_THUD
         Kind.TRACKPAD_TICK -> PRIMITIVE_TICK
@@ -44,6 +46,8 @@ object RichHapticsEngine {
 
     fun fallbackFor(kind: Kind): Int = when (kind) {
         Kind.CONFIRM -> FALLBACK_CONFIRM
+        Kind.MODIFIER -> FALLBACK_CLOCK_TICK
+        Kind.DELETE -> FALLBACK_LONG_PRESS
         Kind.SOFT -> FALLBACK_LONG_PRESS
         Kind.TRACKPAD_TICK -> FALLBACK_CLOCK_TICK
         Kind.LETTER -> FALLBACK_KEYBOARD_TAP

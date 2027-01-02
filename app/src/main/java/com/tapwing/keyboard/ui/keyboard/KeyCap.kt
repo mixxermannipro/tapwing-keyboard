@@ -238,7 +238,7 @@ internal fun ExpressiveKeyCap(
 
     val touchModifier = when (key.type) {
         KeyActionType.SPACE -> Modifier.spacebarTouchModifier(
-            keyIdentity = keyIdentity,
+            keyIdentity = keyIdentity, scope = gestureScope,
             cursorStepXPx = cursorStepXPx,
             cursorStepYPx = cursorStepYPx,
             cursorSlopPx = cursorSlopPx,
@@ -429,14 +429,15 @@ internal fun ExpressiveKeyCap(
                 .padding(horizontal = 2.dp),
             contentAlignment = Alignment.Center
         ) {
-            if (key.hint != null && key.type == KeyActionType.CHAR) {
+            val cornerHint = if (key.type == KeyActionType.CHAR) key.hint ?: resolveGermanUmlautCornerHint(key.label, prefs.activeLocale, prefs.showGermanUmlautKeys) else null
+            if (cornerHint != null) {
                 Text(
-                    text = key.hint,
+                    text = cornerHint,
                     color = kbColors.keyHintText,
                     fontSize = computeClampedKeyFontSizeSp(if (largeLabels) 10.5f else 9f, LocalDensity.current.fontScale).sp,
                     lineHeight = computeClampedKeyFontSizeSp(if (largeLabels) 11f else 10f, LocalDensity.current.fontScale).sp,
                     fontWeight = FontWeight.Medium,
-                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 2.dp)
+                    modifier = Modifier.align(if (key.hint != null) Alignment.TopCenter else Alignment.TopEnd).padding(top = 2.dp, end = if (key.hint != null) 0.dp else 3.dp)
                 )
             }
 

@@ -5,6 +5,7 @@ package com.tapwing.keyboard.dictionary
 import android.content.Context
 import com.tapwing.keyboard.data.AndroidKeyStoreFileCodec
 import com.tapwing.keyboard.data.EncryptedFileStore
+import com.tapwing.keyboard.data.OneHandedMode
 import com.tapwing.keyboard.data.TextEncryptionCodec
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -271,11 +272,13 @@ object TouchModel {
 }
 
 /**
- * Privacy-preserving encrypted store of per-key aggregated tap offset averages.
+ * Privacy-preserving encrypted store of per-key aggregated tap offset averages,
+ * partitioned by [OneHandedMode] (`OFF`, `LEFT`, `RIGHT`) so two-handed, left-handed,
+ * and right-handed thumb drift profiles never pollute each other.
  *
- * Stores ONLY `(lowercaseChar, meanDx, meanDy, count)` — never raw text, words, sentences,
- * timestamps, or coordinates of individual taps. Disabled automatically in private, password,
- * incognito, and `IME_FLAG_NO_PERSONALIZED_LEARNING` fields.
+ * Stores ONLY `(handMode, lowercaseChar, meanDx, meanDy, count)` — never raw text, words,
+ * sentences, timestamps, or coordinates of individual taps. Disabled automatically in private,
+ * password, incognito, and `IME_FLAG_NO_PERSONALIZED_LEARNING` fields.
  */
 class PersonalTouchOffsetStore(
     private val file: File,
@@ -290,7 +293,7 @@ class PersonalTouchOffsetStore(
         var count: Int = 0
     )
 
-    private val stats = ConcurrentHashMap<Char, KeyStat>()
+    private val statsByHand = ConcurrentHashMap<OneHandedMode, ConcurrentHashMap<Char, KeyStat>>()
     private val lock = Any()
     private var dirtyWrites = 0
     private var storeGeneration = 0L
@@ -311,7 +314,8 @@ class PersonalTouchOffsetStore(
         key: Char,
         dx: Float,
         dy: Float,
-        allowed: Boolean
+        allowed: Boolean,
+        handMode: OneHandedMode = OneHandedMode.OFF
     ) {
         if (!allowed || !key.isLetter()) return
         if (!dx.isFinite() || !dy.isFinite()) return
@@ -321,7 +325,8 @@ class PersonalTouchOffsetStore(
         var syncPayload: Pair<String, Long>? = null
         var shouldScheduleAsync = false
         synchronized(lock) {
-            val stat = stats.getOrPut(lower) { KeyStat() }
+            val bucket = statsByHand.getOrPut(handMode) { ConcurrentHashMap() }
+            val stat = bucket.getOrPut(lower) { KeyStat() }
             if (stat.count >= MAX_SAMPLES_PER_KEY) {
                 // Exponential decay so long-term ergonomics adapt without unbounded counts.
                 val scale = 0.9
@@ -352,11 +357,12 @@ class PersonalTouchOffsetStore(
         }
     }
 
-    fun offsetsSnapshot(): Map<Char, Pair<Float, Float>> {
+    fun offsetsSnapshot(handMode: OneHandedMode = OneHandedMode.OFF): Map<Char, Pair<Float, Float>> {
         synchronized(lock) {
-            if (stats.isEmpty()) return emptyMap()
-            val out = HashMap<Char, Pair<Float, Float>>(stats.size)
-            for ((ch, stat) in stats) {
+            val bucket = statsByHand[handMode] ?: return emptyMap()
+            if (bucket.isEmpty()) return emptyMap()
+            val out = HashMap<Char, Pair<Float, Float>>(bucket.size)
+            for ((ch, stat) in bucket) {
                 if (stat.count < minSamplesPerKey) continue
                 val meanDx = (stat.sumDx / stat.count).toFloat().coerceIn(-maxOffsetPx, maxOffsetPx)
                 val meanDy = (stat.sumDy / stat.count).toFloat().coerceIn(-maxOffsetPx, maxOffsetPx)
@@ -401,7 +407,7 @@ class PersonalTouchOffsetStore(
     fun clear() {
         synchronized(lock) {
             storeGeneration += 1L
-            stats.clear()
+            statsByHand.clear()
             dirtyWrites = 0
             flushScheduled = false
         }
@@ -419,15 +425,21 @@ class PersonalTouchOffsetStore(
     }
 
     private fun snapshotForFlushLocked(): String {
-        val sb = StringBuilder(stats.size * 24)
-        for ((ch, stat) in stats.entries.sortedBy { it.key }) {
-            if (stat.count <= 0) continue
-            val meanDx = (stat.sumDx / stat.count).coerceIn(-maxOffsetPx.toDouble(), maxOffsetPx.toDouble())
-            val meanDy = (stat.sumDy / stat.count).coerceIn(-maxOffsetPx.toDouble(), maxOffsetPx.toDouble())
-            sb.append(ch).append(':')
-                .append("%.2f".format(java.util.Locale.ROOT, meanDx)).append(',')
-                .append("%.2f".format(java.util.Locale.ROOT, meanDy)).append(',')
-                .append(stat.count).append('\n')
+        val sb = StringBuilder(64)
+        for (hand in OneHandedMode.entries) {
+            val bucket = statsByHand[hand] ?: continue
+            for ((ch, stat) in bucket.entries.sortedBy { it.key }) {
+                if (stat.count <= 0) continue
+                val meanDx = (stat.sumDx / stat.count).coerceIn(-maxOffsetPx.toDouble(), maxOffsetPx.toDouble())
+                val meanDy = (stat.sumDy / stat.count).coerceIn(-maxOffsetPx.toDouble(), maxOffsetPx.toDouble())
+                if (hand != OneHandedMode.OFF) {
+                    sb.append(hand.name).append('|')
+                }
+                sb.append(ch).append(':')
+                    .append("%.2f".format(java.util.Locale.ROOT, meanDx)).append(',')
+                    .append("%.2f".format(java.util.Locale.ROOT, meanDy)).append(',')
+                    .append(stat.count).append('\n')
+            }
         }
         dirtyWrites = 0
         return sb.toString()
@@ -446,9 +458,20 @@ class PersonalTouchOffsetStore(
 
     private fun loadFromDisk(expectedGeneration: Long) {
         val res = EncryptedFileStore.readDecrypted(file, codec) ?: return
-        val parsed = HashMap<Char, KeyStat>()
+        val parsedByHand = HashMap<OneHandedMode, HashMap<Char, KeyStat>>()
         for (rawLine in res.plaintext.lineSequence()) {
-            val line = rawLine.trim()
+            val raw = rawLine.trim()
+            if (raw.isEmpty()) continue
+            val pipeIdx = raw.indexOf('|')
+            val hand: OneHandedMode
+            val line: String
+            if (pipeIdx > 0) {
+                hand = OneHandedMode.entries.firstOrNull { it.name == raw.substring(0, pipeIdx) } ?: continue
+                line = raw.substring(pipeIdx + 1)
+            } else {
+                hand = OneHandedMode.OFF
+                line = raw
+            }
             if (line.length < 5 || line[1] != ':') continue
             val ch = line[0].lowercaseChar()
             if (!ch.isLetter()) continue
@@ -460,23 +483,27 @@ class PersonalTouchOffsetStore(
             if (!meanDx.isFinite() || !meanDy.isFinite()) continue
             val clampedDx = meanDx.coerceIn(-maxOffsetPx.toDouble(), maxOffsetPx.toDouble())
             val clampedDy = meanDy.coerceIn(-maxOffsetPx.toDouble(), maxOffsetPx.toDouble())
-            parsed[ch] = KeyStat(sumDx = clampedDx * count, sumDy = clampedDy * count, count = count)
+            parsedByHand.getOrPut(hand) { HashMap() }[ch] =
+                KeyStat(sumDx = clampedDx * count, sumDy = clampedDy * count, count = count)
         }
         val legacyPlaintextToRewrite = synchronized(lock) {
             if (storeGeneration != expectedGeneration) return
-            for ((ch, diskStat) in parsed) {
-                val existing = stats[ch]
-                if (existing == null) {
-                    stats[ch] = diskStat
-                } else {
-                    // Merge taps recorded on the main thread before async load completed
-                    val totalCount = (existing.count + diskStat.count).coerceAtMost(MAX_SAMPLES_PER_KEY)
-                    val scale = if (existing.count + diskStat.count > MAX_SAMPLES_PER_KEY) {
-                        MAX_SAMPLES_PER_KEY.toDouble() / (existing.count + diskStat.count)
-                    } else 1.0
-                    existing.sumDx = (diskStat.sumDx + existing.sumDx) * scale
-                    existing.sumDy = (diskStat.sumDy + existing.sumDy) * scale
-                    existing.count = totalCount
+            for ((hand, parsed) in parsedByHand) {
+                val bucket = statsByHand.getOrPut(hand) { ConcurrentHashMap() }
+                for ((ch, diskStat) in parsed) {
+                    val existing = bucket[ch]
+                    if (existing == null) {
+                        bucket[ch] = diskStat
+                    } else {
+                        // Merge taps recorded on the main thread before async load completed
+                        val totalCount = (existing.count + diskStat.count).coerceAtMost(MAX_SAMPLES_PER_KEY)
+                        val scale = if (existing.count + diskStat.count > MAX_SAMPLES_PER_KEY) {
+                            MAX_SAMPLES_PER_KEY.toDouble() / (existing.count + diskStat.count)
+                        } else 1.0
+                        existing.sumDx = (diskStat.sumDx + existing.sumDx) * scale
+                        existing.sumDy = (diskStat.sumDy + existing.sumDy) * scale
+                        existing.count = totalCount
+                    }
                 }
             }
             if (res.wasLegacyPlaintext) snapshotForFlushLocked() to storeGeneration else null

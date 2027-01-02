@@ -151,4 +151,28 @@ class SpacebarTrackpadTest {
         tracker.onDragDelta(50f, 0f)
         assertTrue(tracker.isQuickHorizontalSwiping)
     }
+
+    @Test
+    fun holdActivated2DTrackpadMovesBothAxesWithDriftDampening() {
+        val tracker = SpacebarTrackpadTracker(
+            horizontalStepPx = 20f,
+            verticalStepPx = 40f,
+            activationSlopPx = 15f
+        )
+        tracker.activate2DTrackpad(allowVertical = true)
+        assertTrue(tracker.is2DTrackpadActive)
+
+        // Deliberate vertical move emits dy steps
+        val down = tracker.onDragDelta(0f, 84f)
+        assertEquals(0, down.dx)
+        assertEquals(2, down.dy)
+
+        val up = tracker.onDragDelta(2f, -44f)
+        assertEquals(-1, up.dy)
+
+        // Small accidental vertical drift during horizontal scrub stays suppressed
+        val horiz = tracker.onDragDelta(24f, 6f)
+        assertEquals(1, horiz.dx)
+        assertEquals(0, horiz.dy)
+    }
 }
